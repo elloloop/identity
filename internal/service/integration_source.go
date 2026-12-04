@@ -178,6 +178,16 @@ var integrationSourceSettings = append(append([]integrationSourceSetting{
 		HostHasDefault: func(h HostDefaults) bool { return h.ReturnURLs },
 		AdoptionStep:   "host_default_sources.return_urls",
 	},
+	{
+		Path:   "saml_idp.key_source",
+		Source: func(c ProjectConfig) string { return c.SAMLIDP.KeySource },
+		// The section is above the owner ceiling, so owners can never choose
+		// the host's key: only the operator assigns it.
+		OwnersMayChooseHostDefault: func(*config.Config) bool { return false },
+		InUse:                      func(c ProjectConfig) bool { return c.SAMLIDP.Enabled },
+		HostHasDefault:             func(h HostDefaults) bool { return h.SAMLIDP },
+		AdoptionStep:               adoptionStepSAMLIDP,
+	},
 }, oauthSourceSettings()...), policyIntegrationSources()...)
 
 // oauthSourceSettings are the OAuth providers' source settings: one per

@@ -415,6 +415,7 @@ var projectSectionDescriptions = map[string]string{
 	"phone":                "How the project verifies phone numbers.",
 	"non_human_identities": "The project's non-human identities: who creates them, the keys they sign in with, their tokens, and when they are suspended.",
 	"oidc_provider":        "Whether the project is an OpenID Connect provider for the applications registered with it, and the bounds it holds their sign-ins and tokens to. The server's GATEWAY_OIDC_PROVIDER_ENABLED must be on as well.",
+	"saml_idp":             "Whether the project is a SAML 2.0 identity provider, and whose key signs for it. Its entityID and endpoints are derived from the project's primary auth domain, never set. The server's GATEWAY_SAML_IDP_ENABLED must be on as well. Operator only: owners cannot change it.",
 	"console":              "What the project console lets project owners do. Read from the developer project's config alone (GATEWAY_DEVELOPER_PROJECT_ID); in any other project's config it is validated and has no effect.",
 }
 
@@ -984,6 +985,14 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			defaultJSON: strconv.Itoa(DefaultOIDCAccessTokenSeconds),
 		},
 
+		"saml_idp.enabled": {
+			description: "Makes the project a SAML 2.0 identity provider: it serves its metadata on its primary auth domain, under an entityID derived from that domain. Off, the metadata answers not found. The project needs a verified primary auth domain; without one it serves nothing. The default project is not governed by this setting: it serves whenever the server's switch is on. Only the operator sets it.",
+		},
+		"saml_idp.key_source": {
+			description:   "Whose key the project's SAML assertions are signed with. project: a key generated for this project by AdminRotateProjectSAMLKey, published in this project's metadata only; it must exist. host_default: the server's own signing key (GATEWAY_SAML_SIGNING_KEY), which every project on it shares; the operator assigns it. none: the project serves nothing. The default project, the host's own, is on host_default unless this says otherwise. Only the operator sets it.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
 		"phone.enabled": {
 			description: "false turns phone verification off for the project where the server has it on. Absent follows the server. true changes nothing: a project cannot verify phones the server has no sender for.",
 			defaultJSON: jsonNull,
@@ -1026,7 +1035,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		},
 	}
 	for _, secret := range projectSecretDefs {
-		meta[secret.ConfigPath()] = projectSettingMeta{description: secret.Description, setByRPC: rpcSetProjectSecret}
+		meta[secret.ConfigPath()] = projectSettingMeta{description: secret.Description, setByRPC: secret.SetByRPC()}
 	}
 
 	addOAuthSourceSettings(meta)

@@ -168,6 +168,16 @@ func (b *Built) ResourceServerStore() service.ResourceServerStore {
 	return b.ProjectStore
 }
 
+// NativeProducts returns the record of which project holds each native
+// product selector, or a true nil when this build has no control plane
+// (memory, sqlite).
+func (b *Built) NativeProducts() service.NativeProductStore {
+	if b.ProjectStore == nil {
+		return nil
+	}
+	return b.ProjectStore
+}
+
 // ProjectLister returns the control-plane project listing, or a true nil when
 // this build has no control plane (memory, sqlite).
 func (b *Built) ProjectLister() service.ProjectLister {

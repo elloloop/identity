@@ -116,6 +116,7 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		Sessions:           cfg.Sessions,
 		Lifetimes:          cfg.Lifetimes,
 		Cooldowns:          cfg.Cooldowns,
+		SAMLIDP:            cfg.SAMLIDP,
 	}, nil
 }
 

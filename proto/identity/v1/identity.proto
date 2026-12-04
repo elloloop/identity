@@ -401,9 +401,11 @@ message NativeOAuthLoginRequest {
 
   // Product/project selector (e.g. "acme" | "kids"), with the same
   // semantics as the hosted hub's ?product= query. The server maps it to an
-  // identity Project (see GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS) and scopes
-  // token issuance to that project. An unknown/unresolvable product is
-  // InvalidArgument.
+  // identity Project, by the product selector the operator claimed for it
+  // (AdminClaimNativeProduct: 1 to 128 letters, digits, ".", "_" and "-",
+  // matched without regard to case) or else by treating it as the project's
+  // id (matched exactly), and scopes token issuance to that project. An
+  // unknown/unresolvable product is InvalidArgument.
   string product = 3;
 
   // Apple only: the RAW nonce the client passed to the native Sign in with
@@ -2840,6 +2842,68 @@ message AdminAddProjectAuthDomainRequest {
 }
 
 message AdminAddProjectAuthDomainResponse {}
+
+// AdminClaimNativeProductRequest claims a product selector for a project, so
+// that a native client sending product (the selector NativeOAuthLogin takes)
+// signs in to that project. A selector belongs to at most one project: it is
+// the operator's to assign, never a project's own setting, since a project
+// holding another's selector would receive that product's sign-ins.
+message AdminClaimNativeProductRequest {
+  string project_id = 1;
+  // product is the selector, case-insensitive and stored lower-cased: 1 to
+  // 128 letters, digits, ".", "_" and "-", starting with a letter or digit.
+  // It must not be another project's id in any case, which a native client
+  // may send in its place.
+  string product = 2;
+}
+
+message AdminClaimNativeProductResponse {}
+
+message AdminReleaseNativeProductRequest {
+  string project_id = 1;
+  // product is a selector the project holds, in the shape
+  // AdminClaimNativeProductRequest.product describes (case-insensitive).
+  string product = 2;
+}
+
+message AdminReleaseNativeProductResponse {}
+
+message AdminListNativeProductsRequest {
+  string project_id = 1;
+}
+
+message AdminListNativeProductsResponse {
+  // products are the project's claimed selectors, lower-cased, sorted.
+  repeated string products = 1;
+}
+
+// AdminRotateProjectSAMLKeyRequest gives a project a new SAML signing key. The
+// first rotation makes the project's first key. The key is generated for the
+// project, stored sealed like a project secret and published in that
+// project's metadata only; no call returns it.
+message AdminRotateProjectSAMLKeyRequest {
+  string project_id = 1;
+  // overlap_seconds is how long the key this one replaces stays published in
+  // the project's metadata, signing nothing, so service providers that have
+  // not refreshed it keep trusting what they were sent. 0 is the default, 14
+  // days; at most 90 days.
+  int64 overlap_seconds = 2;
+  // drop_previous takes the replaced key out of the metadata at once, for a
+  // key that must stop being trusted now. It ignores overlap_seconds, and is
+  // the only way to rotate while an earlier rotation's overlap is running.
+  bool drop_previous = 3;
+}
+
+message AdminRotateProjectSAMLKeyResponse {
+  // certificate_sha256 is the new certificate's SHA-256 fingerprint in hex,
+  // to compare with what a service provider imported.
+  string certificate_sha256 = 1;
+  // not_after_ms is when the new certificate expires, in epoch milliseconds.
+  int64 not_after_ms = 2;
+  // previous_published_until_ms is when the replaced key stops being
+  // published, in epoch milliseconds; 0 when there was none or it was dropped.
+  int64 previous_published_until_ms = 3;
+}
 
 // ProjectAuthDomain is a project's serving hostname as returned by the
 // customer-facing custom-domain RPCs. verified_at_ms is 0 until ownership is
@@ -5439,6 +5503,31 @@ service IdentityService {
   // AdminRevokeProjectCredentialRequest describes.
   rpc AdminRevokeProjectCredential(AdminRevokeProjectCredentialRequest) returns (AdminRevokeProjectCredentialResponse);
   rpc AdminAddProjectAuthDomain(AdminAddProjectAuthDomainRequest) returns (AdminAddProjectAuthDomainResponse);
+  // Claims a product selector for a project: a native client that sends the
+  // selector as the product of NativeOAuthLogin then signs in to that project.
+  // Operator-only; no project setting claims a selector. NOT_FOUND for an
+  // unknown project (checked first); INVALID_ARGUMENT for a selector of the
+  // wrong shape or one that is another project's id in any case;
+  // ALREADY_EXISTS when another project holds it. Idempotent for the project
+  // that already holds it, and then it changes and records nothing.
+  // PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+  // tenant's.
+  rpc AdminClaimNativeProduct(AdminClaimNativeProductRequest) returns (AdminClaimNativeProductResponse);
+  // Releases a product selector the project holds, so native clients sending
+  // it route by project id again. NOT_FOUND when the project does not hold it.
+  rpc AdminReleaseNativeProduct(AdminReleaseNativeProductRequest) returns (AdminReleaseNativeProductResponse);
+  // Lists the product selectors a project holds.
+  rpc AdminListNativeProducts(AdminListNativeProductsRequest) returns (AdminListNativeProductsResponse);
+  // Generates a project's own SAML signing key, replacing the one it has (the
+  // first call makes its first), and publishes the replaced key's certificate
+  // for the overlap the request names. Operator-only: the admin secret or a
+  // platform admin, never a tenant_operator credential. The project signs
+  // with it when saml_idp.key_source is project; the key is never returned.
+  // FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+  // drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+  // INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+  // unknown project. Audited as project_saml_key_rotated.
+  rpc AdminRotateProjectSAMLKey(AdminRotateProjectSAMLKeyRequest) returns (AdminRotateProjectSAMLKeyResponse);
   // Customer-owned custom auth-domains: a project registers a serving
   // hostname, proves ownership via a DNS TXT challenge, then it resolves.
   // An unverified custom domain does NOT resolve requests.

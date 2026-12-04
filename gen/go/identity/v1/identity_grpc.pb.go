@@ -190,6 +190,10 @@ const (
 	IdentityService_AdminCreateProjectCredential_FullMethodName              = "/identity.v1.IdentityService/AdminCreateProjectCredential"
 	IdentityService_AdminRevokeProjectCredential_FullMethodName              = "/identity.v1.IdentityService/AdminRevokeProjectCredential"
 	IdentityService_AdminAddProjectAuthDomain_FullMethodName                 = "/identity.v1.IdentityService/AdminAddProjectAuthDomain"
+	IdentityService_AdminClaimNativeProduct_FullMethodName                   = "/identity.v1.IdentityService/AdminClaimNativeProduct"
+	IdentityService_AdminReleaseNativeProduct_FullMethodName                 = "/identity.v1.IdentityService/AdminReleaseNativeProduct"
+	IdentityService_AdminListNativeProducts_FullMethodName                   = "/identity.v1.IdentityService/AdminListNativeProducts"
+	IdentityService_AdminRotateProjectSAMLKey_FullMethodName                 = "/identity.v1.IdentityService/AdminRotateProjectSAMLKey"
 	IdentityService_AddProjectAuthDomain_FullMethodName                      = "/identity.v1.IdentityService/AddProjectAuthDomain"
 	IdentityService_VerifyProjectAuthDomain_FullMethodName                   = "/identity.v1.IdentityService/VerifyProjectAuthDomain"
 	IdentityService_ListProjectAuthDomains_FullMethodName                    = "/identity.v1.IdentityService/ListProjectAuthDomains"
@@ -980,6 +984,31 @@ type IdentityServiceClient interface {
 	// AdminRevokeProjectCredentialRequest describes.
 	AdminRevokeProjectCredential(ctx context.Context, in *AdminRevokeProjectCredentialRequest, opts ...grpc.CallOption) (*AdminRevokeProjectCredentialResponse, error)
 	AdminAddProjectAuthDomain(ctx context.Context, in *AdminAddProjectAuthDomainRequest, opts ...grpc.CallOption) (*AdminAddProjectAuthDomainResponse, error)
+	// Claims a product selector for a project: a native client that sends the
+	// selector as the product of NativeOAuthLogin then signs in to that project.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
+	AdminClaimNativeProduct(ctx context.Context, in *AdminClaimNativeProductRequest, opts ...grpc.CallOption) (*AdminClaimNativeProductResponse, error)
+	// Releases a product selector the project holds, so native clients sending
+	// it route by project id again. NOT_FOUND when the project does not hold it.
+	AdminReleaseNativeProduct(ctx context.Context, in *AdminReleaseNativeProductRequest, opts ...grpc.CallOption) (*AdminReleaseNativeProductResponse, error)
+	// Lists the product selectors a project holds.
+	AdminListNativeProducts(ctx context.Context, in *AdminListNativeProductsRequest, opts ...grpc.CallOption) (*AdminListNativeProductsResponse, error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(ctx context.Context, in *AdminRotateProjectSAMLKeyRequest, opts ...grpc.CallOption) (*AdminRotateProjectSAMLKeyResponse, error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -3469,6 +3498,46 @@ func (c *identityServiceClient) AdminAddProjectAuthDomain(ctx context.Context, i
 	return out, nil
 }
 
+func (c *identityServiceClient) AdminClaimNativeProduct(ctx context.Context, in *AdminClaimNativeProductRequest, opts ...grpc.CallOption) (*AdminClaimNativeProductResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminClaimNativeProductResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminClaimNativeProduct_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminReleaseNativeProduct(ctx context.Context, in *AdminReleaseNativeProductRequest, opts ...grpc.CallOption) (*AdminReleaseNativeProductResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminReleaseNativeProductResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminReleaseNativeProduct_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListNativeProducts(ctx context.Context, in *AdminListNativeProductsRequest, opts ...grpc.CallOption) (*AdminListNativeProductsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListNativeProductsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListNativeProducts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRotateProjectSAMLKey(ctx context.Context, in *AdminRotateProjectSAMLKeyRequest, opts ...grpc.CallOption) (*AdminRotateProjectSAMLKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRotateProjectSAMLKeyResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRotateProjectSAMLKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *identityServiceClient) AddProjectAuthDomain(ctx context.Context, in *AddProjectAuthDomainRequest, opts ...grpc.CallOption) (*AddProjectAuthDomainResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AddProjectAuthDomainResponse)
@@ -5283,6 +5352,31 @@ type IdentityServiceServer interface {
 	// AdminRevokeProjectCredentialRequest describes.
 	AdminRevokeProjectCredential(context.Context, *AdminRevokeProjectCredentialRequest) (*AdminRevokeProjectCredentialResponse, error)
 	AdminAddProjectAuthDomain(context.Context, *AdminAddProjectAuthDomainRequest) (*AdminAddProjectAuthDomainResponse, error)
+	// Claims a product selector for a project: a native client that sends the
+	// selector as the product of NativeOAuthLogin then signs in to that project.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
+	AdminClaimNativeProduct(context.Context, *AdminClaimNativeProductRequest) (*AdminClaimNativeProductResponse, error)
+	// Releases a product selector the project holds, so native clients sending
+	// it route by project id again. NOT_FOUND when the project does not hold it.
+	AdminReleaseNativeProduct(context.Context, *AdminReleaseNativeProductRequest) (*AdminReleaseNativeProductResponse, error)
+	// Lists the product selectors a project holds.
+	AdminListNativeProducts(context.Context, *AdminListNativeProductsRequest) (*AdminListNativeProductsResponse, error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(context.Context, *AdminRotateProjectSAMLKeyRequest) (*AdminRotateProjectSAMLKeyResponse, error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -6574,6 +6668,18 @@ func (UnimplementedIdentityServiceServer) AdminRevokeProjectCredential(context.C
 }
 func (UnimplementedIdentityServiceServer) AdminAddProjectAuthDomain(context.Context, *AdminAddProjectAuthDomainRequest) (*AdminAddProjectAuthDomainResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminAddProjectAuthDomain not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminClaimNativeProduct(context.Context, *AdminClaimNativeProductRequest) (*AdminClaimNativeProductResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminClaimNativeProduct not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminReleaseNativeProduct(context.Context, *AdminReleaseNativeProductRequest) (*AdminReleaseNativeProductResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminReleaseNativeProduct not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListNativeProducts(context.Context, *AdminListNativeProductsRequest) (*AdminListNativeProductsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListNativeProducts not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRotateProjectSAMLKey(context.Context, *AdminRotateProjectSAMLKeyRequest) (*AdminRotateProjectSAMLKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRotateProjectSAMLKey not implemented")
 }
 func (UnimplementedIdentityServiceServer) AddProjectAuthDomain(context.Context, *AddProjectAuthDomainRequest) (*AddProjectAuthDomainResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AddProjectAuthDomain not implemented")
@@ -10016,6 +10122,78 @@ func _IdentityService_AdminAddProjectAuthDomain_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_AdminClaimNativeProduct_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminClaimNativeProductRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminClaimNativeProduct(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminClaimNativeProduct_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminClaimNativeProduct(ctx, req.(*AdminClaimNativeProductRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminReleaseNativeProduct_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminReleaseNativeProductRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminReleaseNativeProduct(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminReleaseNativeProduct_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminReleaseNativeProduct(ctx, req.(*AdminReleaseNativeProductRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListNativeProducts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListNativeProductsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListNativeProducts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListNativeProducts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListNativeProducts(ctx, req.(*AdminListNativeProductsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRotateProjectSAMLKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRotateProjectSAMLKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRotateProjectSAMLKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRotateProjectSAMLKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRotateProjectSAMLKey(ctx, req.(*AdminRotateProjectSAMLKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IdentityService_AddProjectAuthDomain_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AddProjectAuthDomainRequest)
 	if err := dec(in); err != nil {
@@ -12758,6 +12936,22 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AdminAddProjectAuthDomain",
 			Handler:    _IdentityService_AdminAddProjectAuthDomain_Handler,
+		},
+		{
+			MethodName: "AdminClaimNativeProduct",
+			Handler:    _IdentityService_AdminClaimNativeProduct_Handler,
+		},
+		{
+			MethodName: "AdminReleaseNativeProduct",
+			Handler:    _IdentityService_AdminReleaseNativeProduct_Handler,
+		},
+		{
+			MethodName: "AdminListNativeProducts",
+			Handler:    _IdentityService_AdminListNativeProducts_Handler,
+		},
+		{
+			MethodName: "AdminRotateProjectSAMLKey",
+			Handler:    _IdentityService_AdminRotateProjectSAMLKey_Handler,
 		},
 		{
 			MethodName: "AddProjectAuthDomain",

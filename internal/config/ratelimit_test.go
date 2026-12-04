@@ -8,6 +8,7 @@ import (
 const (
 	directoryRateLimitEnv = "GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP"
 	scimRateLimitEnv      = "GATEWAY_RATE_LIMIT_SCIM_PER_IP"
+	samlMetadataLimitEnv  = "GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP"
 	qrPollRateLimitEnv    = "GATEWAY_RATE_LIMIT_QR_POLL_PER_IP"
 	phoneMatchLimitEnv    = "GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT"
 )
@@ -187,5 +188,33 @@ func TestRateLimitManagedChildAuthPerIP(t *testing.T) {
 	}
 	if cfg.RateLimitManagedChildAuthPerIP != DefaultRateLimitManagedChildAuthPerIP {
 		t.Fatal("zero disabled limit")
+	}
+}
+
+func TestRateLimitSAMLMetadataPerIP_FromEnv(t *testing.T) {
+	for raw, want := range map[string]int{
+		"":    DefaultRateLimitSAMLMetadataPerIP,
+		"abc": DefaultRateLimitSAMLMetadataPerIP,
+		"0":   0,
+		"7":   7,
+	} {
+		t.Run("env="+raw, func(t *testing.T) {
+			t.Setenv(samlMetadataLimitEnv, raw)
+			cfg := Load()
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("Validate: %v", err)
+			}
+			if cfg.RateLimitSAMLMetadataPerIP != want {
+				t.Fatalf("RateLimitSAMLMetadataPerIP = %d, want %d", cfg.RateLimitSAMLMetadataPerIP, want)
+			}
+		})
+	}
+}
+
+func TestRateLimitSAMLMetadataPerIP_RejectsNegative(t *testing.T) {
+	t.Setenv(samlMetadataLimitEnv, "-1")
+	err := Load().Validate()
+	if err == nil || !strings.Contains(err.Error(), samlMetadataLimitEnv+"=-1") {
+		t.Fatalf("Validate = %v, want an error naming %s=-1", err, samlMetadataLimitEnv)
 	}
 }

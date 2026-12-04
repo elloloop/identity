@@ -1570,6 +1570,24 @@ func (b *grpcBridge) AdminAddNonHumanIdentityTenantMember(ctx context.Context, i
 	return invoke(ctx, b, in, b.h.AdminAddNonHumanIdentityTenantMember)
 }
 
+// ─── Native product selectors ────────────────────────────────────────
+
+func (b *grpcBridge) AdminClaimNativeProduct(ctx context.Context, in *identitypb.AdminClaimNativeProductRequest) (*identitypb.AdminClaimNativeProductResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminClaimNativeProduct)
+}
+
+func (b *grpcBridge) AdminReleaseNativeProduct(ctx context.Context, in *identitypb.AdminReleaseNativeProductRequest) (*identitypb.AdminReleaseNativeProductResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminReleaseNativeProduct)
+}
+
+func (b *grpcBridge) AdminRotateProjectSAMLKey(ctx context.Context, in *identitypb.AdminRotateProjectSAMLKeyRequest) (*identitypb.AdminRotateProjectSAMLKeyResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminRotateProjectSAMLKey)
+}
+
+func (b *grpcBridge) AdminListNativeProducts(ctx context.Context, in *identitypb.AdminListNativeProductsRequest) (*identitypb.AdminListNativeProductsResponse, error) {
+	return invoke(ctx, b, in, b.h.AdminListNativeProducts)
+}
+
 // ─── Per-project integration secrets (ADR-0027) ──────────────────────
 
 func (b *grpcBridge) AdminSetProjectSecret(ctx context.Context, in *identitypb.AdminSetProjectSecretRequest) (*identitypb.AdminSetProjectSecretResponse, error) {

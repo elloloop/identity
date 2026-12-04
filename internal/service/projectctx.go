@@ -175,6 +175,11 @@ type ProjectScope struct {
 	// GATEWAY_OIDC_PROVIDER_ENABLED and otherwise every default.
 	OIDCProvider ProjectOIDCProviderConfig
 
+	// SAMLIDP is the project's saml_idp section, parsed from config_json. Zero
+	// (off) for a project that configures none. The default project's is not
+	// read: the server's own switch is its opt-in (SAMLIDPIdentities).
+	SAMLIDP ProjectSAMLIDPConfig
+
 	// ResolvedByCredential is true when a project credential key the caller
 	// presented (the X-Project-Key header or a project_key parameter) chose
 	// the project, rather than the request's host or the default pin. A
@@ -258,6 +263,16 @@ func ProjectScopeFromContext(ctx context.Context) *ProjectScope {
 	return scope
 }
 
+// ProjectIDFromContext returns the control-plane project the request resolved
+// to, or defaultProjectID when it resolved to none (a deployment with no
+// control plane, or a call that did not arrive over HTTP).
+func ProjectIDFromContext(ctx context.Context, defaultProjectID string) string {
+	if scope := ProjectScopeFromContext(ctx); scope != nil && scope.ProjectID != "" {
+		return scope.ProjectID
+	}
+	return defaultProjectID
+}
+
 // ResolvedProject is what a ProjectResolver returns: the minimal project
 // identity the middleware needs to build a ProjectScope. It is a
 // driver-agnostic value so the resolver contract does not leak a concrete
@@ -298,6 +313,7 @@ type ResolvedProject struct {
 	Sessions           ProjectSessionsConfig
 	Lifetimes          ProjectLifetimesConfig
 	Cooldowns          ProjectCooldownsConfig
+	SAMLIDP            ProjectSAMLIDPConfig
 }
 
 // Scope is the per-request binding of rp: the same resolved policy whichever
@@ -338,6 +354,7 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		Sessions:           rp.Sessions,
 		Lifetimes:          rp.Lifetimes,
 		Cooldowns:          rp.Cooldowns,
+		SAMLIDP:            rp.SAMLIDP,
 	}
 }
 

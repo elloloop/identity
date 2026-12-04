@@ -38,6 +38,7 @@ import (
 	"github.com/elloloop/identity/pkg/jwt"
 	"github.com/elloloop/identity/pkg/oauth"
 	"github.com/elloloop/identity/pkg/passkeys"
+	"github.com/elloloop/identity/pkg/samlidp"
 	"github.com/elloloop/identity/pkg/sms"
 	"github.com/elloloop/identity/pkg/templatemsg"
 )
@@ -134,6 +135,11 @@ type Deps struct {
 	// the control plane; without it the default project's are the
 	// environment's (buildResourceServers).
 	ResourceServers service.ResourceServerStore
+	// NativeProducts holds which project claimed each native product
+	// selector, which a native sign-in routes by. Non-nil ONLY for the
+	// postgres driver, with the control plane; when nil a native sign-in names
+	// its project by id.
+	NativeProducts service.NativeProductStore
 
 	// DirectoryCredentials is the control-plane credential read the directory
 	// reads (LookupUsers, MatchTenantMemberPhones) authenticate against.
@@ -716,6 +722,14 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 	}
 	limits = append(limits, nonHumanIdentityRateLimits(window, cfg)...)
 	limits = append(limits, oidcProviderRateLimits(window, cfg)...)
+	if cfg.SAMLIDPEnabled {
+		// The metadata document is public, and a project on its own key has it
+		// built from a sealed key, so it is held to a per-address budget.
+		limits = append(limits, middleware.PathLimit{
+			PathPrefix: samlidp.MetadataPath, Tag: "saml_metadata",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSAMLMetadataPerIP, 0),
+		})
+	}
 	tenantOperator := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0)
 	for _, path := range TenantOperatorProcedures {
 		limits = append(limits, middleware.PathLimit{
@@ -968,6 +982,7 @@ func New(deps Deps) (*Built, error) {
 		WithProjectSecretVault(service.NewProjectSecretVault(deps.ProjectSecretsKey)).
 		WithEventPublisher(eventPublisher).
 		WithActiveProjects(deps.ActiveProjects).
+		WithNativeProductRoutes(deps.NativeProducts).
 		WithNativeOAuth(nativeVerifier).
 		WithProjectOAuthSecrets(deps.ProjectSecretsKey, observability.WrapOAuthExchanger).
 		WithEnvOAuthProviders(envOAuthBuilder).
@@ -1049,6 +1064,9 @@ func New(deps Deps) (*Built, error) {
 		return nil, err
 	}
 	warnHostIDVRequirement(deps.Config, logger)
+	if err := importNativeProducts(deps, auditLog, logger); err != nil {
+		return nil, err
+	}
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
 	configureStaff(controlAdminSvc, deps, repo, logger)
 	configureNonHumanIdentityOperator(controlAdminSvc, authSvc, membershipSvc, deps)
@@ -1124,12 +1142,13 @@ func New(deps Deps) (*Built, error) {
 
 	// SAML 2.0 IdP surface (#255). Mounted only when GATEWAY_SAML_IDP_ENABLED
 	// is set with valid signing material; a disabled deployment registers no
-	// routes, so /saml/* returns 404 (unchanged behavior).
+	// routes, so /saml/* returns 404 (unchanged behavior). Each project then
+	// serves its own identity, and only once it turned SAML on.
 	samlIssuer, err := buildSAMLIssuer(deps.Config, logger)
 	if err != nil {
 		return nil, fmt.Errorf("saml issuer: %w", err)
 	}
-	(&samlHandler{issuer: samlIssuer, logger: logger}).register(mux)
+	(&samlHandler{resolver: service.NewSAMLIDPResolver(deps.Config, samlIssuer, service.NewProjectSecretVault(deps.ProjectSecretsKey)), logger: logger}).register(mux)
 
 	rpcMetrics, err := middleware.NewRPCMetrics(deps.MetricsRegistry)
 	if err != nil {
@@ -1738,7 +1757,7 @@ func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, audit
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog))
+	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog)).WithSAMLSigningKeys(buildSAMLSigningKeys(deps, auditLog)).WithNativeProducts(deps.NativeProducts)
 }
 
 // buildProjectSecrets returns the writer of a project's integration secrets
@@ -1749,6 +1768,16 @@ func buildProjectSecrets(deps Deps, auditLog *audit.Logger) *service.ProjectSecr
 		return nil
 	}
 	return service.NewProjectSecrets(deps.ControlPlaneStore, service.NewProjectSecretVault(deps.ProjectSecretsKey), auditLog)
+}
+
+// buildSAMLSigningKeys returns the writer of projects' SAML signing keys, or
+// nil without a control plane, which leaves the rotation RPC unimplemented.
+func buildSAMLSigningKeys(deps Deps, auditLog *audit.Logger) *service.SAMLSigningKeys {
+	secrets := buildProjectSecrets(deps, auditLog)
+	if secrets == nil {
+		return nil
+	}
+	return service.NewSAMLSigningKeys(secrets, auditLog)
 }
 
 // consoleAccounts is the account-side wiring the project console is built

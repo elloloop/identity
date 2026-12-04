@@ -50,6 +50,7 @@ func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDef
 		Sessions:                 service.HostConfiguresPolicy(cfg, "sessions"),
 		Lifetimes:                service.HostConfiguresPolicy(cfg, "lifetimes"),
 		Cooldowns:                service.HostConfiguresPolicy(cfg, "cooldowns"),
+		SAMLIDP:                  cfg.SAMLIDPEnabled,
 	}
 }
 

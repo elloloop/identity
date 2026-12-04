@@ -168,6 +168,12 @@ type ProjectConfig struct {
 	// See ProjectOIDCProviderConfig.
 	OIDCProvider ProjectOIDCProviderConfig `json:"oidc_provider"`
 
+	// SAMLIDP holds whether the project is a SAML 2.0 identity provider. The
+	// server's GATEWAY_SAML_IDP_ENABLED must be on as well, and the project's
+	// entityID and endpoints are derived from its origin. See
+	// ProjectSAMLIDPConfig.
+	SAMLIDP ProjectSAMLIDPConfig `json:"saml_idp"`
+
 	// Console holds what the project console lets project owners do: create
 	// projects, be appointed owner, act on their projects' users, and which
 	// settings they edit. It takes effect only in the developer project's
@@ -567,6 +573,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.NonHumanIdentities.validate(); err != nil {
+		return err
+	}
+	if err := c.SAMLIDP.validate(); err != nil {
 		return err
 	}
 	if err := c.OIDCProvider.validate(); err != nil {

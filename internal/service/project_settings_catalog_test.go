@@ -302,6 +302,8 @@ var settingContexts = []struct{ prefix, config string }{
 	{"email_delivery.", `{"email_delivery":{"smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com","password_enc":"enc"}}}`},
 	{"idv.source", `{"idv":{"provider":"azure","azure":{"endpoint":"https://acme.cognitiveservices.azure.com","key_enc":"enc"}}}`},
 	{"return_urls.source", `{"return_urls":{"allowed":["https://app.example.com"]}}`},
+	// key_source project needs the key it names.
+	{"saml_idp.key_source", `{"saml_idp":{"signing_key_enc":"enc"}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
 }
@@ -655,6 +657,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"email_delivery.smtp.tls_mode":           strconv.Quote(ProjectSMTPConfig{}.tlsMode()),
 		"branding.source":                        strconv.Quote(ProjectBrandingConfig{}.source()),
 		"return_urls.source":                     strconv.Quote(ProjectReturnURLsConfig{}.source()),
+		"saml_idp.key_source":                    strconv.Quote(IntegrationSourceNone),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
 		"idv.source":                             strconv.Quote(ProjectIDVConfig{}.providerSource(nil, "acme")),
@@ -825,7 +828,7 @@ func TestProjectSettingsCatalog_SecretsAreWhatTheRedactingReadsWithhold(t *testi
 	probes := map[string]string{}
 	for i, s := range catalog.Settings {
 		if !slices.Contains(redactedSections, s.Section) {
-			if s.Secret && s.SetByRPC != rpcSetProjectSecret {
+			if s.Secret && s.SetByRPC != rpcSetProjectSecret && s.SetByRPC != rpcRotateProjectSAMLKey {
 				t.Errorf("%s is secret but in a section no redacting read covers; cover it here", s.Path)
 			}
 			continue

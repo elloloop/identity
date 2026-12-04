@@ -532,10 +532,12 @@ message NativeOAuthLoginResponse {
   </p>
   <p>
     <strong>Product → project.</strong> <code>product</code> is mapped to an
-    identity project via
-    <code>GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS</code> (CSV of
-    <code>product=projectID</code>); a product that isn't listed is treated as a
-    project id directly. With a control plane (Postgres) the project must exist
+    identity project by a selector the operator claimed for it
+    (<code>AdminClaimNativeProduct</code>; a selector belongs to one project and
+    no project setting can claim one); a product that hasn't been claimed is
+    treated as a project id directly. A deployment that used
+    <code>GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS</code> has it claimed once, at
+    the first boot of the version that moved routing into the control plane. With a control plane (Postgres) the project must exist
     and be active, otherwise the request is <code>InvalidArgument</code>; on a
     single-project deployment only the product that resolves to the default
     project is accepted. The resolved project is injected as the request's

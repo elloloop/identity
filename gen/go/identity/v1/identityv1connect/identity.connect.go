@@ -544,6 +544,18 @@ const (
 	// IdentityServiceAdminAddProjectAuthDomainProcedure is the fully-qualified name of the
 	// IdentityService's AdminAddProjectAuthDomain RPC.
 	IdentityServiceAdminAddProjectAuthDomainProcedure = "/identity.v1.IdentityService/AdminAddProjectAuthDomain"
+	// IdentityServiceAdminClaimNativeProductProcedure is the fully-qualified name of the
+	// IdentityService's AdminClaimNativeProduct RPC.
+	IdentityServiceAdminClaimNativeProductProcedure = "/identity.v1.IdentityService/AdminClaimNativeProduct"
+	// IdentityServiceAdminReleaseNativeProductProcedure is the fully-qualified name of the
+	// IdentityService's AdminReleaseNativeProduct RPC.
+	IdentityServiceAdminReleaseNativeProductProcedure = "/identity.v1.IdentityService/AdminReleaseNativeProduct"
+	// IdentityServiceAdminListNativeProductsProcedure is the fully-qualified name of the
+	// IdentityService's AdminListNativeProducts RPC.
+	IdentityServiceAdminListNativeProductsProcedure = "/identity.v1.IdentityService/AdminListNativeProducts"
+	// IdentityServiceAdminRotateProjectSAMLKeyProcedure is the fully-qualified name of the
+	// IdentityService's AdminRotateProjectSAMLKey RPC.
+	IdentityServiceAdminRotateProjectSAMLKeyProcedure = "/identity.v1.IdentityService/AdminRotateProjectSAMLKey"
 	// IdentityServiceAddProjectAuthDomainProcedure is the fully-qualified name of the IdentityService's
 	// AddProjectAuthDomain RPC.
 	IdentityServiceAddProjectAuthDomainProcedure = "/identity.v1.IdentityService/AddProjectAuthDomain"
@@ -1560,6 +1572,31 @@ type IdentityServiceClient interface {
 	// AdminRevokeProjectCredentialRequest describes.
 	AdminRevokeProjectCredential(context.Context, *connect.Request[v1.AdminRevokeProjectCredentialRequest]) (*connect.Response[v1.AdminRevokeProjectCredentialResponse], error)
 	AdminAddProjectAuthDomain(context.Context, *connect.Request[v1.AdminAddProjectAuthDomainRequest]) (*connect.Response[v1.AdminAddProjectAuthDomainResponse], error)
+	// Claims a product selector for a project: a native client that sends the
+	// selector as the product of NativeOAuthLogin then signs in to that project.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
+	AdminClaimNativeProduct(context.Context, *connect.Request[v1.AdminClaimNativeProductRequest]) (*connect.Response[v1.AdminClaimNativeProductResponse], error)
+	// Releases a product selector the project holds, so native clients sending
+	// it route by project id again. NOT_FOUND when the project does not hold it.
+	AdminReleaseNativeProduct(context.Context, *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error)
+	// Lists the product selectors a project holds.
+	AdminListNativeProducts(context.Context, *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(context.Context, *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -3374,6 +3411,30 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("AdminAddProjectAuthDomain")),
 			connect.WithClientOptions(opts...),
 		),
+		adminClaimNativeProduct: connect.NewClient[v1.AdminClaimNativeProductRequest, v1.AdminClaimNativeProductResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminClaimNativeProductProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminClaimNativeProduct")),
+			connect.WithClientOptions(opts...),
+		),
+		adminReleaseNativeProduct: connect.NewClient[v1.AdminReleaseNativeProductRequest, v1.AdminReleaseNativeProductResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminReleaseNativeProductProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminReleaseNativeProduct")),
+			connect.WithClientOptions(opts...),
+		),
+		adminListNativeProducts: connect.NewClient[v1.AdminListNativeProductsRequest, v1.AdminListNativeProductsResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListNativeProductsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListNativeProducts")),
+			connect.WithClientOptions(opts...),
+		),
+		adminRotateProjectSAMLKey: connect.NewClient[v1.AdminRotateProjectSAMLKeyRequest, v1.AdminRotateProjectSAMLKeyResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRotateProjectSAMLKeyProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRotateProjectSAMLKey")),
+			connect.WithClientOptions(opts...),
+		),
 		addProjectAuthDomain: connect.NewClient[v1.AddProjectAuthDomainRequest, v1.AddProjectAuthDomainResponse](
 			httpClient,
 			baseURL+IdentityServiceAddProjectAuthDomainProcedure,
@@ -4245,6 +4306,10 @@ type identityServiceClient struct {
 	adminCreateProjectCredential              *connect.Client[v1.AdminCreateProjectCredentialRequest, v1.AdminCreateProjectCredentialResponse]
 	adminRevokeProjectCredential              *connect.Client[v1.AdminRevokeProjectCredentialRequest, v1.AdminRevokeProjectCredentialResponse]
 	adminAddProjectAuthDomain                 *connect.Client[v1.AdminAddProjectAuthDomainRequest, v1.AdminAddProjectAuthDomainResponse]
+	adminClaimNativeProduct                   *connect.Client[v1.AdminClaimNativeProductRequest, v1.AdminClaimNativeProductResponse]
+	adminReleaseNativeProduct                 *connect.Client[v1.AdminReleaseNativeProductRequest, v1.AdminReleaseNativeProductResponse]
+	adminListNativeProducts                   *connect.Client[v1.AdminListNativeProductsRequest, v1.AdminListNativeProductsResponse]
+	adminRotateProjectSAMLKey                 *connect.Client[v1.AdminRotateProjectSAMLKeyRequest, v1.AdminRotateProjectSAMLKeyResponse]
 	addProjectAuthDomain                      *connect.Client[v1.AddProjectAuthDomainRequest, v1.AddProjectAuthDomainResponse]
 	verifyProjectAuthDomain                   *connect.Client[v1.VerifyProjectAuthDomainRequest, v1.VerifyProjectAuthDomainResponse]
 	listProjectAuthDomains                    *connect.Client[v1.ListProjectAuthDomainsRequest, v1.ListProjectAuthDomainsResponse]
@@ -5228,6 +5293,26 @@ func (c *identityServiceClient) AdminRevokeProjectCredential(ctx context.Context
 // AdminAddProjectAuthDomain calls identity.v1.IdentityService.AdminAddProjectAuthDomain.
 func (c *identityServiceClient) AdminAddProjectAuthDomain(ctx context.Context, req *connect.Request[v1.AdminAddProjectAuthDomainRequest]) (*connect.Response[v1.AdminAddProjectAuthDomainResponse], error) {
 	return c.adminAddProjectAuthDomain.CallUnary(ctx, req)
+}
+
+// AdminClaimNativeProduct calls identity.v1.IdentityService.AdminClaimNativeProduct.
+func (c *identityServiceClient) AdminClaimNativeProduct(ctx context.Context, req *connect.Request[v1.AdminClaimNativeProductRequest]) (*connect.Response[v1.AdminClaimNativeProductResponse], error) {
+	return c.adminClaimNativeProduct.CallUnary(ctx, req)
+}
+
+// AdminReleaseNativeProduct calls identity.v1.IdentityService.AdminReleaseNativeProduct.
+func (c *identityServiceClient) AdminReleaseNativeProduct(ctx context.Context, req *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error) {
+	return c.adminReleaseNativeProduct.CallUnary(ctx, req)
+}
+
+// AdminListNativeProducts calls identity.v1.IdentityService.AdminListNativeProducts.
+func (c *identityServiceClient) AdminListNativeProducts(ctx context.Context, req *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error) {
+	return c.adminListNativeProducts.CallUnary(ctx, req)
+}
+
+// AdminRotateProjectSAMLKey calls identity.v1.IdentityService.AdminRotateProjectSAMLKey.
+func (c *identityServiceClient) AdminRotateProjectSAMLKey(ctx context.Context, req *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error) {
+	return c.adminRotateProjectSAMLKey.CallUnary(ctx, req)
 }
 
 // AddProjectAuthDomain calls identity.v1.IdentityService.AddProjectAuthDomain.
@@ -6492,6 +6577,31 @@ type IdentityServiceHandler interface {
 	// AdminRevokeProjectCredentialRequest describes.
 	AdminRevokeProjectCredential(context.Context, *connect.Request[v1.AdminRevokeProjectCredentialRequest]) (*connect.Response[v1.AdminRevokeProjectCredentialResponse], error)
 	AdminAddProjectAuthDomain(context.Context, *connect.Request[v1.AdminAddProjectAuthDomainRequest]) (*connect.Response[v1.AdminAddProjectAuthDomainResponse], error)
+	// Claims a product selector for a project: a native client that sends the
+	// selector as the product of NativeOAuthLogin then signs in to that project.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
+	AdminClaimNativeProduct(context.Context, *connect.Request[v1.AdminClaimNativeProductRequest]) (*connect.Response[v1.AdminClaimNativeProductResponse], error)
+	// Releases a product selector the project holds, so native clients sending
+	// it route by project id again. NOT_FOUND when the project does not hold it.
+	AdminReleaseNativeProduct(context.Context, *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error)
+	// Lists the product selectors a project holds.
+	AdminListNativeProducts(context.Context, *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(context.Context, *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -8302,6 +8412,30 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("AdminAddProjectAuthDomain")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceAdminClaimNativeProductHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminClaimNativeProductProcedure,
+		svc.AdminClaimNativeProduct,
+		connect.WithSchema(identityServiceMethods.ByName("AdminClaimNativeProduct")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminReleaseNativeProductHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminReleaseNativeProductProcedure,
+		svc.AdminReleaseNativeProduct,
+		connect.WithSchema(identityServiceMethods.ByName("AdminReleaseNativeProduct")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListNativeProductsHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListNativeProductsProcedure,
+		svc.AdminListNativeProducts,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListNativeProducts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRotateProjectSAMLKeyHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRotateProjectSAMLKeyProcedure,
+		svc.AdminRotateProjectSAMLKey,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRotateProjectSAMLKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	identityServiceAddProjectAuthDomainHandler := connect.NewUnaryHandler(
 		IdentityServiceAddProjectAuthDomainProcedure,
 		svc.AddProjectAuthDomain,
@@ -9341,6 +9475,14 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceAdminRevokeProjectCredentialHandler.ServeHTTP(w, r)
 		case IdentityServiceAdminAddProjectAuthDomainProcedure:
 			identityServiceAdminAddProjectAuthDomainHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminClaimNativeProductProcedure:
+			identityServiceAdminClaimNativeProductHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminReleaseNativeProductProcedure:
+			identityServiceAdminReleaseNativeProductHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListNativeProductsProcedure:
+			identityServiceAdminListNativeProductsHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRotateProjectSAMLKeyProcedure:
+			identityServiceAdminRotateProjectSAMLKeyHandler.ServeHTTP(w, r)
 		case IdentityServiceAddProjectAuthDomainProcedure:
 			identityServiceAddProjectAuthDomainHandler.ServeHTTP(w, r)
 		case IdentityServiceVerifyProjectAuthDomainProcedure:
@@ -10260,6 +10402,22 @@ func (UnimplementedIdentityServiceHandler) AdminRevokeProjectCredential(context.
 
 func (UnimplementedIdentityServiceHandler) AdminAddProjectAuthDomain(context.Context, *connect.Request[v1.AdminAddProjectAuthDomainRequest]) (*connect.Response[v1.AdminAddProjectAuthDomainResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminAddProjectAuthDomain is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminClaimNativeProduct(context.Context, *connect.Request[v1.AdminClaimNativeProductRequest]) (*connect.Response[v1.AdminClaimNativeProductResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminClaimNativeProduct is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminReleaseNativeProduct(context.Context, *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminReleaseNativeProduct is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListNativeProducts(context.Context, *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListNativeProducts is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRotateProjectSAMLKey(context.Context, *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRotateProjectSAMLKey is not implemented"))
 }
 
 func (UnimplementedIdentityServiceHandler) AddProjectAuthDomain(context.Context, *connect.Request[v1.AddProjectAuthDomainRequest]) (*connect.Response[v1.AddProjectAuthDomainResponse], error) {

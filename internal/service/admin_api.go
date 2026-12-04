@@ -293,6 +293,12 @@ type ControlPlaneAdminService struct {
 	// servers (WithResourceServers); zero makes them
 	// ErrResourceServersUnmanaged.
 	resourceServers resourceServerOperator
+	// nativeProducts holds which project claimed each native product
+	// selector (WithNativeProducts); nil leaves those RPCs ErrUnimplemented.
+	nativeProducts NativeProductStore
+	// samlKeys generates and rotates projects' SAML signing keys
+	// (WithSAMLSigningKeys); nil leaves that RPC ErrUnimplemented.
+	samlKeys *SAMLSigningKeys
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess

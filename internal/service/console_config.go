@@ -125,7 +125,7 @@ var (
 	//     identities an operator vouches for.
 	//   - idv sends every person of the project through the host's identity
 	//     verification provider, which the host pays for.
-	//   - oauth, assurance and console are above the ceiling
+	//   - oauth, assurance, console and saml_idp are above the ceiling
 	//     (ownerSettingsCeiling).
 	defaultOwnerEditableSettings = []string{
 		"access", "accounts", "age_gate", "anonymous", "branding", "cooldowns", "cors", "guardian",
@@ -139,6 +139,7 @@ var (
 		"assurance": "it carries a service-account key",
 		"console":   "it decides what owners may do",
 		"oauth":     "it carries provider secrets and lends the deployment's own OAuth clients",
+		"saml_idp":  "it presents the project to service providers and holds the key it signs with",
 	}
 
 	// projectConfigSections are the top-level keys of a project's config.

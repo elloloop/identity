@@ -12,6 +12,7 @@ import (
 
 	"github.com/elloloop/identity/internal/service"
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
+	"github.com/elloloop/identity/pkg/samlidp"
 )
 
 // AuthExemptPaths lists URL paths that do not require a valid JWT.
@@ -113,6 +114,10 @@ var AuthExemptPaths = map[string]bool{
 	"/identity.v1.IdentityService/AdminCreateProjectCredential":      true,
 	"/identity.v1.IdentityService/AdminRevokeProjectCredential":      true,
 	"/identity.v1.IdentityService/AdminAddProjectAuthDomain":         true,
+	"/identity.v1.IdentityService/AdminClaimNativeProduct":           true,
+	"/identity.v1.IdentityService/AdminReleaseNativeProduct":         true,
+	"/identity.v1.IdentityService/AdminListNativeProducts":           true,
+	"/identity.v1.IdentityService/AdminRotateProjectSAMLKey":         true,
 	"/identity.v1.IdentityService/AddProjectAuthDomain":              true,
 	"/identity.v1.IdentityService/VerifyProjectAuthDomain":           true,
 	"/identity.v1.IdentityService/ListProjectAuthDomains":            true,
@@ -211,13 +216,8 @@ var AuthExemptPaths = map[string]bool{
 	"/healthz":                                             true,
 	// The SAML IdP metadata is a public document an SP fetches to import the
 	// IdP's signing certificate; no caller of it holds a JWT.
-	SAMLMetadataPath: true,
+	samlidp.MetadataPath: true,
 }
-
-// SAMLMetadataPath is the well-known path the SAML IdP serves its
-// EntityDescriptor XML on. SPs are configured with this URL to import the
-// IdP's signing certificate and SSO/SLO endpoints.
-const SAMLMetadataPath = "/saml/metadata"
 
 // oidcProviderPaths are the OpenID Connect provider's protocol endpoints
 // (ADR-0026). A relying party and a browser reach them with no identity

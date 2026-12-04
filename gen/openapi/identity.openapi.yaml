@@ -594,6 +594,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminAppointProjectOwnerResponse'
+  /identity.v1.IdentityService/AdminClaimNativeProduct:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminClaimNativeProduct
+      description: |-
+        Claims a product selector for a project: a native client that sends the
+         selector as the product of NativeOAuthLogin then signs in to that project.
+         Operator-only; no project setting claims a selector. NOT_FOUND for an
+         unknown project (checked first); INVALID_ARGUMENT for a selector of the
+         wrong shape or one that is another project's id in any case;
+         ALREADY_EXISTS when another project holds it. Idempotent for the project
+         that already holds it, and then it changes and records nothing.
+         PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+         tenant's.
+      operationId: identity.v1.IdentityService.AdminClaimNativeProduct
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminClaimNativeProductRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminClaimNativeProductResponse'
   /identity.v1.IdentityService/AdminCreateNonHumanIdentity:
     post:
       tags:
@@ -1449,6 +1494,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminGrantPlatformAdminResponse'
+  /identity.v1.IdentityService/AdminListNativeProducts:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminListNativeProducts
+      description: Lists the product selectors a project holds.
+      operationId: identity.v1.IdentityService.AdminListNativeProducts
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminListNativeProductsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminListNativeProductsResponse'
   /identity.v1.IdentityService/AdminListNonHumanIdentities:
     post:
       tags:
@@ -2047,6 +2128,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRegisterResourceServerResponse'
+  /identity.v1.IdentityService/AdminReleaseNativeProduct:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminReleaseNativeProduct
+      description: |-
+        Releases a product selector the project holds, so native clients sending
+         it route by project id again. NOT_FOUND when the project does not hold it.
+      operationId: identity.v1.IdentityService.AdminReleaseNativeProduct
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminReleaseNativeProductRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminReleaseNativeProductResponse'
   /identity.v1.IdentityService/AdminRemoveProjectMember:
     post:
       tags:
@@ -2367,6 +2486,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/identity.v1.AdminRotateOIDCClientSecretResponse'
+  /identity.v1.IdentityService/AdminRotateProjectSAMLKey:
+    post:
+      tags:
+        - identity.v1.IdentityService
+      summary: AdminRotateProjectSAMLKey
+      description: |-
+        Generates a project's own SAML signing key, replacing the one it has (the
+         first call makes its first), and publishes the replaced key's certificate
+         for the overlap the request names. Operator-only: the admin secret or a
+         platform admin, never a tenant_operator credential. The project signs
+         with it when saml_idp.key_source is project; the key is never returned.
+         FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+         drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+         INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+         unknown project. Audited as project_saml_key_rotated.
+      operationId: identity.v1.IdentityService.AdminRotateProjectSAMLKey
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/identity.v1.AdminRotateProjectSAMLKeyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/identity.v1.AdminRotateProjectSAMLKeyResponse'
   /identity.v1.IdentityService/AdminRotateProjectSCIMToken:
     post:
       tags:
@@ -11777,6 +11941,32 @@ components:
              mailer. When false the link reached nobody: appoint the address again.
       title: AdminAppointProjectOwnerResponse
       additionalProperties: false
+    identity.v1.AdminClaimNativeProductRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        product:
+          type: string
+          title: product
+          description: |-
+            product is the selector, case-insensitive and stored lower-cased: 1 to
+             128 letters, digits, ".", "_" and "-", starting with a letter or digit.
+             It must not be another project's id in any case, which a native client
+             may send in its place.
+      title: AdminClaimNativeProductRequest
+      additionalProperties: false
+      description: |-
+        AdminClaimNativeProductRequest claims a product selector for a project, so
+         that a native client sending product (the selector NativeOAuthLogin takes)
+         signs in to that project. A selector belongs to at most one project: it is
+         the operator's to assign, never a project's own setting, since a project
+         holding another's selector would receive that product's sign-ins.
+    identity.v1.AdminClaimNativeProductResponse:
+      type: object
+      title: AdminClaimNativeProductResponse
+      additionalProperties: false
     identity.v1.AdminCreateNonHumanIdentityRequest:
       type: object
       properties:
@@ -12235,6 +12425,25 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: AdminHelpRequest
       additionalProperties: false
+    identity.v1.AdminListNativeProductsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+      title: AdminListNativeProductsRequest
+      additionalProperties: false
+    identity.v1.AdminListNativeProductsResponse:
+      type: object
+      properties:
+        products:
+          type: array
+          items:
+            type: string
+          title: products
+          description: products are the project's claimed selectors, lower-cased, sorted.
+      title: AdminListNativeProductsResponse
+      additionalProperties: false
     identity.v1.AdminListNonHumanIdentitiesRequest:
       type: object
       properties:
@@ -12651,6 +12860,24 @@ components:
           description: secret is returned only here and by a rotation.
       title: AdminRegisterResourceServerResponse
       additionalProperties: false
+    identity.v1.AdminReleaseNativeProductRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        product:
+          type: string
+          title: product
+          description: |-
+            product is a selector the project holds, in the shape
+             AdminClaimNativeProductRequest.product describes (case-insensitive).
+      title: AdminReleaseNativeProductRequest
+      additionalProperties: false
+    identity.v1.AdminReleaseNativeProductResponse:
+      type: object
+      title: AdminReleaseNativeProductResponse
+      additionalProperties: false
     identity.v1.AdminRemoveProjectMemberRequest:
       type: object
       properties:
@@ -12825,6 +13052,64 @@ components:
           title: client_secret
           description: client_secret is the new secret, shown this once.
       title: AdminRotateOIDCClientSecretResponse
+      additionalProperties: false
+    identity.v1.AdminRotateProjectSAMLKeyRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        overlapSeconds:
+          type:
+            - integer
+            - string
+          title: overlap_seconds
+          format: int64
+          description: |-
+            overlap_seconds is how long the key this one replaces stays published in
+             the project's metadata, signing nothing, so service providers that have
+             not refreshed it keep trusting what they were sent. 0 is the default, 14
+             days; at most 90 days.
+        dropPrevious:
+          type: boolean
+          title: drop_previous
+          description: |-
+            drop_previous takes the replaced key out of the metadata at once, for a
+             key that must stop being trusted now. It ignores overlap_seconds, and is
+             the only way to rotate while an earlier rotation's overlap is running.
+      title: AdminRotateProjectSAMLKeyRequest
+      additionalProperties: false
+      description: |-
+        AdminRotateProjectSAMLKeyRequest gives a project a new SAML signing key. The
+         first rotation makes the project's first key. The key is generated for the
+         project, stored sealed like a project secret and published in that
+         project's metadata only; no call returns it.
+    identity.v1.AdminRotateProjectSAMLKeyResponse:
+      type: object
+      properties:
+        certificateSha256:
+          type: string
+          title: certificate_sha256
+          description: |-
+            certificate_sha256 is the new certificate's SHA-256 fingerprint in hex,
+             to compare with what a service provider imported.
+        notAfterMs:
+          type:
+            - integer
+            - string
+          title: not_after_ms
+          format: int64
+          description: not_after_ms is when the new certificate expires, in epoch milliseconds.
+        previousPublishedUntilMs:
+          type:
+            - integer
+            - string
+          title: previous_published_until_ms
+          format: int64
+          description: |-
+            previous_published_until_ms is when the replaced key stops being
+             published, in epoch milliseconds; 0 when there was none or it was dropped.
+      title: AdminRotateProjectSAMLKeyResponse
       additionalProperties: false
     identity.v1.AdminRotateProjectSCIMTokenRequest:
       type: object
@@ -17185,9 +17470,11 @@ components:
           description: |-
             Product/project selector (e.g. "acme" | "kids"), with the same
              semantics as the hosted hub's ?product= query. The server maps it to an
-             identity Project (see GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS) and scopes
-             token issuance to that project. An unknown/unresolvable product is
-             InvalidArgument.
+             identity Project, by the product selector the operator claimed for it
+             (AdminClaimNativeProduct: 1 to 128 letters, digits, ".", "_" and "-",
+             matched without regard to case) or else by treating it as the project's
+             id (matched exactly), and scopes token issuance to that project. An
+             unknown/unresolvable product is InvalidArgument.
         nonce:
           type: string
           title: nonce

@@ -238,11 +238,11 @@ func (s *AuthService) recordNativeRedemption(ctx context.Context, verified *oaut
 // resolveNativeProject maps a native client's product selector to the
 // ProjectScope token issuance is bound to. Resolution:
 //
-//  1. look the product up (case-insensitively) in
-//     GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS; if mapped, use the mapped project
-//     id, else treat the ORIGINAL (trimmed, case-preserved) product string AS
-//     a project id — project ids are case-sensitive, so the fallback must not
-//     lower-case;
+//  1. look the product up (case-insensitively) among the selectors the
+//     operator claimed for projects (AdminClaimNativeProduct); if claimed,
+//     use the claiming project's id, else treat the ORIGINAL (trimmed,
+//     case-preserved) product string AS a project id — project ids are
+//     case-sensitive, so the fallback must not lower-case;
 //  2. with a control plane (postgres), require that project to exist and be
 //     active (ProjectStore.GetProjectByID via ActiveProjectByID); an unknown
 //     project is InvalidArgument;
@@ -256,12 +256,18 @@ func (s *AuthService) resolveNativeProject(ctx context.Context, product string) 
 		return nil, fmt.Errorf("%w: missing product", ErrInvalidArgument)
 	}
 
-	// The map key is case-insensitive (keys are stored lower-cased), but the
+	// A claimed selector is case-insensitive (stored lower-cased), but the
 	// fallback project id is the verbatim product — a project id may be
 	// mixed-case, and lower-casing it would never match an upper-case id.
 	projectID := product
-	if mapped, ok := s.nativeProductProjects[strings.ToLower(product)]; ok {
-		projectID = mapped
+	if s.nativeProducts != nil {
+		claimedBy, claimed, err := s.nativeProducts.ProjectIDForNativeProduct(ctx, normalizeProductSlug(product))
+		if err != nil {
+			return nil, fmt.Errorf("resolve native product: %w", err)
+		}
+		if claimed {
+			projectID = claimedBy
+		}
 	}
 
 	if s.activeProjects != nil {

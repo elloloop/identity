@@ -46,6 +46,8 @@ const adoptionStepBranding = "host_default_sources.branding"
 // adoptionStepOAuth is the step of the OAuth providers' sources. The five
 // providers' settings share it: they are one area, adopted together.
 const adoptionStepOAuth = "host_default_sources_oauth"
+// adoptionStepSAMLIDP is the step of the SAML signing key's source.
+const adoptionStepSAMLIDP = "host_default_sources_saml_idp"
 
 // adoptionCutoffSuffix names, after a setting's AdoptionStep, the record of
 // when that setting's adoption first began.
@@ -111,6 +113,9 @@ type HostDefaults struct {
 	// value in that policy section other than the compiled default
 	// (HostConfiguresPolicy).
 	LoginPolicy, Sessions, Lifetimes, Cooldowns bool
+	// SAMLIDP: the host serves SAML and has a signing key of its own
+	// (GATEWAY_SAML_IDP_ENABLED and its key and certificate).
+	SAMLIDP bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.

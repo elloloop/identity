@@ -934,7 +934,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS",
 		Value:       func(c *Config) any { return c.NativeOAuthProductProjects },
 		Type:        SettingTypeString,
-		Description: "maps a native client's product selector to an identity project id, as comma-separated product=projectID pairs (e.g. \"acme=proj_abc,kids=proj_def\").",
+		Description: "is the product selectors an upgrade claims for projects, as comma-separated product=projectID pairs (e.g. \"acme=proj_abc,kids=proj_def\").",
 		Category:    "OAuth",
 	},
 	{
@@ -1687,6 +1687,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Rate limiting",
 	},
 	{
+		Name:        "GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP",
+		Value:       func(c *Config) any { return c.RateLimitSAMLMetadataPerIP },
+		Type:        SettingTypeInteger,
+		Default:     "120",
+		Description: "is the per-IP cap per window on the SAML metadata document, which anyone can fetch and which a project's own signing key makes more than a static read.",
+		Category:    "Rate limiting",
+	},
+	{
 		Name:        "GATEWAY_RATE_LIMIT_SCIM_PER_IP",
 		Value:       func(c *Config) any { return c.RateLimitSCIMPerIP },
 		Type:        SettingTypeInteger,
@@ -1759,19 +1767,11 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "JWT & tokens",
 	},
 	{
-		Name:        "GATEWAY_SAML_ENTITY_ID",
-		Value:       func(c *Config) any { return c.SAMLEntityID },
-		Type:        SettingTypeString,
-		Required:    true,
-		Description: "is the IdP entityID published in metadata (metadata URL).",
-		Category:    "SAML 2.0 IdP",
-	},
-	{
 		Name:        "GATEWAY_SAML_IDP_ENABLED",
 		Value:       func(c *Config) any { return c.SAMLIDPEnabled },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "turns on the SAML 2.0 IdP surface.",
+		Description: "lets projects serve a SAML 2.0 IdP: the host's capability gate.",
 		Category:    "SAML 2.0 IdP",
 	},
 	{
@@ -1779,7 +1779,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.SAMLSigningCert },
 		Type:        SettingTypeString,
 		Required:    true,
-		Description: "is the PEM-encoded X.509 certificate published in metadata.",
+		Description: "is the PEM-encoded X.509 certificate of the host's signing key, published in the metadata of the projects that sign with it.",
 		Category:    "SAML 2.0 IdP",
 	},
 	{
@@ -1787,22 +1787,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.SAMLSigningKey },
 		Type:        SettingTypeString,
 		Required:    true,
-		Description: "is the PEM-encoded RSA private key used to sign assertions.",
-		Category:    "SAML 2.0 IdP",
-	},
-	{
-		Name:        "GATEWAY_SAML_SLO_URL",
-		Value:       func(c *Config) any { return c.SAMLSLOURL },
-		Type:        SettingTypeString,
-		Description: "is the optional single-logout endpoint.",
-		Category:    "SAML 2.0 IdP",
-	},
-	{
-		Name:        "GATEWAY_SAML_SSO_URL",
-		Value:       func(c *Config) any { return c.SAMLSSOURL },
-		Type:        SettingTypeString,
-		Required:    true,
-		Description: "is the HTTP-POST/Redirect single sign-on endpoint.",
+		Description: "is the PEM-encoded RSA private key of the host's signing key, which signs for the default project and for projects assigned it.",
 		Category:    "SAML 2.0 IdP",
 	},
 	{
@@ -2517,6 +2502,7 @@ const (
 	EnvRateLimitPhonePerIp                               = "GATEWAY_RATE_LIMIT_PHONE_PER_IP"
 	EnvRateLimitQrPollPerIp                              = "GATEWAY_RATE_LIMIT_QR_POLL_PER_IP"
 	EnvRateLimitResetPerIp                               = "GATEWAY_RATE_LIMIT_RESET_PER_IP"
+	EnvRateLimitSamlMetadataPerIp                        = "GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP"
 	EnvRateLimitScimPerIp                                = "GATEWAY_RATE_LIMIT_SCIM_PER_IP"
 	EnvRateLimitSignupPerIp                              = "GATEWAY_RATE_LIMIT_SIGNUP_PER_IP"
 	EnvRateLimitUsernameTakenPerIp                       = "GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP"
@@ -2526,12 +2512,9 @@ const (
 	EnvRepoDriver                                        = "GATEWAY_REPO_DRIVER"
 	EnvRequireVerifiedAuthDomain                         = "GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN"
 	EnvRevocationMode                                    = "GATEWAY_REVOCATION_MODE"
-	EnvSamlEntityId                                      = "GATEWAY_SAML_ENTITY_ID"
 	EnvSamlIdpEnabled                                    = "GATEWAY_SAML_IDP_ENABLED"
 	EnvSamlSigningCert                                   = "GATEWAY_SAML_SIGNING_CERT"
 	EnvSamlSigningKey                                    = "GATEWAY_SAML_SIGNING_KEY"
-	EnvSamlSloUrl                                        = "GATEWAY_SAML_SLO_URL"
-	EnvSamlSsoUrl                                        = "GATEWAY_SAML_SSO_URL"
 	EnvScimBearerToken                                   = "GATEWAY_SCIM_BEARER_TOKEN"
 	EnvScimEnabled                                       = "GATEWAY_SCIM_ENABLED"
 	EnvScimProjectId                                     = "GATEWAY_SCIM_PROJECT_ID"
