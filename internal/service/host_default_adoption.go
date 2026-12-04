@@ -39,6 +39,10 @@ import (
 // name predates the other settings' steps.
 const adoptionStepName = "host_default_sources"
 
+// adoptionStepBranding is the record that the adoption of the email branding
+// finished.
+const adoptionStepBranding = "host_default_sources.branding"
+
 // adoptionStepOAuth is the step of the OAuth providers' sources. The five
 // providers' settings share it: they are one area, adopted together.
 const adoptionStepOAuth = "host_default_sources_oauth"
@@ -71,6 +75,11 @@ type HostDefaults struct {
 	// transport an embedder supplied), which every project sent through before
 	// email became each project's own.
 	Email bool
+	// Branding: the host has branding for its projects' emails, or an
+	// authenticator issuer, to use (GATEWAY_EMAIL_BRAND_*,
+	// GATEWAY_EMAIL_LIST_UNSUBSCRIBE, GATEWAY_TOTP_ISSUER), which every
+	// project's email carried before branding became the project's own.
+	Branding bool
 	// CORSOrigins: the host lists allowed origins (GATEWAY_ALLOWED_ORIGINS).
 	CORSOrigins bool
 	// Passkeys: the host chose a relying party (GATEWAY_PASSKEY_*).

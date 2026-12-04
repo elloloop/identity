@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/origin"
+	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/emailaddr"
 	"github.com/elloloop/identity/pkg/netguard"
 )
@@ -42,12 +44,12 @@ type ProjectConfig struct {
 	// to. See ProjectReturnURLsConfig.
 	ReturnURLs ProjectReturnURLsConfig `json:"return_urls"`
 
-	// Branding holds the project's transactional-email branding. Every field
-	// is optional; an unset field falls back to the global default
-	// (GATEWAY_EMAIL_BRAND_*, and GATEWAY_EMAIL_LINK_BASE_URL for the link
-	// base) and, when that too is unset, to today's byte-compatible output.
-	// This lets one server brand two products (e.g. a kids app and a B2B app)
-	// distinctly.
+	// Branding holds the project's own branding: how its emails look, who
+	// they come from, the legal pages they name and the issuer its
+	// authenticator apps show. Every field is optional. A field the project
+	// leaves empty is empty: it is never filled in from another project's or
+	// the server's value. This lets one server brand two products (e.g. a
+	// kids app and a B2B app) distinctly.
 	Branding ProjectBrandingConfig `json:"branding"`
 
 	// Passkey holds the project's WebAuthn relying-party identity: its own
@@ -404,31 +406,41 @@ func (c ProjectOAuthConfig) nativeAudiences(provider string) []string {
 	return nil
 }
 
-// ProjectBrandingConfig is the per-project transactional-email branding.
-// All fields are optional. ProductName/LogoURL/PrimaryColor/SupportEmail are
-// threaded into email template data; EmailFrom/EmailFromName build the SMTP
-// From header; SupportEmail also drives the Reply-To header; EmailLinkBaseURL
-// places the reset and verification links.
+// ProjectBrandingConfig is the branding of a project, or of one of its
+// products (products.<slug>.branding, which overrides the project's field by
+// field): what its emails look like, who they come from, where their links
+// lead, which legal pages they name and the issuer its authenticator apps
+// show. All fields are optional.
 type ProjectBrandingConfig struct {
+	// Source says where the fields below the project leaves empty come from:
+	// the project's own values only (IntegrationSourceProject, or none, the
+	// default) or, for each field the project leaves empty, the server's
+	// default for it (IntegrationSourceHostDefault, which the operator
+	// assigns, and owners may choose only where the host lets them). A
+	// project never shows the server's brand unless this says host_default.
+	// Read from the project's block only: a product's block refuses it.
+	Source string `json:"source"`
+
 	// ProductName is the human-facing product name shown in email bodies
-	// (e.g. "Acme Kids"). Empty falls back to the global default.
+	// (e.g. "Acme Kids").
 	ProductName string `json:"product_name"`
 
-	// EmailFrom is the bare From address for this project's mail
-	// (e.g. "no-reply@kids.example.com"). Empty falls back to the global
-	// default (GATEWAY_EMAIL_BRAND_FROM, else GATEWAY_SMTP_FROM).
+	// EmailFrom is the bare From address for the mail
+	// (e.g. "no-reply@kids.example.com"). Its domain must be one the project
+	// has verified (an auth domain, or a subdomain of one): a write that names
+	// any other is refused.
 	EmailFrom string `json:"email_from"`
 
 	// EmailFromName is the display name shown in the From header
-	// (e.g. "Acme Kids"). Empty falls back to the global default.
+	// (e.g. "Acme Kids").
 	EmailFromName string `json:"email_from_name"`
 
 	// LogoURL is an absolute https URL to the product logo, shown in HTML
-	// email. Empty omits the logo (today's behaviour).
+	// email. Empty omits the logo.
 	LogoURL string `json:"logo_url"`
 
 	// PrimaryColor is a CSS colour (e.g. "#1a73e8") used to tint branded
-	// HTML email. Empty falls back to the global default.
+	// HTML email.
 	PrimaryColor string `json:"primary_color"`
 
 	// SupportEmail is the address users can reply to / contact. When set it
@@ -436,16 +448,32 @@ type ProjectBrandingConfig struct {
 	// Reply-To.
 	SupportEmail string `json:"support_email"`
 
-	// EmailLinkBaseURL is the base URL of the pages that redeem this
-	// project's password-reset and email-verification links (e.g.
+	// ListUnsubscribe is the List-Unsubscribe header value of the mail: one or
+	// more <mailto:...> or <https://...> entries, comma separated. Empty omits
+	// the header.
+	ListUnsubscribe string `json:"list_unsubscribe"`
+
+	// TermsURL and PrivacyURL are the absolute https URLs of the terms of
+	// service and the privacy policy. Emails link to each that is set. Empty
+	// omits the link.
+	TermsURL   string `json:"terms_url"`
+	PrivacyURL string `json:"privacy_url"`
+
+	// EmailLinkBaseURL is the base URL of the pages that redeem
+	// password-reset and email-verification links (e.g.
 	// "https://signin.kids.example.com"): the links become
-	// <base>/reset-password?token=… and <base>/verify-email?token=…. Empty
+	// <base>/reset-password?token=... and <base>/verify-email?token=.... Empty
 	// falls back (in a product's block, to the project's base first) to the
 	// project console for the developer project, which redeems them there
-	// when the console is on; then to the global GATEWAY_EMAIL_LINK_BASE_URL,
-	// else /auth/… on the project's primary auth domain. It takes the same
-	// values as that variable.
+	// when the console is on, else /auth/... on the project's primary auth
+	// domain.
 	EmailLinkBaseURL string `json:"email_link_base_url"`
+
+	// TOTPIssuer is the issuer authenticator apps show beside the account
+	// (an otpauth issuer), for the product a request names (X-Product) or
+	// else the project. Empty uses the product name, else the neutral
+	// "Identity".
+	TOTPIssuer string `json:"totp_issuer"`
 }
 
 // ProjectPasskeyConfig is the per-project WebAuthn relying-party identity. A
@@ -748,7 +776,19 @@ func (o *ProjectOAuthOIDC) validate() error {
 	return nil
 }
 
+// source is the project's source for the server's branding defaults: none
+// when it chose none.
+func (b ProjectBrandingConfig) source() string {
+	if b.Source == "" {
+		return IntegrationSourceNone
+	}
+	return b.Source
+}
+
 func (b ProjectBrandingConfig) validate() error {
+	if err := validateIntegrationSource("branding.source", b.Source); err != nil {
+		return err
+	}
 	if b.EmailFrom != "" {
 		if _, err := mail.ParseAddress(b.EmailFrom); err != nil {
 			return fmt.Errorf("branding.email_from %q is not a valid address: %w", b.EmailFrom, err)
@@ -764,8 +804,44 @@ func (b ProjectBrandingConfig) validate() error {
 			return err
 		}
 	}
+	for _, page := range []struct{ field, value string }{
+		{"branding.terms_url", b.TermsURL},
+		{"branding.privacy_url", b.PrivacyURL},
+	} {
+		if err := validatePageURL(page.value, page.field); err != nil {
+			return err
+		}
+	}
+	if err := email.ValidateListUnsubscribe(b.ListUnsubscribe); err != nil {
+		return fmt.Errorf("branding.list_unsubscribe: %w", err)
+	}
 	if err := config.ValidateEmailedLinkURL(b.EmailLinkBaseURL); err != nil {
 		return fmt.Errorf("branding.email_link_base_url: %w", err)
+	}
+	if err := config.ValidateTOTPIssuer(b.TOTPIssuer); err != nil {
+		return fmt.Errorf("branding.totp_issuer: %w", err)
+	}
+	return nil
+}
+
+// maxPageURLLen bounds a legal page's URL (branding.terms_url, privacy_url).
+const maxPageURLLen = 2048
+
+// validatePageURL holds an optional URL a user is sent to, such as a terms
+// page, to an absolute https URL with no userinfo, no spaces and no control
+// characters. Empty is valid.
+func validatePageURL(raw, field string) error {
+	if raw == "" {
+		return nil
+	}
+	if len(raw) > maxPageURLLen {
+		return fmt.Errorf("%s must be at most %d bytes", field, maxPageURLLen)
+	}
+	if err := netguard.ValidateHTTPSURL(raw, field); err != nil {
+		return err
+	}
+	if u, err := url.Parse(raw); err != nil || u.User != nil || strings.ContainsFunc(raw, unicode.IsSpace) || strings.ContainsFunc(raw, unicode.IsControl) {
+		return fmt.Errorf("%s must not carry userinfo, spaces or control characters", field)
 	}
 	return nil
 }
@@ -1312,10 +1388,8 @@ type ProjectProductConfig struct {
 	MinimumAgeBand string `json:"minimum_age_band"`
 
 	// Branding overrides the project's branding block, field by field, on the
-	// password-reset and email-verification emails a request names this
-	// product for (their `product` field). An empty field falls back to the
-	// project's branding, then the global defaults (GATEWAY_EMAIL_BRAND_*,
-	// and GATEWAY_EMAIL_LINK_BASE_URL for the link base).
+	// emails a request names this product for (their `product` field). An
+	// empty field falls back to the project's branding.
 	Branding ProjectBrandingConfig `json:"branding"`
 }
 
@@ -1376,6 +1450,9 @@ func (p ProjectProductsConfig) validate() error {
 	for slug, product := range p {
 		if strings.TrimSpace(slug) == "" {
 			return errors.New("products: product slugs must not be empty")
+		}
+		if product.Branding.Source != "" {
+			return fmt.Errorf("products.%s.branding.source is the project's setting, not a product's", slug)
 		}
 		if err := product.Branding.validate(); err != nil {
 			return fmt.Errorf("products.%s.%w", slug, err)

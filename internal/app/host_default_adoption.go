@@ -40,6 +40,7 @@ func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDef
 		TemplateMessages:         senders.templates != nil || cfg.CapturesTemplateMessages(),
 		IDVRequired:              cfg.IDVRequired,
 		Email:                    senders.mailDelivers,
+		Branding:                 cfg.HasBrandingHostDefault(),
 		CORSOrigins:              cfg.AllowedOrigins != "",
 		Passkeys:                 cfg.PasskeyRelyingPartyChosen(),
 		AgeRules:                 cfg.AgeGateRequireDOB || cfg.MinorDataMinimization,

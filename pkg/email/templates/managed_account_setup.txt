@@ -10,3 +10,4 @@ This link works once and expires in {{.ExpiresIn}}. Your company admin sent your
 {{if .SupportEmail}}
 Need help? Contact {{.SupportEmail}}.
 {{end}}
+{{template "legal" .}}

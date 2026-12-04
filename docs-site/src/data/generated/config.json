@@ -405,6 +405,15 @@
     "anchor": "authentication"
   },
   {
+    "name": "GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the server's branding defaults for their project in the console (branding.source \"host_default\"): the email branding, the unsubscribe header and the authenticator issuer.",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
     "name": "GATEWAY_CONNECT_PORT",
     "type": "integer",
     "default": "80",
@@ -2515,7 +2524,7 @@
     "type": "string",
     "default": "Identity",
     "required": false,
-    "description": "is the issuer name shown in users' authenticator apps.",
+    "description": "is the issuer name shown in users' authenticator apps, for a project whose branding.source is \"host_default\" and that names none of its own.",
     "category": "TOTP / 2FA",
     "anchor": "totp-2fa"
   },

@@ -101,6 +101,17 @@ var integrationSourceSettings = append([]integrationSourceSetting{
 		AdoptionStep:   "host_default_sources.email",
 	},
 	{
+		Path:                       "branding.source",
+		Source:                     func(c ProjectConfig) string { return c.Branding.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.BrandingOwnersMayChooseHostDefault },
+		Setting:                    config.EnvBrandingOwnersMayChooseHostDefault,
+		// Every project's email carried the host's branding before it was
+		// the project's own.
+		InUse:          func(ProjectConfig) bool { return true },
+		HostHasDefault: func(h HostDefaults) bool { return h.Branding },
+		AdoptionStep:   adoptionStepBranding,
+	},
+	{
 		Path:                       "cors.source",
 		Source:                     func(c ProjectConfig) string { return c.CORS.Source },
 		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.CORSOwnersMayChooseHostDefault },

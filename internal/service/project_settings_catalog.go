@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/pkg/email"
 )
 
 // SettingKind is the JSON type of a project setting's value.
@@ -1014,8 +1015,21 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 
 	addOAuthSourceSettings(meta)
 	addConsoleSettings(meta)
-	addBrandingSettings(meta, "branding", "the server's")
-	addBrandingSettings(meta, "products.*.branding", "the project's branding, then the server's")
+	const (
+		emptyUnset        = "Empty leaves it unset."
+		emptyHostDefault  = "Empty leaves it unset, or takes the server's default when branding.source is host_default."
+		emptyProjectBrand = "Empty falls back to the project's branding."
+		sourceNotAProduct = "A project setting: a product's block refuses it."
+		sourceDescription = "Whether the server's branding defaults (the GATEWAY_EMAIL_BRAND_* values, GATEWAY_EMAIL_LIST_UNSUBSCRIBE and GATEWAY_TOTP_ISSUER) fill in the fields the project leaves empty. host_default: they do; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvBrandingOwnersMayChooseHostDefault + ". none or project (the default): the project shows only the branding it wrote itself, and nothing of the server's."
+	)
+	addBrandingSettings(meta, "branding", emptyHostDefault, emptyUnset)
+	addBrandingSettings(meta, "products.*.branding", emptyProjectBrand, emptyProjectBrand)
+	meta["branding.source"] = projectSettingMeta{
+		description:   sourceDescription,
+		allowedValues: integrationSources,
+		defaultJSON:   `"` + IntegrationSourceNone + `"`,
+	}
+	meta["products.*.branding.source"] = projectSettingMeta{description: sourceNotAProduct}
 	return meta
 }
 
@@ -1069,39 +1083,56 @@ func jsonList(values []string) string {
 	return string(encoded)
 }
 
-// addBrandingSettings describes a branding block's fields under prefix. The
-// project's block and each product's hold the same fields under the same
-// rules (ProjectBrandingConfig.validate) and differ only in what an empty
-// field falls back to, which fallback names.
-func addBrandingSettings(meta map[string]projectSettingMeta, prefix, fallback string) {
-	fallsBack := func(serverSetting string) string {
-		return " Empty falls back to " + fallback + " " + serverSetting + "."
-	}
+// addBrandingSettings describes the fields a product's branding block and the
+// project's share under prefix. Both are held to the same rules
+// (ProjectBrandingConfig.validate) and differ only in what an empty field
+// falls back to: hostFallback says it for the fields the server has a default
+// for, and unsetFallback for the others.
+func addBrandingSettings(meta map[string]projectSettingMeta, prefix, hostFallback, unsetFallback string) {
+	fallsBack := " " + hostFallback
+	unset := " " + unsetFallback
 	fields := map[string]projectSettingMeta{
 		"product_name": {
-			description: "The product name shown in the bodies of the emails sent." + fallsBack(config.EnvEmailBrandProductName),
+			description: "The product name shown in the bodies of the emails sent." + fallsBack,
 		},
 		"email_from": {
-			description: "The From address of the emails sent." + fallsBack(config.EnvEmailBrandFrom+", then "+config.EnvSmtpFrom),
+			description: "The From address of the emails sent. It must be a bare address on a domain the project has verified (an auth domain, or a subdomain of one); a write naming any other domain is refused." + fallsBack,
 			format:      SettingFormatEmail,
 		},
 		"email_from_name": {
-			description: "The display name shown beside the From address." + fallsBack(config.EnvEmailBrandFromName),
+			description: "The display name shown beside the From address." + fallsBack,
 		},
 		"logo_url": {
-			description: "The logo shown in HTML email." + fallsBack(config.EnvEmailBrandLogoUrl),
+			description: "The logo shown in HTML email." + fallsBack,
 			format:      SettingFormatHTTPSURL,
 		},
 		"primary_color": {
-			description: "A CSS colour, such as #1a73e8, that tints HTML email." + fallsBack(config.EnvEmailBrandPrimaryColor),
+			description: "A CSS colour, such as #1a73e8, that tints HTML email." + fallsBack,
 		},
 		"support_email": {
-			description: "The address people reply to: it is the Reply-To header and is shown in email footers." + fallsBack(config.EnvEmailBrandSupportEmail),
+			description: "The address people reply to: it is the Reply-To header and is shown in email footers." + fallsBack,
 			format:      SettingFormatEmail,
+		},
+		"list_unsubscribe": {
+			description: "The List-Unsubscribe header of the emails sent: up to three <mailto:address> or <https://...> entries, comma separated, in at most " + strconv.Itoa(email.MaxListUnsubscribeLen) + " bytes." + fallsBack,
+		},
+		"terms_url": {
+			description: "The terms of service the emails link to." + unset,
+			format:      SettingFormatHTTPSURL,
+			maxLength:   maxPageURLLen,
+		},
+		"privacy_url": {
+			description: "The privacy policy the emails link to." + unset,
+			format:      SettingFormatHTTPSURL,
+			maxLength:   maxPageURLLen,
+		},
+		"totp_issuer": {
+			description: "The issuer authenticator apps show beside the account, for the product a request names or else the project. Empty uses the product name, else Identity." + fallsBack,
+			maxLength:   config.MaxTOTPIssuerLen,
 		},
 		"email_link_base_url": {
 			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment." +
-				fallsBack(config.EnvEmailLinkBaseUrl) + " For the developer project's accounts the project console, which redeems their links itself, comes before the server's base.",
+				unset + " For the developer project's accounts the project console, which redeems their links itself, comes before the primary auth domain.",
 			format: SettingFormatHTTPSURL,
 		},
 	}
