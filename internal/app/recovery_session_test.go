@@ -36,6 +36,8 @@ func (recoveryProject) ResolveByHostname(context.Context, string) (*service.Reso
 		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		Access:         service.ProjectAccessConfig{Mode: service.AccessModeOpen},
 		RecoveryEmails: service.ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
+		Passkey:        service.ProjectPasskeyConfig{Source: service.IntegrationSourceHostDefault},
+		AgeGate:        service.ProjectAgeGateConfig{Source: service.IntegrationSourceHostDefault},
 	}, nil
 }
 

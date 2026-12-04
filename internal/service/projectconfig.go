@@ -52,10 +52,10 @@ type ProjectConfig struct {
 	// kids app and a B2B app) distinctly.
 	Branding ProjectBrandingConfig `json:"branding"`
 
-	// Passkey holds the project's WebAuthn relying-party identity. When set,
-	// it overrides the global GATEWAY_PASSKEY_* values for this project so a
-	// passkey registered under one product's domain validates under that
-	// product's RP-ID. Empty fields fall back to the global value.
+	// Passkey holds the project's WebAuthn relying-party identity: its own
+	// rp_id and origin, which must sit under one of its verified auth domains,
+	// or the server's GATEWAY_PASSKEY_* relying party where its source says
+	// host_default. A project with neither has no passkeys.
 	Passkey ProjectPasskeyConfig `json:"passkey"`
 
 	// Login holds the project-wide login-method defaults applied to users
@@ -168,13 +168,30 @@ type ProjectConfig struct {
 	Console ProjectConsoleConfig `json:"console"`
 }
 
-// ProjectAgeGateConfig may require DOB completion without changing sibling projects.
+// ProjectAgeGateConfig is what a project asks of its accounts' age. It changes
+// nothing for a sibling project: the server's own values reach a project only
+// where its Source says host_default.
 type ProjectAgeGateConfig struct {
+	// Source says whether the project also takes the server's
+	// GATEWAY_AGEGATE_REQUIRE_DOB and GATEWAY_MINOR_DATA_MINIMIZATION. Only
+	// host_default does; otherwise the two settings below are all there is.
+	Source string `json:"source"`
+	// RequireDOB makes every account give a date of birth.
 	RequireDOB bool `json:"require_dob"`
+	// MinorDataMinimization stops the project collecting optional personal
+	// data from accounts the age gate classifies as children.
+	MinorDataMinimization bool `json:"minor_data_minimization"`
 }
 
-// ProjectGuardianConfig may strengthen, but never weaken, the deployment policy.
+// ProjectGuardianConfig is what a guardian must prove before acting on a child
+// account. A project may strengthen the server's rule; only its host_default
+// source lets it share the server's looser one.
 type ProjectGuardianConfig struct {
+	// Source says whether the project takes the server's
+	// GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD, which lets a guardian with
+	// no password act on a child without proof. Only host_default does;
+	// otherwise a guardian with no password must prove a passkey.
+	Source string `json:"source"`
 	// RequireStepUp disallows the deployment-wide passwordless exception.
 	RequireStepUp bool `json:"require_step_up"`
 	// RequireAdultProfile requires an active human with a known adult age
@@ -459,22 +476,28 @@ type ProjectBrandingConfig struct {
 	TOTPIssuer string `json:"totp_issuer"`
 }
 
-// ProjectPasskeyConfig is the per-project WebAuthn relying-party identity. Once
-// GATEWAY_PASSKEY_RELYING_PARTIES is set, RPID and Origin no longer fall back:
-// a block missing either is refused at ceremony time (ADR-0020).
+// ProjectPasskeyConfig is the per-project WebAuthn relying-party identity. A
+// project's passkeys are registered under its own relying party, or under the
+// host's where its Source says host_default; with neither it has none. The
+// host's GATEWAY_PASSKEY_RELYING_PARTIES, which picks a relying party by
+// request host, is part of what host_default means (ADR-0020).
 type ProjectPasskeyConfig struct {
+	// Source says whose relying party the project's passkeys use: its own
+	// (RPID and Origin) or the host's (host_default).
+	Source string `json:"source"`
+
 	// RPID is the WebAuthn relying-party id (an effective domain, no scheme
-	// or port, e.g. "kids.example.com"). Empty falls back to the global
-	// GATEWAY_PASSKEY_RP_ID, unless GATEWAY_PASSKEY_RELYING_PARTIES is set.
+	// or port, e.g. "kids.example.com"). It is the host of one of the
+	// project's verified auth domains, or a registrable parent of one.
 	RPID string `json:"rp_id"`
 
-	// RPName is the human-facing relying-party name. Empty falls back to the
-	// global GATEWAY_PASSKEY_RP_NAME.
+	// RPName is the human-facing relying-party name. Empty uses RPID.
 	RPName string `json:"rp_name"`
 
 	// Origin is the expected WebAuthn origin (scheme+host(+port), e.g.
-	// "https://kids.example.com"). Empty falls back to the global
-	// GATEWAY_PASSKEY_ORIGIN, unless GATEWAY_PASSKEY_RELYING_PARTIES is set.
+	// "https://kids.example.com"). Its host is RPID or a subdomain of it, and
+	// is itself one of the project's verified auth domains or a subdomain of
+	// one.
 	Origin string `json:"origin"`
 }
 
@@ -514,6 +537,15 @@ func (c ProjectConfig) Validate() error {
 	}
 	if err := c.Jurisdictions.validate(); err != nil {
 		return err
+	}
+	for _, check := range []struct{ field, source string }{
+		{"age_gate.source", c.AgeGate.Source},
+		{"guardian.source", c.Guardian.Source},
+		{"cors.source", c.CORS.Source},
+	} {
+		if err := validateIntegrationSource(check.field, check.source); err != nil {
+			return err
+		}
 	}
 	if err := c.Accounts.validate(); err != nil {
 		return err
@@ -815,6 +847,9 @@ func validatePageURL(raw, field string) error {
 }
 
 func (p ProjectPasskeyConfig) validate() error {
+	if err := validateIntegrationSource("passkey.source", p.Source); err != nil {
+		return err
+	}
 	if p.RPID != "" {
 		// An RP-ID is a bare effective domain: no scheme, no port, no path.
 		if strings.ContainsAny(p.RPID, "/:") {
@@ -1496,6 +1531,13 @@ const minChildMaxAge = 0
 // configured threshold) falls to the STRICTEST configured ceiling, never to
 // the most permissive.
 type ProjectJurisdictionsConfig struct {
+	// Source says where an account's age bands come from when the project
+	// configures no thresholds of its own: the server's
+	// GATEWAY_AGEGATE_CHILD_MAX_AGE and GATEWAY_AGEGATE_ADULT_AGE
+	// (host_default), or the compiled-in pair, 12 and 18, which is what a
+	// project that chose nothing gets. Thresholds the project configures
+	// always apply in place of both.
+	Source string `json:"source"`
 	// Default names the threshold key applied to accounts with no stored
 	// market. When set it must be a key of Thresholds.
 	Default string `json:"default"`
@@ -1512,8 +1554,7 @@ func normalizeJurisdictionCode(raw string) string {
 }
 
 // configured reports whether the project declares any per-jurisdiction
-// thresholds at all. An unconfigured block means the deployment-wide env
-// thresholds apply, unchanged.
+// thresholds at all. An unconfigured block leaves the bands to Source.
 func (j ProjectJurisdictionsConfig) configured() bool {
 	return len(j.Thresholds) > 0
 }
@@ -1566,6 +1607,9 @@ func (j ProjectJurisdictionsConfig) strictest() (JurisdictionThresholds, bool) {
 // every entry satisfies the same invariant config.validateAgeGate enforces,
 // and a default must name a configured threshold.
 func (j ProjectJurisdictionsConfig) validate() error {
+	if err := validateIntegrationSource("jurisdictions.source", j.Source); err != nil {
+		return err
+	}
 	seen := make(map[string]struct{}, len(j.Thresholds))
 	for code, t := range j.Thresholds {
 		norm := normalizeJurisdictionCode(code)
@@ -1598,7 +1642,7 @@ func (j ProjectJurisdictionsConfig) validate() error {
 // normalized to the canonical code form, applied once at parse time so no
 // lookup has to re-normalize config on the auth path.
 func (j ProjectJurisdictionsConfig) canonicalized() ProjectJurisdictionsConfig {
-	out := ProjectJurisdictionsConfig{Default: normalizeJurisdictionCode(j.Default)}
+	out := ProjectJurisdictionsConfig{Source: j.Source, Default: normalizeJurisdictionCode(j.Default)}
 	if len(j.Thresholds) > 0 {
 		out.Thresholds = make(map[string]JurisdictionThresholds, len(j.Thresholds))
 		for code, t := range j.Thresholds {
@@ -1608,9 +1652,10 @@ func (j ProjectJurisdictionsConfig) canonicalized() ProjectJurisdictionsConfig {
 	return out
 }
 
-// ProjectCORSConfig is the per-project CORS policy. AllowedOrigins is layered
-// on top of the global GATEWAY_ALLOWED_ORIGINS floor: a browser origin is
-// accepted when either set admits it. Each entry must be a bare
+// ProjectCORSConfig is the per-project CORS policy. A browser origin is
+// admitted on a project's requests only if the project lists it in
+// AllowedOrigins, or if its Source says host_default and the server's
+// GATEWAY_ALLOWED_ORIGINS lists it. Each entry must be a bare
 // scheme+host(+port) origin (no path/query/fragment, lower-case http:// or
 // https:// scheme), an exact origin on an application's own scheme
 // (app://example-desktop) or a one-label wildcard pattern
@@ -1618,11 +1663,14 @@ func (j ProjectJurisdictionsConfig) canonicalized() ProjectJurisdictionsConfig {
 // refusing a bad entry on the admin write path and failing the project's own
 // allow-list closed at resolution.
 type ProjectCORSConfig struct {
+	// Source says whether the server's GATEWAY_ALLOWED_ORIGINS is admitted
+	// on the project's requests as well. Only host_default does.
+	Source         string   `json:"source"`
 	AllowedOrigins []string `json:"allowed_origins"`
 }
 
 // Allowlist validates the project's origins under the same rule as the global
-// GATEWAY_ALLOWED_ORIGINS floor (origin.ValidateAllowedOrigins in credentials
+// GATEWAY_ALLOWED_ORIGINS list (origin.ValidateAllowedOrigins in credentials
 // mode, since the CORS middleware always allows credentials) and returns the
 // allow-list the middleware matches against; the zero allow-list when none is
 // configured. It is deliberately not part of ProjectConfig.Validate: CORS is a

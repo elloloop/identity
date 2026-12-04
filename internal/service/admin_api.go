@@ -157,6 +157,7 @@ type AdminProjectAuthDomain struct {
 // instead register a domain UNVERIFIED and flip it only after a DNS-TXT
 // ownership proof.
 type ControlPlaneProjectStore interface {
+	ProjectAuthDomainReader
 	CreateProject(ctx context.Context, p *AdminProject) (string, error)
 	CreateProjectCredential(ctx context.Context, c *AdminProjectCredential) (string, error)
 	// RevokeProjectCredential marks the project's credential credentialID
@@ -608,7 +609,7 @@ func (s *ControlPlaneAdminService) VerifyProjectAuthDomain(ctx context.Context, 
 // never violated, even under concurrent promotions. Only a verified domain may
 // be promoted (an unverified target is ErrAuthDomainNotVerified); a hostname
 // the project does not own is ErrNotFound. The returned record reflects the
-// newly-promoted (now primary) host, which the resolver's primaryAuthHostname /
+// newly-promoted (now primary) host, which the resolver's authHostnames /
 // PrimaryAuthDomain then surfaces.
 func (s *ControlPlaneAdminService) SetPrimaryAuthDomain(ctx context.Context, caller OperatorCredentials, projectID, hostname string) (*AdminProjectAuthDomain, error) {
 	op, err := s.authorize(ctx, caller, operatorWrite)

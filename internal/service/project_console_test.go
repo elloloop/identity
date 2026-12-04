@@ -273,8 +273,22 @@ type fakeProjectSettings struct {
 	domains map[string][]*AdminProjectAuthDomain
 }
 
-func (f *fakeProjectSettings) ListAuthDomains(_ context.Context, projectID string) ([]*AdminProjectAuthDomain, error) {
-	return f.domains[projectID], nil
+// VerifiedAuthHostnames is the project's verified auth domains, lower-cased
+// (ProjectAuthDomainReader).
+func (f *fakeProjectSettings) VerifiedAuthHostnames(_ context.Context, projectID string) ([]string, error) {
+	var hostnames []string
+	for _, domain := range f.domains[projectID] {
+		if domain.VerifiedAtMs > 0 {
+			hostnames = append(hostnames, strings.ToLower(domain.Hostname))
+		}
+	}
+	return hostnames, nil
+}
+
+// AnotherProjectVerifiedUnder is false: no test here has a second project's
+// domains to collide with.
+func (f *fakeProjectSettings) AnotherProjectVerifiedUnder(context.Context, string, string) (bool, error) {
+	return false, nil
 }
 
 func newFakeProjectSettings() *fakeProjectSettings {
@@ -367,6 +381,7 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 		ServerConfig: &config.Config{DeveloperProjectID: testConsoleProject},
 		Members:      f.members,
 		Settings:     f.settings,
+		AuthDomains:  f.settings,
 		Projects:     f.projects,
 		Scopes:       f.projects,
 		Users:        f.users,

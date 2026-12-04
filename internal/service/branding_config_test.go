@@ -55,12 +55,11 @@ func TestProjectConfig_BrandingFieldsAreValidated(t *testing.T) {
 func TestCheckNewEmailFromDomains(t *testing.T) {
 	t.Parallel()
 	const project = "acme"
-	domains := &fakeAuthDomains{byProject: map[string][]*AdminProjectAuthDomain{
-		project: {
-			{Hostname: "Mail.Acme.Example", VerifiedAtMs: 1},
-			{Hostname: "pending.acme.example", VerifiedAtMs: 0},
-		},
-		"globex": {{Hostname: "globex.example", VerifiedAtMs: 1}},
+	// The reader returns the verified hostnames only: pending.acme.example,
+	// which the project has not proven it controls, is not among them.
+	domains := fakeAuthDomains{byProject: map[string][]string{
+		project:  {"mail.acme.example"},
+		"globex": {"globex.example"},
 	}}
 	from := func(address string) string { return `{"branding":{"email_from":"` + address + `"}}` }
 	for _, tc := range []struct {
@@ -99,19 +98,10 @@ func TestCheckNewEmailFromDomains(t *testing.T) {
 
 func TestCheckNewEmailFromDomains_NoAddressNoLookup(t *testing.T) {
 	t.Parallel()
-	domains := &fakeAuthDomains{err: errors.New("store down")}
+	domains := fakeAuthDomains{err: errors.New("store down")}
 	require.NoError(t, checkNewEmailFromDomains(context.Background(), domains, "acme", `{}`, `{"branding":{"product_name":"Acme"}}`))
 	require.Error(t, checkNewEmailFromDomains(context.Background(), domains, "acme", `{}`, `{"branding":{"email_from":"a@acme.example"}}`),
 		"a lookup that fails refuses the write")
-}
-
-type fakeAuthDomains struct {
-	byProject map[string][]*AdminProjectAuthDomain
-	err       error
-}
-
-func (f *fakeAuthDomains) ListAuthDomains(_ context.Context, projectID string) ([]*AdminProjectAuthDomain, error) {
-	return f.byProject[projectID], f.err
 }
 
 // The operator is held to the rule as an owner is: a From address on a domain

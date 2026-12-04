@@ -8,12 +8,6 @@ import (
 	"strings"
 )
 
-// AuthDomainLister reads a project's auth domains. *pgrepo.ProjectStore
-// satisfies it.
-type AuthDomainLister interface {
-	ListAuthDomains(ctx context.Context, projectID string) ([]*AdminProjectAuthDomain, error)
-}
-
 // checkNewEmailFromDomains refuses a branding.email_from, on the project or on
 // one of its products, that next names and current does not, unless it is a
 // bare address on a domain projectID has verified: an auth domain whose
@@ -24,7 +18,7 @@ type AuthDomainLister interface {
 // An address already stored is kept whatever rule it was written under, so a
 // config read and written back never fails on it, and a stored config that no
 // longer parses holds none, so every address written to repair it is checked.
-func checkNewEmailFromDomains(ctx context.Context, domains AuthDomainLister, projectID, current, next string) error {
+func checkNewEmailFromDomains(ctx context.Context, domains ProjectAuthDomainReader, projectID, current, next string) error {
 	stored := configEmailFroms(current)
 	var added []string
 	for _, from := range sortedEmailFroms(configEmailFroms(next)) {
@@ -35,9 +29,9 @@ func checkNewEmailFromDomains(ctx context.Context, domains AuthDomainLister, pro
 	if len(added) == 0 {
 		return nil
 	}
-	verified, err := verifiedAuthDomains(ctx, domains, projectID)
+	verified, err := domains.VerifiedAuthHostnames(ctx, projectID)
 	if err != nil {
-		return err
+		return fmt.Errorf("listing the project's verified auth domains: %w", err)
 	}
 	for _, from := range added {
 		if err := checkEmailFromDomain(from, verified); err != nil {
@@ -74,22 +68,6 @@ func sortedEmailFroms(froms map[string]bool) []string {
 	}
 	slices.Sort(sorted)
 	return sorted
-}
-
-// verifiedAuthDomains lists the hostnames of projectID's auth domains whose
-// ownership has been verified, lower-cased.
-func verifiedAuthDomains(ctx context.Context, domains AuthDomainLister, projectID string) ([]string, error) {
-	all, err := domains.ListAuthDomains(ctx, projectID)
-	if err != nil {
-		return nil, fmt.Errorf("listing the project's auth domains: %w", err)
-	}
-	var verified []string
-	for _, domain := range all {
-		if domain.VerifiedAtMs > 0 {
-			verified = append(verified, strings.ToLower(domain.Hostname))
-		}
-	}
-	return verified, nil
 }
 
 // checkEmailFromDomain accepts from when it is a bare address whose domain is

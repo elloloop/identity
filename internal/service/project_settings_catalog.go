@@ -376,20 +376,24 @@ type projectSettingKeyMeta struct {
 	allowedValues []string
 }
 
+// sourceTail ends the description of a source setting for a value the server
+// configures.
+const sourceTail = " A project never uses the server's value unless this says host_default."
+
 // projectSectionDescriptions says what each top-level key of config_json
 // governs.
 //
 // #nosec G101 -- config section names ("passkey" among them) and prose about
 // them, not credentials.
 var projectSectionDescriptions = map[string]string{
-	"guardian":             "What a guardian must prove before acting on a child account. It can tighten the server's rules, never loosen them.",
-	"age_gate":             "Whether accounts must give a date of birth.",
+	"guardian":             "What a guardian must prove before acting on a child account. A project can tighten the server's rule, and loosen it only by taking the server's default.",
+	"age_gate":             "Whether accounts must give a date of birth, and whether the project collects less personal data from children.",
 	"email_delivery":       "Whether the project sends email at all.",
 	"idv":                  "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
-	"cors":                 "The browser origins that may call the project's API.",
+	"cors":                 "The browser origins that may call the project's API. An origin one project allows is never allowed on another.",
 	"return_urls":          "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
 	"branding":             "How the project's emails are branded and where their links lead.",
-	"passkey":              "The WebAuthn relying party the project's passkeys are registered under.",
+	"passkey":              "The WebAuthn relying party the project's passkeys are registered under. A project with none of its own, and not the server's, has no passkeys.",
 	"login":                "The sign-in methods open to users no tenant's login policy governs.",
 	"oauth":                "The OAuth sign-in providers the project offers: its own clients, or the server's where the operator assigned them (source host_default), and their clients on particular callback hosts.",
 	"access":               "Who may sign up and sign in. A project with no access mode admits no one.",
@@ -432,14 +436,25 @@ var projectSettingKeyMetadata = map[string]projectSettingKeyMeta{
 // projectSettingMetadata describes every leaf of ProjectConfig, by its path.
 func projectSettingMetadata() map[string]projectSettingMeta {
 	meta := map[string]projectSettingMeta{
+		"guardian.source": {
+			description:   "Whether the project takes the server's GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD, which lets a guardian who has no password act on a child account without proof. host_default takes it: the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: a guardian with no password must prove a passkey." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"guardian.require_step_up": {
-			description: "Makes a guardian who has no password prove a passkey before acting on a child account, even where the server lets such guardians through (GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD).",
+			description: "Makes a guardian who has no password prove a passkey before acting on a child account, even where the project has taken the server's rule that lets such guardians through.",
 		},
 		"guardian.require_adult_profile": {
 			description: "Lets only an active human whose date of birth shows an adult act as a guardian.",
 		},
+		"age_gate.source": {
+			description:   "Whether the project also takes the server's GATEWAY_AGEGATE_REQUIRE_DOB and GATEWAY_MINOR_DATA_MINIMIZATION. host_default takes them: the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: only the two settings below apply." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"age_gate.require_dob": {
-			description: "Makes every account give a date of birth before it gets a session, whether or not the server asks for one (GATEWAY_AGEGATE_REQUIRE_DOB).",
+			description: "Makes every account give a date of birth before it gets a session. It needs the server's age gate on (GATEWAY_AGEGATE_ENABLED).",
+		},
+		"age_gate.minor_data_minimization": {
+			description: "Stops the project collecting optional personal data, such as a phone number, recovery email or avatar, from accounts the age gate classifies as children. It needs the server's age gate on (GATEWAY_AGEGATE_ENABLED).",
 		},
 		"email_delivery.disabled": {
 			description: "Stops the project sending any email, whatever its source. Every flow that would send one is refused.",
@@ -475,6 +490,10 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceProject + `"`,
 		},
+		"cors.source": {
+			description:   "Whether the server's GATEWAY_ALLOWED_ORIGINS may call the project's API as well. host_default allows them: the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: only allowed_origins may." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"return_urls.source": {
 			description:   "Where the project's return URLs come from. project: return_urls.allowed, which it requires. host_default: the server's " + config.EnvOauthAllowedReturnUrls + ", if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvOauthReturnUrlsOwnersMayChooseHostDefault + ". none: no return URL is allowed, so the hosted OAuth flow, magic links and emailed links with a return_to are refused. Empty is none, except in the host's own projects (the default, developer and staff projects), which take host_default. No other project returns to the server's URLs unless this says host_default.",
 			allowedValues: integrationSources,
@@ -485,18 +504,22 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			format:      SettingFormatHTTPSURL,
 		},
 		"cors.allowed_origins": {
-			description: "Browser origins that may call the project's API with credentials, on top of the server's GATEWAY_ALLOWED_ORIGINS. Each is an exact http(s) origin, an exact origin on an application's own scheme such as app://example-desktop, or a one-label wildcard such as https://*.previews.example.com.",
+			description: "Browser origins that may call the project's API with credentials. Each is an exact http(s) origin, an exact origin on an application's own scheme such as app://example-desktop, or a one-label wildcard such as https://*.previews.example.com.",
 			format:      SettingFormatOrigin,
 		},
 
+		"passkey.source": {
+			description:   "Whose relying party the project's passkeys are registered under. host_default: the server's (GATEWAY_PASSKEY_RP_ID and GATEWAY_PASSKEY_ORIGIN, or GATEWAY_PASSKEY_RELYING_PARTIES); the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: the project's own rp_id and origin, and a project with neither has no passkeys." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"passkey.rp_id": {
-			description: "The WebAuthn relying-party id passkeys are registered under: a domain with no scheme, port or path, such as example.com. Empty falls back to GATEWAY_PASSKEY_RP_ID, unless GATEWAY_PASSKEY_RELYING_PARTIES is in use.",
+			description: "The project's own WebAuthn relying-party id: a domain with no scheme, port or path, such as example.com. It is the host of one of the project's verified auth domains or a registrable parent of one, so the project registers passkeys only under a domain it has proven it controls. It goes with origin, and not with source host_default.",
 		},
 		"passkey.rp_name": {
-			description: "The relying-party name a browser shows when a passkey is made. Empty falls back to GATEWAY_PASSKEY_RP_NAME.",
+			description: "The relying-party name a browser shows when a passkey is made. Empty uses rp_id; under source host_default, the server's GATEWAY_PASSKEY_RP_NAME.",
 		},
 		"passkey.origin": {
-			description: "The origin passkey ceremonies must come from, such as https://app.example.com. Empty falls back to GATEWAY_PASSKEY_ORIGIN, unless GATEWAY_PASSKEY_RELYING_PARTIES is in use.",
+			description: "The origin passkey ceremonies must come from, such as https://app.example.com: https, on rp_id or a subdomain of it, and on one of the project's verified auth domains or a subdomain of one. It goes with rp_id, and not with source host_default.",
 			format:      SettingFormatURL,
 		},
 
@@ -697,6 +720,10 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "Lets clients sign in anonymously, with an account that has no credential.",
 		},
 
+		"jurisdictions.source": {
+			description:   "Where an account's age bands come from when the project sets no thresholds. host_default: the server's GATEWAY_AGEGATE_CHILD_MAX_AGE and GATEWAY_AGEGATE_ADULT_AGE; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT. Anything else: a child is 12 or under and an adult 18 or over. Thresholds the project sets always apply instead." + sourceTail,
+			allowedValues: integrationSources,
+		},
 		"jurisdictions.default": {
 			description: "The market whose thresholds apply to an account with no market of its own. It names a key of jurisdictions.thresholds.",
 		},
