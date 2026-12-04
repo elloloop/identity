@@ -61,7 +61,13 @@ func isOAuthProviderKey(key string) bool {
 // before storage. An EMPTY secret on a write keeps the currently-stored secret,
 // so non-secret fields can be edited without re-sending it.
 type ProjectOAuthProviderInput struct {
-	Provider        string
+	Provider string
+	// Source is whose client signs the project's users in: project, host_default
+	// or none (IntegrationSource*). Empty is the project's own client when the
+	// block configures one. host_default is the operator's to assign. Prompt is
+	// the OAuth prompt to ask for (oauthPrompts), Google and Microsoft only.
+	Source          string
+	Prompt          string
 	ClientID        string
 	ClientSecret    string
 	NativeAudiences []string
@@ -94,6 +100,8 @@ type ProjectOAuthProviderInput struct {
 // secret material. No ciphertext or plaintext ever appears here.
 type ProjectOAuthProviderView struct {
 	Provider        string
+	Source          string
+	Prompt          string
 	ClientID        string
 	HasClientSecret bool
 	NativeAudiences []string
@@ -178,6 +186,7 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Cont
 	s.audit.Log(ctx, audit.EventProjectOAuthProviderSet, audit.WithSuccess(true), audit.WithDetails(map[string]any{
 		"project_id": projectID,
 		"provider":   provider,
+		"source":     view.Source,
 	}))
 	return view, nil
 }
@@ -632,6 +641,10 @@ func encodeOAuthSubtree(top, oauthSub map[string]json.RawMessage) (string, error
 // stored for that provider (decoded from existingRaw); every other field is
 // fully replaced by the input, since a Set replaces the whole provider block.
 func (s *ControlPlaneAdminService) buildProvider(provider string, in *ProjectOAuthProviderInput, existingRaw json.RawMessage) (any, error) {
+	if in.Prompt != "" && provider != oauthProviderGoogle && provider != oauthProviderMicrosoft {
+		return nil, fmt.Errorf("%w: oauth.%s does not support prompt; it applies to google and microsoft", ErrInvalidArgument, provider)
+	}
+	source := strings.TrimSpace(in.Source)
 	switch provider {
 	case oauthProviderGoogle:
 		keep := ""
@@ -646,6 +659,8 @@ func (s *ControlPlaneAdminService) buildProvider(provider string, in *ProjectOAu
 			return nil, err
 		}
 		return &ProjectOAuthGoogle{
+			Source:           source,
+			Prompt:           strings.TrimSpace(in.Prompt),
 			ClientID:         strings.TrimSpace(in.ClientID),
 			ClientSecretEnc:  enc,
 			AuthorizationURL: strings.TrimSpace(in.GoogleAuthorizationURL),
@@ -667,6 +682,8 @@ func (s *ControlPlaneAdminService) buildProvider(provider string, in *ProjectOAu
 			return nil, err
 		}
 		return &ProjectOAuthMicrosoft{
+			Source:          source,
+			Prompt:          strings.TrimSpace(in.Prompt),
 			ClientID:        strings.TrimSpace(in.ClientID),
 			ClientSecretEnc: enc,
 			TenantID:        strings.TrimSpace(in.MicrosoftTenantID),
@@ -687,6 +704,7 @@ func (s *ControlPlaneAdminService) buildProvider(provider string, in *ProjectOAu
 			return nil, err
 		}
 		return &ProjectOAuthApple{
+			Source:          source,
 			ClientID:        strings.TrimSpace(in.ClientID),
 			TeamID:          strings.TrimSpace(in.AppleTeamID),
 			KeyID:           strings.TrimSpace(in.AppleKeyID),
@@ -712,6 +730,7 @@ func (s *ControlPlaneAdminService) buildProvider(provider string, in *ProjectOAu
 			return nil, err
 		}
 		return &ProjectOAuthGitHub{
+			Source:           source,
 			ClientID:         strings.TrimSpace(in.ClientID),
 			ClientSecretEnc:  enc,
 			AuthorizationURL: strings.TrimSpace(in.GitHubAuthorizationURL),
@@ -738,6 +757,7 @@ func (s *ControlPlaneAdminService) buildProvider(provider string, in *ProjectOAu
 			return nil, err
 		}
 		return &ProjectOAuthOIDC{
+			Source:          source,
 			ClientID:        strings.TrimSpace(in.ClientID),
 			ClientSecretEnc: enc,
 			Issuer:          strings.TrimSpace(in.OIDCIssuer),
@@ -825,6 +845,7 @@ func providerView(provider string, prov any) *ProjectOAuthProviderView {
 	v := &ProjectOAuthProviderView{Provider: provider}
 	switch p := prov.(type) {
 	case *ProjectOAuthGoogle:
+		v.Source, v.Prompt = p.Source, p.Prompt
 		v.ClientID = p.ClientID
 		v.HasClientSecret = p.ClientSecretEnc != ""
 		v.NativeAudiences = p.NativeAudiences
@@ -833,6 +854,7 @@ func providerView(provider string, prov any) *ProjectOAuthProviderView {
 		v.GoogleJWKSURL = p.JWKSURL
 		v.GoogleIssuer = p.Issuer
 	case *ProjectOAuthMicrosoft:
+		v.Source, v.Prompt = p.Source, p.Prompt
 		v.ClientID = p.ClientID
 		v.HasClientSecret = p.ClientSecretEnc != ""
 		v.NativeAudiences = p.NativeAudiences
@@ -840,12 +862,14 @@ func providerView(provider string, prov any) *ProjectOAuthProviderView {
 		v.MicrosoftIssuerFormat = p.IssuerFormat
 		v.MicrosoftAllowedTenants = p.AllowedTenants
 	case *ProjectOAuthApple:
+		v.Source = p.Source
 		v.ClientID = p.ClientID
 		v.HasPrivateKey = p.PrivateKeyEnc != ""
 		v.NativeAudiences = p.NativeAudiences
 		v.AppleTeamID = p.TeamID
 		v.AppleKeyID = p.KeyID
 	case *ProjectOAuthGitHub:
+		v.Source = p.Source
 		v.ClientID = p.ClientID
 		v.HasClientSecret = p.ClientSecretEnc != ""
 		v.GitHubAuthorizationURL = p.AuthorizationURL
@@ -853,6 +877,7 @@ func providerView(provider string, prov any) *ProjectOAuthProviderView {
 		v.GitHubUserURL = p.UserURL
 		v.GitHubUserMailURL = p.UserMailURL
 	case *ProjectOAuthOIDC:
+		v.Source = p.Source
 		v.ClientID = p.ClientID
 		v.HasClientSecret = p.ClientSecretEnc != ""
 		v.OIDCIssuer = p.Issuer

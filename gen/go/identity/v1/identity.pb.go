@@ -21869,7 +21869,7 @@ type GetProjectSettingsResponse struct {
 	// its members may edit: the sections the developer project's
 	// console.owner_editable_settings lists, which unless it says otherwise
 	// are access, age_gate, anonymous, cors, guardian, jurisdictions, login,
-	// recovery_emails, tenants and accounts. Of accounts only the fields
+	// recovery_emails, return_urls, tenants and accounts. Of accounts only the fields
 	// email_signup and username_signup are ever theirs, and oauth, assurance
 	// and console never are. They are the settings as the server reads them,
 	// under their canonical names: a field at its default is absent, and so
@@ -25214,8 +25214,25 @@ type ProjectOAuthProviderConfig struct {
 	GithubTokenUrl         string `protobuf:"bytes,21,opt,name=github_token_url,json=githubTokenUrl,proto3" json:"github_token_url,omitempty"`
 	GithubUserUrl          string `protobuf:"bytes,22,opt,name=github_user_url,json=githubUserUrl,proto3" json:"github_user_url,omitempty"`
 	GithubUserMailUrl      string `protobuf:"bytes,23,opt,name=github_user_mail_url,json=githubUserMailUrl,proto3" json:"github_user_mail_url,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// source says whose client signs the project's users in through this
+	// provider: "project" (the client in this block, which must be complete;
+	// Google, Microsoft and Apple also take native_audiences alone, for native
+	// sign-in only),
+	// "host_default" (the server's own client for the provider, shared with every
+	// project that chose it: the operator assigns it, and the block then needs no
+	// client of its own) or "none" (the provider is off for the project, native
+	// sign-in included). Empty is the project's own client when the block
+	// configures one, and otherwise none, except for the default project, which
+	// is the server's own and uses the server's client. A project never uses the
+	// server's client unless its source says host_default.
+	Source string `protobuf:"bytes,24,opt,name=source,proto3" json:"source,omitempty"`
+	// prompt is the OAuth `prompt` to ask the provider to show this project's
+	// users: "select_account", "login" or "consent". Google and Microsoft only;
+	// any other provider refuses it. Empty sends none for the project's own
+	// client and the server's GATEWAY_OAUTH_PROMPT for the server's.
+	Prompt        string `protobuf:"bytes,25,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProjectOAuthProviderConfig) Reset() {
@@ -25405,6 +25422,20 @@ func (x *ProjectOAuthProviderConfig) GetGithubUserUrl() string {
 func (x *ProjectOAuthProviderConfig) GetGithubUserMailUrl() string {
 	if x != nil {
 		return x.GithubUserMailUrl
+	}
+	return ""
+}
+
+func (x *ProjectOAuthProviderConfig) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *ProjectOAuthProviderConfig) GetPrompt() string {
+	if x != nil {
+		return x.Prompt
 	}
 	return ""
 }
@@ -36478,7 +36509,7 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12!\n" +
 	"\fadmission_id\x18\x03 \x01(\tR\vadmissionId\"\"\n" +
-	" AdminRemoveProjectMemberResponse\"\xed\a\n" +
+	" AdminRemoveProjectMemberResponse\"\x9d\b\n" +
 	"\x1aProjectOAuthProviderConfig\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1b\n" +
 	"\tclient_id\x18\x02 \x01(\tR\bclientId\x12#\n" +
@@ -36506,7 +36537,9 @@ const file_identity_v1_identity_proto_rawDesc = "" +
 	"\x18github_authorization_url\x18\x14 \x01(\tR\x16githubAuthorizationUrl\x12(\n" +
 	"\x10github_token_url\x18\x15 \x01(\tR\x0egithubTokenUrl\x12&\n" +
 	"\x0fgithub_user_url\x18\x16 \x01(\tR\rgithubUserUrl\x12/\n" +
-	"\x14github_user_mail_url\x18\x17 \x01(\tR\x11githubUserMailUrl\"\x85\x01\n" +
+	"\x14github_user_mail_url\x18\x17 \x01(\tR\x11githubUserMailUrl\x12\x16\n" +
+	"\x06source\x18\x18 \x01(\tR\x06source\x12\x16\n" +
+	"\x06prompt\x18\x19 \x01(\tR\x06prompt\"\x85\x01\n" +
 	"#AdminSetProjectOAuthProviderRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12?\n" +

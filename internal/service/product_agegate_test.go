@@ -58,11 +58,9 @@ func newProductAgeSvc(t *testing.T) (*AuthService, *fakeRepo, *recordingTranspor
 	t.Helper()
 	svc, repo, rec := newAuthSvcWithMailer(t)
 	enableAgeGate(t, svc, false)
-	// The mailer-backed constructor wires no OAuth registry and no magic-link
-	// return allowlist; both are needed here because one service drives every
-	// issuing path, OAuth and magic-link included.
-	svc.oauthResolver = newOAuthResolver(svc.cfg.DefaultProjectID, defaultTestOAuthRegistry(), svc.cfg.OAuthHubSharing, zap.NewNop())
-	svc.returnAllow = mustReturnAllowlist(t, "https://app.test/")
+	// The mailer-backed constructor wires no OAuth registry; one is needed
+	// here because one service drives every issuing path, OAuth included.
+	svc.oauthResolver = newOAuthResolver(svc.cfg, defaultTestOAuthRegistry(), zap.NewNop())
 	return svc, repo, rec
 }
 
@@ -280,6 +278,7 @@ func productAgeIssuingPaths() []productAgePath {
 			t.Helper()
 			svc, repo, rec := newProductAgeSvc(t)
 			seedUserAged(t, repo, "user@example.com", dobMs)
+			ctx = withReturnURLs(ctx, t, "https://app.test/")
 			require.NoError(t, svc.RequestMagicLink(ctx, "user@example.com", "https://app.test/cb"))
 			require.Len(t, rec.Sent(), 1)
 			token := extractTokenFromLink(t, rec.Sent()[0].Text)

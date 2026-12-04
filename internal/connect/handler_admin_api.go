@@ -562,6 +562,8 @@ func oauthProviderInputFromProto(c *identitypb.ProjectOAuthProviderConfig) *serv
 	}
 	return &service.ProjectOAuthProviderInput{
 		Provider:                c.Provider,
+		Source:                  c.Source,
+		Prompt:                  c.Prompt,
 		ClientID:                c.ClientId,
 		ClientSecret:            c.ClientSecret,
 		NativeAudiences:         c.NativeAudiences,
@@ -594,6 +596,8 @@ func oauthProviderViewToProto(v *service.ProjectOAuthProviderView) *identitypb.P
 	}
 	return &identitypb.ProjectOAuthProviderConfig{
 		Provider:                v.Provider,
+		Source:                  v.Source,
+		Prompt:                  v.Prompt,
 		ClientId:                v.ClientID,
 		HasClientSecret:         v.HasClientSecret,
 		NativeAudiences:         v.NativeAudiences,

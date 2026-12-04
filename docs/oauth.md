@@ -67,7 +67,26 @@ provider. The key may not be `google`, `microsoft`, `github`, or `apple`.
 ### Configuration
 
 The hosted flow is **off by default**. Enable it by allowlisting the app
-URLs identity may redirect users back to:
+URLs identity may redirect users back to. Each project has its own list,
+`return_urls` in its config, and another project's URLs are never accepted
+in its flows:
+
+```json
+{"return_urls": {"source": "project", "allowed": ["https://app.example.com/", "https://admin.example.com/auth"]}}
+```
+
+`source` is `project` (the `allowed` list), `host_default` (the server's
+list below) or `none`, the default: no return URL, so the hosted flow and
+links that return to an app are refused for the project. An `allowed` entry
+follows the rules below and is refused when it is written if it could admit
+nothing, or uses `http` for anything but a loopback host.
+
+The server's list is the host's default. The host's own projects (the
+default, developer and staff projects) use it while their `source` is unset,
+and every other project only when its `source` is
+`host_default`; only the operator assigns that, unless
+`GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT` lets owners
+choose it:
 
 ```
 GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com/,https://admin.example.com/auth
@@ -90,8 +109,11 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com/,https://admin.example
 - A malformed entry without `*` (not an absolute http(s) URL, or with a query
   or fragment) admits nothing and is logged at startup as
   `oauth_allowed_return_url_ignored`.
-- **Empty disables the hosted flow** — `GET /oauth/start/*` and
-  `GET/POST /oauth/callback/*` return `404`, and only the headless RPCs work.
+- **The routes are served only where a list can exist**: when the server's
+  list is set or the server has a control plane. Otherwise
+  `GET /oauth/start/*` and `GET/POST /oauth/callback/*` return `404`, and
+  only the headless RPCs work. A request whose project has no list is
+  refused with `400`.
 
 The active allowlist, patterns included, is logged at startup
 (`oauth_hosted_flow_enabled` / `oauth_hosted_flow_disabled`).
@@ -112,9 +134,13 @@ tokens cleared, provider session intact) could not switch accounts.
 - Upgrade note: because the default is on, existing deployments show the
   account chooser on Google/Microsoft login after upgrading unless the
   variable is set empty.
-- Scope: applies to the env-configured (default-project) Google and
-  Microsoft providers. Per-project providers configured via `config_json`
-  and the generic OIDC provider are not affected by this variable.
+- Scope: this variable is the host's default, sent through the server's own
+  clients: the default project's, and those of projects whose source is
+  `host_default`. A project sets its own with `oauth.google.prompt` or
+  `oauth.microsoft.prompt` (`select_account`, `login` or `consent`), which
+  replaces the host's for that project's users, through the host's client and
+  its own alike. A project's own client sends no prompt unless it sets one.
+  The generic OIDC provider is not affected.
 
 ### Single redirect URI per provider
 
@@ -223,16 +249,49 @@ The account codes are given only for the account the provider proved, so
 they say nothing about any other account. The redirect carries no
 description; the reason is logged as `hosted_oauth_callback_failed`.
 
-### Central-hub routing for non-default projects (`GATEWAY_OAUTH_HUB_SHARING`)
+### Whose client a project uses (`source`)
 
-By default a non-default project must configure its **own** providers in
-`config_json` and originate the hosted flow from its **own** auth-domain
-host — strict per-project isolation (ADR-0010). `GATEWAY_OAUTH_HUB_SHARING=true`
-opts a deployment into the Firebase/Auth0 model instead: any project may
-route the hosted flow through the default project's host (the "central
-hub") and, when it has no provider of its own, **borrow the default
-project's provider client** — one registered redirect URI and one client
-id serve every project (ADR-0011).
+Projects share nothing by default (ADR-0010, ADR-0027). The server's
+`GATEWAY_OAUTH_*` providers are the **host's** providers: the default project
+uses them, and another project uses one only when its own `source` for that
+provider says so. Each provider block in `config_json.oauth` takes a `source`:
+
+| `source` | The project's users sign in through |
+| --- | --- |
+| `project` | the client in the block, which must be complete. A block with no `source` and a client is the same. Google, Microsoft and Apple also accept `native_audiences` alone: native sign-in only, with the hosted flow unavailable. |
+| `host_default` | the server's own client for that provider, shared with every project that chose it: one registered redirect URI and one client id serve them all (ADR-0011). The block needs no client of its own. |
+| `none` | nothing: the provider is off for the project, native sign-in included. This is also what a non-default project with no block for the provider has. |
+
+```json
+"oauth": { "google": { "source": "host_default", "prompt": "select_account" },
+           "github": { "source": "none" } }
+```
+
+- **Only the operator assigns `host_default`** (`AdminSetProjectOAuthProvider`,
+  or a whole-config write by the operator). The `oauth` section is above what
+  project owners can edit, so no server setting lets owners choose it, unlike
+  the WhatsApp sender's `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`.
+  A source is chosen per provider: `host_default` for Google says nothing
+  about GitHub.
+- The host's own projects (the default, developer and staff projects) take the
+  host's provider with no block for it and nothing stored, as every setting
+  with a source does; they can say `none` too.
+- A `host_default` provider the host has no client for is unavailable.
+- A custom-keyed env OIDC provider (`GATEWAY_OAUTH_OIDC_PROVIDER_KEY`) is
+  reached by other projects through `oauth.oidc.source` only when its key is
+  `oidc`; a project cannot name another key.
+- **Trust caveat**: the provider consent screen shows the shared client's
+  branding, and its quota is the host's. Assign it only to projects whose
+  operator accepts that. Nothing is assigned by default.
+- `GATEWAY_OAUTH_HUB_SHARING` no longer exists as a switch. The upgrade read it
+  once to give each project that was borrowing the host's providers its
+  `host_default` (see the upgrade guide); a server that still has it on, after
+  that upgrade is recorded, ignores it and logs a warning.
+
+### Central-hub routing for non-default projects
+
+A project whose source is `host_default` runs the hosted flow through the
+default project's host (the "central hub"):
 
 ```
 https://auth.example.com/oauth/start/google?return_to=<app-url>&project_key=<pk>
@@ -251,11 +310,9 @@ https://auth.example.com/oauth/start/google?return_to=<app-url>&project_key=<pk>
 - The user and one-time code are created **in the routed project**, and
   `RedeemOAuthCode` is called with that project's `X-Project-Key` as
   usual.
-- A project's own `config_json` providers always win over the hub's;
-  borrowing applies only to providers the project did not configure.
-- **Trust caveat**: only enable hub sharing when every project belongs to
-  the same operator as the hub — the provider consent screen shows the
-  shared client's branding for all of them. It is off by default.
+- A provider whose source is `project` always uses the project's own client,
+  never the hub's; the hub's client is used only for the providers whose source
+  is `host_default`.
 
 ### A client per auth host (host clients)
 
@@ -290,7 +347,8 @@ itself or borrows from the hub.
   the start used.
 - **An override swaps the client and nothing else.** The provider is still
   the one the precedence above selects: the project's own, the env provider
-  for the default project, or the hub's under `GATEWAY_OAUTH_HUB_SHARING`.
+  for the default project, or the host's where the project's source is
+  `host_default`.
   Endpoints, Microsoft tenant settings, native audiences and Apple's team id,
   key id and private key come from it. Apple's override is a Services ID of
   the same team; the others are a client id and secret.
@@ -355,7 +413,7 @@ is still enforced server-side on every login attempt.)
   additionally requires `GATEWAY_PASSWORD_SIGNUP_ENABLED`.
 - **Provider buttons** render for exactly the providers a login attempt
   through that project would resolve — its own `config_json.oauth` providers,
-  plus the hub's under `GATEWAY_OAUTH_HUB_SHARING` — and only when the hosted
+  plus the host's where its source is `host_default` — and only when the hosted
   flow is enabled and the page was opened with a `return_to`. Each button
   starts the flow on the origin its provider client is registered for: own
   providers on the project's auth-domain, borrowed (hub-shared) providers on
@@ -445,6 +503,12 @@ A sign-in that starts on one host this server serves and returns to the code
 page on another is not refused at `/oauth/start`. The page there still shows
 a code only if its own host's entry names it, the code is bound and the state
 is hex.
+
+The page is also its project's own: it reads the list of the project the
+host's verified auth domain resolves to, or the default project's where no
+project's domain does. A request whose project a `project_key` in the address
+chose is answered 404, so no project can turn the page on for a host it does
+not serve, the central hub's included.
 
 **What the page shows.** Where it is enabled, the page shows only a code
 minted for a sign-in that sent a `code_challenge`. A code it shows is useless

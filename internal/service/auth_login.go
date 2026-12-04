@@ -114,7 +114,7 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	if !s.cfg.PasswordSignupEnabled {
 		return nil, ErrSignupDisabled
 	}
-	link, err := s.checkEmailLinkParams(linkParams)
+	link, err := s.checkEmailLinkParams(ctx, linkParams)
 	if err != nil {
 		return nil, err
 	}
@@ -809,7 +809,7 @@ func (s *AuthService) BeginOAuthLogin(
 		return nil, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
 	authorizationURL, err := authorizer.AuthorizationURL(
-		ctx,
+		withPrompt(ctx, provider),
 		redirectURI,
 		state,
 		oauth.CodeChallengeS256(codeVerifier),

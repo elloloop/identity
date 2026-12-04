@@ -52,7 +52,7 @@ type integrationSourceSetting struct {
 	// owners choose the host default for this integration.
 	OwnersMayChooseHostDefault func(*config.Config) bool
 	// Setting is the server setting behind OwnersMayChooseHostDefault, named
-	// in the refusal.
+	// in the refusal. Empty where owners can never choose the host default.
 	Setting string
 	// InUse reports whether a project already uses the integration, so that
 	// the upgrade that introduced sources leaves it working (AdoptHostDefaults).
@@ -67,7 +67,7 @@ type integrationSourceSetting struct {
 	AdoptionStep string
 }
 
-var integrationSourceSettings = []integrationSourceSetting{
+var integrationSourceSettings = append([]integrationSourceSetting{
 	{
 		Path:                       "phone.whatsapp.source",
 		Source:                     func(c ProjectConfig) string { return c.Phone.WhatsApp.Source },
@@ -100,6 +100,44 @@ var integrationSourceSettings = []integrationSourceSetting{
 		HostHasDefault: func(h HostDefaults) bool { return h.Email },
 		AdoptionStep:   "host_default_sources.email",
 	},
+	{
+		Path:                       "return_urls.source",
+		Source:                     func(c ProjectConfig) string { return c.ReturnURLs.Source },
+		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.OAuthReturnURLsOwnersMayChooseHostDefault },
+		Setting:                    config.EnvOauthReturnUrlsOwnersMayChooseHostDefault,
+		// Every project's sign-ins returned to the host's list before the
+		// list became the project's own.
+		InUse:          func(ProjectConfig) bool { return true },
+		HostHasDefault: func(h HostDefaults) bool { return h.ReturnURLs },
+		AdoptionStep:   "host_default_sources.return_urls",
+	},
+}, oauthSourceSettings()...)
+
+// oauthSourceSettings are the OAuth providers' source settings: one per
+// built-in provider, in the one adoption step of the area. The section is
+// above the owner ceiling (ownerSettingsCeiling), so owners can never choose
+// the host's provider: only the operator assigns it.
+func oauthSourceSettings() []integrationSourceSetting {
+	settings := make([]integrationSourceSetting, 0, len(oauthProviderKeys))
+	for _, provider := range oauthProviderKeys {
+		settings = append(settings, integrationSourceSetting{
+			Path: "oauth." + provider + ".source",
+			Source: func(c ProjectConfig) string {
+				block, _ := c.OAuth.provider(provider)
+				return declaredSource(block)
+			},
+			OwnersMayChooseHostDefault: func(*config.Config) bool { return false },
+			// A project with no block of its own for the provider uses the
+			// host's, where the host shares it.
+			InUse: func(c ProjectConfig) bool {
+				_, own := c.OAuth.provider(provider)
+				return !own
+			},
+			HostHasDefault: func(h HostDefaults) bool { return slices.Contains(h.OAuthHubProviders, provider) },
+			AdoptionStep:   adoptionStepOAuth,
+		})
+	}
+	return settings
 }
 
 // sourceForProject is the source a project's setting resolves to, and the one
@@ -164,6 +202,9 @@ func refuseUnpermittedHostDefaults(project *MemberProject, current, next Project
 		}
 		if cfg != nil && setting.OwnersMayChooseHostDefault(cfg) {
 			continue
+		}
+		if setting.Setting == "" {
+			return fmt.Errorf("%w: %s %q is the operator's to assign", ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault)
 		}
 		return fmt.Errorf("%w: %s %q is the operator's to assign unless the server sets %s",
 			ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault, setting.Setting)

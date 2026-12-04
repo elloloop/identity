@@ -143,7 +143,7 @@ func (s *AuthService) BeginHostedOAuth(
 	// the single callback URL can recover provider + verifier + return_to
 	// tamper-proof without any server-side per-request storage.
 	authorizationURL, err := authorizer.AuthorizationURL(
-		ctx,
+		withPrompt(ctx, provider),
 		redirectURI,
 		stateToken,
 		oauth.CodeChallengeS256(codeVerifier),

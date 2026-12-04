@@ -14,8 +14,9 @@ import (
 )
 
 // Before ADR-0027 every project that listed a delivery channel used the
-// host's sender for it, and every project was held to the host's identity
-// verification requirement. Projects now start with no source, so an upgrade
+// host's sender for it, every project was held to the host's identity
+// verification requirement, and every project's sign-ins returned to the
+// host's return URLs. Projects now start with no source, so an upgrade
 // that did nothing would stop what projects already rely on. The adoption of
 // each source setting runs once, at the first boot of a server that has the
 // setting (its AdoptionStep), and gives each such project the host default it
@@ -37,6 +38,10 @@ import (
 // the message channel's sender finished: the first setting adopted, whose
 // name predates the other settings' steps.
 const adoptionStepName = "host_default_sources"
+
+// adoptionStepOAuth is the step of the OAuth providers' sources. The five
+// providers' settings share it: they are one area, adopted together.
+const adoptionStepOAuth = "host_default_sources_oauth"
 
 // adoptionCutoffSuffix names, after a setting's AdoptionStep, the record of
 // when that setting's adoption first began.
@@ -66,6 +71,15 @@ type HostDefaults struct {
 	// transport an embedder supplied), which every project sent through before
 	// email became each project's own.
 	Email bool
+	// OAuthHubProviders are the host's OAuth providers that every project
+	// without a provider of its own was using, because the host had hub
+	// sharing on (GATEWAY_OAUTH_HUB_SHARING). Empty when it did not, which is
+	// the default: then no project was using the host's providers.
+	OAuthHubProviders []string
+	// ReturnURLs: the host has a return-URL allowlist
+	// (GATEWAY_OAUTH_ALLOWED_RETURN_URLS), which every project's sign-ins
+	// returned to before the list became each project's own.
+	ReturnURLs bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.
@@ -209,8 +223,29 @@ func (a *HostDefaultAdoption) pendingSettings(ctx context.Context) (pendingAdopt
 	return pending, nil
 }
 
-// errUnparseableConfig is a project config the adoption cannot read.
-var errUnparseableConfig = errors.New("the stored project config does not parse")
+// errUnparseableConfig is a project config the adoption cannot read, or whose
+// adopted form would not validate: it is never written.
+var errUnparseableConfig = errors.New("the stored project config does not parse or validate")
+
+// ErrOAuthHubSharingWithoutProjects refuses the boot of a server that has
+// GATEWAY_OAUTH_HUB_SHARING on but no control plane: there are no projects to
+// share with, so the setting never meant anything there.
+var ErrOAuthHubSharingWithoutProjects = errors.New("GATEWAY_OAUTH_HUB_SHARING is on but this server has no control plane, " +
+	"so there are no projects to share the host's OAuth providers with; remove the setting")
+
+// OAuthHubSharingSpent reports whether the adoption of the OAuth providers'
+// sources was already recorded. The setting GATEWAY_OAUTH_HUB_SHARING is read by
+// that one upgrade, so once it is recorded the setting is ignored: the other
+// replicas of a rolling upgrade, which boot after the first one recorded it,
+// must start, not crash-loop. Ignoring it is safe, since it could only widen
+// sharing and each project's sharing is now in its own config.
+func OAuthHubSharingSpent(ctx context.Context, steps UpgradeStepStore) (bool, error) {
+	_, done, err := steps.UpgradeStepDoneAt(ctx, adoptionStepOAuth)
+	if err != nil {
+		return false, fmt.Errorf("reading the OAuth sources upgrade step: %w", err)
+	}
+	return done, nil
+}
 
 // auditSkipped records, for a project the adoption could not read, that it
 // was left as it is. The event names the project and the reason, never the
@@ -300,6 +335,10 @@ func adoptHostDefaults(configJSON string, host HostDefaults, settings []integrat
 	encoded, err := json.Marshal(root)
 	if err != nil {
 		return "", nil, fmt.Errorf("project config: %w", err)
+	}
+	// What is written is what a config write would accept.
+	if err := validateProjectConfigJSON(string(encoded)); err != nil {
+		return "", nil, fmt.Errorf("adopted project config: %w", err)
 	}
 	return string(encoded), adopted, nil
 }

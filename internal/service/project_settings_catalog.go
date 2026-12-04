@@ -386,10 +386,11 @@ var projectSectionDescriptions = map[string]string{
 	"email_delivery":       "Whether the project sends email at all.",
 	"idv":                  "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
 	"cors":                 "The browser origins that may call the project's API.",
+	"return_urls":          "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
 	"branding":             "How the project's emails are branded and where their links lead.",
 	"passkey":              "The WebAuthn relying party the project's passkeys are registered under.",
 	"login":                "The sign-in methods open to users no tenant's login policy governs.",
-	"oauth":                "The project's own OAuth sign-in providers, and their clients on particular callback hosts.",
+	"oauth":                "The OAuth sign-in providers the project offers: its own clients, or the server's where the operator assigned them (source host_default), and their clients on particular callback hosts.",
 	"access":               "Who may sign up and sign in. A project with no access mode admits no one.",
 	"products":             "Per-product age limits and email branding, for the products that share the project's accounts.",
 	"assurance":            "The mobile apps whose hardware attestations the project accepts.",
@@ -469,9 +470,18 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "Makes the project's people have an approved identity verification before they get a session. In force when idv.required_source is project or empty.",
 		},
 		"idv.required_source": {
-			description:   "Where the requirement comes from. project: idv.required. host_default: the server's " + config.EnvIdvRequired + "; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvIdvOwnersMayChooseHostDefault + ". none: no requirement. Empty is project, except in the host's own projects (the default, developer and staff projects) with idv.required unset, which take host_default. No other project is held to the server's requirement unless this says host_default.",
+			description:   "Where the requirement comes from. project: idv.required. host_default: the server's " + config.EnvIdvRequired + "; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvIdvOwnersMayChooseHostDefault + ". none: no requirement. Empty is project, except in the host's own projects (the default, developer and staff projects) with idv.required unset, which take host_default. An owner of one of those projects who may edit idv can therefore lift the server's requirement for it by storing none or project here. No other project is held to the server's requirement unless this says host_default.",
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceProject + `"`,
+		},
+		"return_urls.source": {
+			description:   "Where the project's return URLs come from. project: return_urls.allowed, which it requires. host_default: the server's " + config.EnvOauthAllowedReturnUrls + ", if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvOauthReturnUrlsOwnersMayChooseHostDefault + ". none: no return URL is allowed, so the hosted OAuth flow, magic links and emailed links with a return_to are refused. Empty is none, except in the host's own projects (the default, developer and staff projects), which take host_default. No other project returns to the server's URLs unless this says host_default.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
+		"return_urls.allowed": {
+			description: "The app URLs the project's sign-ins may return to. Each is an exact https origin, an https path prefix such as https://app.example.com/auth (which admits that path and the paths under it), or a one-label wildcard origin such as https://*.previews.example.com, optionally with a path prefix. http is taken for a loopback host only, and no entry carries userinfo, a query or a fragment. Read with source project. Another project's return URLs are never accepted in this project's flows.",
+			format:      SettingFormatHTTPSURL,
 		},
 		"cors.allowed_origins": {
 			description: "Browser origins that may call the project's API with credentials, on top of the server's GATEWAY_ALLOWED_ORIGINS. Each is an exact http(s) origin, an exact origin on an application's own scheme such as app://example-desktop, or a one-label wildcard such as https://*.previews.example.com.",
@@ -496,6 +506,10 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "Makes those users pass a second factor after a password, an emailed code or an OAuth sign-in.",
 		},
 
+		"oauth.google.prompt": {
+			description:   "The OAuth prompt the project asks google to show its users: select_account always shows the account chooser, login makes them sign in again, consent shows the consent screen again. Empty sends none for the project's own client and the server's GATEWAY_OAUTH_PROMPT for the server's.",
+			allowedValues: oauthPrompts,
+		},
 		"oauth.google.client_id": {
 			description: "The Google OAuth client id of the hosted sign-in flow.",
 		},
@@ -522,6 +536,10 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description: "The client ids accepted as the audience of a Google ID token from a native app: the web client id and each iOS or Android one. Empty turns native Google sign-in off for the project.",
 		},
 
+		"oauth.microsoft.prompt": {
+			description:   "The OAuth prompt the project asks microsoft to show its users: select_account always shows the account chooser, login makes them sign in again, consent shows the consent screen again. Empty sends none for the project's own client and the server's GATEWAY_OAUTH_PROMPT for the server's.",
+			allowedValues: oauthPrompts,
+		},
 		"oauth.microsoft.client_id": {
 			description: "The Microsoft (Entra ID) OAuth client id of the hosted sign-in flow.",
 		},
@@ -952,7 +970,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			maxLength:   maxPhoneMessageTemplateLen,
 		},
 		"phone.whatsapp.source": {
-			description:   "Whose WhatsApp number the message channel sends from. project: the project's own number (phone_number_id) and access token, both required. host_default: the server's own sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT. none: the message channel is refused. Empty is none, except in the host's own projects (the default, developer and staff projects) when they list the message channel, which take host_default. No other project uses the server's sender unless this says host_default.",
+			description:   "Whose WhatsApp number the message channel sends from. project: the project's own number (phone_number_id) and access token, both required. host_default: the server's own sender, if the server has one; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvTemplatemsgOwnersMayChooseHostDefault + ". none: the message channel is refused. Empty is none, except in the host's own projects (the default, developer and staff projects) when they list the message channel, which take host_default. No other project uses the server's sender unless this says host_default.",
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceNone + `"`,
 		},
@@ -967,6 +985,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		meta[secret.ConfigPath()] = projectSettingMeta{description: secret.Description, setByRPC: rpcSetProjectSecret}
 	}
 
+	addOAuthSourceSettings(meta)
 	addConsoleSettings(meta)
 	addBrandingSettings(meta, "branding", "the server's")
 	addBrandingSettings(meta, "products.*.branding", "the project's branding, then the server's")

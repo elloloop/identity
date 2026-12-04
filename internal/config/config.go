@@ -734,13 +734,17 @@ type Config struct {
 	// is always ensured).
 	OIDCScopes string
 
-	// OAuthAllowedReturnURLs is the comma-separated allowlist of app URLs
-	// (exact origins, path prefixes, or one-label wildcard origins such as
-	// https://*.previews.example.app) the hosted OAuth flow may redirect back
-	// to (the `return_to` param of GET /oauth/start/{provider}). A return_to
-	// must match the configured origin and, for path entries, the configured
-	// path or one of its descendants. Validation is fail-closed: a return_to
-	// that matches no entry is rejected with 400.
+	// OAuthAllowedReturnURLs is the host's default return-URL allowlist: the
+	// app URLs (exact origins, path prefixes, or one-label wildcard origins
+	// such as https://*.previews.example.app) the hosted OAuth flow, magic
+	// links and emailed links may send a browser back to (the return_to of
+	// GET /oauth/start/{provider} and of the link requests). Each project has
+	// its own list (return_urls in its config); this one is used only by the
+	// host's own projects (the default, developer and staff projects) while
+	// their return_urls.source is unset, and by the projects whose
+	// return_urls.source is host_default. A return_to must match an entry's
+	// origin and, for path entries, its path or one of its descendants. Validation is fail-closed: a return_to that matches no
+	// entry is rejected with 400.
 	//
 	// A wildcard entry, https://*.parent.example (optionally with a path
 	// prefix), matches exactly one DNS label, and the scheme (https only), parent and
@@ -754,26 +758,41 @@ type Config struct {
 	// names it exactly, on each scheme and host it should show codes on; an
 	// origin, prefix or wildcard entry that covers it does not enable it.
 	//
-	// Empty disables the hosted flow entirely — GET /oauth/start,
-	// GET/POST /oauth/callback and GET /auth/code return 404. The headless BeginOAuthLogin / OAuthLogin
-	// RPCs are unaffected. Driven by GATEWAY_OAUTH_ALLOWED_RETURN_URLS.
+	// The hosted flow's routes (GET /oauth/start, GET/POST /oauth/callback
+	// and GET /auth/code) are served when this is set or the server has a
+	// control plane, and refuse a request whose project allows no return URL.
+	// With neither they return 404. The headless BeginOAuthLogin /
+	// OAuthLogin RPCs are unaffected. Driven by
+	// GATEWAY_OAUTH_ALLOWED_RETURN_URLS.
 	OAuthAllowedReturnURLs string
+	// OAuthReturnURLsOwnersMayChooseHostDefault lets a project's owners and
+	// admins choose the host's return URLs above for their project in the
+	// console (return_urls.source "host_default"). False, the default,
+	// leaves that choice to the operator: a project's owners may set its
+	// source to "project" or "none" and no more, so a project's sign-ins
+	// never return to the host's apps unless the host says they may.
+	OAuthReturnURLsOwnersMayChooseHostDefault bool
 
-	// OAuthHubSharing lets a non-default project with no OAuth provider of its
-	// own borrow the default project's env-configured providers when routing
-	// hosted OAuth through the central hub (the Firebase/Auth0 model: one
-	// provider client + one registered redirect URI serve every project).
-	// It is a deployment-level opt-in because it is only safe when all
-	// projects belong to the same trust domain as the hub — the provider
-	// consent screen shows the shared client's branding. A project's own
-	// config_json.oauth providers always take precedence (ADR-0011). Driven
-	// by GATEWAY_OAUTH_HUB_SHARING; defaults false (strict ADR-0010
-	// isolation).
+	// OAuthHubSharing says that, before sources existed, a non-default project
+	// with no OAuth provider of its own borrowed the default project's
+	// env-configured providers through the central hub (ADR-0011). Whether a
+	// project uses the host's provider is now the project's own source for it
+	// (config_json oauth.<provider>.source, host_default), which only the
+	// operator assigns. This setting is read once, by the upgrade that
+	// introduced sources, to give each project the host providers it was
+	// borrowing; after that upgrade is recorded the server ignores it and
+	// logs a warning, so a stale setting is not mistaken for a switch that
+	// still shares anything. Driven by GATEWAY_OAUTH_HUB_SHARING; defaults
+	// false.
 	OAuthHubSharing bool
 
-	// OAuthPrompt is the OAuth `prompt` parameter forwarded to providers that
-	// support it (Google, Microsoft) on the hosted authorization request.
-	// Defaults to "select_account" so a signed-in user is always offered the
+	// OAuthPrompt is the host's default OAuth `prompt` parameter, forwarded
+	// to providers that support it (Google, Microsoft) on the hosted
+	// authorization request made through the server's own clients: those of
+	// the default project and of projects whose source is host_default. A
+	// project's own prompt setting (oauth.<provider>.prompt) takes its place
+	// for that project, and a project's own client sends none unless its
+	// prompt says so. Defaults to "select_account" so a signed-in user is always offered the
 	// account chooser — without it the provider silently reuses its existing
 	// SSO session, so after signing out of an app (whose local tokens were
 	// cleared but whose provider session persists) the user cannot switch to a
@@ -2044,9 +2063,10 @@ func loadFromEnv() *Config {
 		OIDCClientSecret: envStr("GATEWAY_OAUTH_OIDC_CLIENT_SECRET", ""),
 		OIDCScopes:       envStr("GATEWAY_OAUTH_OIDC_SCOPES", ""),
 
-		OAuthAllowedReturnURLs: envStr("GATEWAY_OAUTH_ALLOWED_RETURN_URLS", ""),
-		OAuthHubSharing:        envBool("GATEWAY_OAUTH_HUB_SHARING", false),
-		OAuthPrompt:            envStrRaw("GATEWAY_OAUTH_PROMPT", "select_account"),
+		OAuthAllowedReturnURLs:                    envStr("GATEWAY_OAUTH_ALLOWED_RETURN_URLS", ""),
+		OAuthReturnURLsOwnersMayChooseHostDefault: envBool("GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		OAuthHubSharing:                           envBool("GATEWAY_OAUTH_HUB_SHARING", false),
+		OAuthPrompt:                               envStrRaw("GATEWAY_OAUTH_PROMPT", "select_account"),
 
 		NativeOAuthGoogleAudiences:    envStr("GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES", ""),
 		NativeOAuthAppleAudiences:     envStr("GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES", ""),

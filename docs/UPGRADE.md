@@ -35,6 +35,99 @@ The following changed in how a failed OAuth sign-in, link or upgrade is reported
 - **A cancelled request says nothing about the provider.** A caller that goes
   away mid-request is no longer reported as an unreachable provider.
 
+## Next — v6.2.0: return-URL allowlist per project (migration `0091_exempt_return_urls_from_delegation_revocation`, schema 91; SQLite `0045`; additive; `GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `return_urls` block in `config_json`; **behaviour changes for a project created after the upgrade**; `AuthService.WithReturnAllowlist`, `ui.Handler`, `ui.CodePageHandler`, `ui.OIDCSignInHandler` and `ui.NonHumanIdentityConsentHandler` change shape (Go API))
+
+The app URLs a sign-in may send a browser back to are now each project's
+own, on the source mechanism of
+[ADR-0027](adr/0027-project-integrations-and-secrets.md). Before this
+release `GATEWAY_OAUTH_ALLOWED_RETURN_URLS` was one list for every project,
+so a URL one project's app needed was accepted in every other project's
+hosted OAuth flow, magic links and emailed links.
+
+### What changes
+
+- A project's `return_urls` holds `source` and `allowed`. With `source`
+  `project` the flows accept the project's own `allowed` list, which it then
+  requires; with `host_default` they accept
+  `GATEWAY_OAUTH_ALLOWED_RETURN_URLS`; with `none`, or no source, they accept
+  none. A URL another project allows is never accepted.
+- Every flow that checks a `return_to` checks the list of the request's
+  project: `GET /oauth/start/{provider}` and its callback, the `/auth/code`
+  page (the list of the project its host resolves to; a `project_key` in the
+  address does not turn it on), `RequestMagicLink`,
+  the `return_to` of a reset or verification link, and whether the hosted
+  sign-in page, the OpenID Connect sign-in page and the non-human identity
+  consent page offer the hosted provider buttons.
+- An entry in `allowed` is held to more than the server list was: it must be
+  an `https` origin or path prefix (`http` only for a loopback host), or a
+  one-label `https://*.parent` wildcard, with no userinfo, query, fragment,
+  backslash or surrounding space. An entry the server list only logs as
+  ignored is refused with `INVALID_ARGUMENT` when it is written, by the
+  operator (`UpsertProjectConfig`) and in the console alike.
+- `GATEWAY_OAUTH_ALLOWED_RETURN_URLS` is now the host's default. The host's
+  own projects (the default, developer and staff projects) use it while their
+  `return_urls.source` is unset, as they take the host's other defaults
+  (`sourceForProject`), and every other project only when its
+  `return_urls.source` is `host_default`. A request on a host no project's
+  domain resolves is pinned to the default project and checks the source
+  that project's stored config chose, so a stored `none` holds there too. A
+  project's config that cannot be read refuses the return with 503.
+- The hosted flow's routes are served when that list is set **or** the server
+  has a control plane. A project whose list is empty is refused with 400,
+  where a server with no list used to answer 404.
+- `return_urls` is in the console's default `owner_editable_settings`.
+  Owners set `source` to `project` or `none` and edit `allowed`; they may
+  choose `host_default` only where the server sets
+  `GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default
+  `false`). A project already on the host's list keeps it through other
+  edits.
+- A change to `return_urls` revokes no non-human identity delegation:
+  migration 0091 (SQLite 0045) adds it to the settings delegation admission never reads, beside
+  the sections the migrations before it exempt.
+
+### What happens to existing projects
+
+The one-time adoption at boot (the `upgrade_steps` table) gains a step of its
+own, `host_default_sources.return_urls`, so it runs once even on a server that
+already ran the WhatsApp sender's step. If `GATEWAY_OAUTH_ALLOWED_RETURN_URLS`
+is set, every existing project with no `return_urls.source` is given
+`host_default` and keeps returning where it did, with a
+`project_config_updated` audit event for each. If it is not set, nothing
+changes: no project had a return URL to keep. Projects created afterwards
+start at `none`.
+
+The step has its own cutoff, the `host_default_sources.return_urls_cutoff`
+row: it reaches every project created before this release's first boot began,
+including those created after the WhatsApp sender's step ran. Its rules are
+otherwise that step's, below: a project an old replica creates after the
+cutoff, or one whose config does not parse, is not adopted until it is given
+its source or repaired.
+
+Run migration 0091 before the new server boots, as `identity migrate` does:
+without it the adoption's write would revoke every delegated grant of every
+project.
+
+### To give each project its own list
+
+1. Set the project's `return_urls.allowed` to its own apps' URLs and its
+   `source` to `project`. Setting `project` with no URL is refused.
+2. Once no project names `host_default`, `GATEWAY_OAUTH_ALLOWED_RETURN_URLS`
+   is read only by the host's own projects while their `return_urls.source`
+   is unset; give them a source of their own, or empty the variable if they
+   need no return URL.
+
+### Go API
+
+`AuthService.WithReturnAllowlist` is now `WithHostReturnAllowlist`, and
+`AuthService.ReturnAllowlist(ctx)` gives a request's list.
+`HostedUIOptions` gains `ReturnAllowlist`, and `ui.Handler`,
+`ui.OIDCSignInHandler` and `ui.NonHumanIdentityConsentHandler` drop their
+allowlist argument and read it from the options. `ui.CodePageHandler` takes a
+`ui.ReturnAllowlistSource`. `AuthService.ReturnAllowlist(ctx)` returns
+`(ReturnAllowlist, error)`: the project's stored config that cannot be read is
+an error, never the host's list. `service.HostDefaults` gains `ReturnURLs`;
+`service.AdminProject` gains `ReturnURLs`, which `ActiveProjectByID` fills.
+
 ## Next — v6.2.0: the identity-verification requirement is per project (migration `0089_exempt_idv_from_delegation_revocation`, schema 89; SQLite `0043`; `GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; an `idv` section in `config_json`; **behaviour changes for a deployment with `GATEWAY_IDV_REQUIRED=true` that creates projects after the upgrade**)
 
 The requirement that people pass identity verification before they get a
@@ -63,6 +156,11 @@ requirement never reaches another project's users.
   those projects an owner who clears a chosen source is choosing the host's
   default, which the matching `_OWNERS_MAY_CHOOSE_HOST_DEFAULT` setting
   governs.
+- An owner of one of the host's own projects who may edit `idv` can lift
+  the server's requirement for that project by storing
+  `idv.required_source: none`, or `project` with `required` unset: a stored
+  source always wins over the host default. List `idv` in
+  `console.owner_editable_settings` only where that is intended.
 - `GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) decides
   whether a project's owners may choose `host_default` in the console. The
   `idv` section is not among the sections owners edit by default; the host
@@ -114,7 +212,7 @@ To keep requiring verification on projects you create later, set
 `service.HostDefaults` gains `IDVRequired`. `ProjectScope`,
 `ResolvedProject` and `AdminProject` gain `IDV`.
 
-## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` and `source` and `smtp` in `email_delivery` in `config_json`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email**)
+## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone` and `source` and `smtp` in `email_delivery` in `config_json`; a `source` on every OAuth provider and a `prompt` on Google and Microsoft in `config_json`; **`GATEWAY_OAUTH_HUB_SHARING` is replaced: it is read once by the upgrade and then ignored with a warning (a server with no control plane refuses to boot with it)**; additive fields `source` and `prompt` on `ProjectOAuthProviderConfig`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email**)
 
 Each project can now bring its own delivery configuration, and **projects share
 nothing with the host by default**. The design is
@@ -229,6 +327,60 @@ config), and is **not** recorded as finished. Repair the config and restart: the
 step runs again, adopts the project, and finishes once none is skipped. A boot
 that adopted projects logs `host_defaults_adopted` (named
 `host_default_senders_adopted` in pre-release builds of this version).
+
+### OAuth providers: a `source` per provider, and `GATEWAY_OAUTH_HUB_SHARING` replaced
+
+The OAuth providers follow the same mechanism. Before, `GATEWAY_OAUTH_HUB_SHARING`
+let **every** project with no provider of its own use the host's
+`GATEWAY_OAUTH_*` providers, through the central hub. Now each provider block in
+`oauth` has a `source` (`project`, `host_default` or `none`), and a non-default
+project uses the host's provider only when its source for that provider is
+`host_default`, which only the operator assigns (the `oauth` section is above
+what owners can edit, and no server setting lets them). A non-default project
+with no block for a provider has `none`. The host's own projects (the default, developer and staff
+projects, the rule every setting with a source follows) take the host's provider
+with no block for it, and can say `none`.
+Details are in [docs/oauth.md](oauth.md).
+
+- `source: none` also turns native sign-in off for the provider.
+- Google and Microsoft blocks take a `prompt` (`select_account`, `login` or
+  `consent`). It replaces `GATEWAY_OAUTH_PROMPT` for the project's users,
+  through the host's client and its own alike; a project's own client sent none
+  before and still sends none unless it sets one.
+- A block with `source` `host_default` or `none` needs no client. Writing
+  `source: project`, or a block with a half-filled client, is refused unless it
+  is complete; Google, Microsoft and Apple also accept `native_audiences` alone
+  (native sign-in only), as such blocks always have. A `prompt` on any provider but Google and Microsoft is refused.
+- `ProjectOAuthProviderConfig` gains `source` (24) and `prompt` (25), and
+  `AdminSetProjectOAuthProvider` audits the source it set.
+
+**What happens to existing projects.** A second one-time step, recorded as
+`host_default_sources_oauth` (its cutoff `host_default_sources_oauth_cutoff`,
+with the same rules as the step above: only projects created before it first
+began, unparseable configs skipped and audited, retried until none is skipped),
+runs at the first boot of this version. Its name is its own, so a database that
+already ran `host_default_sources` still runs it. **Only with
+`GATEWAY_OAUTH_HUB_SHARING=true`**, it sets `oauth.<provider>.source` to
+`host_default` for each provider the host has configured, on each project that
+has no block of its own for that provider and has not chosen a source, and writes
+`project_config_updated` for each project it changes (one event per project).
+With the setting off, which is the default, no project was using the host's
+providers, so none is given them. Projects created afterwards start at `none`.
+
+**The setting is then spent and ignored.** The boot that runs the step reads it;
+once the step is recorded, every later boot, including the other replicas of
+the same rolling upgrade, ignores it and logs `oauth_hub_sharing_ignored` at
+warn level, so no replica crash-loops while the rollout finishes. Ignoring it is
+safe: it could only widen sharing, and each project's sharing is now in its own
+config. A server with no control plane (the memory driver) has no projects to
+share with, so the setting never meant anything there, and it refuses to boot
+with it on. **Remove `GATEWAY_OAUTH_HUB_SHARING` from the environment once the
+upgrade has finished.**
+
+A project that borrowed a host provider under a custom
+`GATEWAY_OAUTH_OIDC_PROVIDER_KEY` other than `oidc` is not given it: a project
+can name only the five built-in provider keys, so assign `oauth.oidc` by hand if
+the host's OIDC provider is registered as `oidc`, or give the project its own.
 
 ### To move a project to its own number
 

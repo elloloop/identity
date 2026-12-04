@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,26 +22,29 @@ import (
 )
 
 // OAuthResolver resolves the OAuth Exchanger to use for a request's project and
-// provider, implementing the Firebase-project isolation model: every project
-// configures its OWN providers in config_json, and one project never sees
-// another's. The env-configured GATEWAY_OAUTH_* providers are the DEFAULT
-// PROJECT's providers only — they are held in defaultRegistry.
+// provider. Projects share nothing: every project configures its OWN providers
+// in config_json, and one project never sees another's. The env-configured
+// GATEWAY_OAUTH_* providers are the HOST's providers, held in defaultRegistry,
+// and a project uses one only when its own source for the provider says so.
 //
-// Precedence for provider P and the request's project:
+// A project's source for provider P (sourceFor) is the one place that decides:
 //
-//  1. the project's config_json.oauth.P — built (secret decrypted) and cached;
-//  2. else, if the project IS the default project (or the request is unscoped),
-//     the env-built defaultRegistry entry for P (today's behaviour);
-//  3. else — a non-default project with no config for P — P is unavailable,
-//     UNLESS hub sharing is enabled (GATEWAY_OAUTH_HUB_SHARING, ADR-0011):
-//     then the default project's entry for P is borrowed, so hundreds of
-//     projects can share one provider client routed via the central hub.
+//  1. the source its config_json.oauth.P states: project (its own client,
+//     built from the block with its secret decrypted, and cached),
+//     host_default (the host's provider P, shared with every project that
+//     chose it, so hundreds of projects can use one client routed via the
+//     central hub) or none (P is unavailable);
+//  2. else, with a block that states none, the project's own client, as every
+//     block worked before sources existed;
+//  3. else, with no block, the host's provider P for the host's own projects
+//     (sourceForProject: the default, developer and staff projects, or an
+//     unscoped request), and none for every other project.
 //
-// Hub sharing is a deployment-level opt-in because it is only safe when every
-// project belongs to the same trust domain as the hub (the provider consent
-// screen shows the shared client's branding). It never overrides rule 1: a
-// project's own provider config always wins, including a configured-but-broken
-// one.
+// The host's provider is shared in trust: the provider consent screen shows
+// the shared client's branding, and its quota is the host's, so a project gets
+// it only by being assigned it (the operator's call), never by default. A
+// project's own block always wins over the host's when its source is project,
+// including a configured-but-broken one.
 //
 // Within whichever provider those rules select, a project may name another
 // client for one callback host (config_json.oauth.hosts, ADR-0019): a flow
@@ -52,10 +56,11 @@ import (
 // keyed by (projectID, provider[, host], configHash): a config change rebuilds,
 // steady state reuses the cache.
 type OAuthResolver struct {
-	defaultProjectID string
-	defaultRegistry  *oauth.Registry
-	hubSharing       bool
-	logger           *zap.Logger
+	// cfg is the server's configuration: whose projects are the host's own
+	// (sourceForProject) and which one is the default project.
+	cfg             *config.Config
+	defaultRegistry *oauth.Registry
+	logger          *zap.Logger
 	// envProvider rebuilds an env provider of defaultRegistry with another
 	// client, for a host override whose base is one (rules 2 and 3). nil when
 	// the registry was not built from the env (an embedder supplied it), and
@@ -99,19 +104,16 @@ type oauthCacheEntry struct {
 // newOAuthResolver builds a resolver over the env-built default-project
 // registry. defaultRegistry may be nil/empty (OAuth disabled for the default
 // project); per-project providers still work once withSecrets is wired.
-// hubSharing enables precedence rule 3's borrow of the default project's
-// providers by non-default projects (GATEWAY_OAUTH_HUB_SHARING).
-func newOAuthResolver(defaultProjectID string, defaultRegistry *oauth.Registry, hubSharing bool, logger *zap.Logger) *OAuthResolver {
+func newOAuthResolver(cfg *config.Config, defaultRegistry *oauth.Registry, logger *zap.Logger) *OAuthResolver {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
 	return &OAuthResolver{
-		defaultProjectID: defaultProjectID,
-		defaultRegistry:  defaultRegistry,
-		hubSharing:       hubSharing,
-		logger:           logger,
-		outbound:         (*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout),
-		cache:            make(map[string]oauthCacheEntry),
+		cfg:             cfg,
+		defaultRegistry: defaultRegistry,
+		logger:          logger,
+		outbound:        (*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout),
+		cache:           make(map[string]oauthCacheEntry),
 	}
 }
 
@@ -141,6 +143,36 @@ func (r *OAuthResolver) withSecrets(secretsKey []byte, wrap func(provider string
 // (ADR-0019) whose base is an env provider.
 type EnvOAuthProviderBuilder func(provider, clientID, clientSecret string) (e oauth.Exchanger, ok bool)
 
+// sourceFor is whose client the project uses for provider: see the rules on
+// OAuthResolver. Which projects take the host's provider with no source stored
+// is sourceForProject's to say. A block that states no source is the project's
+// own client, as every block worked before sources existed, so only a provider
+// with no block at all is open to the host's.
+func (r *OAuthResolver) sourceFor(projectID, provider string, cfg ProjectOAuthConfig) string {
+	block, present := cfg.provider(provider)
+	if r.cfg.IsDefaultProject(projectID) {
+		// A request with no project of its own, or a server with no default
+		// project named, resolves to the default project (config.IsDefaultProject).
+		projectID = r.cfg.DefaultProjectID
+	}
+	switch source := sourceForProject(r.cfg, projectID, declaredSource(block), !present); {
+	case source != "":
+		return source
+	case present:
+		return IntegrationSourceProject
+	default:
+		return IntegrationSourceNone
+	}
+}
+
+// candidateProviders are the provider keys a project could use: the ones its
+// config names and the host's, sorted.
+func (r *OAuthResolver) candidateProviders(cfg ProjectOAuthConfig) []string {
+	keys := append(cfg.providers(), r.defaultRegistry.Providers()...)
+	sort.Strings(keys)
+	return slices.Compact(keys)
+}
+
 // available reports whether ANY OAuth provider is usable for the request's
 // project. It drives the ErrOAuthDisabled short-circuit; a specific
 // unconfigured provider is still reported by exchangerFor as a miss.
@@ -149,65 +181,74 @@ func (r *OAuthResolver) available(ctx context.Context) bool {
 		return false
 	}
 	scope := ProjectScopeFromContext(ctx)
-	if scope != nil {
-		if scope.OAuth.hasAny() {
+	if scope == nil {
+		return r.defaultRegistry.Len() > 0
+	}
+	for _, provider := range r.candidateProviders(scope.OAuth) {
+		switch r.sourceFor(scope.ProjectID, provider, scope.OAuth) {
+		case IntegrationSourceProject:
 			return true
-		}
-		if r.isNonDefaultProject(scope.ProjectID) && !r.hubSharing {
-			return false
+		case IntegrationSourceHostDefault:
+			if _, ok := r.defaultRegistry.Get(provider); ok {
+				return true
+			}
 		}
 	}
-	return r.defaultRegistry.Len() > 0
+	return false
 }
 
 // exchangerFor returns the Exchanger for the request's project and provider,
 // signing in through the client the project names for redirectURI's host when
 // it names one (ADR-0019), or ok=false when the provider is not available for
-// that project (an unconfigured provider, a non-default project without it, or
-// a build failure). provider must already be lower-cased/trimmed by the
-// caller. Callers pass the redirect URI the flow is bound to, so a start and
-// its callback resolve the same client.
+// that project (its source is none, the host has no such provider, or a build
+// failure). provider must already be lower-cased/trimmed by the caller.
+// Callers pass the redirect URI the flow is bound to, so a start and its
+// callback resolve the same client.
 func (r *OAuthResolver) exchangerFor(ctx context.Context, provider, redirectURI string) (oauth.Exchanger, bool) {
 	if r == nil {
 		return nil, false
 	}
 	scope := ProjectScopeFromContext(ctx)
-	if scope != nil {
-		host := callbackHost(redirectURI)
-		if client, ok := scope.OAuth.hostClient(host, provider); ok {
-			built := r.buildHostClient(scope.ProjectID, provider, host, client, scope.OAuth)
-			return built, built != nil
-		}
-		if present, built := r.buildProject(scope.ProjectID, provider, scope.OAuth); present {
-			// present with a nil Exchanger means the project configured this
-			// provider but it could not be built (bad secret / config). Project
-			// config wins, so we do NOT fall through to env — the provider is
-			// unavailable for this request.
-			return built, built != nil
-		}
-		// The provider is not in the project's config. Isolation: a non-default
-		// project never inherits the env (default-project) providers — unless
-		// the deployment opted into hub sharing (ADR-0011), which borrows the
-		// default project's entry so the central-hub flow can serve projects
-		// that configure no client of their own.
-		if r.isNonDefaultProject(scope.ProjectID) && !r.hubSharing {
-			return nil, false
-		}
+	if scope == nil {
+		return r.defaultRegistry.Get(provider)
 	}
-	return r.defaultRegistry.Get(provider)
+	source := r.sourceFor(scope.ProjectID, provider, scope.OAuth)
+	host := callbackHost(redirectURI)
+	if client, ok := scope.OAuth.hostClient(host, provider); ok {
+		built := r.buildHostClient(scope.ProjectID, provider, host, client, scope.OAuth, source)
+		return built, built != nil
+	}
+	switch source {
+	case IntegrationSourceProject:
+		// A project's own block that cannot be built (bad secret or config)
+		// leaves the provider unavailable: it never falls through to the
+		// host's.
+		_, built := r.buildProject(scope.ProjectID, provider, scope.OAuth)
+		return built, built != nil
+	case IntegrationSourceHostDefault:
+		return r.defaultRegistry.Get(provider)
+	default:
+		return nil, false
+	}
 }
 
 // buildHostClient builds (and caches) the provider for a host override: the
-// provider exchangerFor would otherwise select, signing in through client. It
-// returns nil when there is no such provider or the build fails — never the
-// base client, which is not registered for this host's callback.
-func (r *OAuthResolver) buildHostClient(projectID, provider, host string, client ProjectOAuthHostClient, cfg ProjectOAuthConfig) oauth.Exchanger {
+// provider exchangerFor would otherwise select under source, signing in
+// through client. It returns nil when there is no such provider or the build
+// fails — never the base client, which is not registered for this host's
+// callback.
+func (r *OAuthResolver) buildHostClient(projectID, provider, host string, client ProjectOAuthHostClient, cfg ProjectOAuthConfig, source string) oauth.Exchanger {
 	key := projectID + "\x00" + provider + "\x00" + host
 	fields := []zap.Field{zap.String("project_id", projectID), zap.String("provider", provider), zap.String("callback_host", host)}
-	if base, ok := cfg.provider(provider); ok {
-		// The project's own base wins, as in exchangerFor, even when it has no
-		// hosted client to swap: then the provider stays unavailable here, as
-		// it is on every other host.
+	switch source {
+	case IntegrationSourceProject:
+		base, ok := cfg.provider(provider)
+		if !ok {
+			return nil
+		}
+		// The project's own base wins, even when it has no hosted client to
+		// swap: then the provider stays unavailable here, as it is on every
+		// other host.
 		swapped := withHostClient(base, client)
 		if swapped == nil {
 			return nil
@@ -215,73 +256,70 @@ func (r *OAuthResolver) buildHostClient(projectID, provider, host string, client
 		return r.cached(key, providerConfigHash(swapped), provider, fields, func() (oauth.Exchanger, error) {
 			return r.build(provider, swapped)
 		})
-	}
-	if r.isNonDefaultProject(projectID) && !r.hubSharing {
-		return nil
-	}
-	if _, ok := r.defaultRegistry.Get(provider); !ok {
-		return nil
-	}
-	return r.cached(key, "env\x00"+providerConfigHash(client), provider, fields, func() (oauth.Exchanger, error) {
-		if r.envProvider == nil {
-			return nil, errors.New("the env providers were supplied by the embedder, so none can be rebuilt with a host's client")
+	case IntegrationSourceHostDefault:
+		if _, ok := r.defaultRegistry.Get(provider); !ok {
+			return nil
 		}
-		secret := ""
-		if client.ClientSecretEnc != "" {
-			var err error
-			if secret, err = r.decrypt(client.ClientSecretEnc); err != nil {
-				return nil, fmt.Errorf("%s client_secret: %w", provider, err)
+		return r.cached(key, "env\x00"+providerConfigHash(client), provider, fields, func() (oauth.Exchanger, error) {
+			if r.envProvider == nil {
+				return nil, errors.New("the env providers were supplied by the embedder, so none can be rebuilt with a host's client")
 			}
-		}
-		e, ok := r.envProvider(provider, client.ClientID, secret)
-		if !ok {
-			return nil, errors.New("the env does not configure the provider")
-		}
-		return e, nil
-	})
+			secret := ""
+			if client.ClientSecretEnc != "" {
+				var err error
+				if secret, err = r.decrypt(client.ClientSecretEnc); err != nil {
+					return nil, fmt.Errorf("%s client_secret: %w", provider, err)
+				}
+			}
+			e, ok := r.envProvider(provider, client.ClientID, secret)
+			if !ok {
+				return nil, errors.New("the env does not configure the provider")
+			}
+			return e, nil
+		})
+	default:
+		return nil
+	}
 }
 
 // providersFor returns the provider keys CONFIGURED for the request's
 // project, split by where their flow must start, mirroring exchangerFor's
 // precedence without building any Exchanger. own are the providers whose
-// client belongs to the request's project (its config_json ones — and the
-// env registry's when the request IS the default project or unscoped);
-// borrowed are the default project's providers a non-default project may
-// use under hub sharing, whose client is registered for the HUB's callback
-// URL and whose flow must therefore start on the hub origin. Both lists are
-// sorted; a key never appears in both (the project's own config wins). A
-// configured but unbuildable provider (bad secret) still lists — building
-// every Exchanger per page render would decrypt secrets and hit
-// JWKS/discovery each time; the login attempt itself surfaces the
+// client the flow starts on the request's own origin for: the project's own
+// clients, and the host's for the default project (or an unscoped request);
+// borrowed are the host's providers a non-default project was assigned, whose
+// client is registered for the HUB's callback URL and whose flow must
+// therefore start on the hub origin. Both lists are sorted; a key never
+// appears in both. A configured but unbuildable provider (bad secret) still
+// lists — building every Exchanger per page render would decrypt secrets and
+// hit JWKS/discovery each time; the login attempt itself surfaces the
 // misconfiguration.
 func (r *OAuthResolver) providersFor(ctx context.Context) (own, borrowed []string) {
 	if r == nil {
 		return nil, nil
 	}
-	seen := make(map[string]bool)
-	add := func(dst *[]string, providers []string) {
-		for _, p := range providers {
-			if !seen[p] {
-				seen[p] = true
-				*dst = append(*dst, p)
-			}
-		}
-	}
 	scope := ProjectScopeFromContext(ctx)
-	if scope != nil {
-		add(&own, scope.OAuth.providers())
-		if r.isNonDefaultProject(scope.ProjectID) {
-			if r.hubSharing {
-				add(&borrowed, r.defaultRegistry.Providers())
+	if scope == nil {
+		own = append(own, r.defaultRegistry.Providers()...)
+		sort.Strings(own)
+		return own, nil
+	}
+	for _, provider := range r.candidateProviders(scope.OAuth) {
+		switch r.sourceFor(scope.ProjectID, provider, scope.OAuth) {
+		case IntegrationSourceProject:
+			own = append(own, provider)
+		case IntegrationSourceHostDefault:
+			if _, ok := r.defaultRegistry.Get(provider); !ok {
+				continue
 			}
-			sort.Strings(own)
-			sort.Strings(borrowed)
-			return own, borrowed
+			if r.isNonDefaultProject(scope.ProjectID) {
+				borrowed = append(borrowed, provider)
+			} else {
+				own = append(own, provider)
+			}
 		}
 	}
-	add(&own, r.defaultRegistry.Providers())
-	sort.Strings(own)
-	return own, nil
+	return own, borrowed
 }
 
 // isNonDefaultProject reports whether projectID names a project OTHER than the
@@ -293,7 +331,7 @@ func (r *OAuthResolver) providersFor(ctx context.Context) (own, borrowed []strin
 // non-project embedding), every request is treated as default and the env
 // providers apply as they did before this feature.
 func (r *OAuthResolver) isNonDefaultProject(projectID string) bool {
-	return !config.IsDefaultProject(r.defaultProjectID, projectID)
+	return !r.cfg.IsDefaultProject(projectID)
 }
 
 // buildProject looks up (and lazily builds + caches) the project-configured
@@ -522,11 +560,6 @@ func callbackHost(redirectURI string) string {
 		return ""
 	}
 	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-}
-
-// hasAny reports whether the project configured at least one provider.
-func (c ProjectOAuthConfig) hasAny() bool {
-	return c.Google != nil || c.Microsoft != nil || c.Apple != nil || c.GitHub != nil || c.OIDC != nil
 }
 
 // providers returns the provider keys the project configured, in declaration

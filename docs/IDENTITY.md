@@ -1022,7 +1022,7 @@ needs `GATEWAY_DEVELOPER_PROJECT_ID`, and is postgres only.
 - **Members edit part of the config** (`GetProjectSettings`,
   `UpdateProjectSettings`): the sections `owner_editable_settings` lists,
   which by default are `access`, `age_gate`, `anonymous`, `cors`,
-  `guardian`, `jurisdictions`, `login`, `recovery_emails`, `tenants` and
+  `guardian`, `jurisdictions`, `login`, `recovery_emails`, `return_urls`, `tenants` and
   `accounts`. Two rules hold for every list: of `accounts` only
   `email_signup` and `username_signup` are theirs (`memberRestrictedFields`),
   and `oauth`, `assurance` and `console` never are (`ownerSettingsCeiling`).
@@ -1570,9 +1570,14 @@ before you ship.
       exact origins / origin-bound path prefixes. A `return_to` must match
       the configured origin and, for a path entry, that path or one of its
       descendants; anything else is rejected with 400 at `/oauth/start`
-      before any provider round-trip. **Empty
-      disables the hosted flow entirely** — the `/oauth/*` routes are
-      not registered (404) and only the headless RPCs work. This is the
+      before any provider round-trip. Since v6.2.0 the list is each
+      project's own (`return_urls`, on the ADR-0027 source mechanism) and
+      this variable is the host's default, used by the host's own projects
+      (default, developer, staff) while their `return_urls.source` is unset
+      and by the projects whose
+      `return_urls.source` is `host_default`. **With no list and no control plane the hosted flow
+      is off** — the `/oauth/*` routes are not registered (404) and only
+      the headless RPCs work; a project with no list is refused with 400. This is the
       provider-facing-redirect allowlist that did not exist before:
       with the headless flow the SPA owned the redirect URI as a
       free-form client param; now that identity owns the single
@@ -1743,9 +1748,8 @@ before you ship.
       300); single-use replay rejection on both arms via the `consumed_at`
       CAS; and anti-enumeration on every Request response (identical
       output regardless of account existence). The magic link's
-      `return_to` is validated against the same
-      `GATEWAY_OAUTH_ALLOWED_RETURN_URLS` allowlist the hosted OAuth flow
-      uses (decision log §10) — the validator
+      `return_to` is validated against the same allowlist the hosted
+      OAuth flow uses, the project's own (decision log §10) — the validator
       (`service.ReturnAllowlist`) was moved into the service package so
       both flows share one fail-closed implementation.
 

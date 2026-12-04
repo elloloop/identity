@@ -347,6 +347,7 @@ func (s *AuthService) microsoftTenantPinning(scope *ProjectScope) (tenantID stri
 // nativeAudiences resolves the accepted native `aud` allow-list for a provider
 // and the request's resolved project, mirroring the hosted-flow precedence:
 //
+//  0. none when the project's source for the provider is none;
 //  1. the project's config_json oauth.<provider>.native_audiences;
 //  2. else, for the DEFAULT PROJECT (and a control-plane-less deployment, which
 //     pins every request to the default project), the env seed
@@ -354,6 +355,11 @@ func (s *AuthService) microsoftTenantPinning(scope *ProjectScope) (tenantID stri
 //  3. else — a non-default project with none configured — nil, which the
 //     verifier rejects, so the provider is unavailable for that project.
 func (s *AuthService) nativeAudiences(scope *ProjectScope, provider string) []string {
+	if s.oauthResolver != nil && s.oauthResolver.sourceFor(scope.ProjectID, provider, scope.OAuth) == IntegrationSourceNone {
+		// The project turned the provider off: no sign-in through it, native
+		// included.
+		return nil
+	}
 	if auds := scope.OAuth.nativeAudiences(provider); len(auds) > 0 {
 		return auds
 	}

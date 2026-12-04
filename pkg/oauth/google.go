@@ -207,8 +207,8 @@ func (g *googleExchanger) AuthorizationURL(ctx context.Context, redirectURI, sta
 	params.Set("redirect_uri", redirectURI)
 	params.Set("response_type", "code")
 	params.Set("scope", "openid email profile")
-	if g.cfg.Prompt != "" {
-		params.Set("prompt", g.cfg.Prompt)
+	if prompt := promptFor(ctx, g.cfg.Prompt); prompt != "" {
+		params.Set("prompt", prompt)
 	}
 	if err := addPKCEParams(params, state, codeChallenge); err != nil {
 		return "", err

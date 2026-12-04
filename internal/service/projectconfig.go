@@ -38,6 +38,10 @@ type ProjectConfig struct {
 	// CORS holds the project's browser cross-origin policy.
 	CORS ProjectCORSConfig `json:"cors"`
 
+	// ReturnURLs holds the app URLs the project's browser flows may return
+	// to. See ProjectReturnURLsConfig.
+	ReturnURLs ProjectReturnURLsConfig `json:"return_urls"`
+
 	// Branding holds the project's transactional-email branding. Every field
 	// is optional; an unset field falls back to the global default
 	// (GATEWAY_EMAIL_BRAND_*, and GATEWAY_EMAIL_LINK_BASE_URL for the link
@@ -255,6 +259,17 @@ type ProjectOAuthHostClient struct {
 // self-hosted proxies). NativeAudiences drives the native (mobile-SDK ID-token)
 // flow independently — a project may configure hosted, native, or both.
 type ProjectOAuthGoogle struct {
+	// Source says whose client signs users in: IntegrationSourceProject (the
+	// client below), IntegrationSourceHostDefault (the server's own client, the
+	// one every project that chose it shares) or IntegrationSourceNone. Empty
+	// is the project's own client when this block configures one, as before
+	// sources existed, and otherwise none, except for the default project,
+	// which is the host's own and uses the server's client.
+	Source string `json:"source,omitempty"`
+	// Prompt is the OAuth `prompt` sent on the authorization request, one of
+	// oauthPrompts. Empty sends none for the project's own client and the
+	// server's GATEWAY_OAUTH_PROMPT for the server's.
+	Prompt           string `json:"prompt,omitempty"`
 	ClientID         string `json:"client_id"`
 	ClientSecretEnc  string `json:"client_secret_enc"`
 	AuthorizationURL string `json:"authorization_url,omitempty"`
@@ -276,6 +291,9 @@ type ProjectOAuthGoogle struct {
 // leaving it empty keeps the multi-tenant default (issuer derived from the
 // token's own `tid`).
 type ProjectOAuthMicrosoft struct {
+	// Source and Prompt are as on ProjectOAuthGoogle.
+	Source          string `json:"source,omitempty"`
+	Prompt          string `json:"prompt,omitempty"`
 	ClientID        string `json:"client_id"`
 	ClientSecretEnc string `json:"client_secret_enc"`
 	TenantID        string `json:"tenant_id,omitempty"`
@@ -301,6 +319,8 @@ type ProjectOAuthMicrosoft struct {
 // stored encrypted at rest as PrivateKeyEnc. NativeAudiences drives the native
 // flow independently — a project may configure hosted, native, or both.
 type ProjectOAuthApple struct {
+	// Source is as on ProjectOAuthGoogle.
+	Source        string `json:"source,omitempty"`
 	ClientID      string `json:"client_id"`
 	TeamID        string `json:"team_id"`
 	KeyID         string `json:"key_id"`
@@ -319,6 +339,8 @@ type ProjectOAuthApple struct {
 // The URL fields are optional overrides that default to the live GitHub
 // endpoints (used by tests / self-hosted GitHub Enterprise proxies).
 type ProjectOAuthGitHub struct {
+	// Source is as on ProjectOAuthGoogle.
+	Source           string `json:"source,omitempty"`
 	ClientID         string `json:"client_id"`
 	ClientSecretEnc  string `json:"client_secret_enc"`
 	AuthorizationURL string `json:"authorization_url,omitempty"`
@@ -332,6 +354,8 @@ type ProjectOAuthGitHub struct {
 // well-known document (or DiscoveryURL when set), mirroring the env OIDC
 // provider — there are no per-endpoint overrides to keep dead knobs out.
 type ProjectOAuthOIDC struct {
+	// Source is as on ProjectOAuthGoogle.
+	Source          string `json:"source,omitempty"`
 	ClientID        string `json:"client_id"`
 	ClientSecretEnc string `json:"client_secret_enc"`
 	Issuer          string `json:"issuer,omitempty"`
@@ -440,6 +464,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.IDV.validate(); err != nil {
+		return err
+	}
+	if err := c.ReturnURLs.validate(); err != nil {
 		return err
 	}
 	if err := c.OAuth.validate(); err != nil {
@@ -559,11 +586,14 @@ func (h ProjectOAuthHostClient) validate(provider string) error {
 }
 
 func (g *ProjectOAuthGoogle) validate() error {
+	if err := validateOAuthSource("oauth.google", g.Source, g.Prompt); err != nil {
+		return err
+	}
 	hosted := g.ClientID != "" || g.ClientSecretEnc != ""
 	if hosted && (g.ClientID == "" || g.ClientSecretEnc == "") {
 		return errors.New("oauth.google requires client_id and client_secret_enc")
 	}
-	if !hosted && len(g.NativeAudiences) == 0 {
+	if !hosted && len(g.NativeAudiences) == 0 && !oauthBlockNeedsNoClient(g.Source) {
 		return errors.New("oauth.google requires client_id and client_secret_enc, or native_audiences")
 	}
 	for field, raw := range map[string]string{
@@ -581,11 +611,14 @@ func (g *ProjectOAuthGoogle) validate() error {
 }
 
 func (m *ProjectOAuthMicrosoft) validate() error {
+	if err := validateOAuthSource("oauth.microsoft", m.Source, m.Prompt); err != nil {
+		return err
+	}
 	hosted := m.ClientID != "" || m.ClientSecretEnc != ""
 	if hosted && (m.ClientID == "" || m.ClientSecretEnc == "") {
 		return errors.New("oauth.microsoft requires client_id and client_secret_enc")
 	}
-	if !hosted && len(m.NativeAudiences) == 0 {
+	if !hosted && len(m.NativeAudiences) == 0 && !oauthBlockNeedsNoClient(m.Source) {
 		return errors.New("oauth.microsoft requires client_id and client_secret_enc, or native_audiences")
 	}
 	// The issuer is built with fmt.Sprintf(IssuerFormat, tid), so the format
@@ -616,21 +649,29 @@ func (m *ProjectOAuthMicrosoft) validate() error {
 }
 
 func (a *ProjectOAuthApple) validate() error {
+	if err := validateOAuthSource("oauth.apple", a.Source, ""); err != nil {
+		return err
+	}
 	hosted := a.ClientID != "" || a.TeamID != "" || a.KeyID != "" || a.PrivateKeyEnc != ""
 	if hosted && (a.ClientID == "" || a.TeamID == "" || a.KeyID == "" || a.PrivateKeyEnc == "") {
 		return errors.New("oauth.apple requires client_id, team_id, key_id, and private_key_enc")
 	}
-	if !hosted && len(a.NativeAudiences) == 0 {
+	if !hosted && len(a.NativeAudiences) == 0 && !oauthBlockNeedsNoClient(a.Source) {
 		return errors.New("oauth.apple requires client_id, team_id, key_id, and private_key_enc, or native_audiences")
 	}
 	return nil
 }
 
 func (g *ProjectOAuthGitHub) validate() error {
+	if err := validateOAuthSource("oauth.github", g.Source, ""); err != nil {
+		return err
+	}
 	// GitHub is hosted-only (no native ID-token flow), so both credentials are
-	// unconditionally required — there is no native_audiences alternative that
-	// would make a credential-less block valid.
-	if g.ClientID == "" || g.ClientSecretEnc == "" {
+	// required unless the block names no client of its own (source host_default
+	// or none): there is no native_audiences alternative that would make a
+	// credential-less block valid.
+	hosted := g.ClientID != "" || g.ClientSecretEnc != ""
+	if (hosted || !oauthBlockNeedsNoClient(g.Source)) && (g.ClientID == "" || g.ClientSecretEnc == "") {
 		return errors.New("oauth.github requires client_id and client_secret_enc")
 	}
 	for field, raw := range map[string]string{
@@ -649,6 +690,13 @@ func (g *ProjectOAuthGitHub) validate() error {
 }
 
 func (o *ProjectOAuthOIDC) validate() error {
+	if err := validateOAuthSource("oauth.oidc", o.Source, ""); err != nil {
+		return err
+	}
+	hosted := o.ClientID != "" || o.ClientSecretEnc != "" || o.Issuer != "" || o.DiscoveryURL != ""
+	if !hosted && oauthBlockNeedsNoClient(o.Source) {
+		return nil
+	}
 	if o.ClientID == "" || o.ClientSecretEnc == "" {
 		return errors.New("oauth.oidc requires client_id and client_secret_enc")
 	}

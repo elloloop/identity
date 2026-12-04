@@ -106,13 +106,34 @@ import { Code } from "astro-expressive-code/components";
       <strong>unavailable</strong> for that project (the same
       "unknown provider" error an unregistered provider returns). A non-default
       project never inherits the default project's providers, so credentials
-      never leak across projects, unless the deployment opts into hub sharing
-      (<code>GATEWAY_OAUTH_HUB_SHARING</code>, ADR-0011): then it borrows the
-      default project's env provider, and the flow runs on the hub's auth
-      domain, unless the page's host has its own client for that provider
-      (see <a href="#host-clients">A client per auth host</a>).
+      never leak across projects, unless the operator gave it the host's
+      provider with <code>"source": "host_default"</code> on that provider's
+      block (ADR-0011, ADR-0027): then it uses the env provider, and the flow
+      runs on the hub's auth domain, unless the page's host has its own client
+      for that provider (see <a href="#host-clients">A client per auth host</a>).
     </li>
   </ul>
+  <p>
+    Each provider block takes a <code>source</code>:
+    <code>project</code> (the block's own client, which must be complete, or for
+    Google, Microsoft and Apple <code>native_audiences</code> alone, for native
+    sign-in only; the default for a block that has one), <code>host_default</code> (the server's
+    client, shared with every project that chose it, so the block needs no
+    client of its own) or <code>none</code> (the provider is off for the
+    project, native sign-in included). Only the operator assigns
+    <code>host_default</code>: the <code>oauth</code> section is above what
+    project owners can edit. Nothing is assigned by default, and the server's
+    former <code>GATEWAY_OAUTH_HUB_SHARING</code> switch is gone: the upgrade
+    gave each project that was borrowing the host's providers its
+    <code>host_default</code>, and a server that still has the setting on
+    ignores it and logs a warning.
+  </p>
+  <p>
+    Google and Microsoft blocks also take a <code>prompt</code>
+    (<code>select_account</code>, <code>login</code> or <code>consent</code>)
+    that replaces the host's <code>GATEWAY_OAUTH_PROMPT</code> for that
+    project's users, through the host's client and its own alike.
+  </p>
   <p>
     A project's providers live under an <code>"oauth"</code> object in its
     <code>config_json</code> (the same per-project blob that carries branding,
@@ -275,7 +296,8 @@ curl -sS https://auth.example.com/identity.v1.IdentityService/AdminSetProjectOAu
     <li>
       An override swaps the client and nothing else. The provider is still
       the one the precedence above selects, including the env provider of the
-      default project and a hub provider borrowed under hub sharing, and every
+      default project and a host provider the project was given
+      (<code>host_default</code>), and every
       other setting comes from it. Apple's override is a Services ID of the
       same team, signed with the same key; the others are a client id and
       secret.
@@ -705,15 +727,30 @@ message NativeOAuthLoginResponse {
   <h3>Enabling the hosted flow</h3>
   <p>
     The hosted flow is <strong>off by default</strong>. Enable it by
-    setting an allowlist of <code>return_to</code> origins or origin-bound path prefixes:
+    setting an allowlist of <code>return_to</code> origins or origin-bound path prefixes.
+    Each project has its own, <code>return_urls</code> in its config, and
+    another project's URLs are never accepted in its flows:
+  </p>
+  <Code code={`{"return_urls": {"source": "project", "allowed": ["https://app.example.com", "https://staging.example.com"]}}`} lang="json" />
+  <p>
+    <code>source</code> is <code>project</code> (the <code>allowed</code>
+    list), <code>host_default</code> (the server's list below) or
+    <code>none</code>, the default. The server's list is the host's default:
+    the host's own projects (the default, developer and staff projects) use
+    it while their <code>source</code> is unset, and
+    every other project only when its <code>source</code> is <code>host_default</code>,
+    which the operator assigns unless
+    <code>GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> lets
+    owners choose it.
   </p>
   <Code code={`-e GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com,https://staging.example.com`} lang="bash" />
   <p>
     A <code>return_to</code> must match an allowlist origin. A path entry
     permits that path and its descendants; anything else is rejected with HTTP 400 at
-    <code>/oauth/start</code> before any provider round-trip. Empty (the
-    default) disables the routes entirely — they return 404 and only the
-    headless RPCs work. The single provider-facing redirect URI registered
+    <code>/oauth/start</code> before any provider round-trip. A project with no
+    list is refused with 400; with no server list and no control plane the
+    routes are not served at all — they return 404 and only the headless
+    RPCs work. The single provider-facing redirect URI registered
     with each provider is
     <code>&lt;identity-origin&gt;/oauth/callback/&lt;provider&gt;</code>,
     so you configure it once per provider and reuse it across all your
@@ -883,6 +920,11 @@ RedeemOAuthCode { code: "<code>", code_verifier: "<verifier>" }`} lang="text" />
     the sign-in started on. An origin, prefix or wildcard entry that covers
     the page does not enable it. For example:
     <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com,https://auth.example.com/auth/code</code>.
+    The list is that of the host's own project: the one its verified auth
+    domain resolves to, or the default project where none does. A request
+    whose project a <code>project_key</code> in the address chose is
+    answered 404, so no project turns the page on for a host it does not
+    serve.
   </p>
   <p>
     So that the app hears of a mistake before the human signs in,
