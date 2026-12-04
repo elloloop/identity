@@ -7,6 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/oauth"
 )
@@ -64,6 +65,11 @@ type DefaultProject struct {
 	Accounts service.ProjectAccountsConfig
 	// Tenants is the GATEWAY_SELF_SERVICE_TENANTS_ENABLED policy.
 	Tenants service.ProjectTenantsConfig
+	// Host is the server's configuration, which names the projects that are
+	// the host's own (the default, developer and staff projects): a scope for
+	// one takes the host's defaults, and no other does. With none, no project
+	// is the host's own.
+	Host *config.Config
 }
 
 // NewProjectResolver builds the middleware. def describes the default
@@ -139,6 +145,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 			return nil, false
 		}
 		scope := rp.Scope()
+		scope.TakeHostDefaults(pr.def.Host)
 		scope.ResolvedByCredential = true
 		return scope, true
 	}
@@ -153,7 +160,9 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 				return nil, false
 			}
 			if rp != nil {
-				return rp.Scope(), true
+				scope := rp.Scope()
+				scope.TakeHostDefaults(pr.def.Host)
+				return scope, true
 			}
 		}
 	}
@@ -163,7 +172,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 	if pr.def.ProjectID == "" {
 		return nil, true
 	}
-	return &service.ProjectScope{
+	scope := &service.ProjectScope{
 		ProjectID:         pr.def.ProjectID,
 		StorageScopeID:    pr.def.StorageScopeID,
 		PrimaryAuthDomain: pr.def.PrimaryAuthDomain,
@@ -179,7 +188,9 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 		Anonymous: pr.def.Anonymous,
 		Accounts:  pr.def.Accounts,
 		Tenants:   pr.def.Tenants,
-	}, true
+	}
+	scope.TakeHostDefaults(pr.def.Host)
+	return scope, true
 }
 
 const (

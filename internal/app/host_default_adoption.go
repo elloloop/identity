@@ -33,6 +33,21 @@ func warnHostIDVRequirement(cfg *config.Config, logger *zap.Logger) {
 		zap.String("hint", "set idv.required or idv.required_source on each other project that must require identity verification"))
 }
 
+// hostDefaultsOf says which integrations the host has a default for: the ones
+// its operator configured, not the compiled-in values every server has.
+func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDefaults {
+	return service.HostDefaults{
+		TemplateMessages:         senders.templates != nil || cfg.CapturesTemplateMessages(),
+		IDVRequired:              cfg.IDVRequired,
+		Email:                    senders.mailDelivers,
+		CORSOrigins:              cfg.AllowedOrigins != "",
+		Passkeys:                 cfg.PasskeyRelyingPartyChosen(),
+		AgeRules:                 cfg.AgeGateRequireDOB || cfg.MinorDataMinimization,
+		AgeBands:                 cfg.AgeBandsChosen(),
+		GuardianNoPasswordStepUp: cfg.GuardianStepUpAllowNoPassword,
+	}
+}
+
 // adoptHostDefaults runs, once per deployment and setting, the upgrade that
 // keeps the projects already using a host default (its senders, its
 // identity-verification requirement, its return URLs: hostReturnAllow) as
@@ -53,12 +68,8 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 		}
 		return nil
 	}
-	host := service.HostDefaults{
-		TemplateMessages: senders.templates != nil || deps.Config.CapturesTemplateMessages(),
-		IDVRequired:      deps.Config.IDVRequired,
-		Email:            senders.mailDelivers,
-		ReturnURLs:       hostReturnAllow.Enabled(),
-	}
+	host := hostDefaultsOf(deps.Config, senders)
+	host.ReturnURLs = hostReturnAllow.Enabled()
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
 	if deps.Config.OAuthHubSharing {

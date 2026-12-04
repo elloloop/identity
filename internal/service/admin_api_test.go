@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -194,6 +195,36 @@ func (f *fakeControlPlaneStore) ListAuthDomains(_ context.Context, projectID str
 		out = append(out, &cp)
 	}
 	return out, nil
+}
+
+func (f *fakeControlPlaneStore) VerifiedAuthHostnames(ctx context.Context, projectID string) ([]string, error) {
+	domains, err := f.ListAuthDomains(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	hostnames := []string{}
+	for _, d := range domains {
+		if d.VerifiedAtMs > 0 {
+			hostnames = append(hostnames, strings.ToLower(d.Hostname))
+		}
+	}
+	slices.Sort(hostnames)
+	return hostnames, nil
+}
+
+func (f *fakeControlPlaneStore) AnotherProjectVerifiedUnder(_ context.Context, projectID, domain string) (bool, error) {
+	for other, rows := range f.domainRows {
+		if other == projectID {
+			continue
+		}
+		for _, d := range rows {
+			host := strings.ToLower(d.Hostname)
+			if d.VerifiedAtMs > 0 && (host == domain || strings.HasSuffix(host, "."+domain)) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 func (f *fakeControlPlaneStore) SetAuthDomainVerified(_ context.Context, projectID, hostname string, verifiedAtMs int64) error {

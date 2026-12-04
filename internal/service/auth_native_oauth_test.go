@@ -142,6 +142,7 @@ const (
 func nativeProjWithAuds(id, scope string) *AdminProject {
 	return &AdminProject{
 		ID: id, StorageScopeID: scope, Name: id,
+		AgeGate: ProjectAgeGateConfig{Source: IntegrationSourceHostDefault},
 		OAuth: ProjectOAuthConfig{
 			Google: &ProjectOAuthGoogle{NativeAudiences: []string{nativeGoogleAud}},
 			Apple:  &ProjectOAuthApple{NativeAudiences: []string{nativeAppleAud}},

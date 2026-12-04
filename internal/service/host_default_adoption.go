@@ -71,6 +71,19 @@ type HostDefaults struct {
 	// transport an embedder supplied), which every project sent through before
 	// email became each project's own.
 	Email bool
+	// CORSOrigins: the host lists allowed origins (GATEWAY_ALLOWED_ORIGINS).
+	CORSOrigins bool
+	// Passkeys: the host chose a relying party (GATEWAY_PASSKEY_*).
+	Passkeys bool
+	// AgeRules: the host asks for a date of birth or for data minimization
+	// (GATEWAY_AGEGATE_REQUIRE_DOB, GATEWAY_MINOR_DATA_MINIMIZATION).
+	AgeRules bool
+	// AgeBands: the host set age thresholds other than the compiled-in pair
+	// (GATEWAY_AGEGATE_CHILD_MAX_AGE, GATEWAY_AGEGATE_ADULT_AGE).
+	AgeBands bool
+	// GuardianNoPasswordStepUp: the host lets a guardian with no password act
+	// without proof (GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD).
+	GuardianNoPasswordStepUp bool
 	// OAuthHubProviders are the host's OAuth providers that every project
 	// without a provider of its own was using, because the host had hub
 	// sharing on (GATEWAY_OAUTH_HUB_SHARING). Empty when it did not, which is

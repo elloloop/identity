@@ -100,7 +100,7 @@ func runListProjectsSmoke(t *testing.T, dsn string) {
 	require.NoError(t, err)
 	require.Equal(t, "signin.beta.test", laxAll[1].PrimaryAuthDomain)
 	for _, p := range all {
-		resolved, err := store.primaryAuthHostname(ctx, p.ID)
+		resolved, _, err := store.authHostnames(ctx, p.ID)
 		require.NoError(t, err)
 		require.Equal(t, resolved, p.PrimaryAuthDomain, "project %s", p.ID)
 	}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/origin"
 )
 
@@ -37,13 +38,27 @@ type ProjectScope struct {
 	PrimaryAuthDomain string
 
 	// CORSAllowedOrigins is the project's own browser CORS allow-list,
-	// parsed and validated from its config_json. It is layered on top of
-	// the global GATEWAY_ALLOWED_ORIGINS floor by the CORS middleware: a
-	// request whose Origin either allow-list admits is allowed. The zero
-	// value when the project configures none or its stored list is invalid
-	// (it fails closed), in which case only the global floor applies.
+	// parsed and validated from its config_json. The zero value when the
+	// project configures none or its stored list is invalid (it fails
+	// closed).
 	CORSAllowedOrigins origin.Allowlist
 
+	// CORSSource is the project's cors.source. Only host_default has the
+	// server's GATEWAY_ALLOWED_ORIGINS also admit an Origin on the project's
+	// requests (CORSUsesHostDefault); otherwise a project's browser origins
+	// are its own list alone.
+	CORSSource string
+
+	// AuthDomains are the hostnames of the project's verified auth domains,
+	// lower-case. A project's own passkey relying party must sit under one.
+	AuthDomains []string
+
+	// PasskeyRPIDShared is whether another project has a verified auth domain
+	// at or under the project's own passkey rp_id, which would make passkeys
+	// registered for one work for the other. It is read when the project is
+	// resolved, only for a project that names an rp_id, so a domain verified
+	// after the rp_id was set still stops the passkeys.
+	PasskeyRPIDShared bool
 	// ReturnURLs is the project's return_urls section, parsed from its
 	// config_json. AuthService.ReturnAllowlist turns it into the allowlist
 	// the request's browser flows check. Zero for a project that configures
@@ -57,8 +72,8 @@ type ProjectScope struct {
 	Branding ProjectBrandingConfig
 
 	// Passkey is the project's WebAuthn relying-party identity, parsed from
-	// its config_json. Empty fields fall back to the global GATEWAY_PASSKEY_*
-	// values.
+	// its config_json: its own, or the server's where its source is
+	// host_default.
 	Passkey ProjectPasskeyConfig
 
 	// LoginDefaults is the project-wide login-method policy applied to users
@@ -105,9 +120,9 @@ type ProjectScope struct {
 	Anonymous ProjectAnonymousConfig
 
 	// Jurisdictions is the project's per-market age-threshold policy, parsed
-	// from config_json. Zero for a project that configures none, in which
-	// case the deployment-wide GATEWAY_AGEGATE_* pair classifies every
-	// account, exactly as before.
+	// from config_json. A project that configures no thresholds is classified
+	// by the compiled-in pair, or by the server's GATEWAY_AGEGATE_* pair when
+	// its source is host_default.
 	Jurisdictions ProjectJurisdictionsConfig
 
 	// Accounts is the project's account-domain policy, parsed from
@@ -157,6 +172,36 @@ type ProjectScope struct {
 	// browser page served on one project's host can be made to send another
 	// project's key, so what must stay on a project's own host refuses it.
 	ResolvedByCredential bool
+}
+
+// CORSUsesHostDefault reports whether the server's GATEWAY_ALLOWED_ORIGINS
+// also admits an Origin on the project's requests.
+func (s *ProjectScope) CORSUsesHostDefault() bool {
+	return usesHostDefault(s.CORSSource)
+}
+
+// TakeHostDefaults gives the scope the host's defaults for CORS origins,
+// passkeys, age and guardian rules, where the scope is a project of the host's
+// own (hostsOwnProject): the default project, the developer project or the
+// staff project, which the server's values were always meant for. It is the
+// scope's use of sourceForProject, the one place that decides it, so a stored
+// source an admin of the project set (none, project or host_default) stays,
+// and only an empty one becomes host_default, for a setting the project uses.
+// A project that is not the host's own is left as its config says, since it
+// takes a host default only where its own config does (ADR-0027); so a relying
+// party the project names itself, and thresholds or a step-up rule it sets,
+// are kept in place of the host's. cfg is the server's configuration; nil
+// names no host project.
+//
+// It applies however a request reached the project: by the pin, by its key or
+// domain, or by the policy read that replaces a scope's policy with the stored
+// one.
+func (s *ProjectScope) TakeHostDefaults(cfg *config.Config) {
+	s.CORSSource = sourceForProject(cfg, s.ProjectID, s.CORSSource, true)
+	s.Passkey.Source = sourceForProject(cfg, s.ProjectID, s.Passkey.Source, !s.Passkey.hasOwnRelyingParty())
+	s.AgeGate.Source = sourceForProject(cfg, s.ProjectID, s.AgeGate.Source, true)
+	s.Guardian.Source = sourceForProject(cfg, s.ProjectID, s.Guardian.Source, !s.Guardian.RequireStepUp)
+	s.Jurisdictions.Source = sourceForProject(cfg, s.ProjectID, s.Jurisdictions.Source, !s.Jurisdictions.configured())
 }
 
 // RateLimitPerIP is the per-address limit the project chose for surface, 0
@@ -218,6 +263,9 @@ type ResolvedProject struct {
 	StorageScopeID     string
 	PrimaryAuthDomain  string
 	CORSAllowedOrigins origin.Allowlist
+	CORSSource         string
+	AuthDomains        []string
+	PasskeyRPIDShared  bool
 	ReturnURLs         ProjectReturnURLs
 	Branding           ProjectBrandingConfig
 	Passkey            ProjectPasskeyConfig
@@ -248,6 +296,9 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		StorageScopeID:     rp.StorageScopeID,
 		PrimaryAuthDomain:  rp.PrimaryAuthDomain,
 		CORSAllowedOrigins: rp.CORSAllowedOrigins,
+		CORSSource:         rp.CORSSource,
+		AuthDomains:        rp.AuthDomains,
+		PasskeyRPIDShared:  rp.PasskeyRPIDShared,
 		ReturnURLs:         rp.ReturnURLs,
 		Branding:           rp.Branding,
 		Passkey:            rp.Passkey,
