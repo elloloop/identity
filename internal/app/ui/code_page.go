@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"html/template"
@@ -17,8 +18,8 @@ import (
 // The callback lands the browser here with ?code=, and the page shows the
 // code for the human to copy into the app, which redeems it with its
 // code_verifier. It is served only while the hosted flow is enabled, and it
-// shows a code only on a host whose allowlist entry names it exactly:
-// GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://auth.example.com/auth/code.
+// shows a code only on a host whose project's return-URL allowlist names it
+// exactly, as in https://auth.example.com/auth/code.
 const CodePagePath = "/auth/code"
 
 // The app's state, when it sends one, is shown beside the code. It must be
@@ -92,18 +93,29 @@ button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 </html>
 `))
 
+// ReturnAllowlistSource gives the return-URL allowlist of a request's
+// project. Implemented by service.AuthService.
+type ReturnAllowlistSource interface {
+	ReturnAllowlist(ctx context.Context) (service.ReturnAllowlist, error)
+}
+
 // CodePageHandler serves CodePagePath. The page is opt-in by name: on a host
-// that no exact entry of returnAllow names (an origin, a path prefix or a
-// wildcard that covers it does not count), it shows nothing but a fixed 404,
-// whichever host the sign-in started on. Where it is named, it shows only a
-// code minted for a sign-in the app bound to a PKCE challenge, so the code it
-// shows is useless without that app's code_verifier; a code bound to none is
-// never shown. The app's state, when it sent one, is shown after the code as
-// code#state, so the app can tell a code from an earlier sign-in; it is
-// shown only when ValidCodePageState admits it. The page echoes nothing
-// else from the request: an error= the callback sent is shown as a fixed
-// message, and anything malformed as a fixed explanation.
-func CodePageHandler(returnAllow service.ReturnAllowlist) http.Handler {
+// that no exact entry of its project's return-URL allowlist names (an origin,
+// a path prefix or a wildcard that covers it does not count), it shows
+// nothing but a fixed 404, whichever host the sign-in started on. The host
+// must also be the project's own: one whose verified auth domain resolved
+// the request, or the default project's when no project's domain did. A
+// project chosen by a project key in the address is refused, so no project
+// can turn the page on for a host another project serves. Where it is
+// named, it shows only a code minted for a sign-in the app bound to a PKCE
+// challenge, so the code it shows is useless without that app's
+// code_verifier; a code bound to none is never shown. The app's state, when
+// it sent one, is shown after the code as code#state, so the app can tell a
+// code from an earlier sign-in; it is shown only when ValidCodePageState
+// admits it. The page echoes nothing else from the request: an error= the
+// callback sent is shown as a fixed message, and anything malformed as a
+// fixed explanation.
+func CodePageHandler(allowlists ReturnAllowlistSource) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
@@ -115,8 +127,13 @@ func CodePageHandler(returnAllow service.ReturnAllowlist) http.Handler {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
+		named, err := codePageNamed(r, allowlists)
+		if err != nil {
+			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		view, status := codePageNotNamed, http.StatusNotFound
-		if returnAllow.AllowsExactly(codePageURL(r)) {
+		if named {
 			view, status = codePageFor(r)
 		}
 		// The URL-safe alphabet, so html/template has nothing to escape
@@ -136,6 +153,20 @@ func CodePageHandler(returnAllow service.ReturnAllowlist) http.Handler {
 		w.WriteHeader(status)
 		_, _ = w.Write(body.Bytes())
 	})
+}
+
+// codePageNamed reports whether the page is on for r: the host is the
+// request's project's own, and its return-URL allowlist names the page there
+// exactly.
+func codePageNamed(r *http.Request, allowlists ReturnAllowlistSource) (bool, error) {
+	if scope := service.ProjectScopeFromContext(r.Context()); scope != nil && scope.ResolvedByCredential {
+		return false, nil
+	}
+	allow, err := allowlists.ReturnAllowlist(r.Context())
+	if err != nil {
+		return false, err
+	}
+	return allow.AllowsExactly(codePageURL(r)), nil
 }
 
 // codePageURL is the page's URL on the host r reached.

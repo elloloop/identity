@@ -14276,7 +14276,7 @@ components:
              its members may edit: the sections the developer project's
              console.owner_editable_settings lists, which unless it says otherwise
              are access, age_gate, anonymous, cors, guardian, jurisdictions, login,
-             recovery_emails, tenants and accounts. Of accounts only the fields
+             recovery_emails, return_urls, tenants and accounts. Of accounts only the fields
              email_signup and username_signup are ever theirs, and oauth, assurance
              and console never are. They are the settings as the server reads them,
              under their canonical names: a field at its default is absent, and so

@@ -153,7 +153,8 @@ const renderDefault = (v: ConfigVar): string => {
     Two allowlists name browser origins: <code>GATEWAY_ALLOWED_ORIGINS</code>
     (CORS, together with a project's <code>cors.allowed_origins</code>) and
     <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code> (the hosted OAuth and
-    magic-link <code>return_to</code>). Besides exact entries, both accept one
+    magic-link <code>return_to</code>, together with a project's
+    <code>return_urls.allowed</code>). Besides exact entries, both accept one
     narrowly scoped pattern form for per-branch preview deployments: a single
     leading wildcard label under a fixed parent domain.
   </p>
@@ -650,11 +651,12 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.preview
     </li>
     <li>
       <code>return_to</code> becomes <code>&amp;redirect=&lt;url&gt;</code>:
-      where the page sends the user afterwards. It must match
-      <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code>, the allowlist hosted
-      OAuth and magic links use, so an email never carries a redirect you do
-      not trust. With that allowlist empty, every <code>return_to</code> is
-      refused.
+      where the page sends the user afterwards. It must match the project's
+      return URLs, the allowlist hosted OAuth and magic links use
+      (<code>return_urls</code>, or <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code>
+      where the project takes the host's default), so an email never carries
+      a redirect you do not trust. With that allowlist empty, every
+      <code>return_to</code> is refused.
     </li>
   </ul>
   <p>

@@ -727,15 +727,30 @@ message NativeOAuthLoginResponse {
   <h3>Enabling the hosted flow</h3>
   <p>
     The hosted flow is <strong>off by default</strong>. Enable it by
-    setting an allowlist of <code>return_to</code> origins or origin-bound path prefixes:
+    setting an allowlist of <code>return_to</code> origins or origin-bound path prefixes.
+    Each project has its own, <code>return_urls</code> in its config, and
+    another project's URLs are never accepted in its flows:
+  </p>
+  <Code code={`{"return_urls": {"source": "project", "allowed": ["https://app.example.com", "https://staging.example.com"]}}`} lang="json" />
+  <p>
+    <code>source</code> is <code>project</code> (the <code>allowed</code>
+    list), <code>host_default</code> (the server's list below) or
+    <code>none</code>, the default. The server's list is the host's default:
+    the host's own projects (the default, developer and staff projects) use
+    it while their <code>source</code> is unset, and
+    every other project only when its <code>source</code> is <code>host_default</code>,
+    which the operator assigns unless
+    <code>GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> lets
+    owners choose it.
   </p>
   <Code code={`-e GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com,https://staging.example.com`} lang="bash" />
   <p>
     A <code>return_to</code> must match an allowlist origin. A path entry
     permits that path and its descendants; anything else is rejected with HTTP 400 at
-    <code>/oauth/start</code> before any provider round-trip. Empty (the
-    default) disables the routes entirely — they return 404 and only the
-    headless RPCs work. The single provider-facing redirect URI registered
+    <code>/oauth/start</code> before any provider round-trip. A project with no
+    list is refused with 400; with no server list and no control plane the
+    routes are not served at all — they return 404 and only the headless
+    RPCs work. The single provider-facing redirect URI registered
     with each provider is
     <code>&lt;identity-origin&gt;/oauth/callback/&lt;provider&gt;</code>,
     so you configure it once per provider and reuse it across all your
@@ -905,6 +920,11 @@ RedeemOAuthCode { code: "<code>", code_verifier: "<verifier>" }`} lang="text" />
     the sign-in started on. An origin, prefix or wildcard entry that covers
     the page does not enable it. For example:
     <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com,https://auth.example.com/auth/code</code>.
+    The list is that of the host's own project: the one its verified auth
+    domain resolves to, or the default project where none does. A request
+    whose project a <code>project_key</code> in the address chose is
+    answered 404, so no project turns the page on for a host it does not
+    serve.
   </p>
   <p>
     So that the app hears of a mistake before the human signs in,

@@ -735,13 +735,17 @@ type Config struct {
 	// is always ensured).
 	OIDCScopes string
 
-	// OAuthAllowedReturnURLs is the comma-separated allowlist of app URLs
-	// (exact origins, path prefixes, or one-label wildcard origins such as
-	// https://*.previews.example.app) the hosted OAuth flow may redirect back
-	// to (the `return_to` param of GET /oauth/start/{provider}). A return_to
-	// must match the configured origin and, for path entries, the configured
-	// path or one of its descendants. Validation is fail-closed: a return_to
-	// that matches no entry is rejected with 400.
+	// OAuthAllowedReturnURLs is the host's default return-URL allowlist: the
+	// app URLs (exact origins, path prefixes, or one-label wildcard origins
+	// such as https://*.previews.example.app) the hosted OAuth flow, magic
+	// links and emailed links may send a browser back to (the return_to of
+	// GET /oauth/start/{provider} and of the link requests). Each project has
+	// its own list (return_urls in its config); this one is used only by the
+	// host's own projects (the default, developer and staff projects) while
+	// their return_urls.source is unset, and by the projects whose
+	// return_urls.source is host_default. A return_to must match an entry's
+	// origin and, for path entries, its path or one of its descendants. Validation is fail-closed: a return_to that matches no
+	// entry is rejected with 400.
 	//
 	// A wildcard entry, https://*.parent.example (optionally with a path
 	// prefix), matches exactly one DNS label, and the scheme (https only), parent and
@@ -755,10 +759,20 @@ type Config struct {
 	// names it exactly, on each scheme and host it should show codes on; an
 	// origin, prefix or wildcard entry that covers it does not enable it.
 	//
-	// Empty disables the hosted flow entirely — GET /oauth/start,
-	// GET/POST /oauth/callback and GET /auth/code return 404. The headless BeginOAuthLogin / OAuthLogin
-	// RPCs are unaffected. Driven by GATEWAY_OAUTH_ALLOWED_RETURN_URLS.
+	// The hosted flow's routes (GET /oauth/start, GET/POST /oauth/callback
+	// and GET /auth/code) are served when this is set or the server has a
+	// control plane, and refuse a request whose project allows no return URL.
+	// With neither they return 404. The headless BeginOAuthLogin /
+	// OAuthLogin RPCs are unaffected. Driven by
+	// GATEWAY_OAUTH_ALLOWED_RETURN_URLS.
 	OAuthAllowedReturnURLs string
+	// OAuthReturnURLsOwnersMayChooseHostDefault lets a project's owners and
+	// admins choose the host's return URLs above for their project in the
+	// console (return_urls.source "host_default"). False, the default,
+	// leaves that choice to the operator: a project's owners may set its
+	// source to "project" or "none" and no more, so a project's sign-ins
+	// never return to the host's apps unless the host says they may.
+	OAuthReturnURLsOwnersMayChooseHostDefault bool
 
 	// OAuthHubSharing says that, before sources existed, a non-default project
 	// with no OAuth provider of its own borrowed the default project's
@@ -2059,9 +2073,10 @@ func loadFromEnv() *Config {
 		OIDCClientSecret: envStr("GATEWAY_OAUTH_OIDC_CLIENT_SECRET", ""),
 		OIDCScopes:       envStr("GATEWAY_OAUTH_OIDC_SCOPES", ""),
 
-		OAuthAllowedReturnURLs: envStr("GATEWAY_OAUTH_ALLOWED_RETURN_URLS", ""),
-		OAuthHubSharing:        envBool("GATEWAY_OAUTH_HUB_SHARING", false),
-		OAuthPrompt:            envStrRaw("GATEWAY_OAUTH_PROMPT", "select_account"),
+		OAuthAllowedReturnURLs:                    envStr("GATEWAY_OAUTH_ALLOWED_RETURN_URLS", ""),
+		OAuthReturnURLsOwnersMayChooseHostDefault: envBool("GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		OAuthHubSharing:                           envBool("GATEWAY_OAUTH_HUB_SHARING", false),
+		OAuthPrompt:                               envStrRaw("GATEWAY_OAUTH_PROMPT", "select_account"),
 
 		NativeOAuthGoogleAudiences:    envStr("GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES", ""),
 		NativeOAuthAppleAudiences:     envStr("GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES", ""),

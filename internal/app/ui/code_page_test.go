@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +17,24 @@ const (
 	testBoundCode = "pkce_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	testState     = "8436cfbd3cf94948"
 )
+
+// fixedAllowlist is a ReturnAllowlistSource that gives every request one
+// allowlist.
+type fixedAllowlist struct{ allow service.ReturnAllowlist }
+
+func (f fixedAllowlist) ReturnAllowlist(context.Context) (service.ReturnAllowlist, error) {
+	return f.allow, nil
+}
+
+// mustAllowlist parses entries as the host's list.
+func mustAllowlist(t *testing.T, entries string) service.ReturnAllowlist {
+	t.Helper()
+	allow, err := service.ParseReturnAllowlist(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return allow
+}
 
 // testCodePageHost is the host the page's requests reach, behind a proxy
 // that terminates TLS.
@@ -51,7 +70,7 @@ func serveCodePageNamedBy(t *testing.T, entries, method string, query url.Values
 	req.Header.Set("X-Forwarded-Proto", "https")
 	req.Header.Set("X-Forwarded-Host", host)
 	rec := httptest.NewRecorder()
-	CodePageHandler(allow).ServeHTTP(rec, req)
+	CodePageHandler(fixedAllowlist{allow: allow}).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -92,6 +111,68 @@ func TestCodePageShowsACodeOnlyWhereItIsNamedExactly(t *testing.T) {
 				t.Fatalf("the answer lacks the page's protections: %v", rec.Header())
 			}
 		})
+	}
+}
+
+// failingAllowlist is a ReturnAllowlistSource whose project cannot be read.
+type failingAllowlist struct{}
+
+func (failingAllowlist) ReturnAllowlist(context.Context) (service.ReturnAllowlist, error) {
+	return service.ReturnAllowlist{}, service.ErrUnavailable
+}
+
+// codePageRequest is a GET of the page with a bound code, reaching
+// testCodePageHost through the proxy, in a request whose project is scope.
+func codePageRequest(scope *service.ProjectScope) *http.Request {
+	query := url.Values{"code": {testBoundCode}, "state": {testState}}
+	req := httptest.NewRequest(http.MethodGet, CodePagePath+"?"+query.Encode(), nil)
+	req.Host = "backend.internal.test"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	req.Header.Set("X-Forwarded-Host", testCodePageHost)
+	if scope != nil {
+		req = req.WithContext(service.WithProjectScope(req.Context(), scope))
+	}
+	return req
+}
+
+// The page is on only for a host that is its project's own. A project a
+// project key in the address chose may name another project's host, the
+// shared hub's say, in its own list: the page stays off there, so no project
+// shows codes under a host it does not serve.
+func TestCodePageRefusesAProjectAProjectKeyChose(t *testing.T) {
+	page := mustAllowlist(t, "https://"+testCodePageHost+CodePagePath)
+	for _, tc := range []struct {
+		name  string
+		scope *service.ProjectScope
+		want  int
+	}{
+		{name: "the host's project", scope: &service.ProjectScope{ProjectID: "project-a"}, want: http.StatusOK},
+		{name: "the default project's pin", scope: &service.ProjectScope{ProjectID: "default"}, want: http.StatusOK},
+		{name: "a project a project key chose", scope: &service.ProjectScope{ProjectID: "project-b", ResolvedByCredential: true}, want: http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			CodePageHandler(fixedAllowlist{allow: page}).ServeHTTP(rec, codePageRequest(tc.scope))
+			if rec.Code != tc.want {
+				t.Fatalf("status %d, want %d", rec.Code, tc.want)
+			}
+			if shown := strings.Contains(rec.Body.String(), testBoundCode); shown != (tc.want == http.StatusOK) {
+				t.Fatalf("code shown = %v, want %v", shown, tc.want == http.StatusOK)
+			}
+		})
+	}
+}
+
+// A project whose return URLs cannot be read shows no code and says so with
+// a 503, not with the page's 404.
+func TestCodePageUnavailableWhenTheProjectCannotBeRead(t *testing.T) {
+	rec := httptest.NewRecorder()
+	CodePageHandler(failingAllowlist{}).ServeHTTP(rec, codePageRequest(nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d, want 503", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), testBoundCode) {
+		t.Fatal("a code was shown")
 	}
 }
 

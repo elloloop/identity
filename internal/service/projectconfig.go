@@ -40,6 +40,10 @@ type ProjectConfig struct {
 	// CORS holds the project's browser cross-origin policy.
 	CORS ProjectCORSConfig `json:"cors"`
 
+	// ReturnURLs holds the app URLs the project's browser flows may return
+	// to. See ProjectReturnURLsConfig.
+	ReturnURLs ProjectReturnURLsConfig `json:"return_urls"`
+
 	// Branding holds the project's own branding: how its emails look, who
 	// they come from, the legal pages they name and the issuer its
 	// authenticator apps show. Every field is optional. A field the project
@@ -488,6 +492,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.IDV.validate(); err != nil {
+		return err
+	}
+	if err := c.ReturnURLs.validate(); err != nil {
 		return err
 	}
 	if err := c.OAuth.validate(); err != nil {
