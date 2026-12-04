@@ -141,6 +141,43 @@ func (b *Built) UpgradeSteps() service.UpgradeStepStore {
 	return b.ProjectStore
 }
 
+// WebhookSubscriptionStore returns the projects' webhook subscriptions, or a
+// true nil when this build has no control plane (memory, sqlite).
+func (b *Built) WebhookSubscriptionStore() service.WebhookSubscriptionStore {
+	if b.ProjectStore == nil {
+		return nil
+	}
+	return b.ProjectStore
+}
+
+// SCIMTokenStore returns the projects' SCIM token digests, or a true nil when
+// this build has no control plane (memory, sqlite).
+func (b *Built) SCIMTokenStore() service.SCIMTokenStore {
+	if b.ProjectStore == nil {
+		return nil
+	}
+	return b.ProjectStore
+}
+
+// ResourceServerStore returns the projects' registered resource servers, or
+// a true nil when this build has no control plane (memory, sqlite).
+func (b *Built) ResourceServerStore() service.ResourceServerStore {
+	if b.ProjectStore == nil {
+		return nil
+	}
+	return b.ProjectStore
+}
+
+// NativeProducts returns the record of which project holds each native
+// product selector, or a true nil when this build has no control plane
+// (memory, sqlite).
+func (b *Built) NativeProducts() service.NativeProductStore {
+	if b.ProjectStore == nil {
+		return nil
+	}
+	return b.ProjectStore
+}
+
 // ProjectLister returns the control-plane project listing, or a true nil when
 // this build has no control plane (memory, sqlite).
 func (b *Built) ProjectLister() service.ProjectLister {

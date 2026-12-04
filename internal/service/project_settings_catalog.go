@@ -393,7 +393,8 @@ var projectSectionDescriptions = map[string]string{
 	"idv":            "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
 	"cors":           "The browser origins that may call the project's API. An origin one project allows is never allowed on another.",
 	"return_urls":    "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
-	"branding":       "How the project's emails are branded and where their links lead.",
+	"branding":       "How the project's emails are branded, and the base of the pages that redeem their links.",
+	"links":          "The addresses the project's emails and cross-device login QR code point at.",
 	"passkey":        "The WebAuthn relying party the project's passkeys are registered under. A project with none of its own, and not the server's, has no passkeys.",
 	"login":          "The sign-in methods open to users no tenant's login policy governs, who may sign up, the password rule and when an account is locked.",
 	"sessions":       "How long the project's access and refresh tokens last.",
@@ -416,6 +417,7 @@ var projectSectionDescriptions = map[string]string{
 	"phone":                "How the project verifies phone numbers.",
 	"non_human_identities": "The project's non-human identities: who creates them, the keys they sign in with, their tokens, and when they are suspended.",
 	"oidc_provider":        "Whether the project is an OpenID Connect provider for the applications registered with it, and the bounds it holds their sign-ins and tokens to. The server's GATEWAY_OIDC_PROVIDER_ENABLED must be on as well.",
+	"saml_idp":             "Whether the project is a SAML 2.0 identity provider, and whose key signs for it. Its entityID and endpoints are derived from the project's primary auth domain, never set. The server's GATEWAY_SAML_IDP_ENABLED must be on as well. Operator only: owners cannot change it.",
 	"console":              "What the project console lets project owners do. Read from the developer project's config alone (GATEWAY_DEVELOPER_PROJECT_ID); in any other project's config it is validated and has no effect.",
 }
 
@@ -1026,6 +1028,14 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			defaultJSON: strconv.Itoa(DefaultOIDCAccessTokenSeconds),
 		},
 
+		"saml_idp.enabled": {
+			description: "Makes the project a SAML 2.0 identity provider: it serves its metadata on its primary auth domain, under an entityID derived from that domain. Off, the metadata answers not found. The project needs a verified primary auth domain; without one it serves nothing. The default project is not governed by this setting: it serves whenever the server's switch is on. Only the operator sets it.",
+		},
+		"saml_idp.key_source": {
+			description:   "Whose key the project's SAML assertions are signed with. project: a key generated for this project by AdminRotateProjectSAMLKey, published in this project's metadata only; it must exist. host_default: the server's own signing key (GATEWAY_SAML_SIGNING_KEY), which every project on it shares; the operator assigns it. none: the project serves nothing. The default project, the host's own, is on host_default unless this says otherwise. Only the operator sets it.",
+			allowedValues: integrationSources,
+			defaultJSON:   `"` + IntegrationSourceNone + `"`,
+		},
 		"phone.enabled": {
 			description: "false turns phone verification off for the project where the server has it on. Absent follows the server. true changes nothing: a project cannot verify phones the server has no sender for.",
 			defaultJSON: jsonNull,
@@ -1097,7 +1107,7 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		},
 	}
 	for _, secret := range projectSecretDefs {
-		meta[secret.ConfigPath()] = projectSettingMeta{description: secret.Description, setByRPC: rpcSetProjectSecret}
+		meta[secret.ConfigPath()] = projectSettingMeta{description: secret.Description, setByRPC: secret.SetByRPC()}
 	}
 
 	addOAuthSourceSettings(meta)
@@ -1118,7 +1128,37 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		defaultJSON:   `"` + IntegrationSourceNone + `"`,
 	}
 	meta["products.*.branding.source"] = projectSettingMeta{description: sourceNotAProduct}
+	addLinksSettings(meta)
 	return meta
+}
+
+// addLinksSettings describes the links section.
+func addLinksSettings(meta map[string]projectSettingMeta) {
+	const (
+		reauth = " Only an owner can change it in the console, with a recent sign-in from a session that proved a second factor. It is audited as project_link_base_changed, and is told to the project's owners and to whoever made it."
+		unset  = " Empty takes the server's default when links.source is host_default, else it is unset."
+	)
+	meta["links.source"] = projectSettingMeta{
+		description: "Whether the server's link defaults (GATEWAY_APP_BASE_URL, GATEWAY_EMAIL_LINK_BASE_URL, GATEWAY_TENANT_INVITATION_PAGE_URL and GATEWAY_TENANT_MEMBERS_PAGE_URL) fill in the addresses the project leaves empty. host_default: they do; the operator assigns it, and the project's owners can choose it only where the server sets " +
+			config.EnvLinksOwnersMayChooseHostDefault + ". none or project (the default): the project's links use only its own addresses and its primary auth domain, and a send that has none is refused rather than pointed at the server's app.",
+		allowedValues: integrationSources,
+		defaultJSON:   `"` + IntegrationSourceNone + `"`,
+	}
+	meta["links.app_base_url"] = projectSettingMeta{
+		description: "The public address of the project's app. Emailed links to the app (magic link, email change, account setup, tenant invitation) and the cross-device login QR code are built on it. Empty uses the project's primary auth domain, then the server's default when links.source is host_default." + reauth,
+		format:      SettingFormatHTTPSURL,
+		maxLength:   maxLinkAddressLen,
+	}
+	meta["links.tenant_invitation_page_url"] = projectSettingMeta{
+		description: "The page a tenant-invitation email links to, for an app that accepts invitations somewhere other than /auth/accept-invitation. Empty uses the app address." + unset + reauth,
+		format:      SettingFormatHTTPSURL,
+		maxLength:   maxLinkAddressLen,
+	}
+	meta["links.tenant_members_page_url"] = projectSettingMeta{
+		description: "The page where a tenant's owners and admins manage its members, for the Open Members button of a help notice. Without one the notice has no button." + unset + reauth,
+		format:      SettingFormatHTTPSURL,
+		maxLength:   maxLinkAddressLen,
+	}
 }
 
 // addConsoleSettings describes the console section. Its lists take their
@@ -1145,9 +1185,14 @@ func addConsoleSettings(meta map[string]projectSettingMeta) {
 		defaultJSON:   jsonList(defaultOwnerUserActions),
 	}
 	meta["console.owner_non_human_identity_actions"] = projectSettingMeta{
-		description:   "What an owner may do to their projects' non-human identities from the console: create, update, suspend, reactivate, delete and transfer them, add and revoke their public keys, revoke their sessions, cap their role and allowed networks, and suspend all of a project's identities at once. Reading them, their keys and their sessions needs none of these. Adding a key also needs a session with a second factor and a recent sign-in. Unset, every project owner gets all of them except delete, which cannot be undone, as soon as the server turns non-human identities on; name the ones to allow to narrow them, or an empty list to allow none. It is a list of its own so a host can let owners manage users and keep their hands off credentials, or the reverse." + unsetOrEmpty,
+		description:   "What an owner may do to their projects' non-human identities from the console: create, update, suspend, reactivate, delete and transfer them, add and revoke their public keys, revoke their sessions, cap their role and allowed networks, suspend all of a project's identities at once, and manage the resource servers they are delegated tokens for. Reading them, their keys and their sessions needs none of these. Adding a key also needs a session with a second factor and a recent sign-in. Unset, every project owner gets all of them except delete, which cannot be undone, as soon as the server turns non-human identities on; name the ones to allow to narrow them, or an empty list to allow none. It is a list of its own so a host can let owners manage users and keep their hands off credentials, or the reverse." + unsetOrEmpty,
 		allowedValues: nonHumanIdentityActions,
 		defaultJSON:   jsonList(defaultNonHumanIdentityActions),
+	}
+	meta["console.owner_integrations"] = projectSettingMeta{
+		description:   "The integrations of their projects owners may change from the console: webhooks (add, delete and re-key webhook subscriptions) and scim (issue and revoke the SCIM token). Reading them needs neither. A change also needs a session with a second factor and a recent sign-in." + unsetOrEmpty,
+		allowedValues: ownerIntegrations,
+		defaultJSON:   jsonList(ownerIntegrations),
 	}
 	meta["console.owner_editable_settings"] = projectSettingMeta{
 		description:   "The sections of their projects' config owners may edit (UpdateProjectSettings). It can never name oauth or console, and of accounts owners edit only email_signup and username_signup, and of assurance only web and enforce." + unsetOrEmpty,
@@ -1219,9 +1264,9 @@ func addBrandingSettings(meta map[string]projectSettingMeta, prefix, hostFallbac
 			maxLength:   config.MaxTOTPIssuerLen,
 		},
 		"email_link_base_url": {
-			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment." +
-				unset + " For the developer project's accounts the project console, which redeems their links itself, comes before the primary auth domain.",
-			format: SettingFormatHTTPSURL,
+			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment. Empty falls back to the project's own base, then to the server's (GATEWAY_EMAIL_LINK_BASE_URL) when links.source is host_default, then to the app address. For the developer project's accounts the project console, which redeems their links itself, comes before the app address. Only an owner can change it in the console, with a recent sign-in from a session that proved a second factor. A change is audited as project_link_base_changed and told to the project's owners and to whoever made it.",
+			format:      SettingFormatHTTPSURL,
+			maxLength:   maxLinkAddressLen,
 		},
 	}
 	for field, m := range fields {

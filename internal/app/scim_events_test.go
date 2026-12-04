@@ -5,21 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 
 	"go.uber.org/zap"
 
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/graph"
 	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/events"
-	"github.com/elloloop/identity/pkg/jwt/jwttest"
-	"github.com/elloloop/identity/pkg/passkeys"
 	"github.com/elloloop/identity/pkg/scim"
 )
 
@@ -105,15 +100,15 @@ func newSCIMObservedHandlerLogging(t *testing.T, logger *zap.Logger) (http.Handl
 	pub := &captureEventPublisher{}
 	mux := http.NewServeMux()
 	(&scimHandler{
-		repo:        repo,
-		projectID:   testSCIMProjectID,
-		bearerToken: testSCIMToken,
-		audit:       auditLog,
-		publisher:   pub,
-		tenantID:    scimEventTenantID,
-		logger:      logger,
-	}).register(mux, true)
-	return mux, repo.WithProject(testSCIMProjectID), pub, aud
+		repo:             repo,
+		tokens:           singleProjectSCIMTokens(testSCIMProjectID, testSCIMToken),
+		audit:            auditLog,
+		publisher:        pub,
+		tenantID:         scimEventTenantID,
+		logger:           logger,
+		defaultProjectID: testSCIMProjectID,
+	}).register(mux)
+	return pinDefaultProject(testSCIMProjectID, mux), repo.WithProject(testSCIMProjectID), pub, aud
 }
 
 // TestSCIM_EmitsAuditAndLifecycleEvents is the #302 invariant: a SCIM
@@ -212,28 +207,6 @@ func TestSCIM_ReactivateEmitsUpdated(t *testing.T) {
 		t.Fatalf("reactivate events = %+v, want one user.updated", evs)
 	}
 	assertAuditWrite(t, aud, "user_reactivated")
-}
-
-// TestSCIM_AuditAttributionOverridesForgedScope asserts the handler's fixed
-// project scope wins over a foreign ProjectScope forged on the request: the
-// audit write must attribute to GATEWAY_SCIM_PROJECT_ID, never the forged one.
-func TestSCIM_AuditAttributionOverridesForgedScope(t *testing.T) {
-	h, _, _, aud := newSCIMObservedHandler(t)
-
-	body := `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"v@example.com","active":true}`
-	req := httptest.NewRequest(http.MethodPost, "/scim/v2/Users", strings.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+testSCIMToken)
-	req = req.WithContext(service.WithProjectScope(req.Context(),
-		&service.ProjectScope{ProjectID: "attacker-project"}))
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create status = %d body=%s", rec.Code, rec.Body.String())
-	}
-	writes := aud.all()
-	if len(writes) != 1 || writes[0].projectID != testSCIMProjectID {
-		t.Fatalf("audit writes = %+v, want one under %q", writes, testSCIMProjectID)
-	}
 }
 
 func assertAuditWrite(t *testing.T, aud *captureNodeWriter, eventType string) {
@@ -367,82 +340,4 @@ func TestSCIM_ListCountZeroShortCircuits(t *testing.T) {
 	if r.listCalls != 1 {
 		t.Fatalf("positive count must page: listCalls=%d, want 1", r.listCalls)
 	}
-}
-
-// fakeActiveProjects is a control-plane project-by-id lookup for the SCIM
-// boot-validation test.
-type fakeActiveProjects struct {
-	proj *service.AdminProject
-	err  error
-}
-
-func (f fakeActiveProjects) ActiveProjectByID(context.Context, string) (*service.AdminProject, error) {
-	return f.proj, f.err
-}
-
-func scimBootConfig() *config.Config {
-	cfg := eventsTestConfig()
-	cfg.SCIMEnabled = true
-	cfg.SCIMBearerToken = strings.Repeat("s", config.MinSCIMBearerTokenLength+8)
-	cfg.SCIMProjectID = "scim-project"
-	return cfg
-}
-
-func newSCIMBootApp(t *testing.T, cfg *config.Config, lookup service.ActiveProjectStore) (*Built, error) {
-	t.Helper()
-	signer := jwttest.NewSigner(t, "scim-boot")
-	pk, err := passkeys.NewWebAuthnService(passkeys.Config{RPID: "localhost", RPName: "Identity Test", Origin: "http://localhost:9002"})
-	if err != nil {
-		t.Fatalf("NewWebAuthnService: %v", err)
-	}
-	repo := memory.New()
-	return New(Deps{
-		Config:             cfg,
-		Logger:             zap.NewNop(),
-		Signer:             signer,
-		Repo:               repo,
-		DB:                 repo,
-		Passkeys:           pk,
-		TOTPKey:            []byte("01234567890123456789012345678901"),
-		TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
-		ActiveProjects:     lookup,
-	})
-}
-
-// TestSCIM_BootValidatesProject asserts GATEWAY_SCIM_PROJECT_ID is verified at
-// BOOT: a typo (no such active project) fails startup with a clear error rather
-// than 500-ing on the first request, an infrastructure failure is surfaced, a
-// real active project boots, and a driver without a control plane skips the
-// check.
-func TestSCIM_BootValidatesProject(t *testing.T) {
-	t.Run("unknown project id fails startup", func(t *testing.T) {
-		_, err := newSCIMBootApp(t, scimBootConfig(), fakeActiveProjects{proj: nil})
-		if err == nil || !strings.Contains(err.Error(), "does not name an active project") {
-			t.Fatalf("boot error = %v, want unknown-project failure", err)
-		}
-	})
-
-	t.Run("lookup error fails startup", func(t *testing.T) {
-		_, err := newSCIMBootApp(t, scimBootConfig(), fakeActiveProjects{err: errors.New("db down")})
-		if err == nil || !strings.Contains(err.Error(), "verify GATEWAY_SCIM_PROJECT_ID") {
-			t.Fatalf("boot error = %v, want lookup-failure", err)
-		}
-	})
-
-	t.Run("active project boots", func(t *testing.T) {
-		built, err := newSCIMBootApp(t, scimBootConfig(), fakeActiveProjects{proj: &service.AdminProject{ID: "scim-project"}})
-		if err != nil {
-			t.Fatalf("boot with active project: %v", err)
-		}
-		built.Stop()
-	})
-
-	t.Run("no control plane skips the check", func(t *testing.T) {
-		// nil lookup = memory driver: nothing to verify against, boot proceeds.
-		built, err := newSCIMBootApp(t, scimBootConfig(), nil)
-		if err != nil {
-			t.Fatalf("boot without control plane: %v", err)
-		}
-		built.Stop()
-	})
 }

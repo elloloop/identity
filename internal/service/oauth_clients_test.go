@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -86,7 +87,7 @@ func TestOAuthClientRegistrationValidation(t *testing.T) {
 }
 
 func TestOAuthClientRequestBounds(t *testing.T) {
-	c := &service.OAuthClient{Kind: service.OAuthClientNativePublic, Revision: 1, Registration: *validRegistration()}
+	c := &service.OAuthClient{Kind: service.OAuthClientNativePublic, Revision: 1, ConsentRevision: 1, Registration: *validRegistration()}
 	for _, redirect := range []string{"http://127.0.0.1:54321/callback", "http://[::1]:54321/callback", "https://app.example.test/callback?mode=native"} {
 		require.NoError(t, c.ValidateOAuthRequest(redirect, "https://api.example.test/", []string{"records:read"}, "authorization_code"))
 	}
@@ -175,4 +176,84 @@ func TestOAuthClientManagementAuthorizationAndRevision(t *testing.T) {
 	if !errors.Is(service.ValidateOAuthClientPage("", -1), service.ErrInvalidArgument) {
 		t.Fatal("invalid page accepted")
 	}
+}
+
+// Only an update that adds scopes to the resources already registered, and
+// changes nothing else, keeps the consent revision. Everything else, an
+// update that adds one scope and removes another included, advances it; a
+// field added to the registration later is compared whole, so it does too.
+func TestOAuthClientOnlyAddsScopes(t *testing.T) {
+	require.True(t, service.OnlyAddsScopes(validRegistration(), validRegistration()), "no change")
+	cases := map[string]struct {
+		mutate func(*service.OAuthClientRegistration)
+		adds   bool
+	}{
+		"adds a scope": {adds: true, mutate: func(r *service.OAuthClientRegistration) {
+			r.Resources[0].Scopes = append(r.Resources[0].Scopes, "records:export")
+		}},
+		"adds a scope in a new order": {adds: true, mutate: func(r *service.OAuthClientRegistration) {
+			r.Resources[0].Scopes = []string{"records:export", "records:write", "records:read"}
+		}},
+		"removes a scope": {mutate: func(r *service.OAuthClientRegistration) { r.Resources[0].Scopes = []string{"records:read"} }},
+		"adds one scope and removes another": {mutate: func(r *service.OAuthClientRegistration) {
+			r.Resources[0].Scopes = []string{"records:read", "records:export"}
+		}},
+		"renames a scope": {mutate: func(r *service.OAuthClientRegistration) {
+			r.Resources[0].Scopes = []string{"records:read", "records:Write"}
+		}},
+		"adds a scope and a redirect": {mutate: func(r *service.OAuthClientRegistration) {
+			r.Resources[0].Scopes = append(r.Resources[0].Scopes, "records:export")
+			r.RedirectURIs = append(r.RedirectURIs, "https://app.example.test/other")
+		}},
+		"adds a scope and renames": {mutate: func(r *service.OAuthClientRegistration) {
+			r.Resources[0].Scopes = append(r.Resources[0].Scopes, "records:export")
+			r.Name = "Acme desktop 2"
+		}},
+		"changes a redirect":  {mutate: func(r *service.OAuthClientRegistration) { r.RedirectURIs[0] = "http://127.0.0.1/other" }},
+		"reorders redirects":  {mutate: func(r *service.OAuthClientRegistration) { slices.Reverse(r.RedirectURIs) }},
+		"disables":            {mutate: func(r *service.OAuthClientRegistration) { r.Disabled = true }},
+		"drops refresh":       {mutate: func(r *service.OAuthClientRegistration) { r.GrantTypes = r.GrantTypes[:1] }},
+		"changes the product": {mutate: func(r *service.OAuthClientRegistration) { r.Resources[0].Product = "records" }},
+		"changes the resource": {mutate: func(r *service.OAuthClientRegistration) {
+			r.Resources[0].Resource = "https://other.example.test/"
+		}},
+		"adds a resource": {mutate: func(r *service.OAuthClientRegistration) {
+			r.Resources = append(r.Resources, service.OAuthResourceBounds{Resource: "urn:example:files", Scopes: []string{"read"}})
+		}},
+		"removes a resource": {mutate: func(r *service.OAuthClientRegistration) {
+			r.Resources = append(r.Resources, service.OAuthResourceBounds{Resource: "urn:example:files", Scopes: []string{"read"}})[1:]
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			after := validRegistration()
+			tc.mutate(after)
+			before := validRegistration()
+			require.Equal(t, tc.adds, service.OnlyAddsScopes(before, after))
+			require.Equal(t, validRegistration(), before, "before is never changed")
+		})
+	}
+	require.False(t, service.OnlyAddsScopes(nil, validRegistration()))
+	require.False(t, service.OnlyAddsScopes(validRegistration(), nil))
+}
+
+// Updated advances Revision on every update and ConsentRevision only when the
+// update is not purely additive.
+func TestOAuthClientUpdated(t *testing.T) {
+	client := &service.OAuthClient{ID: "client", Kind: service.OAuthClientNativePublic, Registration: *validRegistration(), Revision: 4, ConsentRevision: 2, CreatedAt: 1, UpdatedAt: 1}
+	wider := validRegistration()
+	wider.Resources[0].Scopes = append(wider.Resources[0].Scopes, "records:export")
+	next := client.Updated(wider, 9)
+	require.EqualValues(t, 5, next.Revision)
+	require.EqualValues(t, 2, next.ConsentRevision)
+	require.EqualValues(t, 9, next.UpdatedAt)
+	require.Equal(t, *wider, next.Registration)
+	wider.Resources[0].Scopes[0] = "mutated"
+	require.Equal(t, "records:read", next.Registration.Resources[0].Scopes[0], "the result owns its registration")
+	narrower := validRegistration()
+	narrower.Resources[0].Scopes = narrower.Resources[0].Scopes[:1]
+	next = next.Updated(narrower, 10)
+	require.EqualValues(t, 6, next.Revision)
+	require.EqualValues(t, 3, next.ConsentRevision)
+	require.EqualValues(t, 4, client.Revision, "the receiver is never changed")
 }

@@ -50,7 +50,7 @@ func newDelegationOn(t *testing.T, root service.Repository) *delegation {
 		audit.NewLogger(events, delegationProject, zap.NewNop()),
 		[]byte("01234567890123456789012345678901"), []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 		nil, nil, zap.NewNop(), nil)
-	svc, err := service.NewNonHumanIdentityDelegationService(auth, root)
+	svc, err := service.NewNonHumanIdentityDelegationService(auth, root, delegationResources(t, cfg))
 	require.NoError(t, err)
 	d := &delegation{
 		svc: svc, auth: auth, store: root.WithProject(delegationProject), events: events,

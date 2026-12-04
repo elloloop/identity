@@ -52,6 +52,10 @@ type ProjectConfig struct {
 	// kids app and a B2B app) distinctly.
 	Branding ProjectBrandingConfig `json:"branding"`
 
+	// Links holds the addresses the project's emails and cross-device login
+	// QR code point at. See ProjectLinksConfig.
+	Links ProjectLinksConfig `json:"links"`
+
 	// Passkey holds the project's WebAuthn relying-party identity: its own
 	// rp_id and origin, which must sit under one of its verified auth domains,
 	// or the server's GATEWAY_PASSKEY_* relying party where its source says
@@ -167,6 +171,12 @@ type ProjectConfig struct {
 	// for its registered relying parties and the bounds it holds them to.
 	// See ProjectOIDCProviderConfig.
 	OIDCProvider ProjectOIDCProviderConfig `json:"oidc_provider"`
+
+	// SAMLIDP holds whether the project is a SAML 2.0 identity provider. The
+	// server's GATEWAY_SAML_IDP_ENABLED must be on as well, and the project's
+	// entityID and endpoints are derived from its origin. See
+	// ProjectSAMLIDPConfig.
+	SAMLIDP ProjectSAMLIDPConfig `json:"saml_idp"`
 
 	// Console holds what the project console lets project owners do: create
 	// projects, be appointed owner, act on their projects' users, and which
@@ -518,6 +528,9 @@ func (c ProjectConfig) Validate() error {
 	if err := c.Branding.validate(); err != nil {
 		return err
 	}
+	if err := c.Links.validate(); err != nil {
+		return err
+	}
 	if err := c.Passkey.validate(); err != nil {
 		return err
 	}
@@ -567,6 +580,9 @@ func (c ProjectConfig) Validate() error {
 		return err
 	}
 	if err := c.NonHumanIdentities.validate(); err != nil {
+		return err
+	}
+	if err := c.SAMLIDP.validate(); err != nil {
 		return err
 	}
 	if err := c.OIDCProvider.validate(); err != nil {
@@ -825,8 +841,8 @@ func (b ProjectBrandingConfig) validate() error {
 	if err := email.ValidateListUnsubscribe(b.ListUnsubscribe); err != nil {
 		return fmt.Errorf("branding.list_unsubscribe: %w", err)
 	}
-	if err := config.ValidateEmailedLinkURL(b.EmailLinkBaseURL); err != nil {
-		return fmt.Errorf("branding.email_link_base_url: %w", err)
+	if err := validateLinkAddress("branding.email_link_base_url", b.EmailLinkBaseURL); err != nil {
+		return err
 	}
 	if err := config.ValidateTOTPIssuer(b.TOTPIssuer); err != nil {
 		return fmt.Errorf("branding.totp_issuer: %w", err)

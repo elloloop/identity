@@ -75,7 +75,7 @@ func oidcFlowConfig() *config.Config {
 		JWTExpirySeconds: 900, RefreshExpirySeconds: 604800,
 		LoginMaxFailedAttempts: 5, LoginLockoutSeconds: 900, LoginChallengeExpirySeconds: 300,
 		PasskeyRPID: "localhost", PasskeyRPName: "Test", PasskeyOrigin: "http://localhost:9002", PasskeyChallengeExpirySeconds: 300,
-		QRLoginBaseURL: "http://localhost:9002", QRLoginExpirySeconds: 300, TOTPIssuer: "Test", PasswordResetExpirySeconds: 3600,
+		AppBaseURL: "http://localhost:9002", QRLoginExpirySeconds: 300, TOTPIssuer: "Test", PasswordResetExpirySeconds: 3600,
 		JWTIssuer: oidcIssuer, RevocationMode: config.RevocationModeSession, OIDCProviderEnabled: true,
 		JWTAudience: "https://api.example.test", JWTRequireAudience: true,
 	}

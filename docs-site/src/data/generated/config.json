@@ -157,7 +157,7 @@
     "type": "string",
     "default": "http://localhost:9002",
     "required": false,
-    "description": "Public app URLs used in email links.",
+    "description": "( , e.g. \"https://app.example.com\") is the public address of the app that emailed links and the cross-device login QR code point to.",
     "category": "Email \u0026 branding",
     "anchor": "email-and-branding"
   },
@@ -963,6 +963,15 @@
     "anchor": "jwt-and-tokens"
   },
   {
+    "name": "GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "lets a project's owners and admins choose the host's link defaults (AppBaseURL, EmailLinkBaseURL, TenantInvitationPageURL, TenantMembersPageURL) for their project in the console (links.source \"host_default\").",
+    "category": "Other",
+    "anchor": "other"
+  },
+  {
     "name": "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS",
     "type": "integer",
     "default": "300",
@@ -1093,7 +1102,7 @@
     "type": "string",
     "default": "",
     "required": false,
-    "description": "maps a native client's product selector to an identity project id, as comma-separated product=projectID pairs (e.g. \"acme=proj_abc,kids=proj_def\").",
+    "description": "is the product selectors an upgrade claims for projects, as comma-separated product=projectID pairs (e.g. \"acme=proj_abc,kids=proj_def\").",
     "category": "OAuth",
     "anchor": "oauth"
   },
@@ -1165,7 +1174,7 @@
     "type": "string",
     "default": "",
     "required": false,
-    "description": "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings.",
+    "description": "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings: the resource servers that authenticate to the introspection endpoint.",
     "category": "Other",
     "anchor": "other"
   },
@@ -1791,15 +1800,6 @@
     "anchor": "projects-and-tenancy"
   },
   {
-    "name": "GATEWAY_QR_LOGIN_BASE_URL",
-    "type": "string",
-    "default": "http://localhost:9002",
-    "required": false,
-    "description": "is the base URL embedded in the cross-device login QR code.",
-    "category": "QR cross-device login",
-    "anchor": "qr-cross-device-login"
-  },
-  {
     "name": "GATEWAY_QR_LOGIN_EXPIRY_SECONDS",
     "type": "integer",
     "default": "300",
@@ -1971,6 +1971,15 @@
     "anchor": "rate-limiting"
   },
   {
+    "name": "GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP",
+    "type": "integer",
+    "default": "120",
+    "required": false,
+    "description": "is the per-IP cap per window on the SAML metadata document, which anyone can fetch and which a project's own signing key makes more than a static read.",
+    "category": "Rate limiting",
+    "anchor": "rate-limiting"
+  },
+  {
     "name": "GATEWAY_RATE_LIMIT_SCIM_PER_IP",
     "type": "integer",
     "default": "300",
@@ -2052,20 +2061,11 @@
     "anchor": "jwt-and-tokens"
   },
   {
-    "name": "GATEWAY_SAML_ENTITY_ID",
-    "type": "string",
-    "default": "",
-    "required": true,
-    "description": "is the IdP entityID published in metadata (metadata URL).",
-    "category": "SAML 2.0 IdP",
-    "anchor": "saml-2-0-idp"
-  },
-  {
     "name": "GATEWAY_SAML_IDP_ENABLED",
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "turns on the SAML 2.0 IdP surface.",
+    "description": "lets projects serve a SAML 2.0 IdP: the host's capability gate.",
     "category": "SAML 2.0 IdP",
     "anchor": "saml-2-0-idp"
   },
@@ -2074,7 +2074,7 @@
     "type": "string",
     "default": "",
     "required": true,
-    "description": "is the PEM-encoded X.509 certificate published in metadata.",
+    "description": "is the PEM-encoded X.509 certificate of the host's signing key, published in the metadata of the projects that sign with it.",
     "category": "SAML 2.0 IdP",
     "anchor": "saml-2-0-idp"
   },
@@ -2083,25 +2083,7 @@
     "type": "string",
     "default": "",
     "required": true,
-    "description": "is the PEM-encoded RSA private key used to sign assertions.",
-    "category": "SAML 2.0 IdP",
-    "anchor": "saml-2-0-idp"
-  },
-  {
-    "name": "GATEWAY_SAML_SLO_URL",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the optional single-logout endpoint.",
-    "category": "SAML 2.0 IdP",
-    "anchor": "saml-2-0-idp"
-  },
-  {
-    "name": "GATEWAY_SAML_SSO_URL",
-    "type": "string",
-    "default": "",
-    "required": true,
-    "description": "is the HTTP-POST/Redirect single sign-on endpoint.",
+    "description": "is the PEM-encoded RSA private key of the host's signing key, which signs for the default project and for projects assigned it.",
     "category": "SAML 2.0 IdP",
     "anchor": "saml-2-0-idp"
   },
@@ -2109,8 +2091,8 @@
     "name": "GATEWAY_SCIM_BEARER_TOKEN",
     "type": "string",
     "default": "",
-    "required": true,
-    "description": "is the shared secret an external IdP presents in the Authorization: Bearer header on every SCIM request (required when SCIMEnabled).",
+    "required": false,
+    "description": "is the token an identity provider presents in the Authorization: Bearer header: on postgres imported once into SCIMProjectID, on sqlite and memory the default project's token.",
     "category": "SCIM provisioning",
     "anchor": "scim-provisioning"
   },
@@ -2127,8 +2109,8 @@
     "name": "GATEWAY_SCIM_PROJECT_ID",
     "type": "string",
     "default": "",
-    "required": true,
-    "description": "is the single project whose users the SCIM endpoint provisions; every SCIM operation is scoped to this project (required when SCIMEnabled).",
+    "required": false,
+    "description": "is the project SCIMBearerToken provisions; set with it.",
     "category": "SCIM provisioning",
     "anchor": "scim-provisioning"
   },
@@ -2677,7 +2659,7 @@
     "type": "string",
     "default": "",
     "required": true,
-    "description": "is the raw JSON array declaring the outbound-webhook endpoints seeded into the outbox at boot.",
+    "description": "is the raw JSON array declaring webhook endpoints, each a WebhookSubscription.",
     "category": "Other",
     "anchor": "other"
   }

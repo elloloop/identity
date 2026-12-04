@@ -22,7 +22,9 @@ not application permissions. There is no wildcard or resource inference.
 
 All drivers enforce the same bounded writes, pagination, copy isolation and
 compare-and-swap update. IDs, kind and creation time are immutable. Every update
-increments the revision, including disable and re-enable. PostgreSQL adds RLS
+increments the revision, including disable and re-enable, and the
+compare-and-swap names it. A second revision, the consent revision, is what
+delegated grants bind to (below). PostgreSQL adds RLS
 as defense in depth; all queries carry the project predicate. Deleting a project
 removes its registrations. There is no client-delete API: disabled records retain
 identity for future audit and delegation references.
@@ -31,11 +33,15 @@ identity for future audit and delegation references.
 
 A registration permits an OAuth request to be considered; it does not approve
 one. Future grants must persist their separately approved resource/scope/subject
-binding and client revision. Issuance and introspection must reject disabled or
-revision-mismatched clients, so widening a registration cannot expand existing
-consent and re-enabling cannot resurrect old grants. A fresh consent is required
-following any registration revision. This conservative rule also applies to a
-name-only edit.
+binding and the client's consent revision. Issuance and introspection must
+reject disabled clients and clients whose consent revision no longer matches,
+so re-enabling cannot resurrect old grants. The consent revision advances on
+every update except one that only adds scopes to resources already registered
+and changes nothing else (`service.OnlyAddsScopes`); a fresh consent is
+required after any other update, a name-only edit included, and after any
+update that cannot be shown to be purely additive. Adding a scope widens
+nothing already granted: a grant keeps the scopes it was approved for, and a
+new scope reaches it only through a new consent.
 
 ## Not implemented here
 

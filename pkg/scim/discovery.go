@@ -8,29 +8,15 @@ import "net/http"
 // PATCH, filtering, pagination, and bearer-token auth — no PASSWORD change,
 // no bulk, no ETag, no sort.
 
-func (p *Provider) handleServiceProviderConfig(w http.ResponseWriter, r *http.Request) {
+func (p *mount) handleServiceProviderConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "", "method not allowed")
 		return
 	}
-	writeJSON(w, http.StatusOK, serviceProviderConfig())
+	writeJSON(w, http.StatusOK, serviceProviderConfig(p.base))
 }
 
-func (p *Provider) handleResourceTypes(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "", "method not allowed")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"schemas":      []string{SchemaListResponse},
-		"totalResults": 1,
-		"startIndex":   1,
-		"itemsPerPage": 1,
-		"Resources":    []any{userResourceType()},
-	})
-}
-
-func (p *Provider) handleSchemas(w http.ResponseWriter, r *http.Request) {
+func (p *mount) handleResourceTypes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "", "method not allowed")
 		return
@@ -40,11 +26,25 @@ func (p *Provider) handleSchemas(w http.ResponseWriter, r *http.Request) {
 		"totalResults": 1,
 		"startIndex":   1,
 		"itemsPerPage": 1,
-		"Resources":    []any{userSchema()},
+		"Resources":    []any{userResourceType(p.base)},
 	})
 }
 
-func serviceProviderConfig() map[string]any {
+func (p *mount) handleSchemas(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "", "method not allowed")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"schemas":      []string{SchemaListResponse},
+		"totalResults": 1,
+		"startIndex":   1,
+		"itemsPerPage": 1,
+		"Resources":    []any{userSchema(p.base)},
+	})
+}
+
+func serviceProviderConfig(base string) map[string]any {
 	return map[string]any{
 		"schemas":               []string{SchemaServiceProviderConfig},
 		"documentationUri":      "https://github.com/elloloop/identity",
@@ -57,7 +57,7 @@ func serviceProviderConfig() map[string]any {
 		"authenticationSchemes": []any{authenticationScheme()},
 		"meta": map[string]any{
 			"resourceType": "ServiceProviderConfig",
-			"location":     "/scim/v2/ServiceProviderConfig",
+			"location":     base + pathServiceProviderConfig,
 		},
 	}
 }
@@ -71,22 +71,22 @@ func authenticationScheme() map[string]any {
 	}
 }
 
-func userResourceType() map[string]any {
+func userResourceType(base string) map[string]any {
 	return map[string]any{
 		"schemas":     []string{SchemaResourceTypeURN},
 		"id":          resourceTypeUser,
 		"name":        resourceTypeUser,
-		"endpoint":    "/Users",
+		"endpoint":    pathUsers,
 		"description": "User Account",
 		"schema":      SchemaUser,
 		"meta": map[string]any{
 			"resourceType": "ResourceType",
-			"location":     "/scim/v2/ResourceTypes/User",
+			"location":     base + pathResourceTypes + "/" + resourceTypeUser,
 		},
 	}
 }
 
-func userSchema() map[string]any {
+func userSchema(base string) map[string]any {
 	attr := func(name, typ string, required, caseExact bool) map[string]any {
 		return map[string]any{
 			"name":        name,
@@ -133,7 +133,7 @@ func userSchema() map[string]any {
 		},
 		"meta": map[string]any{
 			"resourceType": "Schema",
-			"location":     "/scim/v2/Schemas/" + SchemaUser,
+			"location":     base + pathSchemas + "/" + SchemaUser,
 		},
 	}
 }

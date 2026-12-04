@@ -235,6 +235,20 @@ const (
 	// the integration and the reason, never a secret or a recipient.
 	EventProjectDeliveryRefused EventType = "project_delivery_refused"
 
+	// EventNativeProductClaimed / EventNativeProductReleased record an
+	// operator, or the upgrade that imported the server's product map,
+	// giving a project a native product selector or taking it back. The
+	// details carry the project id, the selector and the source (operator or
+	// upgrade).
+	EventNativeProductClaimed  EventType = "native_product_claimed"
+	EventNativeProductReleased EventType = "native_product_released"
+
+	// EventProjectSAMLKeyRotated records an operator giving a project a new SAML
+	// signing key. The details carry the project id, the new certificate's
+	// SHA-256 fingerprint, when the replaced key stops being published (0 for
+	// none) and whether it was dropped at once; never key material.
+	EventProjectSAMLKeyRotated EventType = "project_saml_key_rotated"
+
 	// EventProjectCredentialCreated / EventProjectCredentialRevoked record an
 	// operator minting or revoking a project credential. The details carry
 	// the project id, credential id and (on creation) kind; the raw key and its
@@ -251,6 +265,15 @@ const (
 	// account's project limit is recorded as a failed project_created.
 	EventProjectCreated         EventType = "project_created"
 	EventProjectSettingsUpdated EventType = "project_settings_updated"
+
+	// EventProjectLinkBaseChanged records a change to where a project's
+	// emailed links and pages point (links.* and branding.email_link_base_url,
+	// product blocks included), made by the operator or by a console account.
+	// It is in addition to the event for the write itself. The details carry
+	// the project id and, for each address that moved, its path and its old
+	// and new value: an address is public, and what moved is what an
+	// investigation needs.
+	EventProjectLinkBaseChanged EventType = "project_link_base_changed"
 
 	// EventProjectOwnerAdmissionPending / EventProjectOwnerAppointed /
 	// EventProjectMemberRemoved record how a project comes to have, and to
@@ -308,6 +331,41 @@ const (
 	// invalid_token) and the entry the client IP and user agent. The presented
 	// token is never logged.
 	EventSCIMAuthFailed EventType = "scim_auth_failed"
+
+	// EventSCIMTokenRotated / EventSCIMTokenRevoked record the operator or a
+	// project's owner or admin issuing the project a new SCIM token or
+	// removing it; EventSCIMTokenImported the boot that moved
+	// GATEWAY_SCIM_BEARER_TOKEN into its project (actor "system:upgrade").
+	// The details carry the project id, never the token or its digest.
+	EventSCIMTokenRotated  EventType = "scim_token_rotated"  // #nosec G101 -- public audit event name, not a credential.
+	EventSCIMTokenRevoked  EventType = "scim_token_revoked"  // #nosec G101 -- public audit event name, not a credential.
+	EventSCIMTokenImported EventType = "scim_token_imported" // #nosec G101 -- public audit event name, not a credential.
+
+	// EventWebhookSubscriptionCreated / Deleted / SecretRotated record the
+	// operator or a project's owner or admin changing one of the project's
+	// webhook subscriptions; the target is the subscription id and the
+	// details carry the project id (and, on create, the event-type filter),
+	// never the signing secret. EventWebhookSubscriptionsImported records the
+	// boot that moved GATEWAY_WEBHOOK_SUBSCRIPTIONS into the project's rows
+	// (actor "system:upgrade"), one per project, naming the subscription ids.
+	EventWebhookSubscriptionCreated       EventType = "webhook_subscription_created"
+	EventWebhookSubscriptionDeleted       EventType = "webhook_subscription_deleted"
+	EventWebhookSubscriptionSecretRotated EventType = "webhook_subscription_secret_rotated" // #nosec G101 -- public audit event name, not a credential.
+	EventWebhookSubscriptionsImported     EventType = "webhook_subscriptions_imported"
+
+	// EventResourceServerRegistered / Deleted / SecretRotated record the
+	// operator or a project's owner or admin changing one of the resource
+	// servers registered with the project for delegated non-human identity
+	// OAuth; the target is the resource server's credential id and the
+	// details carry the project id and the resource, never the secret or its
+	// digest. EventResourceServersImported records the boot that moved
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON into the
+	// project's registrations (actor "system:upgrade"), one per project,
+	// naming the credential ids.
+	EventResourceServerRegistered    EventType = "resource_server_registered"
+	EventResourceServerDeleted       EventType = "resource_server_deleted"
+	EventResourceServerSecretRotated EventType = "resource_server_secret_rotated" // #nosec G101 -- public audit event name, not a credential.
+	EventResourceServersImported     EventType = "resource_servers_imported"
 
 	// EventParentalConsentGranted records an adult granting verifiable
 	// parental consent for a child-band account, moving it out of
@@ -719,10 +777,14 @@ var validEventTypes = map[EventType]struct{}{
 	EventProjectSecretSet:                         {},
 	EventProjectSecretCleared:                     {},
 	EventProjectDeliveryRefused:                   {},
+	EventNativeProductClaimed:                     {},
+	EventNativeProductReleased:                    {},
+	EventProjectSAMLKeyRotated:                    {},
 	EventProjectCredentialCreated:                 {},
 	EventProjectCredentialRevoked:                 {},
 	EventProjectCreated:                           {},
 	EventProjectSettingsUpdated:                   {},
+	EventProjectLinkBaseChanged:                   {},
 	EventProjectOwnerAdmissionPending:             {},
 	EventProjectOwnerAppointed:                    {},
 	EventProjectMemberRemoved:                     {},
@@ -735,6 +797,17 @@ var validEventTypes = map[EventType]struct{}{
 	EventAccountsClassified:                       {},
 	EventDirectoryPhoneMatch:                      {},
 	EventSCIMAuthFailed:                           {},
+	EventSCIMTokenRotated:                         {},
+	EventSCIMTokenRevoked:                         {},
+	EventSCIMTokenImported:                        {},
+	EventWebhookSubscriptionCreated:               {},
+	EventWebhookSubscriptionDeleted:               {},
+	EventWebhookSubscriptionSecretRotated:         {},
+	EventWebhookSubscriptionsImported:             {},
+	EventResourceServerRegistered:                 {},
+	EventResourceServerDeleted:                    {},
+	EventResourceServerSecretRotated:              {},
+	EventResourceServersImported:                  {},
 	EventParentalConsentGranted:                   {},
 	EventParentalConsentRevoked:                   {},
 	EventGuardianEdgeCreated:                      {},

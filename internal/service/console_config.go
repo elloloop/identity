@@ -48,6 +48,17 @@ const (
 	NonHumanIdentityActionSetRole           = "set_role"
 	NonHumanIdentityActionSetAllowedNetwork = "set_allowed_networks"
 	NonHumanIdentityActionSuspendAll        = "suspend_all"
+	// NonHumanIdentityActionManageResourceServers registers, deletes and
+	// re-keys the resource servers a project's non-human identities are
+	// delegated tokens for (RegisterProjectResourceServer and the rest).
+	NonHumanIdentityActionManageResourceServers = "manage_resource_servers"
+)
+
+// The integrations of a project an owner may change from the console
+// (ProjectConsoleConfig.OwnerIntegrations). Reading them needs neither.
+const (
+	OwnerIntegrationWebhooks = "webhooks"
+	OwnerIntegrationSCIM     = "scim"
 )
 
 // The console section's numeric settings: the value an unset one takes and
@@ -83,11 +94,17 @@ var (
 		OwnerUserActionSendPasswordReset, OwnerUserActionSetRole,
 	}
 
+	// ownerIntegrations are a project's integrations held as rows rather
+	// than config sections, so console.owner_editable_settings cannot name
+	// them. Owners change both unless the operator keeps them.
+	ownerIntegrations = []string{OwnerIntegrationWebhooks, OwnerIntegrationSCIM}
+
 	nonHumanIdentityActions = []string{
 		NonHumanIdentityActionCreate, NonHumanIdentityActionUpdate, NonHumanIdentityActionDeactivate,
 		NonHumanIdentityActionReactivate, NonHumanIdentityActionDelete, NonHumanIdentityActionTransfer,
 		NonHumanIdentityActionAddKey, NonHumanIdentityActionRevokeKey, NonHumanIdentityActionRevokeSessions,
 		NonHumanIdentityActionSetRole, NonHumanIdentityActionSetAllowedNetwork, NonHumanIdentityActionSuspendAll,
+		NonHumanIdentityActionManageResourceServers,
 	}
 
 	// defaultNonHumanIdentityActions leaves delete out, as
@@ -112,18 +129,20 @@ var (
 	//     its web captcha and the endpoints that demand a token
 	//     (memberRestrictedFields): the app identities and the Play
 	//     service-account key stay the operator's.
-	//   - oauth and console are above the ceiling (ownerSettingsCeiling).
+	//   - oauth, console and saml_idp are above the ceiling
+	//     (ownerSettingsCeiling).
 	defaultOwnerEditableSettings = []string{
 		"access", "accounts", "age_gate", "anonymous", "branding", "cooldowns", "cors", "guardian",
-		"invitations", "jurisdictions", "lifetimes", "login", "managed_help", "rate_limits",
+		"invitations", "jurisdictions", "lifetimes", "links", "login", "managed_help", "rate_limits",
 		"recovery_emails", "retention", "return_urls", "sessions", "tenants",
 	}
 
 	// ownerSettingsCeiling are the sections no owner_editable_settings may
 	// name, each with the reason it stays the host's.
 	ownerSettingsCeiling = map[string]string{
-		"console": "it decides what owners may do",
-		"oauth":   "it carries provider secrets and lends the deployment's own OAuth clients",
+		"console":  "it decides what owners may do",
+		"oauth":    "it carries provider secrets and lends the deployment's own OAuth clients",
+		"saml_idp": "it presents the project to service providers and holds the key it signs with",
 	}
 
 	// projectConfigSections are the top-level keys of a project's config.
@@ -185,6 +204,12 @@ type ProjectConsoleConfig struct {
 	// manage users may still keep their hands off a service's credentials.
 	// Unset selects all of them except delete.
 	OwnerNonHumanIdentityActions []string `json:"owner_non_human_identity_actions"`
+	// OwnerIntegrations lists the integrations of their projects owners may
+	// change from the console: OwnerIntegration* values. webhooks covers
+	// adding, deleting and re-keying webhook subscriptions, scim issuing and
+	// revoking the SCIM token. Reading them needs neither. Unset selects
+	// both.
+	OwnerIntegrations []string `json:"owner_integrations"`
 	// OwnerEditableSettings lists the sections of their projects' config
 	// owners may edit. Unset selects defaultOwnerEditableSettings. It never
 	// names a section above the ceiling (ownerSettingsCeiling), and accounts
@@ -212,6 +237,9 @@ func (c ProjectConsoleConfig) validate() error {
 		return err
 	}
 	if err := validateChoices("console.owner_non_human_identity_actions", c.OwnerNonHumanIdentityActions, nonHumanIdentityActions); err != nil {
+		return err
+	}
+	if err := validateChoices("console.owner_integrations", c.OwnerIntegrations, ownerIntegrations); err != nil {
 		return err
 	}
 	if err := validateChoices("console.owner_editable_settings", c.OwnerEditableSettings, projectConfigSections); err != nil {
@@ -297,6 +325,12 @@ func (c ProjectConsoleConfig) allowedNonHumanIdentityActions() []string {
 		}
 	}
 	return allowed
+}
+
+// allowsIntegration reports whether an owner may change integration from
+// the console.
+func (c ProjectConsoleConfig) allowsIntegration(integration string) bool {
+	return slices.Contains(orDefault(c.OwnerIntegrations, ownerIntegrations), integration)
 }
 
 // editableSettings is the sections of their projects' config owners may edit.

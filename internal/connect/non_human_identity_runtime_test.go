@@ -159,7 +159,11 @@ func newNonHumanIdentityRuntime(t *testing.T) *nonHumanIdentityRuntime {
 	projects := knownProjects{runtimeProject: {}}
 	operator := service.NewControlPlaneAdminService(runtimeOperator, false, nil, nil, nil, nil, nil, nil, nil, nil, nil, zap.NewNop()).
 		WithNonHumanIdentities(auth, nil, projects)
-	delegation, err := service.NewNonHumanIdentityDelegationService(auth, repo)
+	credentials, err := cfg.NonHumanIdentityDelegationCredentials()
+	require.NoError(t, err)
+	resources, err := service.NewSingleProjectResourceServers(runtimeProject, credentials)
+	require.NoError(t, err)
+	delegation, err := service.NewNonHumanIdentityDelegationService(auth, repo, resources)
 	require.NoError(t, err)
 	r := &nonHumanIdentityRuntime{
 		h:          NewIdentityHandler(auth, nil, nil, nil, nil, nil, nil, nil, operator, nil, cfg).WithNonHumanIdentityDelegation(delegation),

@@ -305,6 +305,8 @@ var settingContexts = []struct{ prefix, config string }{
 	{"assurance.web.score_threshold_percent", `{"assurance":{"web":{"provider":"recaptcha_v3"}}}`},
 	{"idv.source", `{"idv":{"provider":"azure","azure":{"endpoint":"https://acme.cognitiveservices.azure.com","key_enc":"enc"}}}`},
 	{"return_urls.source", `{"return_urls":{"allowed":["https://app.example.com"]}}`},
+	// key_source project needs the key it names.
+	{"saml_idp.key_source", `{"saml_idp":{"signing_key_enc":"enc"}}`},
 	// Any child_max_age the validators take is below this adult_age.
 	{"jurisdictions.thresholds.*.child_max_age", `{"jurisdictions":{"thresholds":{"IN":{"adult_age":200}}}}`},
 }
@@ -626,6 +628,13 @@ func consoleAdmissions(c ProjectConsoleConfig) []string {
 	return admitted
 }
 
+// consoleIntegrations is the integrations c lets owners change.
+func consoleIntegrations(c ProjectConsoleConfig) []string {
+	return slices.DeleteFunc(slices.Clone(ownerIntegrations), func(integration string) bool {
+		return !c.allowsIntegration(integration)
+	})
+}
+
 // The default the catalog states for a setting is the value the code falls
 // back to when the key is absent.
 func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
@@ -654,6 +663,8 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"assurance.web.score_threshold_percent":  strconv.Itoa(int(ProjectAssuranceWeb{}.scoreThreshold() * percentOfOne)),
 		"branding.source":                        strconv.Quote(ProjectBrandingConfig{}.source()),
 		"return_urls.source":                     strconv.Quote(ProjectReturnURLsConfig{}.source()),
+		"saml_idp.key_source":                    strconv.Quote(IntegrationSourceNone),
+		"links.source":                           strconv.Quote(ProjectLinksConfig{}.source()),
 		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
 		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
 		"idv.source":                             strconv.Quote(ProjectIDVConfig{}.providerSource(nil, "acme")),
@@ -676,6 +687,7 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"console.reauthentication_max_age_seconds": seconds(ProjectConsoleConfig{}.reauthenticationMaxAge()),
 		"console.owner_admission":                  list(consoleAdmissions(ProjectConsoleConfig{})),
 		"console.owner_user_actions":               list(ProjectConsoleConfig{}.allowedUserActions()),
+		"console.owner_integrations":               list(consoleIntegrations(ProjectConsoleConfig{})),
 		"console.owner_editable_settings":          list(ProjectConsoleConfig{}.editableSettings()),
 
 		"console.owner_non_human_identity_actions": list(ProjectConsoleConfig{}.allowedNonHumanIdentityActions()),
@@ -823,7 +835,7 @@ func TestProjectSettingsCatalog_SecretsAreWhatTheRedactingReadsWithhold(t *testi
 	probes := map[string]string{}
 	for i, s := range catalog.Settings {
 		if !slices.Contains(redactedSections, s.Section) {
-			if s.Secret && s.SetByRPC != rpcSetProjectSecret {
+			if s.Secret && s.SetByRPC != rpcSetProjectSecret && s.SetByRPC != rpcRotateProjectSAMLKey {
 				t.Errorf("%s is secret but in a section no redacting read covers; cover it here", s.Path)
 			}
 			continue

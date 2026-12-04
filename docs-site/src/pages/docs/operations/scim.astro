@@ -18,29 +18,59 @@ import { Code } from "astro-expressive-code/components";
     <strong>Disabled by default.</strong> When
     <code>GATEWAY_SCIM_ENABLED</code> is unset the <code>/scim/v2/*</code>
     routes are never registered and return <code>404</code>. The headless
-    RPCs are unaffected. Turning SCIM on requires a bearer token <em>and</em> a
-    project id; the server refuses to boot otherwise.
+    RPCs are unaffected. Each project has its own SCIM token, and a token
+    provisions its own project and no other.
   </aside>
 
   <h2>Enable it</h2>
+  <p>
+    Turn the SCIM server on with <code>GATEWAY_SCIM_ENABLED=true</code>, then
+    give the project a token. How depends on the storage driver.
+  </p>
+  <p>
+    <strong>Postgres.</strong> A project's token is issued by
+    <code>AdminRotateProjectSCIMToken</code> (the operator) or the console's
+    <code>RotateProjectSCIMToken</code> (an owner or admin of the project, with
+    a recent sign-in and a second factor). The call returns the token once; the server keeps only
+    its SHA-256 digest. Rotating again replaces it at once, and
+    <code>AdminRevokeProjectSCIMToken</code> or
+    <code>RevokeProjectSCIMToken</code> removes it.
+    <code>AdminGetProjectSCIMToken</code> and <code>GetProjectSCIMToken</code>
+    say only whether one is set and when. A project with no token refuses
+    every SCIM request.
+  </p>
   <Code
     lang="bash"
-    code={`# Turn on the SCIM server, set the shared bearer token the IdP presents,
-# and bind it to the single project whose users it may provision.
-GATEWAY_SCIM_ENABLED=true
-GATEWAY_SCIM_BEARER_TOKEN=<a-long-random-secret>
-GATEWAY_SCIM_PROJECT_ID=<project-id>`}
+    code={`curl -s https://auth.example.com/identity.v1.IdentityService/AdminRotateProjectSCIMToken \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{"projectId":"acme"}'`}
   />
   <p>
-    Configure your IdP's SCIM connector with the base URL
-    <code>https://&lt;your-host&gt;/scim/v2</code> and the same bearer token.
-    The bearer token is bound to the single project named by
-    <code>GATEWAY_SCIM_PROJECT_ID</code>: every SCIM operation
+    <strong>SQLite and memory</strong> serve one project, the default. Its
+    token is set in the environment, and
+    <code>GATEWAY_SCIM_PROJECT_ID</code> must name the default project:
+  </p>
+  <Code
+    lang="bash"
+    code={`GATEWAY_SCIM_ENABLED=true
+GATEWAY_SCIM_BEARER_TOKEN=<a-long-random-secret>
+GATEWAY_SCIM_PROJECT_ID=<the default project id>`}
+  />
+  <p>
+    On Postgres these two variables are read only once, by the first boot of
+    v6.2.0, which moves the token into the project they name; after that they
+    are ignored, and the server logs a warning while they are still set. See
+    the upgrade guide.
+  </p>
+  <p>
+    Configure your IdP's SCIM connector with the project's base URL and its
+    token. <code>https://&lt;project domain&gt;/scim/v2</code> serves the
+    project the domain belongs to, as every other route does.
+    <code>https://&lt;main host&gt;/scim/v2/projects/&lt;project id&gt;</code>
+    serves the named project from the server's main host. Every operation
     (create / list / get / replace / patch / delete) is scoped to that
-    project's users, regardless of which <code>Host</code> / auth-domain the
-    request arrives on. The credential can never read or mutate another
-    project's user pool. To provision more than one project, run one scoped
-    credential per project.
+    project's users, and only that project's token is accepted: another
+    project's token is refused as a wrong one.
   </p>
   <p>
     The SCIM token can write. A service that only needs to resolve email
@@ -63,13 +93,15 @@ GATEWAY_SCIM_PROJECT_ID=<project-id>`}
   <p>
     A request with a missing or wrong bearer token is refused with
     <code>401</code>, logged as a <code>scim_auth_failed</code> warning, and
-    audited as <code>scim_auth_failed</code> under the configured project with
+    audited as <code>scim_auth_failed</code> under the project it was sent to, with
     <code>success=false</code>, the client IP, user agent and a
     <code>reason</code> (<code>missing_token</code> or
     <code>invalid_token</code>). The presented token is never recorded. A
     stream of <code>invalid_token</code> entries means someone is trying
-    tokens: rotate <code>GATEWAY_SCIM_BEARER_TOKEN</code> (set the new value
-    in the IdP's connector, then restart identity with it).
+    tokens: rotate the project's token and set the new value in the IdP's
+    connector (on SQLite and memory, change
+    <code>GATEWAY_SCIM_BEARER_TOKEN</code> and restart). A request to a
+    project that has no token is refused the same way and only logged.
   </p>
 
   <h2>external_id correlation</h2>
@@ -169,9 +201,8 @@ GATEWAY_SCIM_PROJECT_ID=<project-id>`}
 
   <aside role="note" class="rounded-lg border border-border bg-muted/30 p-4 text-sm">
     <strong>Deferred.</strong> SCIM <code>/Groups</code> is not yet
-    implemented. Each bearer token is scoped to one project
-    (<code>GATEWAY_SCIM_PROJECT_ID</code>); multiplexing several projects
-    through a single credential is intentionally out of scope. The
+    implemented. Each token belongs to one project; multiplexing several
+    projects through a single credential is intentionally out of scope. The
     <code>/Users</code> surface above is complete and tested across all
     storage backends.
   </aside>

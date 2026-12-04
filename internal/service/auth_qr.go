@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -31,6 +30,10 @@ func (s *AuthService) InitiateQrLogin(ctx context.Context, deviceInfo, userAgent
 	if err != nil {
 		return nil, err
 	}
+	base, err := appBaseURL(ctx, s.cfg)
+	if err != nil {
+		return nil, err
+	}
 	sessionID := generateSessionID()
 	pollSecret := randomToken(32)
 	now := s.nowMs()
@@ -52,7 +55,7 @@ func (s *AuthService) InitiateQrLogin(ctx context.Context, deviceInfo, userAgent
 		return nil, fmt.Errorf("creating QR login session: %w", err)
 	}
 
-	qrURL := strings.TrimRight(s.cfg.QRLoginBaseURL, "/") + "/qr-login/" + sessionID
+	qrURL := base + "/qr-login/" + sessionID
 	s.logger.Info(
 		"qr_login_initiated",
 		zap.String("device_info", deviceInfo),

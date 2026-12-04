@@ -136,6 +136,10 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	var managedHelp service.ManagedHelpStore
 	var controlPlaneStore service.ControlPlaneProjectStore
 	var upgradeSteps service.UpgradeStepStore
+	var webhookSubscriptions service.WebhookSubscriptionStore
+	var scimTokens service.SCIMTokenStore
+	var resourceServers service.ResourceServerStore
+	var nativeProducts service.NativeProductStore
 	var activeProjects service.ActiveProjectStore
 	var projectLister service.ProjectLister
 	var directoryCredentials service.DirectoryCredentialStore
@@ -188,6 +192,10 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		managedHelp = built.ManagedHelpStore()
 		controlPlaneStore = built.ControlPlaneStore()
 		upgradeSteps = built.UpgradeSteps()
+		webhookSubscriptions = built.WebhookSubscriptionStore()
+		scimTokens = built.SCIMTokenStore()
+		resourceServers = built.ResourceServerStore()
+		nativeProducts = built.NativeProducts()
 		activeProjects = built.ActiveProjects()
 		projectLister = built.ProjectLister()
 		directoryCredentials = built.DirectoryCredentialStore()
@@ -270,6 +278,10 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		ManagedHelp:           managedHelp,
 		ControlPlaneStore:     controlPlaneStore,
 		UpgradeSteps:          upgradeSteps,
+		WebhookSubscriptions:  webhookSubscriptions,
+		SCIMTokens:            scimTokens,
+		ResourceServers:       resourceServers,
+		NativeProducts:        nativeProducts,
 		ActiveProjects:        activeProjects,
 		Projects:              projectLister,
 		DirectoryCredentials:  directoryCredentials,

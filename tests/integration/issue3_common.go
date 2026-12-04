@@ -112,7 +112,6 @@ func newIssue3TestConfig() *config.Config {
 		PasskeyRPName:                 "IdentityIntegrationTests",
 		PasskeyOrigin:                 "http://localhost:9002",
 		PasskeyChallengeExpirySeconds: 300,
-		QRLoginBaseURL:                "http://localhost:9002",
 		QRLoginExpirySeconds:          300,
 		TOTPIssuer:                    "Acme Test",
 		AllowedOrigins:                "http://localhost:9002",

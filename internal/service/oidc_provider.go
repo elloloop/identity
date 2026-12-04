@@ -162,18 +162,11 @@ func (s *OIDCProviderService) Origin(ctx context.Context) (string, error) {
 	if !policy.Enabled {
 		return "", ErrOIDCProviderDisabled
 	}
-	scope := ProjectScopeFromContext(ctx)
-	if scope != nil && scope.PrimaryAuthDomain != "" {
-		origin := &url.URL{Scheme: "https", Host: scope.PrimaryAuthDomain}
-		if strings.ContainsAny(scope.PrimaryAuthDomain, "/?#@\\ ") || origin.Hostname() == "" {
-			return "", ErrOIDCProviderDisabled
-		}
-		return origin.String(), nil
+	origin, ok := projectProtocolOrigin(ProjectScopeFromContext(ctx), s.auth.projectID(ctx), s.auth.cfg)
+	if !ok {
+		return "", ErrOIDCProviderDisabled
 	}
-	if s.auth.projectID(ctx) == s.auth.cfg.DefaultProjectID {
-		return s.auth.cfg.JWTIssuer, nil
-	}
-	return "", ErrOIDCProviderDisabled
+	return origin, nil
 }
 
 // Issuer is the request's project's issuer: its Origin and the path /oidc.

@@ -95,6 +95,7 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		PasskeyRPIDShared:  rpIDShared,
 		ReturnURLs:         returnURLs,
 		Branding:           cfg.Branding,
+		Links:              cfg.Links,
 		Passkey:            cfg.Passkey,
 		LoginDefaults:      cfg.Login,
 		OAuth:              cfg.OAuth,
@@ -116,6 +117,7 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		Sessions:           cfg.Sessions,
 		Lifetimes:          cfg.Lifetimes,
 		Cooldowns:          cfg.Cooldowns,
+		SAMLIDP:            cfg.SAMLIDP,
 	}, nil
 }
 

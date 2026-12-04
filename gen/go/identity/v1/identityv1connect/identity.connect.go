@@ -544,6 +544,18 @@ const (
 	// IdentityServiceAdminAddProjectAuthDomainProcedure is the fully-qualified name of the
 	// IdentityService's AdminAddProjectAuthDomain RPC.
 	IdentityServiceAdminAddProjectAuthDomainProcedure = "/identity.v1.IdentityService/AdminAddProjectAuthDomain"
+	// IdentityServiceAdminClaimNativeProductProcedure is the fully-qualified name of the
+	// IdentityService's AdminClaimNativeProduct RPC.
+	IdentityServiceAdminClaimNativeProductProcedure = "/identity.v1.IdentityService/AdminClaimNativeProduct"
+	// IdentityServiceAdminReleaseNativeProductProcedure is the fully-qualified name of the
+	// IdentityService's AdminReleaseNativeProduct RPC.
+	IdentityServiceAdminReleaseNativeProductProcedure = "/identity.v1.IdentityService/AdminReleaseNativeProduct"
+	// IdentityServiceAdminListNativeProductsProcedure is the fully-qualified name of the
+	// IdentityService's AdminListNativeProducts RPC.
+	IdentityServiceAdminListNativeProductsProcedure = "/identity.v1.IdentityService/AdminListNativeProducts"
+	// IdentityServiceAdminRotateProjectSAMLKeyProcedure is the fully-qualified name of the
+	// IdentityService's AdminRotateProjectSAMLKey RPC.
+	IdentityServiceAdminRotateProjectSAMLKeyProcedure = "/identity.v1.IdentityService/AdminRotateProjectSAMLKey"
 	// IdentityServiceAddProjectAuthDomainProcedure is the fully-qualified name of the IdentityService's
 	// AddProjectAuthDomain RPC.
 	IdentityServiceAddProjectAuthDomainProcedure = "/identity.v1.IdentityService/AddProjectAuthDomain"
@@ -820,6 +832,72 @@ const (
 	// IdentityServiceListProjectSecretsProcedure is the fully-qualified name of the IdentityService's
 	// ListProjectSecrets RPC.
 	IdentityServiceListProjectSecretsProcedure = "/identity.v1.IdentityService/ListProjectSecrets"
+	// IdentityServiceAdminCreateWebhookSubscriptionProcedure is the fully-qualified name of the
+	// IdentityService's AdminCreateWebhookSubscription RPC.
+	IdentityServiceAdminCreateWebhookSubscriptionProcedure = "/identity.v1.IdentityService/AdminCreateWebhookSubscription"
+	// IdentityServiceAdminListWebhookSubscriptionsProcedure is the fully-qualified name of the
+	// IdentityService's AdminListWebhookSubscriptions RPC.
+	IdentityServiceAdminListWebhookSubscriptionsProcedure = "/identity.v1.IdentityService/AdminListWebhookSubscriptions"
+	// IdentityServiceAdminDeleteWebhookSubscriptionProcedure is the fully-qualified name of the
+	// IdentityService's AdminDeleteWebhookSubscription RPC.
+	IdentityServiceAdminDeleteWebhookSubscriptionProcedure = "/identity.v1.IdentityService/AdminDeleteWebhookSubscription"
+	// IdentityServiceAdminRotateWebhookSubscriptionSecretProcedure is the fully-qualified name of the
+	// IdentityService's AdminRotateWebhookSubscriptionSecret RPC.
+	IdentityServiceAdminRotateWebhookSubscriptionSecretProcedure = "/identity.v1.IdentityService/AdminRotateWebhookSubscriptionSecret"
+	// IdentityServiceCreateProjectWebhookSubscriptionProcedure is the fully-qualified name of the
+	// IdentityService's CreateProjectWebhookSubscription RPC.
+	IdentityServiceCreateProjectWebhookSubscriptionProcedure = "/identity.v1.IdentityService/CreateProjectWebhookSubscription"
+	// IdentityServiceListProjectWebhookSubscriptionsProcedure is the fully-qualified name of the
+	// IdentityService's ListProjectWebhookSubscriptions RPC.
+	IdentityServiceListProjectWebhookSubscriptionsProcedure = "/identity.v1.IdentityService/ListProjectWebhookSubscriptions"
+	// IdentityServiceDeleteProjectWebhookSubscriptionProcedure is the fully-qualified name of the
+	// IdentityService's DeleteProjectWebhookSubscription RPC.
+	IdentityServiceDeleteProjectWebhookSubscriptionProcedure = "/identity.v1.IdentityService/DeleteProjectWebhookSubscription"
+	// IdentityServiceRotateProjectWebhookSubscriptionSecretProcedure is the fully-qualified name of the
+	// IdentityService's RotateProjectWebhookSubscriptionSecret RPC.
+	IdentityServiceRotateProjectWebhookSubscriptionSecretProcedure = "/identity.v1.IdentityService/RotateProjectWebhookSubscriptionSecret"
+	// IdentityServiceAdminRotateProjectSCIMTokenProcedure is the fully-qualified name of the
+	// IdentityService's AdminRotateProjectSCIMToken RPC.
+	IdentityServiceAdminRotateProjectSCIMTokenProcedure = "/identity.v1.IdentityService/AdminRotateProjectSCIMToken"
+	// IdentityServiceAdminRevokeProjectSCIMTokenProcedure is the fully-qualified name of the
+	// IdentityService's AdminRevokeProjectSCIMToken RPC.
+	IdentityServiceAdminRevokeProjectSCIMTokenProcedure = "/identity.v1.IdentityService/AdminRevokeProjectSCIMToken"
+	// IdentityServiceAdminGetProjectSCIMTokenProcedure is the fully-qualified name of the
+	// IdentityService's AdminGetProjectSCIMToken RPC.
+	IdentityServiceAdminGetProjectSCIMTokenProcedure = "/identity.v1.IdentityService/AdminGetProjectSCIMToken"
+	// IdentityServiceRotateProjectSCIMTokenProcedure is the fully-qualified name of the
+	// IdentityService's RotateProjectSCIMToken RPC.
+	IdentityServiceRotateProjectSCIMTokenProcedure = "/identity.v1.IdentityService/RotateProjectSCIMToken"
+	// IdentityServiceRevokeProjectSCIMTokenProcedure is the fully-qualified name of the
+	// IdentityService's RevokeProjectSCIMToken RPC.
+	IdentityServiceRevokeProjectSCIMTokenProcedure = "/identity.v1.IdentityService/RevokeProjectSCIMToken"
+	// IdentityServiceGetProjectSCIMTokenProcedure is the fully-qualified name of the IdentityService's
+	// GetProjectSCIMToken RPC.
+	IdentityServiceGetProjectSCIMTokenProcedure = "/identity.v1.IdentityService/GetProjectSCIMToken"
+	// IdentityServiceAdminRegisterResourceServerProcedure is the fully-qualified name of the
+	// IdentityService's AdminRegisterResourceServer RPC.
+	IdentityServiceAdminRegisterResourceServerProcedure = "/identity.v1.IdentityService/AdminRegisterResourceServer"
+	// IdentityServiceAdminListResourceServersProcedure is the fully-qualified name of the
+	// IdentityService's AdminListResourceServers RPC.
+	IdentityServiceAdminListResourceServersProcedure = "/identity.v1.IdentityService/AdminListResourceServers"
+	// IdentityServiceAdminDeleteResourceServerProcedure is the fully-qualified name of the
+	// IdentityService's AdminDeleteResourceServer RPC.
+	IdentityServiceAdminDeleteResourceServerProcedure = "/identity.v1.IdentityService/AdminDeleteResourceServer"
+	// IdentityServiceAdminRotateResourceServerSecretProcedure is the fully-qualified name of the
+	// IdentityService's AdminRotateResourceServerSecret RPC.
+	IdentityServiceAdminRotateResourceServerSecretProcedure = "/identity.v1.IdentityService/AdminRotateResourceServerSecret"
+	// IdentityServiceRegisterProjectResourceServerProcedure is the fully-qualified name of the
+	// IdentityService's RegisterProjectResourceServer RPC.
+	IdentityServiceRegisterProjectResourceServerProcedure = "/identity.v1.IdentityService/RegisterProjectResourceServer"
+	// IdentityServiceListProjectResourceServersProcedure is the fully-qualified name of the
+	// IdentityService's ListProjectResourceServers RPC.
+	IdentityServiceListProjectResourceServersProcedure = "/identity.v1.IdentityService/ListProjectResourceServers"
+	// IdentityServiceDeleteProjectResourceServerProcedure is the fully-qualified name of the
+	// IdentityService's DeleteProjectResourceServer RPC.
+	IdentityServiceDeleteProjectResourceServerProcedure = "/identity.v1.IdentityService/DeleteProjectResourceServer"
+	// IdentityServiceRotateProjectResourceServerSecretProcedure is the fully-qualified name of the
+	// IdentityService's RotateProjectResourceServerSecret RPC.
+	IdentityServiceRotateProjectResourceServerSecretProcedure = "/identity.v1.IdentityService/RotateProjectResourceServerSecret"
 )
 
 // IdentityServiceClient is a client for the identity.v1.IdentityService service.
@@ -1494,6 +1572,31 @@ type IdentityServiceClient interface {
 	// AdminRevokeProjectCredentialRequest describes.
 	AdminRevokeProjectCredential(context.Context, *connect.Request[v1.AdminRevokeProjectCredentialRequest]) (*connect.Response[v1.AdminRevokeProjectCredentialResponse], error)
 	AdminAddProjectAuthDomain(context.Context, *connect.Request[v1.AdminAddProjectAuthDomainRequest]) (*connect.Response[v1.AdminAddProjectAuthDomainResponse], error)
+	// Claims a product selector for a project: a native client that sends the
+	// selector as the product of NativeOAuthLogin then signs in to that project.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
+	AdminClaimNativeProduct(context.Context, *connect.Request[v1.AdminClaimNativeProductRequest]) (*connect.Response[v1.AdminClaimNativeProductResponse], error)
+	// Releases a product selector the project holds, so native clients sending
+	// it route by project id again. NOT_FOUND when the project does not hold it.
+	AdminReleaseNativeProduct(context.Context, *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error)
+	// Lists the product selectors a project holds.
+	AdminListNativeProducts(context.Context, *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(context.Context, *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -2170,6 +2273,99 @@ type IdentityServiceClient interface {
 	// UNIMPLEMENTED unless the console is served.
 	SetProjectSecret(context.Context, *connect.Request[v1.SetProjectSecretRequest]) (*connect.Response[v1.SetProjectSecretResponse], error)
 	ListProjectSecrets(context.Context, *connect.Request[v1.ListProjectSecretsRequest]) (*connect.Response[v1.ListProjectSecretsResponse], error)
+	// ── A project's webhook subscriptions and SCIM token (ADR-0027) ──
+	//
+	// Each project has its own webhook subscriptions and its own SCIM token;
+	// nothing is shared with another project or the host. A project's events
+	// reach only its own subscriptions, each delivery signed (the
+	// X-Identity-Signature header, HMAC-SHA256 of the body) with the
+	// subscription's own secret. A SCIM token provisions only its own
+	// project. Secrets and tokens are generated by the server and returned
+	// only by the call that creates or rotates them; the server keeps a
+	// signing secret sealed with GATEWAY_PROJECT_SECRETS_KEY and a SCIM token
+	// as its SHA-256 digest. Every change is audited without the secret.
+	//
+	// The Admin* calls are operator-only, like the other Admin* calls: the
+	// admin secret, or a platform admin's access token, never a
+	// tenant_operator credential (PERMISSION_DENIED). The other calls are the
+	// console's, for an owner or admin of the project, and a change needs a
+	// sign-in within console.reauthentication_max_age_seconds in a live session
+	// of the caller's (FAILED_PRECONDITION `reauthentication_required`) that
+	// proved a second factor (FAILED_PRECONDITION `second_factor_required`), as
+	// setting a project secret does; UNIMPLEMENTED unless
+	// the console is served. NOT_FOUND for an unknown or suspended project or
+	// subscription. FAILED_PRECONDITION when the server does not deliver
+	// webhooks (GATEWAY_WEBHOOKS_ENABLED) or serve SCIM (GATEWAY_SCIM_ENABLED),
+	// or, for a subscription, when GATEWAY_PROJECT_SECRETS_KEY is not set.
+	//
+	// AdminCreateWebhookSubscription registers an endpoint. INVALID_ARGUMENT
+	// for a URL that is not https, has credentials or a fragment, or whose
+	// host does not resolve to a public address (the outbound address guard,
+	// which every delivery's connection is checked against again), and for an
+	// unknown event type; RESOURCE_EXHAUSTED past 16 subscriptions.
+	AdminCreateWebhookSubscription(context.Context, *connect.Request[v1.AdminCreateWebhookSubscriptionRequest]) (*connect.Response[v1.AdminCreateWebhookSubscriptionResponse], error)
+	AdminListWebhookSubscriptions(context.Context, *connect.Request[v1.AdminListWebhookSubscriptionsRequest]) (*connect.Response[v1.AdminListWebhookSubscriptionsResponse], error)
+	// AdminDeleteWebhookSubscription removes an endpoint; deliveries still
+	// pending for it are dropped.
+	AdminDeleteWebhookSubscription(context.Context, *connect.Request[v1.AdminDeleteWebhookSubscriptionRequest]) (*connect.Response[v1.AdminDeleteWebhookSubscriptionResponse], error)
+	// AdminRotateWebhookSubscriptionSecret gives an endpoint a new signing
+	// secret; the next delivery, retries included, is signed with it.
+	AdminRotateWebhookSubscriptionSecret(context.Context, *connect.Request[v1.AdminRotateWebhookSubscriptionSecretRequest]) (*connect.Response[v1.AdminRotateWebhookSubscriptionSecretResponse], error)
+	CreateProjectWebhookSubscription(context.Context, *connect.Request[v1.CreateProjectWebhookSubscriptionRequest]) (*connect.Response[v1.CreateProjectWebhookSubscriptionResponse], error)
+	ListProjectWebhookSubscriptions(context.Context, *connect.Request[v1.ListProjectWebhookSubscriptionsRequest]) (*connect.Response[v1.ListProjectWebhookSubscriptionsResponse], error)
+	DeleteProjectWebhookSubscription(context.Context, *connect.Request[v1.DeleteProjectWebhookSubscriptionRequest]) (*connect.Response[v1.DeleteProjectWebhookSubscriptionResponse], error)
+	RotateProjectWebhookSubscriptionSecret(context.Context, *connect.Request[v1.RotateProjectWebhookSubscriptionSecretRequest]) (*connect.Response[v1.RotateProjectWebhookSubscriptionSecretResponse], error)
+	// AdminRotateProjectSCIMToken issues the project a new SCIM token and ends
+	// the one it had. Its identity provider presents it as a bearer token at
+	// /scim/v2/ on a host of the project, or at /scim/v2/projects/{project_id}/.
+	AdminRotateProjectSCIMToken(context.Context, *connect.Request[v1.AdminRotateProjectSCIMTokenRequest]) (*connect.Response[v1.AdminRotateProjectSCIMTokenResponse], error)
+	// AdminRevokeProjectSCIMToken removes it; NOT_FOUND when there is none.
+	AdminRevokeProjectSCIMToken(context.Context, *connect.Request[v1.AdminRevokeProjectSCIMTokenRequest]) (*connect.Response[v1.AdminRevokeProjectSCIMTokenResponse], error)
+	AdminGetProjectSCIMToken(context.Context, *connect.Request[v1.AdminGetProjectSCIMTokenRequest]) (*connect.Response[v1.AdminGetProjectSCIMTokenResponse], error)
+	RotateProjectSCIMToken(context.Context, *connect.Request[v1.RotateProjectSCIMTokenRequest]) (*connect.Response[v1.RotateProjectSCIMTokenResponse], error)
+	RevokeProjectSCIMToken(context.Context, *connect.Request[v1.RevokeProjectSCIMTokenRequest]) (*connect.Response[v1.RevokeProjectSCIMTokenResponse], error)
+	GetProjectSCIMToken(context.Context, *connect.Request[v1.GetProjectSCIMTokenRequest]) (*connect.Response[v1.GetProjectSCIMTokenResponse], error)
+	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+	//
+	// A resource server is an API that accepts the access tokens a project's
+	// non-human identities are delegated, and authenticates to the
+	// introspection endpoint with a credential id and secret. Each one belongs
+	// to one project, under a resource (the audience its tokens name) unique in
+	// that project. The server generates the credential id and the secret and
+	// returns the secret once, from the call that registers or rotates it; it
+	// keeps only the secret's SHA-256 digest. A credential of one project never
+	// authenticates for another. Every change is audited without the secret.
+	//
+	// On a server without a control plane (SQLite, memory) these calls answer
+	// FAILED_PRECONDITION and the default project's resource servers are
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+	// do on a server that does not serve delegated OAuth
+	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+	//
+	// The Admin* calls are the operator's: the admin secret or a platform
+	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// for an unknown project or resource server; INVALID_ARGUMENT for a
+	// resource that is not an https URL with a host and no user info or
+	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+	// a resource server for; RESOURCE_EXHAUSTED for a project that already has
+	// 64.
+	AdminRegisterResourceServer(context.Context, *connect.Request[v1.AdminRegisterResourceServerRequest]) (*connect.Response[v1.AdminRegisterResourceServerResponse], error)
+	AdminListResourceServers(context.Context, *connect.Request[v1.AdminListResourceServersRequest]) (*connect.Response[v1.AdminListResourceServersResponse], error)
+	AdminDeleteResourceServer(context.Context, *connect.Request[v1.AdminDeleteResourceServerRequest]) (*connect.Response[v1.AdminDeleteResourceServerResponse], error)
+	AdminRotateResourceServerSecret(context.Context, *connect.Request[v1.AdminRotateResourceServerSecretRequest]) (*connect.Response[v1.AdminRotateResourceServerSecretResponse], error)
+	// The console's calls are an owner's or admin's of the project, refused as
+	// GetProjectSettings is for a project the caller is not a member of.
+	// Listing asks nothing more. A change also needs a sign-in within
+	// console.reauthentication_max_age_seconds in the caller's own live
+	// session, which proved a second factor (FAILED_PRECONDITION
+	// `reauthentication_required` or `second_factor_required`, as
+	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+	RegisterProjectResourceServer(context.Context, *connect.Request[v1.RegisterProjectResourceServerRequest]) (*connect.Response[v1.RegisterProjectResourceServerResponse], error)
+	ListProjectResourceServers(context.Context, *connect.Request[v1.ListProjectResourceServersRequest]) (*connect.Response[v1.ListProjectResourceServersResponse], error)
+	DeleteProjectResourceServer(context.Context, *connect.Request[v1.DeleteProjectResourceServerRequest]) (*connect.Response[v1.DeleteProjectResourceServerResponse], error)
+	RotateProjectResourceServerSecret(context.Context, *connect.Request[v1.RotateProjectResourceServerSecretRequest]) (*connect.Response[v1.RotateProjectResourceServerSecretResponse], error)
 }
 
 // NewIdentityServiceClient constructs a client for the identity.v1.IdentityService service. By
@@ -3215,6 +3411,30 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("AdminAddProjectAuthDomain")),
 			connect.WithClientOptions(opts...),
 		),
+		adminClaimNativeProduct: connect.NewClient[v1.AdminClaimNativeProductRequest, v1.AdminClaimNativeProductResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminClaimNativeProductProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminClaimNativeProduct")),
+			connect.WithClientOptions(opts...),
+		),
+		adminReleaseNativeProduct: connect.NewClient[v1.AdminReleaseNativeProductRequest, v1.AdminReleaseNativeProductResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminReleaseNativeProductProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminReleaseNativeProduct")),
+			connect.WithClientOptions(opts...),
+		),
+		adminListNativeProducts: connect.NewClient[v1.AdminListNativeProductsRequest, v1.AdminListNativeProductsResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListNativeProductsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListNativeProducts")),
+			connect.WithClientOptions(opts...),
+		),
+		adminRotateProjectSAMLKey: connect.NewClient[v1.AdminRotateProjectSAMLKeyRequest, v1.AdminRotateProjectSAMLKeyResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRotateProjectSAMLKeyProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRotateProjectSAMLKey")),
+			connect.WithClientOptions(opts...),
+		),
 		addProjectAuthDomain: connect.NewClient[v1.AddProjectAuthDomainRequest, v1.AddProjectAuthDomainResponse](
 			httpClient,
 			baseURL+IdentityServiceAddProjectAuthDomainProcedure,
@@ -3772,6 +3992,144 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		adminCreateWebhookSubscription: connect.NewClient[v1.AdminCreateWebhookSubscriptionRequest, v1.AdminCreateWebhookSubscriptionResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminCreateWebhookSubscriptionProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminCreateWebhookSubscription")),
+			connect.WithClientOptions(opts...),
+		),
+		adminListWebhookSubscriptions: connect.NewClient[v1.AdminListWebhookSubscriptionsRequest, v1.AdminListWebhookSubscriptionsResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListWebhookSubscriptionsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListWebhookSubscriptions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		adminDeleteWebhookSubscription: connect.NewClient[v1.AdminDeleteWebhookSubscriptionRequest, v1.AdminDeleteWebhookSubscriptionResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminDeleteWebhookSubscriptionProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminDeleteWebhookSubscription")),
+			connect.WithClientOptions(opts...),
+		),
+		adminRotateWebhookSubscriptionSecret: connect.NewClient[v1.AdminRotateWebhookSubscriptionSecretRequest, v1.AdminRotateWebhookSubscriptionSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRotateWebhookSubscriptionSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRotateWebhookSubscriptionSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		createProjectWebhookSubscription: connect.NewClient[v1.CreateProjectWebhookSubscriptionRequest, v1.CreateProjectWebhookSubscriptionResponse](
+			httpClient,
+			baseURL+IdentityServiceCreateProjectWebhookSubscriptionProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("CreateProjectWebhookSubscription")),
+			connect.WithClientOptions(opts...),
+		),
+		listProjectWebhookSubscriptions: connect.NewClient[v1.ListProjectWebhookSubscriptionsRequest, v1.ListProjectWebhookSubscriptionsResponse](
+			httpClient,
+			baseURL+IdentityServiceListProjectWebhookSubscriptionsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListProjectWebhookSubscriptions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		deleteProjectWebhookSubscription: connect.NewClient[v1.DeleteProjectWebhookSubscriptionRequest, v1.DeleteProjectWebhookSubscriptionResponse](
+			httpClient,
+			baseURL+IdentityServiceDeleteProjectWebhookSubscriptionProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DeleteProjectWebhookSubscription")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateProjectWebhookSubscriptionSecret: connect.NewClient[v1.RotateProjectWebhookSubscriptionSecretRequest, v1.RotateProjectWebhookSubscriptionSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceRotateProjectWebhookSubscriptionSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RotateProjectWebhookSubscriptionSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		adminRotateProjectSCIMToken: connect.NewClient[v1.AdminRotateProjectSCIMTokenRequest, v1.AdminRotateProjectSCIMTokenResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRotateProjectSCIMTokenProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRotateProjectSCIMToken")),
+			connect.WithClientOptions(opts...),
+		),
+		adminRevokeProjectSCIMToken: connect.NewClient[v1.AdminRevokeProjectSCIMTokenRequest, v1.AdminRevokeProjectSCIMTokenResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRevokeProjectSCIMTokenProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRevokeProjectSCIMToken")),
+			connect.WithClientOptions(opts...),
+		),
+		adminGetProjectSCIMToken: connect.NewClient[v1.AdminGetProjectSCIMTokenRequest, v1.AdminGetProjectSCIMTokenResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminGetProjectSCIMTokenProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminGetProjectSCIMToken")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		rotateProjectSCIMToken: connect.NewClient[v1.RotateProjectSCIMTokenRequest, v1.RotateProjectSCIMTokenResponse](
+			httpClient,
+			baseURL+IdentityServiceRotateProjectSCIMTokenProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RotateProjectSCIMToken")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeProjectSCIMToken: connect.NewClient[v1.RevokeProjectSCIMTokenRequest, v1.RevokeProjectSCIMTokenResponse](
+			httpClient,
+			baseURL+IdentityServiceRevokeProjectSCIMTokenProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RevokeProjectSCIMToken")),
+			connect.WithClientOptions(opts...),
+		),
+		getProjectSCIMToken: connect.NewClient[v1.GetProjectSCIMTokenRequest, v1.GetProjectSCIMTokenResponse](
+			httpClient,
+			baseURL+IdentityServiceGetProjectSCIMTokenProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("GetProjectSCIMToken")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		adminRegisterResourceServer: connect.NewClient[v1.AdminRegisterResourceServerRequest, v1.AdminRegisterResourceServerResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRegisterResourceServerProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRegisterResourceServer")),
+			connect.WithClientOptions(opts...),
+		),
+		adminListResourceServers: connect.NewClient[v1.AdminListResourceServersRequest, v1.AdminListResourceServersResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListResourceServersProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListResourceServers")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		adminDeleteResourceServer: connect.NewClient[v1.AdminDeleteResourceServerRequest, v1.AdminDeleteResourceServerResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminDeleteResourceServerProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminDeleteResourceServer")),
+			connect.WithClientOptions(opts...),
+		),
+		adminRotateResourceServerSecret: connect.NewClient[v1.AdminRotateResourceServerSecretRequest, v1.AdminRotateResourceServerSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRotateResourceServerSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRotateResourceServerSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		registerProjectResourceServer: connect.NewClient[v1.RegisterProjectResourceServerRequest, v1.RegisterProjectResourceServerResponse](
+			httpClient,
+			baseURL+IdentityServiceRegisterProjectResourceServerProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RegisterProjectResourceServer")),
+			connect.WithClientOptions(opts...),
+		),
+		listProjectResourceServers: connect.NewClient[v1.ListProjectResourceServersRequest, v1.ListProjectResourceServersResponse](
+			httpClient,
+			baseURL+IdentityServiceListProjectResourceServersProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("ListProjectResourceServers")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		deleteProjectResourceServer: connect.NewClient[v1.DeleteProjectResourceServerRequest, v1.DeleteProjectResourceServerResponse](
+			httpClient,
+			baseURL+IdentityServiceDeleteProjectResourceServerProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("DeleteProjectResourceServer")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateProjectResourceServerSecret: connect.NewClient[v1.RotateProjectResourceServerSecretRequest, v1.RotateProjectResourceServerSecretResponse](
+			httpClient,
+			baseURL+IdentityServiceRotateProjectResourceServerSecretProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("RotateProjectResourceServerSecret")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -3948,6 +4306,10 @@ type identityServiceClient struct {
 	adminCreateProjectCredential              *connect.Client[v1.AdminCreateProjectCredentialRequest, v1.AdminCreateProjectCredentialResponse]
 	adminRevokeProjectCredential              *connect.Client[v1.AdminRevokeProjectCredentialRequest, v1.AdminRevokeProjectCredentialResponse]
 	adminAddProjectAuthDomain                 *connect.Client[v1.AdminAddProjectAuthDomainRequest, v1.AdminAddProjectAuthDomainResponse]
+	adminClaimNativeProduct                   *connect.Client[v1.AdminClaimNativeProductRequest, v1.AdminClaimNativeProductResponse]
+	adminReleaseNativeProduct                 *connect.Client[v1.AdminReleaseNativeProductRequest, v1.AdminReleaseNativeProductResponse]
+	adminListNativeProducts                   *connect.Client[v1.AdminListNativeProductsRequest, v1.AdminListNativeProductsResponse]
+	adminRotateProjectSAMLKey                 *connect.Client[v1.AdminRotateProjectSAMLKeyRequest, v1.AdminRotateProjectSAMLKeyResponse]
 	addProjectAuthDomain                      *connect.Client[v1.AddProjectAuthDomainRequest, v1.AddProjectAuthDomainResponse]
 	verifyProjectAuthDomain                   *connect.Client[v1.VerifyProjectAuthDomainRequest, v1.VerifyProjectAuthDomainResponse]
 	listProjectAuthDomains                    *connect.Client[v1.ListProjectAuthDomainsRequest, v1.ListProjectAuthDomainsResponse]
@@ -4040,6 +4402,28 @@ type identityServiceClient struct {
 	adminListProjectSecrets                   *connect.Client[v1.AdminListProjectSecretsRequest, v1.AdminListProjectSecretsResponse]
 	setProjectSecret                          *connect.Client[v1.SetProjectSecretRequest, v1.SetProjectSecretResponse]
 	listProjectSecrets                        *connect.Client[v1.ListProjectSecretsRequest, v1.ListProjectSecretsResponse]
+	adminCreateWebhookSubscription            *connect.Client[v1.AdminCreateWebhookSubscriptionRequest, v1.AdminCreateWebhookSubscriptionResponse]
+	adminListWebhookSubscriptions             *connect.Client[v1.AdminListWebhookSubscriptionsRequest, v1.AdminListWebhookSubscriptionsResponse]
+	adminDeleteWebhookSubscription            *connect.Client[v1.AdminDeleteWebhookSubscriptionRequest, v1.AdminDeleteWebhookSubscriptionResponse]
+	adminRotateWebhookSubscriptionSecret      *connect.Client[v1.AdminRotateWebhookSubscriptionSecretRequest, v1.AdminRotateWebhookSubscriptionSecretResponse]
+	createProjectWebhookSubscription          *connect.Client[v1.CreateProjectWebhookSubscriptionRequest, v1.CreateProjectWebhookSubscriptionResponse]
+	listProjectWebhookSubscriptions           *connect.Client[v1.ListProjectWebhookSubscriptionsRequest, v1.ListProjectWebhookSubscriptionsResponse]
+	deleteProjectWebhookSubscription          *connect.Client[v1.DeleteProjectWebhookSubscriptionRequest, v1.DeleteProjectWebhookSubscriptionResponse]
+	rotateProjectWebhookSubscriptionSecret    *connect.Client[v1.RotateProjectWebhookSubscriptionSecretRequest, v1.RotateProjectWebhookSubscriptionSecretResponse]
+	adminRotateProjectSCIMToken               *connect.Client[v1.AdminRotateProjectSCIMTokenRequest, v1.AdminRotateProjectSCIMTokenResponse]
+	adminRevokeProjectSCIMToken               *connect.Client[v1.AdminRevokeProjectSCIMTokenRequest, v1.AdminRevokeProjectSCIMTokenResponse]
+	adminGetProjectSCIMToken                  *connect.Client[v1.AdminGetProjectSCIMTokenRequest, v1.AdminGetProjectSCIMTokenResponse]
+	rotateProjectSCIMToken                    *connect.Client[v1.RotateProjectSCIMTokenRequest, v1.RotateProjectSCIMTokenResponse]
+	revokeProjectSCIMToken                    *connect.Client[v1.RevokeProjectSCIMTokenRequest, v1.RevokeProjectSCIMTokenResponse]
+	getProjectSCIMToken                       *connect.Client[v1.GetProjectSCIMTokenRequest, v1.GetProjectSCIMTokenResponse]
+	adminRegisterResourceServer               *connect.Client[v1.AdminRegisterResourceServerRequest, v1.AdminRegisterResourceServerResponse]
+	adminListResourceServers                  *connect.Client[v1.AdminListResourceServersRequest, v1.AdminListResourceServersResponse]
+	adminDeleteResourceServer                 *connect.Client[v1.AdminDeleteResourceServerRequest, v1.AdminDeleteResourceServerResponse]
+	adminRotateResourceServerSecret           *connect.Client[v1.AdminRotateResourceServerSecretRequest, v1.AdminRotateResourceServerSecretResponse]
+	registerProjectResourceServer             *connect.Client[v1.RegisterProjectResourceServerRequest, v1.RegisterProjectResourceServerResponse]
+	listProjectResourceServers                *connect.Client[v1.ListProjectResourceServersRequest, v1.ListProjectResourceServersResponse]
+	deleteProjectResourceServer               *connect.Client[v1.DeleteProjectResourceServerRequest, v1.DeleteProjectResourceServerResponse]
+	rotateProjectResourceServerSecret         *connect.Client[v1.RotateProjectResourceServerSecretRequest, v1.RotateProjectResourceServerSecretResponse]
 }
 
 // GetNonHumanIdentityAuthorization calls
@@ -4911,6 +5295,26 @@ func (c *identityServiceClient) AdminAddProjectAuthDomain(ctx context.Context, r
 	return c.adminAddProjectAuthDomain.CallUnary(ctx, req)
 }
 
+// AdminClaimNativeProduct calls identity.v1.IdentityService.AdminClaimNativeProduct.
+func (c *identityServiceClient) AdminClaimNativeProduct(ctx context.Context, req *connect.Request[v1.AdminClaimNativeProductRequest]) (*connect.Response[v1.AdminClaimNativeProductResponse], error) {
+	return c.adminClaimNativeProduct.CallUnary(ctx, req)
+}
+
+// AdminReleaseNativeProduct calls identity.v1.IdentityService.AdminReleaseNativeProduct.
+func (c *identityServiceClient) AdminReleaseNativeProduct(ctx context.Context, req *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error) {
+	return c.adminReleaseNativeProduct.CallUnary(ctx, req)
+}
+
+// AdminListNativeProducts calls identity.v1.IdentityService.AdminListNativeProducts.
+func (c *identityServiceClient) AdminListNativeProducts(ctx context.Context, req *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error) {
+	return c.adminListNativeProducts.CallUnary(ctx, req)
+}
+
+// AdminRotateProjectSAMLKey calls identity.v1.IdentityService.AdminRotateProjectSAMLKey.
+func (c *identityServiceClient) AdminRotateProjectSAMLKey(ctx context.Context, req *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error) {
+	return c.adminRotateProjectSAMLKey.CallUnary(ctx, req)
+}
+
 // AddProjectAuthDomain calls identity.v1.IdentityService.AddProjectAuthDomain.
 func (c *identityServiceClient) AddProjectAuthDomain(ctx context.Context, req *connect.Request[v1.AddProjectAuthDomainRequest]) (*connect.Response[v1.AddProjectAuthDomainResponse], error) {
 	return c.addProjectAuthDomain.CallUnary(ctx, req)
@@ -5382,6 +5786,123 @@ func (c *identityServiceClient) SetProjectSecret(ctx context.Context, req *conne
 // ListProjectSecrets calls identity.v1.IdentityService.ListProjectSecrets.
 func (c *identityServiceClient) ListProjectSecrets(ctx context.Context, req *connect.Request[v1.ListProjectSecretsRequest]) (*connect.Response[v1.ListProjectSecretsResponse], error) {
 	return c.listProjectSecrets.CallUnary(ctx, req)
+}
+
+// AdminCreateWebhookSubscription calls identity.v1.IdentityService.AdminCreateWebhookSubscription.
+func (c *identityServiceClient) AdminCreateWebhookSubscription(ctx context.Context, req *connect.Request[v1.AdminCreateWebhookSubscriptionRequest]) (*connect.Response[v1.AdminCreateWebhookSubscriptionResponse], error) {
+	return c.adminCreateWebhookSubscription.CallUnary(ctx, req)
+}
+
+// AdminListWebhookSubscriptions calls identity.v1.IdentityService.AdminListWebhookSubscriptions.
+func (c *identityServiceClient) AdminListWebhookSubscriptions(ctx context.Context, req *connect.Request[v1.AdminListWebhookSubscriptionsRequest]) (*connect.Response[v1.AdminListWebhookSubscriptionsResponse], error) {
+	return c.adminListWebhookSubscriptions.CallUnary(ctx, req)
+}
+
+// AdminDeleteWebhookSubscription calls identity.v1.IdentityService.AdminDeleteWebhookSubscription.
+func (c *identityServiceClient) AdminDeleteWebhookSubscription(ctx context.Context, req *connect.Request[v1.AdminDeleteWebhookSubscriptionRequest]) (*connect.Response[v1.AdminDeleteWebhookSubscriptionResponse], error) {
+	return c.adminDeleteWebhookSubscription.CallUnary(ctx, req)
+}
+
+// AdminRotateWebhookSubscriptionSecret calls
+// identity.v1.IdentityService.AdminRotateWebhookSubscriptionSecret.
+func (c *identityServiceClient) AdminRotateWebhookSubscriptionSecret(ctx context.Context, req *connect.Request[v1.AdminRotateWebhookSubscriptionSecretRequest]) (*connect.Response[v1.AdminRotateWebhookSubscriptionSecretResponse], error) {
+	return c.adminRotateWebhookSubscriptionSecret.CallUnary(ctx, req)
+}
+
+// CreateProjectWebhookSubscription calls
+// identity.v1.IdentityService.CreateProjectWebhookSubscription.
+func (c *identityServiceClient) CreateProjectWebhookSubscription(ctx context.Context, req *connect.Request[v1.CreateProjectWebhookSubscriptionRequest]) (*connect.Response[v1.CreateProjectWebhookSubscriptionResponse], error) {
+	return c.createProjectWebhookSubscription.CallUnary(ctx, req)
+}
+
+// ListProjectWebhookSubscriptions calls
+// identity.v1.IdentityService.ListProjectWebhookSubscriptions.
+func (c *identityServiceClient) ListProjectWebhookSubscriptions(ctx context.Context, req *connect.Request[v1.ListProjectWebhookSubscriptionsRequest]) (*connect.Response[v1.ListProjectWebhookSubscriptionsResponse], error) {
+	return c.listProjectWebhookSubscriptions.CallUnary(ctx, req)
+}
+
+// DeleteProjectWebhookSubscription calls
+// identity.v1.IdentityService.DeleteProjectWebhookSubscription.
+func (c *identityServiceClient) DeleteProjectWebhookSubscription(ctx context.Context, req *connect.Request[v1.DeleteProjectWebhookSubscriptionRequest]) (*connect.Response[v1.DeleteProjectWebhookSubscriptionResponse], error) {
+	return c.deleteProjectWebhookSubscription.CallUnary(ctx, req)
+}
+
+// RotateProjectWebhookSubscriptionSecret calls
+// identity.v1.IdentityService.RotateProjectWebhookSubscriptionSecret.
+func (c *identityServiceClient) RotateProjectWebhookSubscriptionSecret(ctx context.Context, req *connect.Request[v1.RotateProjectWebhookSubscriptionSecretRequest]) (*connect.Response[v1.RotateProjectWebhookSubscriptionSecretResponse], error) {
+	return c.rotateProjectWebhookSubscriptionSecret.CallUnary(ctx, req)
+}
+
+// AdminRotateProjectSCIMToken calls identity.v1.IdentityService.AdminRotateProjectSCIMToken.
+func (c *identityServiceClient) AdminRotateProjectSCIMToken(ctx context.Context, req *connect.Request[v1.AdminRotateProjectSCIMTokenRequest]) (*connect.Response[v1.AdminRotateProjectSCIMTokenResponse], error) {
+	return c.adminRotateProjectSCIMToken.CallUnary(ctx, req)
+}
+
+// AdminRevokeProjectSCIMToken calls identity.v1.IdentityService.AdminRevokeProjectSCIMToken.
+func (c *identityServiceClient) AdminRevokeProjectSCIMToken(ctx context.Context, req *connect.Request[v1.AdminRevokeProjectSCIMTokenRequest]) (*connect.Response[v1.AdminRevokeProjectSCIMTokenResponse], error) {
+	return c.adminRevokeProjectSCIMToken.CallUnary(ctx, req)
+}
+
+// AdminGetProjectSCIMToken calls identity.v1.IdentityService.AdminGetProjectSCIMToken.
+func (c *identityServiceClient) AdminGetProjectSCIMToken(ctx context.Context, req *connect.Request[v1.AdminGetProjectSCIMTokenRequest]) (*connect.Response[v1.AdminGetProjectSCIMTokenResponse], error) {
+	return c.adminGetProjectSCIMToken.CallUnary(ctx, req)
+}
+
+// RotateProjectSCIMToken calls identity.v1.IdentityService.RotateProjectSCIMToken.
+func (c *identityServiceClient) RotateProjectSCIMToken(ctx context.Context, req *connect.Request[v1.RotateProjectSCIMTokenRequest]) (*connect.Response[v1.RotateProjectSCIMTokenResponse], error) {
+	return c.rotateProjectSCIMToken.CallUnary(ctx, req)
+}
+
+// RevokeProjectSCIMToken calls identity.v1.IdentityService.RevokeProjectSCIMToken.
+func (c *identityServiceClient) RevokeProjectSCIMToken(ctx context.Context, req *connect.Request[v1.RevokeProjectSCIMTokenRequest]) (*connect.Response[v1.RevokeProjectSCIMTokenResponse], error) {
+	return c.revokeProjectSCIMToken.CallUnary(ctx, req)
+}
+
+// GetProjectSCIMToken calls identity.v1.IdentityService.GetProjectSCIMToken.
+func (c *identityServiceClient) GetProjectSCIMToken(ctx context.Context, req *connect.Request[v1.GetProjectSCIMTokenRequest]) (*connect.Response[v1.GetProjectSCIMTokenResponse], error) {
+	return c.getProjectSCIMToken.CallUnary(ctx, req)
+}
+
+// AdminRegisterResourceServer calls identity.v1.IdentityService.AdminRegisterResourceServer.
+func (c *identityServiceClient) AdminRegisterResourceServer(ctx context.Context, req *connect.Request[v1.AdminRegisterResourceServerRequest]) (*connect.Response[v1.AdminRegisterResourceServerResponse], error) {
+	return c.adminRegisterResourceServer.CallUnary(ctx, req)
+}
+
+// AdminListResourceServers calls identity.v1.IdentityService.AdminListResourceServers.
+func (c *identityServiceClient) AdminListResourceServers(ctx context.Context, req *connect.Request[v1.AdminListResourceServersRequest]) (*connect.Response[v1.AdminListResourceServersResponse], error) {
+	return c.adminListResourceServers.CallUnary(ctx, req)
+}
+
+// AdminDeleteResourceServer calls identity.v1.IdentityService.AdminDeleteResourceServer.
+func (c *identityServiceClient) AdminDeleteResourceServer(ctx context.Context, req *connect.Request[v1.AdminDeleteResourceServerRequest]) (*connect.Response[v1.AdminDeleteResourceServerResponse], error) {
+	return c.adminDeleteResourceServer.CallUnary(ctx, req)
+}
+
+// AdminRotateResourceServerSecret calls
+// identity.v1.IdentityService.AdminRotateResourceServerSecret.
+func (c *identityServiceClient) AdminRotateResourceServerSecret(ctx context.Context, req *connect.Request[v1.AdminRotateResourceServerSecretRequest]) (*connect.Response[v1.AdminRotateResourceServerSecretResponse], error) {
+	return c.adminRotateResourceServerSecret.CallUnary(ctx, req)
+}
+
+// RegisterProjectResourceServer calls identity.v1.IdentityService.RegisterProjectResourceServer.
+func (c *identityServiceClient) RegisterProjectResourceServer(ctx context.Context, req *connect.Request[v1.RegisterProjectResourceServerRequest]) (*connect.Response[v1.RegisterProjectResourceServerResponse], error) {
+	return c.registerProjectResourceServer.CallUnary(ctx, req)
+}
+
+// ListProjectResourceServers calls identity.v1.IdentityService.ListProjectResourceServers.
+func (c *identityServiceClient) ListProjectResourceServers(ctx context.Context, req *connect.Request[v1.ListProjectResourceServersRequest]) (*connect.Response[v1.ListProjectResourceServersResponse], error) {
+	return c.listProjectResourceServers.CallUnary(ctx, req)
+}
+
+// DeleteProjectResourceServer calls identity.v1.IdentityService.DeleteProjectResourceServer.
+func (c *identityServiceClient) DeleteProjectResourceServer(ctx context.Context, req *connect.Request[v1.DeleteProjectResourceServerRequest]) (*connect.Response[v1.DeleteProjectResourceServerResponse], error) {
+	return c.deleteProjectResourceServer.CallUnary(ctx, req)
+}
+
+// RotateProjectResourceServerSecret calls
+// identity.v1.IdentityService.RotateProjectResourceServerSecret.
+func (c *identityServiceClient) RotateProjectResourceServerSecret(ctx context.Context, req *connect.Request[v1.RotateProjectResourceServerSecretRequest]) (*connect.Response[v1.RotateProjectResourceServerSecretResponse], error) {
+	return c.rotateProjectResourceServerSecret.CallUnary(ctx, req)
 }
 
 // IdentityServiceHandler is an implementation of the identity.v1.IdentityService service.
@@ -6056,6 +6577,31 @@ type IdentityServiceHandler interface {
 	// AdminRevokeProjectCredentialRequest describes.
 	AdminRevokeProjectCredential(context.Context, *connect.Request[v1.AdminRevokeProjectCredentialRequest]) (*connect.Response[v1.AdminRevokeProjectCredentialResponse], error)
 	AdminAddProjectAuthDomain(context.Context, *connect.Request[v1.AdminAddProjectAuthDomainRequest]) (*connect.Response[v1.AdminAddProjectAuthDomainResponse], error)
+	// Claims a product selector for a project: a native client that sends the
+	// selector as the product of NativeOAuthLogin then signs in to that project.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
+	AdminClaimNativeProduct(context.Context, *connect.Request[v1.AdminClaimNativeProductRequest]) (*connect.Response[v1.AdminClaimNativeProductResponse], error)
+	// Releases a product selector the project holds, so native clients sending
+	// it route by project id again. NOT_FOUND when the project does not hold it.
+	AdminReleaseNativeProduct(context.Context, *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error)
+	// Lists the product selectors a project holds.
+	AdminListNativeProducts(context.Context, *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(context.Context, *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -6732,6 +7278,99 @@ type IdentityServiceHandler interface {
 	// UNIMPLEMENTED unless the console is served.
 	SetProjectSecret(context.Context, *connect.Request[v1.SetProjectSecretRequest]) (*connect.Response[v1.SetProjectSecretResponse], error)
 	ListProjectSecrets(context.Context, *connect.Request[v1.ListProjectSecretsRequest]) (*connect.Response[v1.ListProjectSecretsResponse], error)
+	// ── A project's webhook subscriptions and SCIM token (ADR-0027) ──
+	//
+	// Each project has its own webhook subscriptions and its own SCIM token;
+	// nothing is shared with another project or the host. A project's events
+	// reach only its own subscriptions, each delivery signed (the
+	// X-Identity-Signature header, HMAC-SHA256 of the body) with the
+	// subscription's own secret. A SCIM token provisions only its own
+	// project. Secrets and tokens are generated by the server and returned
+	// only by the call that creates or rotates them; the server keeps a
+	// signing secret sealed with GATEWAY_PROJECT_SECRETS_KEY and a SCIM token
+	// as its SHA-256 digest. Every change is audited without the secret.
+	//
+	// The Admin* calls are operator-only, like the other Admin* calls: the
+	// admin secret, or a platform admin's access token, never a
+	// tenant_operator credential (PERMISSION_DENIED). The other calls are the
+	// console's, for an owner or admin of the project, and a change needs a
+	// sign-in within console.reauthentication_max_age_seconds in a live session
+	// of the caller's (FAILED_PRECONDITION `reauthentication_required`) that
+	// proved a second factor (FAILED_PRECONDITION `second_factor_required`), as
+	// setting a project secret does; UNIMPLEMENTED unless
+	// the console is served. NOT_FOUND for an unknown or suspended project or
+	// subscription. FAILED_PRECONDITION when the server does not deliver
+	// webhooks (GATEWAY_WEBHOOKS_ENABLED) or serve SCIM (GATEWAY_SCIM_ENABLED),
+	// or, for a subscription, when GATEWAY_PROJECT_SECRETS_KEY is not set.
+	//
+	// AdminCreateWebhookSubscription registers an endpoint. INVALID_ARGUMENT
+	// for a URL that is not https, has credentials or a fragment, or whose
+	// host does not resolve to a public address (the outbound address guard,
+	// which every delivery's connection is checked against again), and for an
+	// unknown event type; RESOURCE_EXHAUSTED past 16 subscriptions.
+	AdminCreateWebhookSubscription(context.Context, *connect.Request[v1.AdminCreateWebhookSubscriptionRequest]) (*connect.Response[v1.AdminCreateWebhookSubscriptionResponse], error)
+	AdminListWebhookSubscriptions(context.Context, *connect.Request[v1.AdminListWebhookSubscriptionsRequest]) (*connect.Response[v1.AdminListWebhookSubscriptionsResponse], error)
+	// AdminDeleteWebhookSubscription removes an endpoint; deliveries still
+	// pending for it are dropped.
+	AdminDeleteWebhookSubscription(context.Context, *connect.Request[v1.AdminDeleteWebhookSubscriptionRequest]) (*connect.Response[v1.AdminDeleteWebhookSubscriptionResponse], error)
+	// AdminRotateWebhookSubscriptionSecret gives an endpoint a new signing
+	// secret; the next delivery, retries included, is signed with it.
+	AdminRotateWebhookSubscriptionSecret(context.Context, *connect.Request[v1.AdminRotateWebhookSubscriptionSecretRequest]) (*connect.Response[v1.AdminRotateWebhookSubscriptionSecretResponse], error)
+	CreateProjectWebhookSubscription(context.Context, *connect.Request[v1.CreateProjectWebhookSubscriptionRequest]) (*connect.Response[v1.CreateProjectWebhookSubscriptionResponse], error)
+	ListProjectWebhookSubscriptions(context.Context, *connect.Request[v1.ListProjectWebhookSubscriptionsRequest]) (*connect.Response[v1.ListProjectWebhookSubscriptionsResponse], error)
+	DeleteProjectWebhookSubscription(context.Context, *connect.Request[v1.DeleteProjectWebhookSubscriptionRequest]) (*connect.Response[v1.DeleteProjectWebhookSubscriptionResponse], error)
+	RotateProjectWebhookSubscriptionSecret(context.Context, *connect.Request[v1.RotateProjectWebhookSubscriptionSecretRequest]) (*connect.Response[v1.RotateProjectWebhookSubscriptionSecretResponse], error)
+	// AdminRotateProjectSCIMToken issues the project a new SCIM token and ends
+	// the one it had. Its identity provider presents it as a bearer token at
+	// /scim/v2/ on a host of the project, or at /scim/v2/projects/{project_id}/.
+	AdminRotateProjectSCIMToken(context.Context, *connect.Request[v1.AdminRotateProjectSCIMTokenRequest]) (*connect.Response[v1.AdminRotateProjectSCIMTokenResponse], error)
+	// AdminRevokeProjectSCIMToken removes it; NOT_FOUND when there is none.
+	AdminRevokeProjectSCIMToken(context.Context, *connect.Request[v1.AdminRevokeProjectSCIMTokenRequest]) (*connect.Response[v1.AdminRevokeProjectSCIMTokenResponse], error)
+	AdminGetProjectSCIMToken(context.Context, *connect.Request[v1.AdminGetProjectSCIMTokenRequest]) (*connect.Response[v1.AdminGetProjectSCIMTokenResponse], error)
+	RotateProjectSCIMToken(context.Context, *connect.Request[v1.RotateProjectSCIMTokenRequest]) (*connect.Response[v1.RotateProjectSCIMTokenResponse], error)
+	RevokeProjectSCIMToken(context.Context, *connect.Request[v1.RevokeProjectSCIMTokenRequest]) (*connect.Response[v1.RevokeProjectSCIMTokenResponse], error)
+	GetProjectSCIMToken(context.Context, *connect.Request[v1.GetProjectSCIMTokenRequest]) (*connect.Response[v1.GetProjectSCIMTokenResponse], error)
+	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+	//
+	// A resource server is an API that accepts the access tokens a project's
+	// non-human identities are delegated, and authenticates to the
+	// introspection endpoint with a credential id and secret. Each one belongs
+	// to one project, under a resource (the audience its tokens name) unique in
+	// that project. The server generates the credential id and the secret and
+	// returns the secret once, from the call that registers or rotates it; it
+	// keeps only the secret's SHA-256 digest. A credential of one project never
+	// authenticates for another. Every change is audited without the secret.
+	//
+	// On a server without a control plane (SQLite, memory) these calls answer
+	// FAILED_PRECONDITION and the default project's resource servers are
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+	// do on a server that does not serve delegated OAuth
+	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+	//
+	// The Admin* calls are the operator's: the admin secret or a platform
+	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// for an unknown project or resource server; INVALID_ARGUMENT for a
+	// resource that is not an https URL with a host and no user info or
+	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+	// a resource server for; RESOURCE_EXHAUSTED for a project that already has
+	// 64.
+	AdminRegisterResourceServer(context.Context, *connect.Request[v1.AdminRegisterResourceServerRequest]) (*connect.Response[v1.AdminRegisterResourceServerResponse], error)
+	AdminListResourceServers(context.Context, *connect.Request[v1.AdminListResourceServersRequest]) (*connect.Response[v1.AdminListResourceServersResponse], error)
+	AdminDeleteResourceServer(context.Context, *connect.Request[v1.AdminDeleteResourceServerRequest]) (*connect.Response[v1.AdminDeleteResourceServerResponse], error)
+	AdminRotateResourceServerSecret(context.Context, *connect.Request[v1.AdminRotateResourceServerSecretRequest]) (*connect.Response[v1.AdminRotateResourceServerSecretResponse], error)
+	// The console's calls are an owner's or admin's of the project, refused as
+	// GetProjectSettings is for a project the caller is not a member of.
+	// Listing asks nothing more. A change also needs a sign-in within
+	// console.reauthentication_max_age_seconds in the caller's own live
+	// session, which proved a second factor (FAILED_PRECONDITION
+	// `reauthentication_required` or `second_factor_required`, as
+	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+	RegisterProjectResourceServer(context.Context, *connect.Request[v1.RegisterProjectResourceServerRequest]) (*connect.Response[v1.RegisterProjectResourceServerResponse], error)
+	ListProjectResourceServers(context.Context, *connect.Request[v1.ListProjectResourceServersRequest]) (*connect.Response[v1.ListProjectResourceServersResponse], error)
+	DeleteProjectResourceServer(context.Context, *connect.Request[v1.DeleteProjectResourceServerRequest]) (*connect.Response[v1.DeleteProjectResourceServerResponse], error)
+	RotateProjectResourceServerSecret(context.Context, *connect.Request[v1.RotateProjectResourceServerSecretRequest]) (*connect.Response[v1.RotateProjectResourceServerSecretResponse], error)
 }
 
 // NewIdentityServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -7773,6 +8412,30 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("AdminAddProjectAuthDomain")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceAdminClaimNativeProductHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminClaimNativeProductProcedure,
+		svc.AdminClaimNativeProduct,
+		connect.WithSchema(identityServiceMethods.ByName("AdminClaimNativeProduct")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminReleaseNativeProductHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminReleaseNativeProductProcedure,
+		svc.AdminReleaseNativeProduct,
+		connect.WithSchema(identityServiceMethods.ByName("AdminReleaseNativeProduct")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListNativeProductsHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListNativeProductsProcedure,
+		svc.AdminListNativeProducts,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListNativeProducts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRotateProjectSAMLKeyHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRotateProjectSAMLKeyProcedure,
+		svc.AdminRotateProjectSAMLKey,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRotateProjectSAMLKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	identityServiceAddProjectAuthDomainHandler := connect.NewUnaryHandler(
 		IdentityServiceAddProjectAuthDomainProcedure,
 		svc.AddProjectAuthDomain,
@@ -8330,6 +8993,144 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceAdminCreateWebhookSubscriptionHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminCreateWebhookSubscriptionProcedure,
+		svc.AdminCreateWebhookSubscription,
+		connect.WithSchema(identityServiceMethods.ByName("AdminCreateWebhookSubscription")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListWebhookSubscriptionsHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListWebhookSubscriptionsProcedure,
+		svc.AdminListWebhookSubscriptions,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListWebhookSubscriptions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminDeleteWebhookSubscriptionHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminDeleteWebhookSubscriptionProcedure,
+		svc.AdminDeleteWebhookSubscription,
+		connect.WithSchema(identityServiceMethods.ByName("AdminDeleteWebhookSubscription")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRotateWebhookSubscriptionSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRotateWebhookSubscriptionSecretProcedure,
+		svc.AdminRotateWebhookSubscriptionSecret,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRotateWebhookSubscriptionSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceCreateProjectWebhookSubscriptionHandler := connect.NewUnaryHandler(
+		IdentityServiceCreateProjectWebhookSubscriptionProcedure,
+		svc.CreateProjectWebhookSubscription,
+		connect.WithSchema(identityServiceMethods.ByName("CreateProjectWebhookSubscription")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceListProjectWebhookSubscriptionsHandler := connect.NewUnaryHandler(
+		IdentityServiceListProjectWebhookSubscriptionsProcedure,
+		svc.ListProjectWebhookSubscriptions,
+		connect.WithSchema(identityServiceMethods.ByName("ListProjectWebhookSubscriptions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceDeleteProjectWebhookSubscriptionHandler := connect.NewUnaryHandler(
+		IdentityServiceDeleteProjectWebhookSubscriptionProcedure,
+		svc.DeleteProjectWebhookSubscription,
+		connect.WithSchema(identityServiceMethods.ByName("DeleteProjectWebhookSubscription")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRotateProjectWebhookSubscriptionSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceRotateProjectWebhookSubscriptionSecretProcedure,
+		svc.RotateProjectWebhookSubscriptionSecret,
+		connect.WithSchema(identityServiceMethods.ByName("RotateProjectWebhookSubscriptionSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRotateProjectSCIMTokenHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRotateProjectSCIMTokenProcedure,
+		svc.AdminRotateProjectSCIMToken,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRotateProjectSCIMToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRevokeProjectSCIMTokenHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRevokeProjectSCIMTokenProcedure,
+		svc.AdminRevokeProjectSCIMToken,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRevokeProjectSCIMToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminGetProjectSCIMTokenHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminGetProjectSCIMTokenProcedure,
+		svc.AdminGetProjectSCIMToken,
+		connect.WithSchema(identityServiceMethods.ByName("AdminGetProjectSCIMToken")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRotateProjectSCIMTokenHandler := connect.NewUnaryHandler(
+		IdentityServiceRotateProjectSCIMTokenProcedure,
+		svc.RotateProjectSCIMToken,
+		connect.WithSchema(identityServiceMethods.ByName("RotateProjectSCIMToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRevokeProjectSCIMTokenHandler := connect.NewUnaryHandler(
+		IdentityServiceRevokeProjectSCIMTokenProcedure,
+		svc.RevokeProjectSCIMToken,
+		connect.WithSchema(identityServiceMethods.ByName("RevokeProjectSCIMToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceGetProjectSCIMTokenHandler := connect.NewUnaryHandler(
+		IdentityServiceGetProjectSCIMTokenProcedure,
+		svc.GetProjectSCIMToken,
+		connect.WithSchema(identityServiceMethods.ByName("GetProjectSCIMToken")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRegisterResourceServerHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRegisterResourceServerProcedure,
+		svc.AdminRegisterResourceServer,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRegisterResourceServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListResourceServersHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListResourceServersProcedure,
+		svc.AdminListResourceServers,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListResourceServers")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminDeleteResourceServerHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminDeleteResourceServerProcedure,
+		svc.AdminDeleteResourceServer,
+		connect.WithSchema(identityServiceMethods.ByName("AdminDeleteResourceServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminRotateResourceServerSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRotateResourceServerSecretProcedure,
+		svc.AdminRotateResourceServerSecret,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRotateResourceServerSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRegisterProjectResourceServerHandler := connect.NewUnaryHandler(
+		IdentityServiceRegisterProjectResourceServerProcedure,
+		svc.RegisterProjectResourceServer,
+		connect.WithSchema(identityServiceMethods.ByName("RegisterProjectResourceServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceListProjectResourceServersHandler := connect.NewUnaryHandler(
+		IdentityServiceListProjectResourceServersProcedure,
+		svc.ListProjectResourceServers,
+		connect.WithSchema(identityServiceMethods.ByName("ListProjectResourceServers")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceDeleteProjectResourceServerHandler := connect.NewUnaryHandler(
+		IdentityServiceDeleteProjectResourceServerProcedure,
+		svc.DeleteProjectResourceServer,
+		connect.WithSchema(identityServiceMethods.ByName("DeleteProjectResourceServer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceRotateProjectResourceServerSecretHandler := connect.NewUnaryHandler(
+		IdentityServiceRotateProjectResourceServerSecretProcedure,
+		svc.RotateProjectResourceServerSecret,
+		connect.WithSchema(identityServiceMethods.ByName("RotateProjectResourceServerSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/identity.v1.IdentityService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case IdentityServiceGetNonHumanIdentityAuthorizationProcedure:
@@ -8674,6 +9475,14 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceAdminRevokeProjectCredentialHandler.ServeHTTP(w, r)
 		case IdentityServiceAdminAddProjectAuthDomainProcedure:
 			identityServiceAdminAddProjectAuthDomainHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminClaimNativeProductProcedure:
+			identityServiceAdminClaimNativeProductHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminReleaseNativeProductProcedure:
+			identityServiceAdminReleaseNativeProductHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListNativeProductsProcedure:
+			identityServiceAdminListNativeProductsHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRotateProjectSAMLKeyProcedure:
+			identityServiceAdminRotateProjectSAMLKeyHandler.ServeHTTP(w, r)
 		case IdentityServiceAddProjectAuthDomainProcedure:
 			identityServiceAddProjectAuthDomainHandler.ServeHTTP(w, r)
 		case IdentityServiceVerifyProjectAuthDomainProcedure:
@@ -8858,6 +9667,50 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceSetProjectSecretHandler.ServeHTTP(w, r)
 		case IdentityServiceListProjectSecretsProcedure:
 			identityServiceListProjectSecretsHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminCreateWebhookSubscriptionProcedure:
+			identityServiceAdminCreateWebhookSubscriptionHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListWebhookSubscriptionsProcedure:
+			identityServiceAdminListWebhookSubscriptionsHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminDeleteWebhookSubscriptionProcedure:
+			identityServiceAdminDeleteWebhookSubscriptionHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRotateWebhookSubscriptionSecretProcedure:
+			identityServiceAdminRotateWebhookSubscriptionSecretHandler.ServeHTTP(w, r)
+		case IdentityServiceCreateProjectWebhookSubscriptionProcedure:
+			identityServiceCreateProjectWebhookSubscriptionHandler.ServeHTTP(w, r)
+		case IdentityServiceListProjectWebhookSubscriptionsProcedure:
+			identityServiceListProjectWebhookSubscriptionsHandler.ServeHTTP(w, r)
+		case IdentityServiceDeleteProjectWebhookSubscriptionProcedure:
+			identityServiceDeleteProjectWebhookSubscriptionHandler.ServeHTTP(w, r)
+		case IdentityServiceRotateProjectWebhookSubscriptionSecretProcedure:
+			identityServiceRotateProjectWebhookSubscriptionSecretHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRotateProjectSCIMTokenProcedure:
+			identityServiceAdminRotateProjectSCIMTokenHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRevokeProjectSCIMTokenProcedure:
+			identityServiceAdminRevokeProjectSCIMTokenHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminGetProjectSCIMTokenProcedure:
+			identityServiceAdminGetProjectSCIMTokenHandler.ServeHTTP(w, r)
+		case IdentityServiceRotateProjectSCIMTokenProcedure:
+			identityServiceRotateProjectSCIMTokenHandler.ServeHTTP(w, r)
+		case IdentityServiceRevokeProjectSCIMTokenProcedure:
+			identityServiceRevokeProjectSCIMTokenHandler.ServeHTTP(w, r)
+		case IdentityServiceGetProjectSCIMTokenProcedure:
+			identityServiceGetProjectSCIMTokenHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRegisterResourceServerProcedure:
+			identityServiceAdminRegisterResourceServerHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListResourceServersProcedure:
+			identityServiceAdminListResourceServersHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminDeleteResourceServerProcedure:
+			identityServiceAdminDeleteResourceServerHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRotateResourceServerSecretProcedure:
+			identityServiceAdminRotateResourceServerSecretHandler.ServeHTTP(w, r)
+		case IdentityServiceRegisterProjectResourceServerProcedure:
+			identityServiceRegisterProjectResourceServerHandler.ServeHTTP(w, r)
+		case IdentityServiceListProjectResourceServersProcedure:
+			identityServiceListProjectResourceServersHandler.ServeHTTP(w, r)
+		case IdentityServiceDeleteProjectResourceServerProcedure:
+			identityServiceDeleteProjectResourceServerHandler.ServeHTTP(w, r)
+		case IdentityServiceRotateProjectResourceServerSecretProcedure:
+			identityServiceRotateProjectResourceServerSecretHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -9551,6 +10404,22 @@ func (UnimplementedIdentityServiceHandler) AdminAddProjectAuthDomain(context.Con
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminAddProjectAuthDomain is not implemented"))
 }
 
+func (UnimplementedIdentityServiceHandler) AdminClaimNativeProduct(context.Context, *connect.Request[v1.AdminClaimNativeProductRequest]) (*connect.Response[v1.AdminClaimNativeProductResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminClaimNativeProduct is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminReleaseNativeProduct(context.Context, *connect.Request[v1.AdminReleaseNativeProductRequest]) (*connect.Response[v1.AdminReleaseNativeProductResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminReleaseNativeProduct is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListNativeProducts(context.Context, *connect.Request[v1.AdminListNativeProductsRequest]) (*connect.Response[v1.AdminListNativeProductsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListNativeProducts is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRotateProjectSAMLKey(context.Context, *connect.Request[v1.AdminRotateProjectSAMLKeyRequest]) (*connect.Response[v1.AdminRotateProjectSAMLKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRotateProjectSAMLKey is not implemented"))
+}
+
 func (UnimplementedIdentityServiceHandler) AddProjectAuthDomain(context.Context, *connect.Request[v1.AddProjectAuthDomainRequest]) (*connect.Response[v1.AddProjectAuthDomainResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AddProjectAuthDomain is not implemented"))
 }
@@ -9917,4 +10786,92 @@ func (UnimplementedIdentityServiceHandler) SetProjectSecret(context.Context, *co
 
 func (UnimplementedIdentityServiceHandler) ListProjectSecrets(context.Context, *connect.Request[v1.ListProjectSecretsRequest]) (*connect.Response[v1.ListProjectSecretsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListProjectSecrets is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminCreateWebhookSubscription(context.Context, *connect.Request[v1.AdminCreateWebhookSubscriptionRequest]) (*connect.Response[v1.AdminCreateWebhookSubscriptionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminCreateWebhookSubscription is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListWebhookSubscriptions(context.Context, *connect.Request[v1.AdminListWebhookSubscriptionsRequest]) (*connect.Response[v1.AdminListWebhookSubscriptionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListWebhookSubscriptions is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminDeleteWebhookSubscription(context.Context, *connect.Request[v1.AdminDeleteWebhookSubscriptionRequest]) (*connect.Response[v1.AdminDeleteWebhookSubscriptionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminDeleteWebhookSubscription is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRotateWebhookSubscriptionSecret(context.Context, *connect.Request[v1.AdminRotateWebhookSubscriptionSecretRequest]) (*connect.Response[v1.AdminRotateWebhookSubscriptionSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRotateWebhookSubscriptionSecret is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) CreateProjectWebhookSubscription(context.Context, *connect.Request[v1.CreateProjectWebhookSubscriptionRequest]) (*connect.Response[v1.CreateProjectWebhookSubscriptionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.CreateProjectWebhookSubscription is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListProjectWebhookSubscriptions(context.Context, *connect.Request[v1.ListProjectWebhookSubscriptionsRequest]) (*connect.Response[v1.ListProjectWebhookSubscriptionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListProjectWebhookSubscriptions is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) DeleteProjectWebhookSubscription(context.Context, *connect.Request[v1.DeleteProjectWebhookSubscriptionRequest]) (*connect.Response[v1.DeleteProjectWebhookSubscriptionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeleteProjectWebhookSubscription is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RotateProjectWebhookSubscriptionSecret(context.Context, *connect.Request[v1.RotateProjectWebhookSubscriptionSecretRequest]) (*connect.Response[v1.RotateProjectWebhookSubscriptionSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RotateProjectWebhookSubscriptionSecret is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRotateProjectSCIMToken(context.Context, *connect.Request[v1.AdminRotateProjectSCIMTokenRequest]) (*connect.Response[v1.AdminRotateProjectSCIMTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRotateProjectSCIMToken is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRevokeProjectSCIMToken(context.Context, *connect.Request[v1.AdminRevokeProjectSCIMTokenRequest]) (*connect.Response[v1.AdminRevokeProjectSCIMTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRevokeProjectSCIMToken is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminGetProjectSCIMToken(context.Context, *connect.Request[v1.AdminGetProjectSCIMTokenRequest]) (*connect.Response[v1.AdminGetProjectSCIMTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminGetProjectSCIMToken is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RotateProjectSCIMToken(context.Context, *connect.Request[v1.RotateProjectSCIMTokenRequest]) (*connect.Response[v1.RotateProjectSCIMTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RotateProjectSCIMToken is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RevokeProjectSCIMToken(context.Context, *connect.Request[v1.RevokeProjectSCIMTokenRequest]) (*connect.Response[v1.RevokeProjectSCIMTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RevokeProjectSCIMToken is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) GetProjectSCIMToken(context.Context, *connect.Request[v1.GetProjectSCIMTokenRequest]) (*connect.Response[v1.GetProjectSCIMTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.GetProjectSCIMToken is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRegisterResourceServer(context.Context, *connect.Request[v1.AdminRegisterResourceServerRequest]) (*connect.Response[v1.AdminRegisterResourceServerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRegisterResourceServer is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListResourceServers(context.Context, *connect.Request[v1.AdminListResourceServersRequest]) (*connect.Response[v1.AdminListResourceServersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListResourceServers is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminDeleteResourceServer(context.Context, *connect.Request[v1.AdminDeleteResourceServerRequest]) (*connect.Response[v1.AdminDeleteResourceServerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminDeleteResourceServer is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRotateResourceServerSecret(context.Context, *connect.Request[v1.AdminRotateResourceServerSecretRequest]) (*connect.Response[v1.AdminRotateResourceServerSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRotateResourceServerSecret is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RegisterProjectResourceServer(context.Context, *connect.Request[v1.RegisterProjectResourceServerRequest]) (*connect.Response[v1.RegisterProjectResourceServerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RegisterProjectResourceServer is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) ListProjectResourceServers(context.Context, *connect.Request[v1.ListProjectResourceServersRequest]) (*connect.Response[v1.ListProjectResourceServersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.ListProjectResourceServers is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) DeleteProjectResourceServer(context.Context, *connect.Request[v1.DeleteProjectResourceServerRequest]) (*connect.Response[v1.DeleteProjectResourceServerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.DeleteProjectResourceServer is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) RotateProjectResourceServerSecret(context.Context, *connect.Request[v1.RotateProjectResourceServerSecretRequest]) (*connect.Response[v1.RotateProjectResourceServerSecretResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.RotateProjectResourceServerSecret is not implemented"))
 }

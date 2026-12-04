@@ -91,6 +91,7 @@ func newManagedFixture(t *testing.T) *managedFixture {
 // given.
 func managedProject(admit, selfService bool) context.Context {
 	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
+		Links:         hostLinksChoice,
 		EmailDelivery: testHostMail,
 		ProjectID:     ssProject,
 		Access: ProjectAccessConfig{

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -20,12 +21,12 @@ func TestSCIM_EmailChangeToAnotherMailboxReleasesTheAccountAddress(t *testing.T)
 	mux := http.NewServeMux()
 	(&scimHandler{
 		repo:             repo,
-		projectID:        testSCIMProjectID,
-		bearerToken:      testSCIMToken,
+		tokens:           singleProjectSCIMTokens(testSCIMProjectID, testSCIMToken),
 		logger:           zap.NewNop(),
 		defaultProjectID: testSCIMProjectID,
 		defaultAccounts:  service.ProjectAccountsConfig{Domain: "accounts.example.test"},
-	}).register(mux, true)
+	}).register(mux)
+	h := pinDefaultProject(testSCIMProjectID, mux)
 	scoped := repo.WithProject(testSCIMProjectID)
 
 	id, err := scoped.CreateUser(context.Background(), &service.User{
@@ -35,7 +36,7 @@ func TestSCIM_EmailChangeToAnotherMailboxReleasesTheAccountAddress(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := scimReq(t, mux, http.MethodPatch, "/scim/v2/Users/"+id, testSCIMToken, `{
+	rec := scimReq(t, h, http.MethodPatch, "/scim/v2/Users/"+id, testSCIMToken, `{
 		"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
 		"Operations":[{"op":"replace","path":"userName","value":"new@mail.example.test"}]
 	}`)
@@ -57,13 +58,12 @@ func TestSCIM_ProjectPolicyUnavailableIs503(t *testing.T) {
 	mux := http.NewServeMux()
 	(&scimHandler{
 		repo:             memory.New(),
-		projectID:        testSCIMProjectID,
-		bearerToken:      testSCIMToken,
+		tokens:           singleProjectSCIMTokens(testSCIMProjectID, testSCIMToken),
 		logger:           zap.NewNop(),
-		projects:         &fakeActiveProjects{},
+		projects:         &fakeActiveProjects{err: errors.New("control plane unavailable")},
 		defaultProjectID: "another-project",
-	}).register(mux, true)
-	rec := scimReq(t, mux, http.MethodGet, "/scim/v2/Users", testSCIMToken, "")
+	}).register(mux)
+	rec := scimReq(t, pinDefaultProject(testSCIMProjectID, mux), http.MethodGet, "/scim/v2/Users", testSCIMToken, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", rec.Code)
 	}

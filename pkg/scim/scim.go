@@ -32,7 +32,6 @@ const (
 	SchemaResourceTypeURN       = "urn:ietf:params:scim:schemas:core:2.0:ResourceType"
 	SchemaSchemaURN             = "urn:ietf:params:scim:schemas:core:2.0:Schema"
 	resourceTypeUser            = "User"
-	userResourceLocationPrefix  = "/scim/v2/Users/"
 )
 
 // User is the host's representation of a user, mapped to/from the SCIM core

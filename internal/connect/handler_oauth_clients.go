@@ -25,7 +25,7 @@ func oauthClientToProto(in *service.OAuthClient) *identitypb.OAuthClient {
 	for _, resource := range in.Registration.Resources {
 		registration.Resources = append(registration.Resources, &identitypb.OAuthResourceBounds{Resource: resource.Resource, Scopes: resource.Scopes, Product: resource.Product})
 	}
-	return &identitypb.OAuthClient{ClientId: in.ID, Kind: identitypb.OAuthClientKind_O_AUTH_CLIENT_KIND_NATIVE_PUBLIC, Registration: registration, Revision: in.Revision, CreatedAtMs: in.CreatedAt, UpdatedAtMs: in.UpdatedAt}
+	return &identitypb.OAuthClient{ClientId: in.ID, Kind: identitypb.OAuthClientKind_O_AUTH_CLIENT_KIND_NATIVE_PUBLIC, Registration: registration, Revision: in.Revision, ConsentRevision: in.ConsentRevision, CreatedAtMs: in.CreatedAt, UpdatedAtMs: in.UpdatedAt}
 }
 
 func (h *IdentityHandler) CreateOAuthClient(ctx context.Context, req *connect.Request[identitypb.CreateOAuthClientRequest]) (*connect.Response[identitypb.CreateOAuthClientResponse], error) {

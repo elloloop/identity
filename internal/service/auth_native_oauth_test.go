@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -200,12 +201,17 @@ func newNativeTestAuthServiceWith(t *testing.T, repo Repository, verifier Native
 	kr := testKeyRing(t)
 	pkSvc, _ := passkeys.NewWebAuthnService(passkeys.Config{RPID: cfg.PasskeyRPID, RPName: cfg.PasskeyRPName, Origin: cfg.PasskeyOrigin})
 
+	// The product selectors are claims: the ones the server's product map names,
+	// as the upgrade import (TestNativeProductImport_*) leaves them.
+	claims := newFakeNativeProductStore()
+	maps.Copy(claims.claims, cfg.NativeOAuthProductProjectMap())
+
 	return NewAuthServiceWithOAuth(
 		repo, cfg, kr, pkSvc,
 		audit.NewLogger(nil, "test", nil),
 		testTotpKey(), testTotpRecoveryPepper(), email.NewLogOnly(zap.NewNop()), nil, zap.NewNop(),
 		nil,
-	).WithActiveProjects(projects).WithNativeOAuth(verifier)
+	).WithActiveProjects(projects).WithNativeOAuth(verifier).WithNativeProductRoutes(claims)
 }
 
 // fakeNativeVerifier is a stub NativeIDTokenVerifier: it returns a fixed
@@ -719,7 +725,7 @@ func TestResolveNativeProject_CarriesProjectBranding(t *testing.T) {
 
 	brand := resolveBranding(WithProjectScope(context.Background(), scope), svc.cfg, "")
 	assert.Equal(t, "no-reply@acme.example", brand.from)
-	assert.Equal(t, "https://signin.acme.example", brand.linkBaseURL)
+	assert.Equal(t, "https://signin.acme.example", resolveLinks(WithProjectScope(context.Background(), scope), svc.cfg, "").emailLinkBase)
 }
 
 func TestNativeOAuthLogin_TotpRequired_ReturnsSecondFactorChallenge(t *testing.T) {

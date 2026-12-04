@@ -401,9 +401,11 @@ message NativeOAuthLoginRequest {
 
   // Product/project selector (e.g. "acme" | "kids"), with the same
   // semantics as the hosted hub's ?product= query. The server maps it to an
-  // identity Project (see GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS) and scopes
-  // token issuance to that project. An unknown/unresolvable product is
-  // InvalidArgument.
+  // identity Project, by the product selector the operator claimed for it
+  // (AdminClaimNativeProduct: 1 to 128 letters, digits, ".", "_" and "-",
+  // matched without regard to case) or else by treating it as the project's
+  // id (matched exactly), and scopes token issuance to that project. An
+  // unknown/unresolvable product is InvalidArgument.
   string product = 3;
 
   // Apple only: the RAW nonce the client passed to the native Sign in with
@@ -2841,6 +2843,68 @@ message AdminAddProjectAuthDomainRequest {
 
 message AdminAddProjectAuthDomainResponse {}
 
+// AdminClaimNativeProductRequest claims a product selector for a project, so
+// that a native client sending product (the selector NativeOAuthLogin takes)
+// signs in to that project. A selector belongs to at most one project: it is
+// the operator's to assign, never a project's own setting, since a project
+// holding another's selector would receive that product's sign-ins.
+message AdminClaimNativeProductRequest {
+  string project_id = 1;
+  // product is the selector, case-insensitive and stored lower-cased: 1 to
+  // 128 letters, digits, ".", "_" and "-", starting with a letter or digit.
+  // It must not be another project's id in any case, which a native client
+  // may send in its place.
+  string product = 2;
+}
+
+message AdminClaimNativeProductResponse {}
+
+message AdminReleaseNativeProductRequest {
+  string project_id = 1;
+  // product is a selector the project holds, in the shape
+  // AdminClaimNativeProductRequest.product describes (case-insensitive).
+  string product = 2;
+}
+
+message AdminReleaseNativeProductResponse {}
+
+message AdminListNativeProductsRequest {
+  string project_id = 1;
+}
+
+message AdminListNativeProductsResponse {
+  // products are the project's claimed selectors, lower-cased, sorted.
+  repeated string products = 1;
+}
+
+// AdminRotateProjectSAMLKeyRequest gives a project a new SAML signing key. The
+// first rotation makes the project's first key. The key is generated for the
+// project, stored sealed like a project secret and published in that
+// project's metadata only; no call returns it.
+message AdminRotateProjectSAMLKeyRequest {
+  string project_id = 1;
+  // overlap_seconds is how long the key this one replaces stays published in
+  // the project's metadata, signing nothing, so service providers that have
+  // not refreshed it keep trusting what they were sent. 0 is the default, 14
+  // days; at most 90 days.
+  int64 overlap_seconds = 2;
+  // drop_previous takes the replaced key out of the metadata at once, for a
+  // key that must stop being trusted now. It ignores overlap_seconds, and is
+  // the only way to rotate while an earlier rotation's overlap is running.
+  bool drop_previous = 3;
+}
+
+message AdminRotateProjectSAMLKeyResponse {
+  // certificate_sha256 is the new certificate's SHA-256 fingerprint in hex,
+  // to compare with what a service provider imported.
+  string certificate_sha256 = 1;
+  // not_after_ms is when the new certificate expires, in epoch milliseconds.
+  int64 not_after_ms = 2;
+  // previous_published_until_ms is when the replaced key stops being
+  // published, in epoch milliseconds; 0 when there was none or it was dropped.
+  int64 previous_published_until_ms = 3;
+}
+
 // ProjectAuthDomain is a project's serving hostname as returned by the
 // customer-facing custom-domain RPCs. verified_at_ms is 0 until ownership is
 // proven (a deployer-seeded or operator-vouched domain is pre-verified); an
@@ -4580,11 +4644,16 @@ message OAuthClient {
   string client_id = 1;
   OAuthClientKind kind = 2;
   OAuthClientRegistration registration = 3;
-  // Advances on every update, even disable/re-enable. Delegations must keep
-  // their approved bounds separately, and never expand them from this record.
+  // Advances on every update, even disable/re-enable. An update names it as
+  // expected_revision.
   int64 revision = 4;
   int64 created_at_ms = 5;
   int64 updated_at_ms = 6;
+  // The revision delegated grants are bound to. It advances, revoking every
+  // grant of the client, on every update except one that only adds scopes to
+  // the resources already registered. A grant keeps the scopes it was approved
+  // for: a scope added later reaches it only through a new consent.
+  int64 consent_revision = 7;
 }
 
 message CreateOAuthClientRequest {
@@ -5439,6 +5508,31 @@ service IdentityService {
   // AdminRevokeProjectCredentialRequest describes.
   rpc AdminRevokeProjectCredential(AdminRevokeProjectCredentialRequest) returns (AdminRevokeProjectCredentialResponse);
   rpc AdminAddProjectAuthDomain(AdminAddProjectAuthDomainRequest) returns (AdminAddProjectAuthDomainResponse);
+  // Claims a product selector for a project: a native client that sends the
+  // selector as the product of NativeOAuthLogin then signs in to that project.
+  // Operator-only; no project setting claims a selector. NOT_FOUND for an
+  // unknown project (checked first); INVALID_ARGUMENT for a selector of the
+  // wrong shape or one that is another project's id in any case;
+  // ALREADY_EXISTS when another project holds it. Idempotent for the project
+  // that already holds it, and then it changes and records nothing.
+  // PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+  // tenant's.
+  rpc AdminClaimNativeProduct(AdminClaimNativeProductRequest) returns (AdminClaimNativeProductResponse);
+  // Releases a product selector the project holds, so native clients sending
+  // it route by project id again. NOT_FOUND when the project does not hold it.
+  rpc AdminReleaseNativeProduct(AdminReleaseNativeProductRequest) returns (AdminReleaseNativeProductResponse);
+  // Lists the product selectors a project holds.
+  rpc AdminListNativeProducts(AdminListNativeProductsRequest) returns (AdminListNativeProductsResponse);
+  // Generates a project's own SAML signing key, replacing the one it has (the
+  // first call makes its first), and publishes the replaced key's certificate
+  // for the overlap the request names. Operator-only: the admin secret or a
+  // platform admin, never a tenant_operator credential. The project signs
+  // with it when saml_idp.key_source is project; the key is never returned.
+  // FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+  // drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+  // INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+  // unknown project. Audited as project_saml_key_rotated.
+  rpc AdminRotateProjectSAMLKey(AdminRotateProjectSAMLKeyRequest) returns (AdminRotateProjectSAMLKeyResponse);
   // Customer-owned custom auth-domains: a project registers a serving
   // hostname, proves ownership via a DNS TXT challenge, then it resolves.
   // An unverified custom domain does NOT resolve requests.
@@ -6142,6 +6236,113 @@ service IdentityService {
   rpc ListProjectSecrets(ListProjectSecretsRequest) returns (ListProjectSecretsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // ── A project's webhook subscriptions and SCIM token (ADR-0027) ──
+  //
+  // Each project has its own webhook subscriptions and its own SCIM token;
+  // nothing is shared with another project or the host. A project's events
+  // reach only its own subscriptions, each delivery signed (the
+  // X-Identity-Signature header, HMAC-SHA256 of the body) with the
+  // subscription's own secret. A SCIM token provisions only its own
+  // project. Secrets and tokens are generated by the server and returned
+  // only by the call that creates or rotates them; the server keeps a
+  // signing secret sealed with GATEWAY_PROJECT_SECRETS_KEY and a SCIM token
+  // as its SHA-256 digest. Every change is audited without the secret.
+  //
+  // The Admin* calls are operator-only, like the other Admin* calls: the
+  // admin secret, or a platform admin's access token, never a
+  // tenant_operator credential (PERMISSION_DENIED). The other calls are the
+  // console's, for an owner or admin of the project, and a change needs a
+  // sign-in within console.reauthentication_max_age_seconds in a live session
+  // of the caller's (FAILED_PRECONDITION `reauthentication_required`) that
+  // proved a second factor (FAILED_PRECONDITION `second_factor_required`), as
+  // setting a project secret does; UNIMPLEMENTED unless
+  // the console is served. NOT_FOUND for an unknown or suspended project or
+  // subscription. FAILED_PRECONDITION when the server does not deliver
+  // webhooks (GATEWAY_WEBHOOKS_ENABLED) or serve SCIM (GATEWAY_SCIM_ENABLED),
+  // or, for a subscription, when GATEWAY_PROJECT_SECRETS_KEY is not set.
+  //
+  // AdminCreateWebhookSubscription registers an endpoint. INVALID_ARGUMENT
+  // for a URL that is not https, has credentials or a fragment, or whose
+  // host does not resolve to a public address (the outbound address guard,
+  // which every delivery's connection is checked against again), and for an
+  // unknown event type; RESOURCE_EXHAUSTED past 16 subscriptions.
+  rpc AdminCreateWebhookSubscription(AdminCreateWebhookSubscriptionRequest) returns (AdminCreateWebhookSubscriptionResponse);
+  rpc AdminListWebhookSubscriptions(AdminListWebhookSubscriptionsRequest) returns (AdminListWebhookSubscriptionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // AdminDeleteWebhookSubscription removes an endpoint; deliveries still
+  // pending for it are dropped.
+  rpc AdminDeleteWebhookSubscription(AdminDeleteWebhookSubscriptionRequest) returns (AdminDeleteWebhookSubscriptionResponse);
+  // AdminRotateWebhookSubscriptionSecret gives an endpoint a new signing
+  // secret; the next delivery, retries included, is signed with it.
+  rpc AdminRotateWebhookSubscriptionSecret(AdminRotateWebhookSubscriptionSecretRequest) returns (AdminRotateWebhookSubscriptionSecretResponse);
+  rpc CreateProjectWebhookSubscription(CreateProjectWebhookSubscriptionRequest) returns (CreateProjectWebhookSubscriptionResponse);
+  rpc ListProjectWebhookSubscriptions(ListProjectWebhookSubscriptionsRequest) returns (ListProjectWebhookSubscriptionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc DeleteProjectWebhookSubscription(DeleteProjectWebhookSubscriptionRequest) returns (DeleteProjectWebhookSubscriptionResponse);
+  rpc RotateProjectWebhookSubscriptionSecret(RotateProjectWebhookSubscriptionSecretRequest) returns (RotateProjectWebhookSubscriptionSecretResponse);
+
+  // AdminRotateProjectSCIMToken issues the project a new SCIM token and ends
+  // the one it had. Its identity provider presents it as a bearer token at
+  // /scim/v2/ on a host of the project, or at /scim/v2/projects/{project_id}/.
+  rpc AdminRotateProjectSCIMToken(AdminRotateProjectSCIMTokenRequest) returns (AdminRotateProjectSCIMTokenResponse);
+  // AdminRevokeProjectSCIMToken removes it; NOT_FOUND when there is none.
+  rpc AdminRevokeProjectSCIMToken(AdminRevokeProjectSCIMTokenRequest) returns (AdminRevokeProjectSCIMTokenResponse);
+  rpc AdminGetProjectSCIMToken(AdminGetProjectSCIMTokenRequest) returns (AdminGetProjectSCIMTokenResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc RotateProjectSCIMToken(RotateProjectSCIMTokenRequest) returns (RotateProjectSCIMTokenResponse);
+  rpc RevokeProjectSCIMToken(RevokeProjectSCIMTokenRequest) returns (RevokeProjectSCIMTokenResponse);
+  rpc GetProjectSCIMToken(GetProjectSCIMTokenRequest) returns (GetProjectSCIMTokenResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+  //
+  // A resource server is an API that accepts the access tokens a project's
+  // non-human identities are delegated, and authenticates to the
+  // introspection endpoint with a credential id and secret. Each one belongs
+  // to one project, under a resource (the audience its tokens name) unique in
+  // that project. The server generates the credential id and the secret and
+  // returns the secret once, from the call that registers or rotates it; it
+  // keeps only the secret's SHA-256 digest. A credential of one project never
+  // authenticates for another. Every change is audited without the secret.
+  //
+  // On a server without a control plane (SQLite, memory) these calls answer
+  // FAILED_PRECONDITION and the default project's resource servers are
+  // GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+  // do on a server that does not serve delegated OAuth
+  // (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+  //
+  // The Admin* calls are the operator's: the admin secret or a platform
+  // admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+  // for an unknown project or resource server; INVALID_ARGUMENT for a
+  // resource that is not an https URL with a host and no user info or
+  // fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+  // a resource server for; RESOURCE_EXHAUSTED for a project that already has
+  // 64.
+  rpc AdminRegisterResourceServer(AdminRegisterResourceServerRequest) returns (AdminRegisterResourceServerResponse);
+  rpc AdminListResourceServers(AdminListResourceServersRequest) returns (AdminListResourceServersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AdminDeleteResourceServer(AdminDeleteResourceServerRequest) returns (AdminDeleteResourceServerResponse);
+  rpc AdminRotateResourceServerSecret(AdminRotateResourceServerSecretRequest) returns (AdminRotateResourceServerSecretResponse);
+  // The console's calls are an owner's or admin's of the project, refused as
+  // GetProjectSettings is for a project the caller is not a member of.
+  // Listing asks nothing more. A change also needs a sign-in within
+  // console.reauthentication_max_age_seconds in the caller's own live
+  // session, which proved a second factor (FAILED_PRECONDITION
+  // `reauthentication_required` or `second_factor_required`, as
+  // SetProjectSecret), and `manage_resource_servers` among the developer
+  // project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+  // `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+  rpc RegisterProjectResourceServer(RegisterProjectResourceServerRequest) returns (RegisterProjectResourceServerResponse);
+  rpc ListProjectResourceServers(ListProjectResourceServersRequest) returns (ListProjectResourceServersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc DeleteProjectResourceServer(DeleteProjectResourceServerRequest) returns (DeleteProjectResourceServerResponse);
+  rpc RotateProjectResourceServerSecret(RotateProjectResourceServerSecretRequest) returns (RotateProjectResourceServerSecretResponse);
 }
 
 // ─── OpenID Connect provider (ADR-0026) ─────────────────────────────
@@ -6374,6 +6575,203 @@ message ListProjectSecretsRequest {
 }
 message ListProjectSecretsResponse {
   repeated ProjectSecretStatus secrets = 1;
+}
+
+// ─── A project's webhook subscriptions and SCIM token (ADR-0027) ────
+
+// WebhookSubscription is one of a project's webhook endpoints. It never
+// carries the signing secret.
+message WebhookSubscription {
+  string subscription_id = 1;
+  // url is the https endpoint each delivery is POSTed to.
+  string url = 2;
+  // event_types are the events it receives (user.created, user.updated,
+  // user.deactivated, user.deleted, user.merged); empty for all of them.
+  repeated string event_types = 3;
+  int64 created_at_ms = 4;
+  // secret_set_at_ms is when its current signing secret was issued.
+  int64 secret_set_at_ms = 5;
+}
+
+// SCIMTokenStatus is what a read of a project's SCIM token shows: whether
+// it has one and when it was issued, never the token.
+message SCIMTokenStatus {
+  bool set = 1;
+  int64 set_at_ms = 2;
+}
+
+message AdminCreateWebhookSubscriptionRequest {
+  string project_id = 1;
+  string url = 2;
+  repeated string event_types = 3;
+}
+message AdminCreateWebhookSubscriptionResponse {
+  WebhookSubscription subscription = 1;
+  // signing_secret verifies its deliveries, shown this once.
+  string signing_secret = 2;
+}
+message AdminListWebhookSubscriptionsRequest {
+  string project_id = 1;
+}
+message AdminListWebhookSubscriptionsResponse {
+  repeated WebhookSubscription subscriptions = 1;
+}
+message AdminDeleteWebhookSubscriptionRequest {
+  string project_id = 1;
+  string subscription_id = 2;
+}
+message AdminDeleteWebhookSubscriptionResponse {}
+message AdminRotateWebhookSubscriptionSecretRequest {
+  string project_id = 1;
+  string subscription_id = 2;
+}
+message AdminRotateWebhookSubscriptionSecretResponse {
+  WebhookSubscription subscription = 1;
+  // signing_secret is the new secret, shown this once.
+  string signing_secret = 2;
+}
+
+message CreateProjectWebhookSubscriptionRequest {
+  string project_id = 1;
+  string url = 2;
+  repeated string event_types = 3;
+}
+message CreateProjectWebhookSubscriptionResponse {
+  WebhookSubscription subscription = 1;
+  // signing_secret verifies its deliveries, shown this once.
+  string signing_secret = 2;
+}
+message ListProjectWebhookSubscriptionsRequest {
+  string project_id = 1;
+}
+message ListProjectWebhookSubscriptionsResponse {
+  repeated WebhookSubscription subscriptions = 1;
+}
+message DeleteProjectWebhookSubscriptionRequest {
+  string project_id = 1;
+  string subscription_id = 2;
+}
+message DeleteProjectWebhookSubscriptionResponse {}
+message RotateProjectWebhookSubscriptionSecretRequest {
+  string project_id = 1;
+  string subscription_id = 2;
+}
+message RotateProjectWebhookSubscriptionSecretResponse {
+  WebhookSubscription subscription = 1;
+  // signing_secret is the new secret, shown this once.
+  string signing_secret = 2;
+}
+
+message AdminRotateProjectSCIMTokenRequest {
+  string project_id = 1;
+}
+message AdminRotateProjectSCIMTokenResponse {
+  // token is the new SCIM bearer token, shown this once.
+  string token = 1;
+  SCIMTokenStatus status = 2;
+}
+message AdminRevokeProjectSCIMTokenRequest {
+  string project_id = 1;
+}
+message AdminRevokeProjectSCIMTokenResponse {}
+message AdminGetProjectSCIMTokenRequest {
+  string project_id = 1;
+}
+message AdminGetProjectSCIMTokenResponse {
+  SCIMTokenStatus status = 1;
+}
+message RotateProjectSCIMTokenRequest {
+  string project_id = 1;
+}
+message RotateProjectSCIMTokenResponse {
+  // token is the new SCIM bearer token, shown this once.
+  string token = 1;
+  SCIMTokenStatus status = 2;
+}
+message RevokeProjectSCIMTokenRequest {
+  string project_id = 1;
+}
+message RevokeProjectSCIMTokenResponse {}
+message GetProjectSCIMTokenRequest {
+  string project_id = 1;
+}
+message GetProjectSCIMTokenResponse {
+  SCIMTokenStatus status = 1;
+}
+
+// ResourceServer is a resource server registered with a project. It never
+// carries the secret or its digest.
+message ResourceServer {
+  // resource_server_id is the credential id it authenticates with.
+  string resource_server_id = 1;
+  // resource is the audience its tokens name, unique in the project.
+  string resource = 2;
+  int64 created_at_ms = 3;
+  // secret_set_at_ms is when its secret was last issued.
+  int64 secret_set_at_ms = 4;
+}
+
+message AdminRegisterResourceServerRequest {
+  string project_id = 1;
+  string resource = 2;
+}
+message AdminRegisterResourceServerResponse {
+  ResourceServer resource_server = 1;
+  // secret is returned only here and by a rotation.
+  string secret = 2;
+}
+
+message AdminListResourceServersRequest {
+  string project_id = 1;
+}
+message AdminListResourceServersResponse {
+  repeated ResourceServer resource_servers = 1;
+}
+
+message AdminDeleteResourceServerRequest {
+  string project_id = 1;
+  string resource_server_id = 2;
+}
+message AdminDeleteResourceServerResponse {}
+
+message AdminRotateResourceServerSecretRequest {
+  string project_id = 1;
+  string resource_server_id = 2;
+}
+message AdminRotateResourceServerSecretResponse {
+  ResourceServer resource_server = 1;
+  string secret = 2;
+}
+
+message RegisterProjectResourceServerRequest {
+  string project_id = 1;
+  string resource = 2;
+}
+message RegisterProjectResourceServerResponse {
+  ResourceServer resource_server = 1;
+  string secret = 2;
+}
+
+message ListProjectResourceServersRequest {
+  string project_id = 1;
+}
+message ListProjectResourceServersResponse {
+  repeated ResourceServer resource_servers = 1;
+}
+
+message DeleteProjectResourceServerRequest {
+  string project_id = 1;
+  string resource_server_id = 2;
+}
+message DeleteProjectResourceServerResponse {}
+
+message RotateProjectResourceServerSecretRequest {
+  string project_id = 1;
+  string resource_server_id = 2;
+}
+message RotateProjectResourceServerSecretResponse {
+  ResourceServer resource_server = 1;
+  string secret = 2;
 }
 
 // ─── Non-human identities: keys, sign-in and controls ───────────────

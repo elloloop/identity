@@ -17,7 +17,7 @@ func oauthHash(value string) string {
 
 func nonHumanIdentityDelegationFixture() (*NonHumanIdentityAuthorization, NonHumanIdentityDelegationAuthority, NonHumanIdentityDelegationMutation) {
 	r := &NonHumanIdentityAuthorization{ID: "request", ClientID: "client", ClientRevision: 1, RedirectURI: "http://127.0.0.1:3123/callback", Resource: "https://files.example.test", Scopes: []string{"files:read"}, Challenge: strings.Repeat("a", 43), CreatedAtMs: 1000, ExpiresAtMs: 20000, Revision: 1, Decision: NonHumanIdentityAuthorizationPending}
-	a := NonHumanIdentityDelegationAuthority{Owner: &User{ID: "human", Kind: UserKindHuman, Status: StatusActive}, NonHumanIdentity: &User{ID: "agent", Kind: UserKindNonHuman, Status: StatusActive, OwnerUserID: "human"}, HumanSession: &SessionRecord{SID: "human-sid", UserID: "human"}, Client: &OAuthClient{ID: "client", Kind: OAuthClientNativePublic, Revision: 1, Registration: OAuthClientRegistration{Name: "Example client", RedirectURIs: []string{r.RedirectURI}, Resources: []OAuthResourceBounds{{Resource: r.Resource, Scopes: r.Scopes}}, GrantTypes: []string{OAuthGrantAuthorizationCode, OAuthGrantRefreshToken}}}}
+	a := NonHumanIdentityDelegationAuthority{Owner: &User{ID: "human", Kind: UserKindHuman, Status: StatusActive}, NonHumanIdentity: &User{ID: "agent", Kind: UserKindNonHuman, Status: StatusActive, OwnerUserID: "human"}, HumanSession: &SessionRecord{SID: "human-sid", UserID: "human"}, Client: &OAuthClient{ID: "client", Kind: OAuthClientNativePublic, Revision: 1, ConsentRevision: 1, Registration: OAuthClientRegistration{Name: "Example client", RedirectURIs: []string{r.RedirectURI}, Resources: []OAuthResourceBounds{{Resource: r.Resource, Scopes: r.Scopes}}, GrantTypes: []string{OAuthGrantAuthorizationCode, OAuthGrantRefreshToken}}}}
 	m := NonHumanIdentityDelegationMutation{Operation: NonHumanIdentityDelegationApprove, AtMs: 2000, ExpectedRevision: 1, OwnerID: "human", NonHumanIdentityID: "agent", HumanSID: "human-sid", GrantExpiresAtMs: 50000, CodeHash: oauthHash("code"), CodeExpiresAtMs: 10000, AuthorityFingerprint: a.Fingerprint()}
 	return r, a, m
 }
@@ -92,7 +92,9 @@ func TestNonHumanIdentityDelegationAuthorityAndLifetimeRefusals(t *testing.T) {
 		{"sid revoked", func(_ *NonHumanIdentityAuthorization, a *NonHumanIdentityDelegationAuthority) {
 			a.HumanSession.RevokedAtMs = 2500
 		}},
-		{"client revision", func(_ *NonHumanIdentityAuthorization, a *NonHumanIdentityDelegationAuthority) { a.Client.Revision++ }},
+		{"client consent revision", func(_ *NonHumanIdentityAuthorization, a *NonHumanIdentityDelegationAuthority) {
+			a.Client.ConsentRevision++
+		}},
 		{"client disabled", func(_ *NonHumanIdentityAuthorization, a *NonHumanIdentityDelegationAuthority) {
 			a.Client.Registration.Disabled = true
 		}},

@@ -49,8 +49,6 @@ func TestBuildSAMLIssuer_EnabledReturnsRSA(t *testing.T) {
 	key, cert := samlTestKeyCert(t)
 	iss, err := buildSAMLIssuer(&config.Config{
 		SAMLIDPEnabled:  true,
-		SAMLEntityID:    "https://idp/meta",
-		SAMLSSOURL:      "https://idp/sso",
 		SAMLSigningKey:  key,
 		SAMLSigningCert: cert,
 	}, nil)
@@ -65,8 +63,6 @@ func TestBuildSAMLIssuer_EnabledReturnsRSA(t *testing.T) {
 func TestBuildSAMLIssuer_BadMaterialFailsClosed(t *testing.T) {
 	_, err := buildSAMLIssuer(&config.Config{
 		SAMLIDPEnabled:  true,
-		SAMLEntityID:    "e",
-		SAMLSSOURL:      "s",
 		SAMLSigningKey:  "not pem",
 		SAMLSigningCert: "not pem",
 	}, nil)

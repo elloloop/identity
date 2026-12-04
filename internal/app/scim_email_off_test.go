@@ -16,13 +16,12 @@ func TestSCIM_EmailAccountsOffRefusesProvisioning(t *testing.T) {
 	mux := http.NewServeMux()
 	(&scimHandler{
 		repo:             memory.New(),
-		projectID:        testSCIMProjectID,
-		bearerToken:      testSCIMToken,
+		tokens:           singleProjectSCIMTokens(testSCIMProjectID, testSCIMToken),
 		logger:           zap.NewNop(),
 		defaultProjectID: testSCIMProjectID,
 		defaultAccounts:  service.ProjectAccountsConfig{EmailSignup: service.SignupOff},
-	}).register(mux, true)
-	rec := scimReq(t, mux, http.MethodPost, "/scim/v2/Users", testSCIMToken, `{
+	}).register(mux)
+	rec := scimReq(t, pinDefaultProject(testSCIMProjectID, mux), http.MethodPost, "/scim/v2/Users", testSCIMToken, `{
 		"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],
 		"userName":"bob@mail.example.test","active":true
 	}`)

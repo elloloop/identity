@@ -128,7 +128,8 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
       <code>/console/?token=…&amp;page=verify-email</code> or
       <code>…&amp;page=reset-password</code>, with the project's publishable
       key, on the project's primary auth domain, else on
-      <code>GATEWAY_APP_BASE_URL</code>. Make sure that address reaches this
+      <code>GATEWAY_APP_BASE_URL</code> (the developer project is the
+      server's own, so it takes the server's defaults). Make sure that address reaches this
       server. <code>GATEWAY_EMAIL_LINK_BASE_URL</code> does not apply to them;
       the developer project's own <code>branding.email_link_base_url</code>
       does, if you would rather serve those pages yourself.
@@ -187,11 +188,24 @@ curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig
           <code>delete</code>, <code>transfer</code>, <code>add_key</code>,
           <code>revoke_key</code>, <code>revoke_sessions</code>,
           <code>set_role</code>, <code>set_allowed_networks</code>,
-          <code>suspend_all</code>. It is a list of its own, so a host can
+          <code>suspend_all</code>, <code>manage_resource_servers</code> (register,
+          re-key and delete the project's resource servers). It is a list of its own, so a host can
           let owners manage users and keep their hands off credentials. Left
           unset, every owner gets all of them except <code>delete</code> once
           the server enables non-human identities; list the ones to allow to
           narrow them, or <code>[]</code> to allow none.
+        </td>
+      </tr>
+      <tr>
+        <td><code>owner_integrations</code></td>
+        <td>all</td>
+        <td>
+          Which of their projects' integrations owners may change from the
+          console: <code>webhooks</code> (add, delete and re-key webhook
+          subscriptions) and <code>scim</code> (issue and revoke the SCIM
+          token). Reading them needs neither. A change also needs a recent
+          sign-in in a session that used a second factor. <code>[]</code>
+          keeps both with the operator.
         </td>
       </tr>
       <tr>

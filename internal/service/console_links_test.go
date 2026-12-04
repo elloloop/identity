@@ -90,6 +90,7 @@ func (s *stubConsoleLinks) ConsoleEmailLink(ctx context.Context, _, _ string) (s
 func TestEmailLinkURL_Precedence(t *testing.T) {
 	scoped := func(projectID, linkBase string) context.Context {
 		return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
+			Links:         ProjectLinksConfig{Source: IntegrationSourceHostDefault},
 			EmailDelivery: testHostMail,
 			ProjectID:     projectID, Branding: ProjectBrandingConfig{EmailLinkBaseURL: linkBase},
 		}))
@@ -111,7 +112,7 @@ func TestEmailLinkURL_Precedence(t *testing.T) {
 				cfg:          &config.Config{AppBaseURL: "https://app.example", EmailLinkBaseURL: tc.deployment},
 				consoleLinks: &stubConsoleLinks{projectID: "developers"},
 			}
-			got, err := s.emailLinkURL(tc.ctx, resolveBranding(tc.ctx, s.cfg, ""), emailLinkPageVerifyEmail, consoleLinksTestToken, emailLink{})
+			got, err := s.emailLinkURL(tc.ctx, emailLinkPageVerifyEmail, consoleLinksTestToken, emailLink{})
 			if err != nil || got != tc.want {
 				t.Fatalf("emailLinkURL = %q, %v; want %q", got, err, tc.want)
 			}
@@ -123,18 +124,18 @@ func TestEmailLinkURL_Precedence(t *testing.T) {
 // is, send no link there: the first keeps the usual pages, the second fails
 // the send rather than mail a link that works nowhere.
 func TestEmailLinkURL_ConsoleAbsentOrFailing(t *testing.T) {
-	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "developers"}))
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{Links: hostLinksChoice, EmailDelivery: testHostMail, ProjectID: "developers"}))
 	cfg := &config.Config{AppBaseURL: "https://app.example"}
 
 	none := &AuthService{cfg: cfg}
-	if got, err := none.emailLinkURL(ctx, resolveBranding(ctx, cfg, ""), emailLinkPageVerifyEmail, consoleLinksTestToken, emailLink{}); err != nil ||
+	if got, err := none.emailLinkURL(ctx, emailLinkPageVerifyEmail, consoleLinksTestToken, emailLink{}); err != nil ||
 		got != "https://app.example/auth/verify-email?token="+consoleLinksTestToken {
 		t.Errorf("no console: %q, %v", got, err)
 	}
 
 	storeDown := errors.New("store down")
 	failing := &AuthService{cfg: cfg, consoleLinks: &stubConsoleLinks{projectID: "developers", err: storeDown}}
-	if got, err := failing.emailLinkURL(ctx, resolveBranding(ctx, cfg, ""), emailLinkPageVerifyEmail, consoleLinksTestToken, emailLink{}); !errors.Is(err, storeDown) || got != "" {
+	if got, err := failing.emailLinkURL(ctx, emailLinkPageVerifyEmail, consoleLinksTestToken, emailLink{}); !errors.Is(err, storeDown) || got != "" {
 		t.Errorf("failing console: %q, %v; want its error", got, err)
 	}
 }
@@ -147,7 +148,7 @@ func TestSendEmailVerification_DeveloperAccountLinksToTheConsole(t *testing.T) {
 	svc.WithConsoleLinks(links)
 	user := seedUser(repo, "dev@test.com", "x", "active")
 
-	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: "developers"}))
+	ctx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{Links: hostLinksChoice, EmailDelivery: testHostMail, ProjectID: "developers"}))
 	if err := svc.SendEmailVerification(ctx, user.ID, EmailLinkParams{}); err != nil {
 		t.Fatalf("SendEmailVerification: %v", err)
 	}

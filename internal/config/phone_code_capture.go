@@ -34,7 +34,6 @@ func (c *Config) publicAddresses() []publicAddress {
 	add("GATEWAY_EMAIL_LINK_BASE_URL", c.EmailLinkBaseURL)
 	add("GATEWAY_TENANT_INVITATION_PAGE_URL", c.TenantInvitationPageURL)
 	add("GATEWAY_TENANT_MEMBERS_PAGE_URL", c.TenantMembersPageURL)
-	add("GATEWAY_QR_LOGIN_BASE_URL", c.QRLoginBaseURL)
 	add("GATEWAY_PASSKEY_RP_ID", c.PasskeyRPID)
 	add("GATEWAY_PASSKEY_ORIGIN", c.PasskeyOrigin)
 	for _, host := range c.PasskeyRelyingPartyHosts() {
@@ -46,9 +45,6 @@ func (c *Config) publicAddresses() []publicAddress {
 	add("GATEWAY_COOKIE_DOMAIN", c.CookieDomain)
 	add("GATEWAY_ALLOWED_ORIGINS", strings.Split(c.AllowedOrigins, ",")...)
 	add("GATEWAY_OAUTH_ALLOWED_RETURN_URLS", strings.Split(c.OAuthAllowedReturnURLs, ",")...)
-	add("GATEWAY_SAML_ENTITY_ID", c.SAMLEntityID)
-	add("GATEWAY_SAML_SSO_URL", c.SAMLSSOURL)
-	add("GATEWAY_SAML_SLO_URL", c.SAMLSLOURL)
 	return out
 }
 

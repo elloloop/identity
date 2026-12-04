@@ -40,16 +40,17 @@ func genKeyPair(t *testing.T) (keyPEM, certPEM []byte, key *rsa.PrivateKey) {
 	return keyPEM, certPEM, key
 }
 
+// testIdentity is the identity the tests issue for.
+var testIdentity = Identity{
+	EntityID: "https://idp.example.com/saml/metadata",
+	SSOURL:   "https://idp.example.com/saml/sso",
+	SLOURL:   "https://idp.example.com/saml/slo",
+}
+
 func newTestIssuer(t *testing.T) (*RSAIssuer, *rsa.PrivateKey) {
 	t.Helper()
 	keyPEM, certPEM, key := genKeyPair(t)
-	iss, err := NewRSAIssuer(Options{
-		EntityID: "https://idp.example.com/saml/metadata",
-		SSOURL:   "https://idp.example.com/saml/sso",
-		SLOURL:   "https://idp.example.com/saml/slo",
-		KeyPEM:   keyPEM,
-		CertPEM:  certPEM,
-	})
+	iss, err := NewRSAIssuer(Options{KeyPEM: keyPEM, CertPEM: certPEM})
 	if err != nil {
 		t.Fatalf("NewRSAIssuer: %v", err)
 	}
@@ -64,13 +65,13 @@ func TestNoopIssuer_Disabled(t *testing.T) {
 	if n.Name() != ProviderNoop {
 		t.Fatalf("name = %q", n.Name())
 	}
-	if _, err := n.Metadata(); !errors.Is(err, ErrDisabled) {
+	if _, err := n.Metadata(testIdentity); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("Metadata err = %v", err)
 	}
 	if _, err := n.ParseAuthnRequest(nil, ""); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("ParseAuthnRequest err = %v", err)
 	}
-	if _, err := n.Issue(context.Background(), ServiceProvider{}, Subject{}, AuthnRequestInfo{}); !errors.Is(err, ErrDisabled) {
+	if _, err := n.Issue(context.Background(), testIdentity, ServiceProvider{}, Subject{}, AuthnRequestInfo{}); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("Issue err = %v", err)
 	}
 }
@@ -83,11 +84,9 @@ func TestNewRSAIssuer_Validation(t *testing.T) {
 		name string
 		opts Options
 	}{
-		{"missing entityID", Options{SSOURL: "x", KeyPEM: keyPEM, CertPEM: certPEM}},
-		{"missing ssoURL", Options{EntityID: "x", KeyPEM: keyPEM, CertPEM: certPEM}},
-		{"bad key pem", Options{EntityID: "x", SSOURL: "y", KeyPEM: []byte("nope"), CertPEM: certPEM}},
-		{"bad cert pem", Options{EntityID: "x", SSOURL: "y", KeyPEM: keyPEM, CertPEM: []byte("nope")}},
-		{"key/cert mismatch", Options{EntityID: "x", SSOURL: "y", KeyPEM: otherKeyPEM, CertPEM: certPEM}},
+		{"bad key pem", Options{KeyPEM: []byte("nope"), CertPEM: certPEM}},
+		{"bad cert pem", Options{KeyPEM: keyPEM, CertPEM: []byte("nope")}},
+		{"key/cert mismatch", Options{KeyPEM: otherKeyPEM, CertPEM: certPEM}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -100,7 +99,7 @@ func TestNewRSAIssuer_Validation(t *testing.T) {
 
 func TestMetadata_ContainsIdentityAndCert(t *testing.T) {
 	iss, _ := newTestIssuer(t)
-	md, err := iss.Metadata()
+	md, err := iss.Metadata(testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,8 +124,8 @@ func TestMetadata_ContainsIdentityAndCert(t *testing.T) {
 // (an SP importing them would be redirected to a 404). It must also not leak
 // the configured SSO/SLO URLs anywhere in the document.
 func TestMetadata_OmitsUnservedEndpoints(t *testing.T) {
-	iss, _ := newTestIssuer(t) // configured with SSOURL + SLOURL
-	md, err := iss.Metadata()
+	iss, _ := newTestIssuer(t) // identity with SSOURL + SLOURL
+	md, err := iss.Metadata(testIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +195,7 @@ func TestIssue_MaliciousIDNoForgery(t *testing.T) {
 	req := AuthnRequestInfo{ID: malicious, Issuer: sp.EntityID}
 	subj := Subject{NameID: "alice@acme.com"}
 
-	resp, err := iss.Issue(context.Background(), sp, subj, req)
+	resp, err := iss.Issue(context.Background(), testIdentity, sp, subj, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +240,7 @@ func TestIssue_MaliciousAttributesNoForgery(t *testing.T) {
 		},
 	}
 
-	resp, err := iss.Issue(context.Background(), sp, subj, req)
+	resp, err := iss.Issue(context.Background(), testIdentity, sp, subj, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +274,7 @@ func TestIssue_SignedAssertionVerifies(t *testing.T) {
 	req := AuthnRequestInfo{ID: "_req123", Issuer: sp.EntityID, RelayState: "rs"}
 	subj := Subject{NameID: "alice@acme.com", Attributes: map[string]string{"email": "alice@acme.com", "role": "admin"}}
 
-	resp, err := iss.Issue(context.Background(), sp, subj, req)
+	resp, err := iss.Issue(context.Background(), testIdentity, sp, subj, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +308,16 @@ func TestIssue_SignedAssertionVerifies(t *testing.T) {
 // valid (the SP-side check, in miniature).
 func verifyAssertionSignature(t *testing.T, responseXML string, pub *rsa.PublicKey) {
 	t.Helper()
+	if err := assertionSignatureError(t, responseXML, pub); err != nil {
+		t.Fatalf("signature verification failed: %v", err)
+	}
+}
+
+// assertionSignatureError is verifyAssertionSignature's check, returning the
+// signature failure so a test can assert that a key does NOT verify it. A
+// digest mismatch still fails the test: the digest does not depend on the key.
+func assertionSignatureError(t *testing.T, responseXML string, pub *rsa.PublicKey) error {
+	t.Helper()
 
 	assertion := between(t, responseXML, "<saml:Assertion ", "</saml:Assertion>")
 	assertion = "<saml:Assertion " + assertion + "</saml:Assertion>"
@@ -332,9 +341,7 @@ func verifyAssertionSignature(t *testing.T, responseXML string, pub *rsa.PublicK
 		t.Fatalf("decode sig: %v", err)
 	}
 	siDigest := sha256.Sum256([]byte(signedInfo))
-	if err := rsa.VerifyPKCS1v15(pub, crypto.SHA256, siDigest[:], sigBytes); err != nil {
-		t.Fatalf("signature verification failed: %v", err)
-	}
+	return rsa.VerifyPKCS1v15(pub, crypto.SHA256, siDigest[:], sigBytes)
 }
 
 func between(t *testing.T, s, start, end string) string {
@@ -355,7 +362,7 @@ func TestIssue_RejectsUnknownSP(t *testing.T) {
 	iss, _ := newTestIssuer(t)
 	sp := ServiceProvider{EntityID: "https://sp.example.com/saml", ACSURL: "https://sp.example.com/acs"}
 	req := AuthnRequestInfo{ID: "_r", Issuer: "https://attacker.example.com"}
-	if _, err := iss.Issue(context.Background(), sp, Subject{NameID: "a@b.c"}, req); err == nil {
+	if _, err := iss.Issue(context.Background(), testIdentity, sp, Subject{NameID: "a@b.c"}, req); err == nil {
 		t.Fatal("expected ErrUnknownServiceProvider")
 	}
 }
@@ -363,10 +370,10 @@ func TestIssue_RejectsUnknownSP(t *testing.T) {
 func TestIssue_RequiresSubjectAndSP(t *testing.T) {
 	iss, _ := newTestIssuer(t)
 	good := ServiceProvider{EntityID: "e", ACSURL: "a"}
-	if _, err := iss.Issue(context.Background(), good, Subject{}, AuthnRequestInfo{}); err == nil {
+	if _, err := iss.Issue(context.Background(), testIdentity, good, Subject{}, AuthnRequestInfo{}); err == nil {
 		t.Fatal("expected error for empty NameID")
 	}
-	if _, err := iss.Issue(context.Background(), ServiceProvider{}, Subject{NameID: "x"}, AuthnRequestInfo{}); err == nil {
+	if _, err := iss.Issue(context.Background(), testIdentity, ServiceProvider{}, Subject{NameID: "x"}, AuthnRequestInfo{}); err == nil {
 		t.Fatal("expected error for empty SP")
 	}
 }
@@ -375,7 +382,7 @@ func TestIssue_ACSFallbackOnMismatch(t *testing.T) {
 	iss, _ := newTestIssuer(t)
 	sp := ServiceProvider{EntityID: "e", ACSURL: "https://trusted/acs"}
 	req := AuthnRequestInfo{ID: "_r", Issuer: "e", ACSURL: "https://evil/acs"}
-	resp, err := iss.Issue(context.Background(), sp, Subject{NameID: "x@y.z"}, req)
+	resp, err := iss.Issue(context.Background(), testIdentity, sp, Subject{NameID: "x@y.z"}, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +398,7 @@ func TestIssue_DeterministicTime(t *testing.T) {
 	defer func() { now = old }()
 
 	iss, _ := newTestIssuer(t)
-	resp, err := iss.Issue(context.Background(), ServiceProvider{EntityID: "e", ACSURL: "a"}, Subject{NameID: "x@y.z"}, AuthnRequestInfo{ID: "_r"})
+	resp, err := iss.Issue(context.Background(), testIdentity, ServiceProvider{EntityID: "e", ACSURL: "a"}, Subject{NameID: "x@y.z"}, AuthnRequestInfo{ID: "_r"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,5 +428,67 @@ func TestIsValidNCName(t *testing.T) {
 func TestEscape(t *testing.T) {
 	if got := escape(`a<b>&"'`); got != "a&lt;b&gt;&amp;&quot;&apos;" {
 		t.Fatalf("escape = %q", got)
+	}
+}
+
+// TestIdentityIsPerCall asserts the issuer holds no identity: the same
+// issuer, asked for two identities, publishes and signs each as itself and
+// never carries one into the other's document.
+func TestIdentityIsPerCall(t *testing.T) {
+	iss, _ := newTestIssuer(t)
+	a := Identity{EntityID: "https://a.example.test/saml/metadata", SSOURL: "https://a.example.test/saml/sso"}
+	b := Identity{EntityID: "https://b.example.test/saml/metadata", SSOURL: "https://b.example.test/saml/sso"}
+
+	for _, tc := range []struct{ id, other Identity }{{a, b}, {b, a}} {
+		md, err := iss.Metadata(tc.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(md), `entityID="`+tc.id.EntityID+`"`) || strings.Contains(string(md), tc.other.EntityID) {
+			t.Errorf("metadata for %q carries %q", tc.id.EntityID, tc.other.EntityID)
+		}
+
+		sp := ServiceProvider{EntityID: "https://sp.example.com/saml", ACSURL: "https://sp.example.com/acs"}
+		resp, err := iss.Issue(context.Background(), tc.id, sp, Subject{NameID: "x@y.z"}, AuthnRequestInfo{ID: "_r", Issuer: sp.EntityID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Count(string(resp.XML), "<saml:Issuer>"+tc.id.EntityID+"</saml:Issuer>"); got != 2 {
+			t.Errorf("response issued by %q names it %d times, want 2 (response and assertion)", tc.id.EntityID, got)
+		}
+		if strings.Contains(string(resp.XML), tc.other.EntityID) {
+			t.Errorf("response issued by %q carries %q", tc.id.EntityID, tc.other.EntityID)
+		}
+	}
+}
+
+func TestIdentityAt(t *testing.T) {
+	got := IdentityAt("https://auth.example.test")
+	want := Identity{
+		EntityID: "https://auth.example.test/saml/metadata",
+		SSOURL:   "https://auth.example.test/saml/sso",
+		SLOURL:   "https://auth.example.test/saml/slo",
+	}
+	if got != want {
+		t.Fatalf("IdentityAt = %+v, want %+v", got, want)
+	}
+}
+
+func TestIdentity_Validation(t *testing.T) {
+	iss, _ := newTestIssuer(t)
+	sp := ServiceProvider{EntityID: "e", ACSURL: "a"}
+	for name, id := range map[string]Identity{
+		"missing entityID": {SSOURL: "https://idp.example.test/saml/sso"},
+		"missing ssoURL":   {EntityID: "https://idp.example.test/saml/metadata"},
+		"blank entityID":   {EntityID: "  ", SSOURL: "https://idp.example.test/saml/sso"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := iss.Metadata(id); err == nil {
+				t.Error("Metadata accepted the identity")
+			}
+			if _, err := iss.Issue(context.Background(), id, sp, Subject{NameID: "x"}, AuthnRequestInfo{ID: "_r"}); err == nil {
+				t.Error("Issue accepted the identity")
+			}
+		})
 	}
 }

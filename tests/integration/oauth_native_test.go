@@ -144,7 +144,6 @@ func nativeITHarness(t *testing.T, signer *nativeITSigner, enabled bool) *Harnes
 		// Pin the default project's accepted Microsoft tenant via the env
 		// allow-list so a multi-tenant token's email is trusted (nOAuth guard).
 		c.MicrosoftAllowedTenants = nativeITMSTenant
-		c.NativeOAuthProductProjects = "acme=" + nativeITProject
 	})
 	if !enabled {
 		return StartServer(t, cfgFn)
@@ -161,11 +160,10 @@ func nativeITHarness(t *testing.T, signer *nativeITSigner, enabled bool) *Harnes
 }
 
 const (
-	nativeITMicrosoftAud  = "ms-native-client"
-	nativeITMSTenant      = "aaaabbbb-cccc-dddd-eeee-ffff00001111"
-	nativeITPerProjAud    = "perproject-ios.apps.googleusercontent.com"
-	nativeITMSIssuerFmt   = "https://login.microsoftonline.com/%s/v2.0"
-	nativeITPerProjProdID = "perproject"
+	nativeITMicrosoftAud = "ms-native-client"
+	nativeITMSTenant     = "aaaabbbb-cccc-dddd-eeee-ffff00001111"
+	nativeITPerProjAud   = "perproject-ios.apps.googleusercontent.com"
+	nativeITMSIssuerFmt  = "https://login.microsoftonline.com/%s/v2.0"
 )
 
 func (s *nativeITSigner) microsoftToken(t *testing.T, sub, email, aud, tid string) string {
@@ -212,7 +210,6 @@ func nativeITPerProjectHarness(t *testing.T, signer *nativeITSigner) *Harness {
 		// The env seed differs from the per-project audiences so the test proves
 		// config_json wins and the env seed does NOT leak in when config is present.
 		c.NativeOAuthGoogleAudiences = nativeITGoogleAud
-		c.NativeOAuthProductProjects = nativeITPerProjProdID + "=" + nativeITProject
 	})
 	verifier := oauth.NewNativeVerifier(oauth.NativeVerifierConfig{
 		GoogleJWKSURL:    signer.url,
@@ -242,7 +239,7 @@ func TestNativeOAuth_Google_HappyPath(t *testing.T) {
 
 	tok := signer.googleToken(t, "it-google-sub", "it-google@example.com", nativeITGoogleAud, signer.now.Add(time.Hour))
 	resp, err := h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "google", IdToken: tok, Product: "acme",
+		Provider: "google", IdToken: tok, Product: nativeITProject,
 	}))
 	if err != nil {
 		t.Fatalf("NativeOAuthLogin: %v", err)
@@ -273,7 +270,7 @@ func TestNativeOAuth_Apple_HappyPathWithNonce(t *testing.T) {
 		"email": "it-apple@icloud.com", "email_verified": "true", "nonce": nativeITHash(rawNonce),
 	})
 	resp, err := h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "apple", IdToken: tok, Product: "acme", Nonce: rawNonce,
+		Provider: "apple", IdToken: tok, Product: nativeITProject, Nonce: rawNonce,
 	}))
 	if err != nil {
 		t.Fatalf("NativeOAuthLogin apple: %v", err)
@@ -289,7 +286,7 @@ func TestNativeOAuth_WrongAudience_Unauthenticated(t *testing.T) {
 
 	tok := signer.googleToken(t, "it-aud", "it-aud@example.com", "some-other-client", signer.now.Add(time.Hour))
 	_, err := h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "google", IdToken: tok, Product: "acme",
+		Provider: "google", IdToken: tok, Product: nativeITProject,
 	}))
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("wrong aud: code = %v, want Unauthenticated (err=%v)", connect.CodeOf(err), err)
@@ -302,7 +299,7 @@ func TestNativeOAuth_Expired_Unauthenticated(t *testing.T) {
 
 	tok := signer.googleToken(t, "it-exp", "it-exp@example.com", nativeITGoogleAud, signer.now.Add(-time.Hour))
 	_, err := h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "google", IdToken: tok, Product: "acme",
+		Provider: "google", IdToken: tok, Product: nativeITProject,
 	}))
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("expired: code = %v, want Unauthenticated (err=%v)", connect.CodeOf(err), err)
@@ -328,7 +325,7 @@ func TestNativeOAuth_Disabled_FailedPrecondition(t *testing.T) {
 
 	tok := signer.googleToken(t, "it-off", "it-off@example.com", nativeITGoogleAud, signer.now.Add(time.Hour))
 	_, err := h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "google", IdToken: tok, Product: "acme",
+		Provider: "google", IdToken: tok, Product: nativeITProject,
 	}))
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("disabled: code = %v, want FailedPrecondition (err=%v)", connect.CodeOf(err), err)
@@ -344,7 +341,7 @@ func TestNativeOAuth_Microsoft_DefaultProject_HappyPath(t *testing.T) {
 
 	tok := signer.microsoftToken(t, "it-ms-oid", "it-ms@contoso.com", nativeITMicrosoftAud, nativeITMSTenant)
 	resp, err := h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "microsoft", IdToken: tok, Product: "acme",
+		Provider: "microsoft", IdToken: tok, Product: nativeITProject,
 	}))
 	if err != nil {
 		t.Fatalf("NativeOAuthLogin microsoft: %v", err)
@@ -365,7 +362,7 @@ func TestNativeOAuth_PerProjectAudiences(t *testing.T) {
 	// (a) the project's own (config_json) audience is accepted.
 	ok := signer.googleToken(t, "it-pp-1", "it-pp@example.com", nativeITPerProjAud, signer.now.Add(time.Hour))
 	resp, err := h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "google", IdToken: ok, Product: nativeITPerProjProdID,
+		Provider: "google", IdToken: ok, Product: nativeITProject,
 	}))
 	if err != nil {
 		t.Fatalf("per-project google login: %v", err)
@@ -377,7 +374,7 @@ func TestNativeOAuth_PerProjectAudiences(t *testing.T) {
 	// (b) the env-seed audience must NOT be accepted once config_json sets its own.
 	leak := signer.googleToken(t, "it-pp-2", "it-pp2@example.com", nativeITGoogleAud, signer.now.Add(time.Hour))
 	_, err = h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "google", IdToken: leak, Product: nativeITPerProjProdID,
+		Provider: "google", IdToken: leak, Product: nativeITProject,
 	}))
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("env aud leak: code = %v, want Unauthenticated (err=%v)", connect.CodeOf(err), err)
@@ -392,7 +389,7 @@ func TestNativeOAuth_PerProjectMicrosoft(t *testing.T) {
 
 	tok := signer.microsoftToken(t, "it-pp-ms", "it-pp-ms@contoso.com", nativeITMicrosoftAud, nativeITMSTenant)
 	resp, err := h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "microsoft", IdToken: tok, Product: nativeITPerProjProdID,
+		Provider: "microsoft", IdToken: tok, Product: nativeITProject,
 	}))
 	if err != nil {
 		t.Fatalf("per-project microsoft login: %v", err)
@@ -404,7 +401,7 @@ func TestNativeOAuth_PerProjectMicrosoft(t *testing.T) {
 	// A token from a DIFFERENT tenant is rejected by the project's tenant pin.
 	wrong := signer.microsoftToken(t, "it-pp-ms2", "x@contoso.com", nativeITMicrosoftAud, "other-tenant")
 	_, err = h.Client.NativeOAuthLogin(context.Background(), connect.NewRequest(&identitypb.NativeOAuthLoginRequest{
-		Provider: "microsoft", IdToken: wrong, Product: nativeITPerProjProdID,
+		Provider: "microsoft", IdToken: wrong, Product: nativeITProject,
 	}))
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("wrong tenant: code = %v, want Unauthenticated (err=%v)", connect.CodeOf(err), err)

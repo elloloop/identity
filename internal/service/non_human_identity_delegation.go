@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
@@ -83,11 +85,16 @@ type (
 type NonHumanIdentityDelegationService struct {
 	auth      *AuthService
 	base      Repository
-	resources []config.NonHumanIdentityDelegationResourceCredential
+	resources ResourceServers
 	signer    jwtpkg.DelegatedSigner
+	logger    *zap.Logger
 }
 
-func NewNonHumanIdentityDelegationService(auth *AuthService, repo Repository) (*NonHumanIdentityDelegationService, error) {
+// NewNonHumanIdentityDelegationService returns the delegated OAuth service.
+// resources resolves each project's registered resource servers: the
+// control plane's rows, or the default project's from the environment on a
+// server without one.
+func NewNonHumanIdentityDelegationService(auth *AuthService, repo Repository, resources ResourceServers) (*NonHumanIdentityDelegationService, error) {
 	if auth == nil || auth.cfg == nil || !auth.cfg.NonHumanIdentityDelegationEnabled {
 		return nil, ErrNonHumanIdentityDelegationDisabled
 	}
@@ -101,11 +108,14 @@ func NewNonHumanIdentityDelegationService(auth *AuthService, repo Repository) (*
 	if !ok {
 		return nil, errors.New("delegated OAuth requires a signer with the at+jwt profile")
 	}
-	resources, err := auth.cfg.NonHumanIdentityDelegationCredentials()
-	if err != nil {
-		return nil, err
+	if resources == nil {
+		return nil, errors.New("delegated OAuth requires the projects' resource servers")
 	}
-	return &NonHumanIdentityDelegationService{auth: auth, base: repo, resources: resources, signer: signer}, nil
+	logger := auth.logger
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+	return &NonHumanIdentityDelegationService{auth: auth, base: repo, resources: resources, signer: signer, logger: logger}, nil
 }
 
 func (s *NonHumanIdentityDelegationService) repo(ctx context.Context) NonHumanIdentityDelegationRepository {
@@ -117,31 +127,34 @@ func nonHumanIdentityDelegationHash(raw string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// resourceConfigured reports whether the request's project has registered a
+// resource server for resource. A lookup that fails answers no: a request
+// for a resource the server cannot confirm is refused, never let through.
 func (s *NonHumanIdentityDelegationService) resourceConfigured(ctx context.Context, resource string) bool {
-	for _, r := range s.resources {
-		if r.ProjectID == s.auth.projectID(ctx) && r.Resource == resource {
-			return true
-		}
+	projectID := s.auth.projectID(ctx)
+	rec, err := s.resources.ResourceServerFor(ctx, projectID, resource)
+	if err != nil {
+		s.logger.Error("resource_server_lookup_failed", zap.String("project_id", projectID), zap.Error(err))
+		return false
 	}
-	return false
+	return rec != nil
 }
 
+// AuthenticateResource authenticates a resource server of the request's
+// project by its credential id and secret, and returns its resource. A
+// credential of another project, an unknown one and a wrong secret are the
+// same ErrUnauthenticated.
 func (s *NonHumanIdentityDelegationService) AuthenticateResource(ctx context.Context, id, secret string) (string, error) {
-	digest := sha256.Sum256([]byte(secret))
-	var expected [sha256.Size]byte
-	resource := ""
-	for _, r := range s.resources {
-		if r.ID == id && r.ProjectID == s.auth.projectID(ctx) {
-			encoded, _ := hex.DecodeString(r.SecretSHA256)
-			copy(expected[:], encoded)
-			resource = r.Resource
-			break
-		}
+	projectID := s.auth.projectID(ctx)
+	rec, err := s.resources.ResourceServer(ctx, projectID, id)
+	if err != nil {
+		s.logger.Error("resource_server_lookup_failed", zap.String("project_id", projectID), zap.Error(err))
+		return "", err
 	}
-	if subtle.ConstantTimeCompare(digest[:], expected[:]) != 1 || resource == "" {
+	if !authenticateResourceServer(rec, secret) {
 		return "", ErrUnauthenticated
 	}
-	return resource, nil
+	return rec.Resource, nil
 }
 
 func (s *NonHumanIdentityDelegationService) Start(ctx context.Context, input NonHumanIdentityDelegationStart) (*NonHumanIdentityAuthorization, error) {
@@ -166,7 +179,7 @@ func (s *NonHumanIdentityDelegationService) Start(ctx context.Context, input Non
 		return nil, ErrPermissionDenied
 	}
 	now := s.auth.nowMs()
-	request := &NonHumanIdentityAuthorization{ID: rand.Text(), ClientID: client.ID, ClientRevision: client.Revision, RedirectURI: input.RedirectURI, State: input.State, Resource: input.Resource, Product: product, Scopes: slices.Clone(input.Scopes), Challenge: input.Challenge, CreatedAtMs: now, ExpiresAtMs: now + config.NonHumanIdentityDelegationRequestLifetime.Milliseconds(), Decision: NonHumanIdentityAuthorizationPending, Revision: 1}
+	request := &NonHumanIdentityAuthorization{ID: rand.Text(), ClientID: client.ID, ClientRevision: client.ConsentRevision, RedirectURI: input.RedirectURI, State: input.State, Resource: input.Resource, Product: product, Scopes: slices.Clone(input.Scopes), Challenge: input.Challenge, CreatedAtMs: now, ExpiresAtMs: now + config.NonHumanIdentityDelegationRequestLifetime.Milliseconds(), Decision: NonHumanIdentityAuthorizationPending, Revision: 1}
 	if err = s.repo(ctx).CreateNonHumanIdentityAuthorization(ctx, request); err != nil {
 		return nil, err
 	}
@@ -320,7 +333,7 @@ func (s *NonHumanIdentityDelegationService) GetConsent(ctx context.Context, huma
 	if err != nil {
 		return nil, err
 	}
-	if client == nil || client.Revision != request.ClientRevision || client.ValidateOAuthRequest(request.RedirectURI, request.Resource, request.Scopes, OAuthGrantAuthorizationCode) != nil {
+	if client == nil || client.ConsentRevision != request.ClientRevision || client.ValidateOAuthRequest(request.RedirectURI, request.Resource, request.Scopes, OAuthGrantAuthorizationCode) != nil {
 		return nil, ErrNonHumanIdentityDelegationGrant
 	}
 	choices, err := s.auth.repo(ctx).ListUsers(ctx, UserListFilter{Kinds: UserKindsNonHuman, OwnerUserID: owner.ID, Offset: nonHumanIdentityOffset, Limit: nonHumanIdentityDelegationChoicePage})

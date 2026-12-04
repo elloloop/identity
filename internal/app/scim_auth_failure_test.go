@@ -14,6 +14,7 @@ import (
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/pkg/audit"
+	"github.com/elloloop/identity/pkg/scim"
 )
 
 // Graph data keys the audit logger writes (pkg/audit, unexported), read back
@@ -88,6 +89,12 @@ func TestSCIM_FailedAuthIsLoggedAndAudited(t *testing.T) {
 			if fields["reason"] != tc.reason || fields["client_ip"] != clientIP {
 				t.Fatalf("log fields = %v, want reason %q and client_ip %q", fields, tc.reason, clientIP)
 			}
+			if fields["base_path"] != scim.DefaultBasePath {
+				t.Fatalf("log fields = %v, want the resolved base path %q", fields, scim.DefaultBasePath)
+			}
+			if _, raw := fields["path"]; raw {
+				t.Fatalf("log fields = %v carry the request's own path", fields)
+			}
 
 			for _, trace := range []string{details, strings.Join(logFieldValues(entries[0]), " ")} {
 				if strings.Contains(trace, wrong) || strings.Contains(trace, testSCIMToken) {
@@ -132,7 +139,7 @@ func TestSCIM_ThrottledThroughFullChain(t *testing.T) {
 	cfg := newTestConfig()
 	cfg.SCIMEnabled = true
 	cfg.SCIMBearerToken = strings.Repeat("s", config.MinSCIMBearerTokenLength)
-	cfg.SCIMProjectID = testSCIMProjectID
+	cfg.SCIMProjectID = config.DefaultProjectIDFallback
 	cfg.RateLimitSCIMPerIP = 2
 	cfg.RateLimitWindowSeconds = 45
 	handler, _, stop := buildTestApp(t, cfg)

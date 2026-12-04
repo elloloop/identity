@@ -96,7 +96,7 @@ func TestBrowserFixture(t *testing.T) {
 		}{setup.Msg.RecoveryCodes[0]})
 	})
 	scoped := repo.WithProject(cfg.DefaultProjectID)
-	require.NoError(t, scoped.CreateOAuthClient(context.Background(), &service.OAuthClient{ID: "desktop-client", Kind: service.OAuthClientNativePublic, Revision: 1, CreatedAt: 1, UpdatedAt: 1, Registration: service.OAuthClientRegistration{Name: "Example desktop", RedirectURIs: []string{"http://127.0.0.1/callback"}, Resources: []service.OAuthResourceBounds{{Resource: resource, Product: "files", Scopes: []string{"files:read"}}}, GrantTypes: []string{service.OAuthGrantAuthorizationCode, service.OAuthGrantRefreshToken}}}))
+	require.NoError(t, scoped.CreateOAuthClient(context.Background(), &service.OAuthClient{ID: "desktop-client", Kind: service.OAuthClientNativePublic, Revision: 1, ConsentRevision: 1, CreatedAt: 1, UpdatedAt: 1, Registration: service.OAuthClientRegistration{Name: "Example desktop", RedirectURIs: []string{"http://127.0.0.1/callback"}, Resources: []service.OAuthResourceBounds{{Resource: resource, Product: "files", Scopes: []string{"files:read"}}}, GrantTypes: []string{service.OAuthGrantAuthorizationCode, service.OAuthGrantRefreshToken}}}))
 	mux.HandleFunc("/fixture/request", func(w http.ResponseWriter, r *http.Request) {
 		verifier := strings.Repeat("v", 64)
 		challenge := sha256.Sum256([]byte(verifier))

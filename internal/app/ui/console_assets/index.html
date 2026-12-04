@@ -877,6 +877,12 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function saveProblem(err) {
     if (err.code === Code.invalidArgument) return { text: 'The server did not accept these settings.', detail: said(err) };
     if (err.code === Code.permissionDenied) return { text: "You are not allowed to change this project's settings.", detail: said(err) };
+    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
+      return { title: 'A second factor is needed', text: "Changing where a project's emailed links point needs a sign-in that used a second factor, such as a one-time code or a passkey. Sign out, sign in again with one, then save again. Your changes are still here." };
+    }
+    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
+      return { title: 'Sign in again first', text: "Changing where a project's emailed links point needs a recent sign-in. Sign out, sign in again, then save again. Your changes are still here." };
+    }
     if (err.code === Code.network) return { text: UNREACHABLE + ' Your changes are still here.' };
     const common = commonProblem(err);
     if (common) return common;
@@ -1455,6 +1461,35 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
           key: 'totp_issuer', kind: KIND.text, max: 64, label: 'Authenticator name', placeholder: 'Acme',
           help: 'The issuer authenticator apps show beside the account. Empty uses the product name. It cannot contain a colon.',
         },
+        {
+          key: 'email_link_base_url', kind: KIND.text, max: 2048, label: 'Reset and verification pages', placeholder: 'https://signin.example.com', refuse: refuseHTTPSURL,
+          help: 'Where the password-reset and email-verification links go, when your pages for them are not on the app address. Only an owner can change it, with a sign-in that used a second factor, and the other owners are told.',
+        },
+      ],
+    },
+    links: {
+      title: 'Links',
+      summary: 'The addresses this project\'s emails and cross-device sign-in QR code point at. Only an owner can change one, with a sign-in that used a second factor, and the other owners are told.',
+      fields: [
+        {
+          key: 'source', kind: KIND.choice, label: 'Where empty addresses come from', unset: 'none',
+          options: [
+            { value: 'none', title: 'This project only', text: 'An address you leave empty falls back to this project\'s own domain, and emails that have none are not sent.' },
+            { value: 'host_default', title: "The server's defaults", text: "An address you leave empty takes the server's own. The server operator decides whether you may choose this." },
+          ],
+        },
+        {
+          key: 'app_base_url', kind: KIND.text, max: 2048, label: 'App address', placeholder: 'https://app.example.com', refuse: refuseHTTPSURL,
+          help: 'Where links into your app go: magic links, email changes, account set-up, and the sign-in QR code. Empty uses the project\'s own domain.',
+        },
+        {
+          key: 'tenant_invitation_page_url', kind: KIND.text, max: 2048, label: 'Organization invitation page', placeholder: 'https://app.example.com/join', refuse: refuseHTTPSURL,
+          help: 'Where an organization invitation link goes, if your app takes them somewhere other than the app address.',
+        },
+        {
+          key: 'tenant_members_page_url', kind: KIND.text, max: 2048, label: 'Organization members page', placeholder: 'https://app.example.com/members', refuse: refuseHTTPSURL,
+          help: 'The page the Open Members button of a help notice goes to. Without one the notice has no button.',
+        },
       ],
     },
     cors: {
@@ -1495,12 +1530,14 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const PAGE_USERS = 'users';
   const PAGE_SSO = 'sso';
   const PAGE_DELIVERY = 'delivery';
+  const PAGE_INTEGRATIONS = 'integrations';
   const PAGE_PROTECTION = 'protection';
   const PAGES = Object.freeze([
     { id: PAGE_OVERVIEW, title: 'Overview', lead: 'What this project is and how an app reaches it.' },
     { id: PAGE_USERS, title: 'Users', lead: 'The accounts that sign in to this project, and its non-human identities.', users: true },
     { id: PAGE_SSO, title: 'Single sign-on (OIDC)', lead: 'The applications that sign this project\'s people in with OpenID Connect.', sso: true },
     { id: PAGE_DELIVERY, title: 'Message delivery', lead: 'Where this project sends email and phone codes from, and the credentials it sends them with.', delivery: true },
+    { id: PAGE_INTEGRATIONS, title: 'Webhooks & SCIM', lead: 'Where this project\'s account events are sent, and the token an identity provider provisions its accounts with.', integrations: true },
     { id: PAGE_PROTECTION, title: 'Bot protection', lead: 'How this project tells people from bots on its sign-in pages, and which requests must prove it.', protection: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
     { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
@@ -1508,7 +1545,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants', 'invitations', 'managed_help'] },
     { id: 'limits', title: 'Limits and retention', lead: 'How many requests a person may make, and how long this project keeps what it holds about them.', sections: ['rate_limits', 'retention'] },
     { id: 'children', title: 'Child accounts', lead: 'Guardians, dates of birth and the ages that make someone a child.', sections: ['guardian', 'age_gate', 'jurisdictions'] },
-    { id: 'branding', title: 'Branding', lead: 'How this project\'s emails look, who they come from and where they link.', sections: ['branding'] },
+    { id: 'branding', title: 'Branding', lead: 'How this project\'s emails look, who they come from and where they link.', sections: ['branding', 'links'] },
     { id: 'origins', title: 'Web origins', lead: 'The websites whose pages may call this project from a browser, and the apps its sign-ins may return to.', sections: ['cors', 'return_urls'] },
   ]);
 
@@ -1529,6 +1566,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     identities: new Map(),
     oidc: new Map(),
     delivery: new Map(),
+    integrations: new Map(),
     saving: null,
   };
 
@@ -2297,6 +2335,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (project && view.page === PAGE_USERS) loadUsersPage(project.projectId);
     if (project && view.page === PAGE_SSO && oidcFor(project.projectId).status === LOAD.idle) loadOIDCClients(project.projectId, false);
     if (project && onSecretsPage() && deliveryFor(project.projectId).status === LOAD.idle) loadSecrets(project.projectId);
+    if (project && view.page === PAGE_INTEGRATIONS && integrationsFor(project.projectId).webhooks.status === LOAD.idle) loadIntegrations(project.projectId);
     renderSidebar(project);
     renderMain(options);
   }
@@ -2360,6 +2399,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (page.users) return usersPage(project, page);
     if (page.sso) return ssoPage(project, page);
     if (page.delivery) return deliveryPage(project, page);
+    if (page.integrations) return integrationsPage(project, page);
     if (page.protection) return protectionPage(project, page);
     return page.sections ? settingsPage(project, page) : overviewPage(project, page);
   }
@@ -2808,12 +2848,14 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     create: 'create', update: 'update', deactivate: 'deactivate', reactivate: 'reactivate', remove: 'delete',
     transfer: 'transfer', addKey: 'add_key', revokeKey: 'revoke_key', revokeSessions: 'revoke_sessions',
     role: 'set_role', networks: 'set_allowed_networks', suspendAll: 'suspend_all',
+    resourceServers: 'manage_resource_servers',
   });
   // What each action lets someone do, in the words the list closes with.
   const IDENTITY_ACTION_WORDS = Object.freeze({
     create: 'create', update: 'rename', deactivate: 'suspend', reactivate: 'reactivate', delete: 'delete',
     transfer: 'transfer', add_key: 'add keys', revoke_key: 'revoke keys', revoke_sessions: 'end sessions',
     set_role: 'set the role', set_allowed_networks: 'confine networks', suspend_all: 'suspend all',
+    manage_resource_servers: 'manage resource servers',
   });
   const IDENTITY_KIND = Object.freeze({ USER_KIND_NON_HUMAN: 'Agent' });
   const IDENTITY_KIND_OTHER = 'Non-human';
@@ -2890,6 +2932,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       identities = {
         status: LOAD.idle, items: [], next: '', total: 0, search: '', allowed: [], failure: null, notice: null, busy: false,
         openId: '', detail: { status: LOAD.idle, keys: [], sessions: [], failure: null },
+        servers: { status: LOAD.idle, items: [], failure: null },
       };
       state.identities.set(projectId, identities);
     }
@@ -3314,6 +3357,153 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       button(SHOW.people, 'People'), button(SHOW.identities, 'Non-human identities'));
   }
 
+  // ── Resource servers ────────────────────────────────────────────────
+  //
+  // The APIs that accept the access tokens a project's non-human identities
+  // are delegated. Each checks a token at the introspection endpoint with a
+  // credential ID and a secret, which the server shows once and keeps only a
+  // fingerprint of.
+
+  const RESOURCE_SERVER_LIMIT = 64;
+  const RESOURCE_SERVERS_OFF_MARK = 'does not register resource servers per project';
+  const RESOURCE_EXAMPLE = 'https://api.example.com';
+  // The server keeps no resource servers per project: the card is not shown.
+  const RESOURCE_SERVERS_OFF = 'off';
+
+  function resourceServersOff(err) {
+    return err.code === Code.failedPrecondition && mentions(err, RESOURCE_SERVERS_OFF_MARK);
+  }
+
+  function resourceServerProblem(err) {
+    if (err.code === Code.alreadyExists) return { text: 'This project already has a resource server for that resource.' };
+    if (err.code === Code.resourceExhausted) return { text: 'This project already has the most resource servers it may have (' + RESOURCE_SERVER_LIMIT + ').' };
+    if (err.code === Code.notFound) return { text: 'That resource server is no longer in this project.' };
+    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
+      return { title: 'A second factor is needed', text: 'A resource server\'s secret is a credential: changing one needs a sign-in that used a second factor. Sign out, sign in again with one, then repeat this.' };
+    }
+    return identityProblem(err);
+  }
+
+  async function loadResourceServers(projectId) {
+    const session = state.session;
+    const servers = identitiesFor(projectId).servers;
+    servers.status = LOAD.loading;
+    servers.failure = null;
+    try {
+      const answer = await authed('ListProjectResourceServers', { projectId });
+      servers.items = Array.isArray(answer.resourceServers) ? answer.resourceServers.filter((item) => isRecord(item) && item.resourceServerId) : [];
+      servers.status = LOAD.ready;
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      servers.status = resourceServersOff(err) ? RESOURCE_SERVERS_OFF : LOAD.failed;
+      servers.failure = err;
+    }
+    if (state.session === session && view.projectId === projectId && view.page === PAGE_USERS) renderMain();
+  }
+
+  function showResourceServerSecret(server, secret) {
+    showCredential({
+      title: 'Copy the resource server\'s secret now',
+      text: DIGEST_SECRET_TEXT,
+      rows: [['Credential ID', server.resourceServerId, 'Copy credential ID'], ['Secret', secret, 'Copy secret']],
+      warning: 'Close this dialog only once the secret is stored where the resource server reads it.',
+    });
+  }
+
+  // Registers, re-keys or deletes one of the project's resource servers, then
+  // reads them again. A new secret is shown once, in the dialog.
+  async function actOnResourceServers(projectId, method, message, done) {
+    const session = state.session;
+    const identities = identitiesFor(projectId);
+    if (identities.busy) return;
+    identities.busy = true;
+    identities.notice = null;
+    renderMain();
+    let secret = null;
+    try {
+      const answer = await authed(method, Object.assign({ projectId }, message));
+      if (typeof answer.secret === 'string' && answer.secret && isRecord(answer.resourceServer)) {
+        secret = { server: answer.resourceServer, value: answer.secret };
+      }
+      identities.notice = { kind: 'ok', problem: { text: done(answer) } };
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      identities.notice = { kind: 'error', problem: resourceServerProblem(err) };
+    } finally {
+      identities.busy = false;
+    }
+    if (state.session !== session) return;
+    announce(identities.notice.problem.text);
+    if (secret) showResourceServerSecret(secret.server, secret.value);
+    await loadResourceServers(projectId);
+  }
+
+  function resourceServerRow(project, identities, server, manage) {
+    const rotate = manage && h('button', {
+      class: 'btn btn-small', type: 'button', disabled: identities.busy,
+      click: async () => {
+        const sure = await confirm({
+          title: 'Rotate the secret of ' + server.resource + '?',
+          text: 'A new secret is made and shown to you once. The current one stops working at once, so the resource server cannot check tokens until it has the new one.',
+          accept: 'Rotate secret',
+        });
+        if (sure) {
+          actOnResourceServers(project.projectId, 'RotateProjectResourceServerSecret', { resourceServerId: server.resourceServerId },
+            () => 'The secret of ' + server.resource + ' was rotated.');
+        }
+      },
+    }, 'Rotate secret');
+    const remove = manage && h('button', {
+      class: 'btn btn-small', type: 'button', disabled: identities.busy,
+      click: async () => {
+        const sure = await confirm({
+          title: 'Delete the resource server ' + server.resource + '?',
+          text: 'Its credential stops working at once, and no identity of this project can be delegated tokens for this resource until it is registered again.',
+          accept: 'Delete',
+        });
+        if (sure) {
+          actOnResourceServers(project.projectId, 'DeleteProjectResourceServer', { resourceServerId: server.resourceServerId },
+            () => server.resource + ' was deleted.');
+        }
+      },
+    }, 'Delete');
+    return h('li', null, h('div', { class: 'user-row' },
+      h('span', { class: 'project-main' },
+        h('span', { class: 'project-name', text: server.resource }),
+        h('span', { class: 'project-id', text: server.resourceServerId })),
+      h('span', { class: 'actions' }, rotate, remove)));
+  }
+
+  function resourceServersCard(project, identities, manage) {
+    const servers = identities.servers;
+    if (servers.status === LOAD.idle) loadResourceServers(project.projectId);
+    if (servers.status === RESOURCE_SERVERS_OFF) return null;
+    if (servers.status === LOAD.failed) {
+      return h('section', { class: 'card' }, h('h2', { text: 'Resource servers' }),
+        alertBox('error', resourceServerProblem(servers.failure)));
+    }
+    const resource = h('input', { class: 'input', id: 'resource-server-resource', type: 'url', placeholder: RESOURCE_EXAMPLE, autocomplete: 'off', required: true });
+    const form = manage && h('form', {
+      class: 'user-form', method: 'post', novalidate: true,
+      submit: (event) => {
+        event.preventDefault();
+        const value = resource.value.trim();
+        if (!value) return;
+        actOnResourceServers(project.projectId, 'RegisterProjectResourceServer', { resource: value },
+          () => value + ' was registered.');
+      },
+    },
+    h('div', { class: 'stack' }, h('label', { class: 'field-label', for: 'resource-server-resource', text: 'Resource (an https URL or a urn)' }), resource),
+    h('button', { class: 'btn', type: 'submit', disabled: identities.busy }, 'Register'));
+    return h('section', { class: 'card' },
+      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Resource servers' }),
+        h('p', { text: 'The APIs that accept the access tokens this project\'s non-human identities are delegated. Each one checks a token at the introspection endpoint with its credential ID and secret.' }))),
+      servers.items.length
+        ? h('ul', { class: 'project-list' }, servers.items.map((server) => resourceServerRow(project, identities, server, manage)))
+        : h('p', { text: servers.status === LOAD.ready ? 'No resource server is registered yet.' : 'Loading resource servers.' }),
+      form);
+  }
+
   function identitiesPage(project, head, switcher) {
     const identities = identitiesFor(project.projectId);
     if (identities.status === LOAD.failed) {
@@ -3359,6 +3549,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       h('section', { class: 'card' }, search),
       list,
       h('p', { class: 'footnote', role: 'status', text: 'Showing ' + identities.items.length + ' of ' + identities.total + '.' }),
+      resourceServersCard(project, identities, can(IDENTITY_ACTION.resourceServers)),
       identities.next && h('div', { class: 'actions' },
         h('button', { class: 'btn', type: 'button', disabled: identities.status === LOAD.loading, click: () => { loadIdentities(project.projectId, true); } }, 'Show more')),
       can(IDENTITY_ACTION.suspendAll) && h('div', { class: 'actions' }, h('button', {
@@ -3407,15 +3598,31 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const OIDC_LOGOUT_EXAMPLE = 'https://grafana.example.com/login';
   const OIDC_CHANGE_NOTE = 'Saving any change asks people to agree to the application again the next time it signs them in, and ends the access tokens it holds now.';
 
-  const secretDialog = { root: byId('secret-dialog'), values: byId('secret-values'), done: byId('secret-done') };
+  const secretDialog = {
+    root: byId('secret-dialog'), title: byId('secret-title'), text: byId('secret-text'), values: byId('secret-values'), done: byId('secret-done'),
+  };
+  const DIGEST_SECRET_TEXT = 'This is the only time the secret is shown. The server keeps only a fingerprint of it, so nobody can show it to you again. If it is lost, rotate it to get a new one.';
 
-  function showSecret(client, secret) {
+  // Shows a credential the server returned once and keeps no copy of. Each
+  // row is [label, value, copy button label]. The dialog's content is
+  // dropped when it closes.
+  function showCredential(once) {
+    secretDialog.title.textContent = once.title;
+    secretDialog.text.textContent = once.text;
     secretDialog.values.replaceChildren(
-      h('p', { class: 'field-label', text: 'Client ID' }), copyable(client.clientId, 'Copy client ID'),
-      h('p', { class: 'field-label', text: 'Client secret' }), copyable(secret, 'Copy secret'),
-      alertBox('warn', { text: 'Close this dialog only once the secret is stored where the application reads it.' }));
+      ...once.rows.flatMap(([label, value, copyLabel]) => [h('p', { class: 'field-label', text: label }), copyable(value, copyLabel)]),
+      alertBox('warn', { text: once.warning }));
     secretDialog.root.showModal();
     secretDialog.done.focus();
+  }
+
+  function showSecret(client, secret) {
+    showCredential({
+      title: 'Copy the client secret now',
+      text: DIGEST_SECRET_TEXT,
+      rows: [['Client ID', client.clientId, 'Copy client ID'], ['Client secret', secret, 'Copy secret']],
+      warning: 'Close this dialog only once the secret is stored where the application reads it.',
+    });
   }
 
   function closeSecret() {
@@ -4467,6 +4674,324 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     ];
   }
 
+  // ── Webhooks & SCIM ──────────────────────────────────────────────────
+  //
+  // The project's own webhook subscriptions and its own SCIM token. A
+  // subscription's signing secret and the SCIM token are made by the server
+  // and shown once, in the secret dialog, when they are created or rotated;
+  // afterwards the page can only say when they were issued. Neither is kept
+  // here, written to storage or put in the address.
+
+  const WEBHOOK_EVENT_TYPES = Object.freeze([
+    { value: 'user.created', label: 'user.created: an account was created' },
+    { value: 'user.updated', label: 'user.updated: an account changed' },
+    { value: 'user.deactivated', label: 'user.deactivated: an account was turned off' },
+    { value: 'user.deleted', label: 'user.deleted: an account was deleted' },
+    { value: 'user.merged', label: 'user.merged: an account was merged into another' },
+  ]);
+  const WEBHOOK_LIMIT = 16;
+  const WEBHOOK_URL_EXAMPLE = 'https://hooks.example.com/identity';
+  const HTTPS_PROTOCOL = 'https:';
+  const WEBHOOKS_OFF_MARK = 'does not deliver webhooks';
+  const SCIM_OFF_MARK = 'does not serve scim';
+  const SCIM_BASE_PATH = '/scim/v2';
+  // Resolved against the page the way RPC_BASE is: the SCIM routes are the
+  // server's, beside the RPCs.
+  const SCIM_PROJECTS_BASE = '..' + SCIM_BASE_PATH + '/projects/';
+
+  function integrationsFor(projectId) {
+    let integrations = state.integrations.get(projectId);
+    if (!integrations) {
+      integrations = {
+        webhooks: { status: LOAD.idle, items: [], failure: null },
+        scim: { status: LOAD.idle, token: { set: false }, failure: null },
+        notice: null, busy: false,
+      };
+      state.integrations.set(projectId, integrations);
+    }
+    return integrations;
+  }
+
+  function webhooksOff(err) {
+    return err.code === Code.failedPrecondition && mentions(err, WEBHOOKS_OFF_MARK);
+  }
+
+  function scimOff(err) {
+    return err.code === Code.failedPrecondition && mentions(err, SCIM_OFF_MARK);
+  }
+
+  function integrationProblem(err) {
+    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
+      return { title: 'A second factor is needed', text: 'Issuing a webhook secret or a SCIM token needs a sign-in that used a second factor, such as a one-time code or a passkey. Sign out, sign in again with one, then repeat this.' };
+    }
+    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
+      return { title: 'Sign in again first', text: 'Changing a project\'s webhooks or SCIM token needs a recent sign-in. Sign out, sign in again, then repeat this.' };
+    }
+    if (err.code === Code.failedPrecondition && mentions(err, ACTION_OFF_MARK)) {
+      return { text: 'This server keeps this integration to its operator: a project\'s owners can see it here but not change it.' };
+    }
+    if (webhooksOff(err)) return { text: 'This server does not deliver webhooks. Its operator can turn them on.' };
+    if (scimOff(err)) return { text: 'This server does not serve SCIM. Its operator can turn it on.' };
+    if (err.code === Code.resourceExhausted) return { text: 'This project already has the most webhook subscriptions it may have (' + WEBHOOK_LIMIT + ').' };
+    if (err.code === Code.invalidArgument) return { text: 'The server did not accept that.', detail: said(err) };
+    if (err.code === Code.permissionDenied) return { text: 'You are not allowed to do this in this project.', detail: said(err) };
+    if (err.code === Code.notFound) return { text: 'That is no longer in this project.' };
+    const common = commonProblem(err);
+    if (common) return common;
+    if (err.code === Code.failedPrecondition) return { text: 'That cannot be done from this session or on this server.', detail: said(err) };
+    return { text: 'That did not work.', detail: said(err) };
+  }
+
+  // Reads the project's subscriptions and its SCIM token's status. Each is
+  // read on its own, so a server that serves one and not the other still
+  // shows the one it serves.
+  async function loadIntegrations(projectId) {
+    const session = state.session;
+    const integrations = integrationsFor(projectId);
+    const read = async (part, method, accept) => {
+      part.status = LOAD.loading;
+      part.failure = null;
+      try {
+        accept(await authed(method, { projectId }));
+        part.status = LOAD.ready;
+      } catch (err) {
+        if (err.code === Code.sessionEnded) return;
+        part.status = LOAD.failed;
+        part.failure = err;
+      }
+    };
+    await Promise.all([
+      read(integrations.webhooks, 'ListProjectWebhookSubscriptions', (answer) => {
+        integrations.webhooks.items = Array.isArray(answer.subscriptions)
+          ? answer.subscriptions.filter((sub) => isRecord(sub) && sub.subscriptionId) : [];
+      }),
+      read(integrations.scim, 'GetProjectSCIMToken', (answer) => {
+        integrations.scim.token = isRecord(answer.status) ? answer.status : { set: false };
+      }),
+    ]);
+    if (state.session === session && view.projectId === projectId && view.page === PAGE_INTEGRATIONS) renderMain();
+  }
+
+  // Runs one change, then reads the page again. One runs at a time. A change
+  // whose answer carries a credential returns what showCredential shows.
+  async function actOnIntegrations(projectId, run, done) {
+    const session = state.session;
+    const integrations = integrationsFor(projectId);
+    if (integrations.busy) return;
+    integrations.busy = true;
+    integrations.notice = null;
+    renderMain();
+    let once = null;
+    try {
+      once = await run();
+      integrations.notice = { kind: 'ok', problem: { text: done } };
+    } catch (err) {
+      if (err.code === Code.sessionEnded) return;
+      integrations.notice = { kind: 'error', problem: integrationProblem(err) };
+    } finally {
+      integrations.busy = false;
+    }
+    if (state.session !== session) return;
+    announce(integrations.notice.problem.text);
+    if (once) showCredential(once);
+    await loadIntegrations(projectId);
+  }
+
+  function signingSecretOnce(answer) {
+    if (typeof answer.signingSecret !== 'string' || !answer.signingSecret) return null;
+    const sub = isRecord(answer.subscription) ? answer.subscription : {};
+    return {
+      title: 'Copy the signing secret now',
+      text: 'This is the only time the secret is shown. Your endpoint uses it to check the X-Identity-Signature header of each delivery. If it is lost, rotate it to get a new one.',
+      rows: [['Endpoint', sub.url || '', 'Copy URL'], ['Signing secret', answer.signingSecret, 'Copy secret']],
+      warning: 'Close this dialog only once the secret is stored where your endpoint reads it.',
+    };
+  }
+
+  function isHTTPSURL(text) {
+    try {
+      return new URL(text).protocol === HTTPS_PROTOCOL;
+    } catch {
+      return false;
+    }
+  }
+
+  function scimURL(projectId) {
+    return new URL(SCIM_PROJECTS_BASE + encodeURIComponent(projectId), window.location.href).href;
+  }
+
+  function scimTokenOnce(projectId, answer) {
+    if (typeof answer.token !== 'string' || !answer.token) return null;
+    return {
+      title: 'Copy the SCIM token now',
+      text: 'This is the only time the token is shown. The server keeps only a fingerprint of it. If it is lost, rotate it to get a new one.',
+      rows: [['SCIM base URL', scimURL(projectId), 'Copy URL'], ['Bearer token', answer.token, 'Copy token']],
+      warning: 'Close this dialog only once the token is in your identity provider\'s SCIM settings.',
+    };
+  }
+
+  function webhookForm(project, integrations) {
+    const id = (name) => 'webhook-' + name;
+    const url = h('input', {
+      class: 'input', id: id('url'), type: 'url', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'none', required: true,
+      placeholder: WEBHOOK_URL_EXAMPLE, 'aria-describedby': id('url') + '-help',
+    });
+    const events = WEBHOOK_EVENT_TYPES.map((event) => {
+      const input = h('input', { id: id('event-' + event.value), type: 'checkbox' });
+      return { value: event.value, input, node: h('label', { class: 'check', for: id('event-' + event.value) }, input, h('span', { text: event.label })) };
+    });
+    const message = h('div', { hidden: true });
+    const submit = (event) => {
+      event.preventDefault();
+      const target = url.value.trim();
+      if (!isHTTPSURL(target)) {
+        showIn(message, 'error', { text: 'Enter the endpoint\'s full address, starting with https.' });
+        return;
+      }
+      const eventTypes = events.filter((choice) => choice.input.checked).map((choice) => choice.value);
+      actOnIntegrations(project.projectId, async () => signingSecretOnce(await authed('CreateProjectWebhookSubscription', {
+        projectId: project.projectId, url: target, eventTypes,
+      })), 'The subscription was added.');
+    };
+    return h('form', { class: 'detail-form card-pad', method: 'post', novalidate: true, submit },
+      h('div', { class: 'stack' },
+        h('label', { class: 'field-label', for: id('url'), text: 'Endpoint URL' }), url,
+        h('p', { class: 'help', id: id('url') + '-help', text: 'An https address on the public internet. The server checks it now and again on every delivery, and never follows a redirect.' })),
+      h('fieldset', { class: 'stack' },
+        h('legend', { class: 'field-label', text: 'Events to send (none ticked sends all of them)' }),
+        h('div', { class: 'checks' }, events.map((choice) => choice.node))),
+      message,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn btn-primary', type: 'submit', disabled: integrations.busy }, 'Add subscription')));
+  }
+
+  function webhookRow(project, integrations, sub) {
+    const rotate = h('button', {
+      class: 'btn btn-small', type: 'button', disabled: integrations.busy,
+      click: async () => {
+        const sure = await confirm({
+          title: 'Rotate the signing secret?',
+          text: 'A new secret is made and shown to you once. Deliveries are signed with it from now on, so the endpoint must have it before it can check them.',
+          accept: 'Rotate secret',
+        });
+        if (!sure) return;
+        actOnIntegrations(project.projectId, async () => signingSecretOnce(await authed('RotateProjectWebhookSubscriptionSecret', {
+          projectId: project.projectId, subscriptionId: sub.subscriptionId,
+        })), 'The signing secret was rotated.');
+      },
+    }, 'Rotate secret');
+    const remove = h('button', {
+      class: 'btn btn-small', type: 'button', disabled: integrations.busy,
+      click: async () => {
+        const sure = await confirm({
+          title: 'Delete this subscription?',
+          text: 'Nothing more is sent to ' + sub.url + ', including deliveries still waiting to be retried.',
+          accept: 'Delete',
+        });
+        if (!sure) return;
+        actOnIntegrations(project.projectId, async () => {
+          await authed('DeleteProjectWebhookSubscription', { projectId: project.projectId, subscriptionId: sub.subscriptionId });
+          return null;
+        }, 'The subscription was deleted.');
+      },
+    }, 'Delete');
+    const types = Array.isArray(sub.eventTypes) && sub.eventTypes.length ? sub.eventTypes.join(' ') : 'All events';
+    return h('li', null,
+      h('div', { class: 'user-row' },
+        h('span', { class: 'project-main' },
+          h('span', { class: 'project-name', text: sub.url }),
+          h('span', { class: 'project-id', text: types })),
+        h('span', { class: 'actions' }, rotate, remove)),
+      h('div', { class: 'identity-detail' },
+        h('dl', { class: 'detail-facts' },
+          fact('Subscription ID', copyable(sub.subscriptionId, 'Copy ID')),
+          fact('Secret issued', formatDate(Number(sub.secretSetAtMs)) || 'Unknown'))));
+  }
+
+  function partFailure(part, offText, isOff, again) {
+    if (isOff(part.failure)) return alertBox('info', { text: offText });
+    return alertBox('error', loadProblem(part.failure), [again]);
+  }
+
+  function webhooksCard(project, integrations) {
+    const webhooks = integrations.webhooks;
+    const head = h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Webhooks' }),
+      h('p', { text: 'Endpoints this project\'s account events are sent to, each signed with its own secret. Events of other projects never reach them.' })));
+    const again = h('button', { class: 'btn', type: 'button', click: () => { loadIntegrations(project.projectId); renderMain(); } }, 'Try again');
+    if (webhooks.status === LOAD.failed) {
+      return h('section', { class: 'card' }, head, h('div', { class: 'card-pad' },
+        partFailure(webhooks, 'This server does not deliver webhooks. Its operator turns them on.', webhooksOff, again)));
+    }
+    if (webhooks.status !== LOAD.ready) return h('section', { class: 'card' }, head, skeleton(2));
+    return [
+      h('section', { class: 'card' }, head, webhookForm(project, integrations)),
+      webhooks.items.length
+        ? h('ul', { class: 'card project-list' }, webhooks.items.map((sub) => webhookRow(project, integrations, sub)))
+        : h('section', { class: 'card empty' },
+          h('span', { class: 'empty-mark' }, icon('lock')),
+          h('h2', { text: 'No subscriptions yet' }),
+          h('p', { text: 'Add an endpoint to have this project\'s account events sent to it.' })),
+      h('p', { class: 'footnote', text: 'A project may have up to ' + WEBHOOK_LIMIT + ' subscriptions.' }),
+    ];
+  }
+
+  function scimCard(project, integrations) {
+    const scim = integrations.scim;
+    const head = h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'SCIM provisioning' }),
+      h('p', { text: 'Lets an identity provider create, update and remove this project\'s accounts. Its token works for this project and no other.' })));
+    const again = h('button', { class: 'btn', type: 'button', click: () => { loadIntegrations(project.projectId); renderMain(); } }, 'Try again');
+    if (scim.status === LOAD.failed) {
+      return h('section', { class: 'card' }, head, h('div', { class: 'card-pad' },
+        partFailure(scim, 'This server does not serve SCIM. Its operator turns it on.', scimOff, again)));
+    }
+    if (scim.status !== LOAD.ready) return h('section', { class: 'card' }, head, skeleton(2));
+    const set = scim.token.set === true;
+    const when = Number(scim.token.setAtMs) ? formatDate(Number(scim.token.setAtMs)) : '';
+    const rotate = async () => {
+      if (set) {
+        const sure = await confirm({
+          title: 'Rotate the SCIM token?',
+          text: 'A new token is made and shown to you once. The current one stops working at once, so the identity provider cannot sync until it has the new one.',
+          accept: 'Rotate token',
+        });
+        if (!sure) return;
+      }
+      actOnIntegrations(project.projectId, async () => scimTokenOnce(project.projectId, await authed('RotateProjectSCIMToken', { projectId: project.projectId })),
+        set ? 'The SCIM token was rotated.' : 'A SCIM token was issued.');
+    };
+    const revoke = async () => {
+      const sure = await confirm({
+        title: 'Revoke the SCIM token?',
+        text: 'The identity provider can no longer provision this project until a new token is issued.',
+        accept: 'Revoke',
+      });
+      if (!sure) return;
+      actOnIntegrations(project.projectId, async () => {
+        await authed('RevokeProjectSCIMToken', { projectId: project.projectId });
+        return null;
+      }, 'The SCIM token was revoked.');
+    };
+    return h('section', { class: 'card' }, head,
+      h('div', { class: 'detail-form card-pad' },
+        h('dl', null,
+          fact('SCIM base URL', copyable(scimURL(project.projectId), 'Copy URL')),
+          fact('Token', [h('span', { class: 'pill', text: set ? 'Set' : 'Not set' }), ' ', set && when && h('span', { class: 'help', text: 'Issued ' + when + '.' })])),
+        h('p', { class: 'help', text: 'The base URL above is this server\'s address for the project. On one of the project\'s own domains, ' + SCIM_BASE_PATH + ' serves it too. Without a token, every SCIM request is refused.' }),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn btn-primary', type: 'button', disabled: integrations.busy, click: rotate }, set ? 'Rotate token' : 'Issue token'),
+          set && h('button', { class: 'btn', type: 'button', disabled: integrations.busy, click: revoke }, 'Revoke token'))));
+  }
+
+  function integrationsPage(project, page) {
+    const integrations = integrationsFor(project.projectId);
+    return [
+      pageHead(project.name || project.projectId, page.title, page.lead),
+      integrations.notice && alertBox(integrations.notice.kind, integrations.notice.problem),
+      webhooksCard(project, integrations),
+      scimCard(project, integrations),
+    ];
+  }
+
   // ── New project ──────────────────────────────────────────────────────
 
   const projectDialog = {
@@ -4849,6 +5374,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     state.identities = new Map();
     state.oidc = new Map();
     state.delivery = new Map();
+    state.integrations = new Map();
     closeSecret();
     view.projectId = '';
     view.page = '';

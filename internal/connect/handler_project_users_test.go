@@ -386,6 +386,7 @@ func TestConsoleErrors_Codes(t *testing.T) {
 		service.ErrOwnerHasAccount:                     connect.CodeFailedPrecondition,
 		service.ErrConsoleReauthenticationRequired:     connect.CodeFailedPrecondition,
 		service.ErrPasswordResetUnavailable:            connect.CodeFailedPrecondition,
+		service.ErrLinkBaseUnavailable:                 connect.CodeFailedPrecondition,
 		service.ErrSelfServiceProjectsDisabled:         connect.CodeFailedPrecondition,
 		service.ErrProjectCreationLimited:              connect.CodeResourceExhausted,
 	} {

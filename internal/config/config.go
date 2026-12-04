@@ -162,6 +162,12 @@ const (
 	// under /scim/v2/ when GATEWAY_RATE_LIMIT_SCIM_PER_IP is unset.
 	DefaultRateLimitSCIMPerIP = 300
 
+	// DefaultRateLimitSAMLMetadataPerIP is the per-IP cap per window on the
+	// public SAML metadata document when
+	// GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP is unset. Service providers
+	// fetch it rarely, so the cap is far below any login budget.
+	DefaultRateLimitSAMLMetadataPerIP = 120
+
 	// DefaultRateLimitQrPollPerIP is the per-IP cap per window on PollQrLogin
 	// when GATEWAY_RATE_LIMIT_QR_POLL_PER_IP is unset: a device polling every
 	// half second, or two behind one address polling every second, stays
@@ -845,11 +851,13 @@ type Config struct {
 	// oauth.microsoft.native_audiences. Empty disables Microsoft native login for
 	// the default project.
 	NativeOAuthMicrosoftAudiences string
-	// NativeOAuthProductProjects maps a native client's product selector to an
-	// identity project id, as comma-separated product=projectID pairs (e.g.
-	// "acme=proj_abc,kids=proj_def"). A product not listed falls back
-	// to being treated as a project id directly. Token issuance is scoped to
-	// the resolved project.
+	// NativeOAuthProductProjects is the product selectors an upgrade claims
+	// for projects, as comma-separated product=projectID pairs (e.g.
+	// "acme=proj_abc,kids=proj_def"). Native product selectors are claims in
+	// the control plane that only the operator makes (AdminClaimNativeProduct);
+	// this setting is read once, at the first boot that has the claims, to
+	// record the map a deployment used to route by, and never again. Remove it
+	// afterwards. Needs GATEWAY_REPO_DRIVER=postgres.
 	NativeOAuthProductProjects string
 
 	// Identity verification (document + selfie); the provider selects the
@@ -1079,25 +1087,22 @@ type Config struct {
 
 	// SCIM 2.0 inbound provisioning (#260). When SCIMEnabled is false the
 	// /scim/v2/* routes are not registered and return 404, leaving the
-	// headless RPCs untouched. When true, SCIMBearerToken and SCIMProjectID
-	// MUST both be set (enforced by Validate). The bearer token is the shared
-	// secret an external IdP (Okta/Entra/Google) presents in the
-	// Authorization: Bearer header on every SCIM request. The project id binds
-	// that single credential to exactly one project: every SCIM operation
-	// (create/list/get/replace/patch/delete) is constrained to that project's
-	// users, so the deployment-wide token can never read or mutate another
-	// project's user pool. A deployment that needs to provision multiple
-	// projects runs one scoped credential per project.
+	// headless RPCs untouched. Each project has its own SCIM token, which
+	// provisions that project's users and no other's (ADR-0027). With a
+	// control plane (postgres) a project's token is set with the SCIM token
+	// RPCs, and SCIMBearerToken and SCIMProjectID are only what the first
+	// boot of v6.2 imports into the project named. Without one (sqlite,
+	// memory) they are the default project's token, required to serve SCIM,
+	// and SCIMProjectID must be the default project.
 
 	// SCIMEnabled gates the inbound SCIM 2.0 routes (default false).
 	SCIMEnabled bool // GATEWAY_SCIM_ENABLED (default false)
-	// SCIMBearerToken is the shared secret an external IdP presents in the
-	// Authorization: Bearer header on every SCIM request (required when SCIMEnabled).
-	SCIMBearerToken string // GATEWAY_SCIM_BEARER_TOKEN (required when SCIMEnabled)
-	// SCIMProjectID is the single project whose users the SCIM endpoint
-	// provisions; every SCIM operation is scoped to this project (required
-	// when SCIMEnabled).
-	SCIMProjectID string // GATEWAY_SCIM_PROJECT_ID (required when SCIMEnabled)
+	// SCIMBearerToken is the token an identity provider presents in the
+	// Authorization: Bearer header: on postgres imported once into
+	// SCIMProjectID, on sqlite and memory the default project's token.
+	SCIMBearerToken string // GATEWAY_SCIM_BEARER_TOKEN
+	// SCIMProjectID is the project SCIMBearerToken provisions; set with it.
+	SCIMProjectID string // GATEWAY_SCIM_PROJECT_ID
 
 	// Password.
 
@@ -1282,21 +1287,24 @@ type Config struct {
 	PhoneCodeCooldownSeconds int
 
 	// SAML 2.0 Identity Provider. Disabled by default; the server mounts no
-	// SAML surface and holds a no-op issuer. When SAMLIDPEnabled is true the
-	// entityID, SSO URL, and a signing key + certificate are required
-	// (enforced by Validate). SLO URL is optional.
+	// SAML surface and holds a no-op issuer. When SAMLIDPEnabled is true a
+	// signing key + certificate and an HTTPS GATEWAY_JWT_ISSUER origin are
+	// required (enforced by Validate). The signing key is the host's: only the
+	// default project, and a project the operator assigned it with
+	// saml_idp.key_source host_default, signs with it. Every other project
+	// signs with a key generated for it. Each project's entityID and endpoints
+	// are derived from its own origin, so no project's identity is a server
+	// setting.
 
-	// SAMLIDPEnabled turns on the SAML 2.0 IdP surface (default false).
+	// SAMLIDPEnabled lets projects serve a SAML 2.0 IdP (default false): the
+	// host's capability gate. The default project serves whenever it is on;
+	// every other project also turns it on with its saml_idp.enabled.
 	SAMLIDPEnabled bool
-	// SAMLEntityID is the IdP entityID published in metadata (metadata URL).
-	SAMLEntityID string
-	// SAMLSSOURL is the HTTP-POST/Redirect single sign-on endpoint.
-	SAMLSSOURL string
-	// SAMLSLOURL is the optional single-logout endpoint.
-	SAMLSLOURL string
-	// SAMLSigningKey is the PEM-encoded RSA private key used to sign assertions.
+	// SAMLSigningKey is the PEM-encoded RSA private key of the host's signing
+	// key, which signs for the default project and for projects assigned it.
 	SAMLSigningKey string
-	// SAMLSigningCert is the PEM-encoded X.509 certificate published in metadata.
+	// SAMLSigningCert is the PEM-encoded X.509 certificate of the host's
+	// signing key, published in the metadata of the projects that sign with it.
 	SAMLSigningCert string
 
 	// TOTP (2FA).
@@ -1375,8 +1383,6 @@ type Config struct {
 
 	// QR login (cross-device authorization).
 
-	// QRLoginBaseURL is the base URL embedded in the cross-device login QR code.
-	QRLoginBaseURL string
 	// QRLoginExpirySeconds is the QR login-session lifetime in seconds, where
 	// zero selects the default and a negative value is refused at boot. Read
 	// it through QRLoginExpiry.
@@ -1514,17 +1520,30 @@ type Config struct {
 	// choice to the operator.
 	BrandingOwnersMayChooseHostDefault bool
 
-	// Public app URLs used in email links.
-	AppBaseURL string // GATEWAY_APP_BASE_URL — e.g. "https://app.example.com"
+	// AppBaseURL (GATEWAY_APP_BASE_URL, e.g. "https://app.example.com") is
+	// the public address of the app that emailed links and the cross-device
+	// login QR code point to. It is the host's default: the default,
+	// developer and staff projects use it, and any other project only when
+	// it chose the host's defaults (links.source "host_default").
+	AppBaseURL string
+	// LinksOwnersMayChooseHostDefault lets a project's owners and admins
+	// choose the host's link defaults (AppBaseURL, EmailLinkBaseURL,
+	// TenantInvitationPageURL, TenantMembersPageURL) for their project in the
+	// console (links.source "host_default"). False, the default, leaves that
+	// choice to the operator.
+	LinksOwnersMayChooseHostDefault bool
 
 	// EmailLinkBaseURL is the base URL of the pages that redeem password-reset
 	// and email-verification links, for deployments that serve those pages
 	// outside identity (e.g. a sign-in hub). When set, the links are
 	// <base>/reset-password?token=… and <base>/verify-email?token=… for every
-	// project that sets no branding.email_link_base_url of its own, ahead of
-	// the project's primary auth domain; the developer project's go to the
-	// project console instead while it is on. When empty they stay on <primary
-	// auth domain or GATEWAY_APP_BASE_URL>/auth/…. Magic-link, email-change
+	// project that chose the host's link defaults (links.source
+	// "host_default") and sets no branding.email_link_base_url of its own,
+	// ahead of the project's primary auth domain; the developer project's go
+	// to the project console instead while it is on. When empty, or for a
+	// project that did not choose it, they stay on <app base>/auth/…, where
+	// the app base is the project's own (links.app_base_url, else its primary
+	// auth domain). Magic-link, email-change
 	// and invitation links are unaffected (a tenant invitation's page is
 	// TenantInvitationPageURL). Must be an absolute https URL (http only for
 	// a loopback host) without userinfo, query, fragment, space or other
@@ -1535,8 +1554,9 @@ type Config struct {
 	// TenantInvitationPageURL is the page a tenant-invitation email links to,
 	// for deployments whose app accepts invitations somewhere other than
 	// /auth/accept-invitation. When set, the link is <page>?token=… for every
-	// project, ahead of a project's primary auth domain; when empty it stays
-	// <primary auth domain or GATEWAY_APP_BASE_URL>/auth/accept-invitation?token=….
+	// project that chose the host's link defaults (links.source
+	// "host_default") and sets no links.tenant_invitation_page_url of its
+	// own; otherwise it is <app base>/auth/accept-invitation?token=….
 	// The page redeems the token with AcceptTenantInvitation; the link does
 	// not name the project, so one page takes every project's invitations.
 	// InviteUser's account-setup link is not moved. Must be an absolute https
@@ -1549,7 +1569,9 @@ type Config struct {
 	// TenantMembersPageURL is the page where a tenant's owners and admins
 	// manage its members. A help request about an account the tenant manages
 	// mails them a notice whose Open Members button links to
-	// <page>?tenant_id=…; with it empty the notice has no button. Must be an
+	// <page>?tenant_id=…; with it empty, or for a project that did not
+	// choose the host's link defaults (links.source "host_default") and sets
+	// no links.tenant_members_page_url, the notice has no button. Must be an
 	// absolute https URL (http only for a loopback host) without userinfo,
 	// query, fragment, space or other character a URL must percent-encode;
 	// the path is kept exactly. Driven by GATEWAY_TENANT_MEMBERS_PAGE_URL.
@@ -1753,6 +1775,11 @@ type Config struct {
 	// guessed at line rate and refused attempts cannot flood the audit trail.
 	// Zero disables it.
 	RateLimitSCIMPerIP int
+	// RateLimitSAMLMetadataPerIP is the per-IP cap per window on the SAML
+	// metadata document, which anyone can fetch and which a project's own
+	// signing key makes more than a static read. Applies only where
+	// GATEWAY_SAML_IDP_ENABLED is on. Zero disables it.
+	RateLimitSAMLMetadataPerIP int
 	// RateLimitQrPollPerIP is the per-IP cap per window on PollQrLogin. It is
 	// apart from the login budget because a waiting device polls by design,
 	// many times a minute; each poll reads the hand-off, and the one that
@@ -1883,7 +1910,11 @@ type Config struct {
 	NonHumanIdentityDelegationRefreshIdleSeconds int
 	// NonHumanIdentityDelegationResourceCredentialsJSON is a bounded JSON
 	// array of project, resource audience, credential ID and SHA-256 secret
-	// digest bindings.
+	// digest bindings: the resource servers that authenticate to the
+	// introspection endpoint. With postgres each project registers its own
+	// and this is only imported into them, once, at the first boot of
+	// v6.2.0; with sqlite or memory it is the default project's, and an entry
+	// naming another project refuses the boot.
 	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON contains
 	// no plaintext secret.
 	NonHumanIdentityDelegationResourceCredentialsJSON string
@@ -2008,9 +2039,10 @@ type Config struct {
 	// Outbound webhooks / user-lifecycle eventing (#261). When disabled
 	// (the default), the service emits events to a no-op publisher: there is
 	// no observable behaviour change and no background worker runs. When
-	// enabled, user create/update/deactivate events are fanned out to
-	// per-tenant subscriptions and delivered as signed webhooks
-	// at-least-once, with retry/backoff recorded in a transactional outbox.
+	// enabled, user create/update/deactivate events are fanned out to the
+	// subscriptions of the project they happened in and delivered as webhooks
+	// signed with each subscription's own secret, at-least-once, with
+	// retry/backoff recorded in an outbox.
 
 	// WebhooksEnabled is the master switch for outbound user-lifecycle
 	// eventing; when false the service emits to a no-op publisher and runs no
@@ -2055,13 +2087,17 @@ type Config struct {
 	// Driven by GATEWAY_OUTBOUND_NAT64_PREFIXES (default empty).
 	OutboundNAT64Prefixes string
 
-	// WebhookSubscriptions is the raw JSON array declaring the outbound-webhook
-	// endpoints seeded into the outbox at boot. Driven by
-	// GATEWAY_WEBHOOK_SUBSCRIPTIONS; each element is a WebhookSubscription.
-	// Parsed and validated by WebhookSubscriptionList (see
-	// webhook_subscriptions.go). Empty ⇒ no subscriptions: with webhooks
-	// enabled that is legal but inert (nothing is delivered). The secret in
-	// each entry is sensitive and never logged.
+	// WebhookSubscriptions is the raw JSON array declaring webhook endpoints,
+	// each a WebhookSubscription. Each project has its own subscriptions
+	// (ADR-0027). With a control plane (postgres) they are registered with
+	// the webhook subscription RPCs, and this is only what the first boot of
+	// v6.2 imports into the project each entry names (the default project for
+	// an entry that names none); it is never read for delivery after. Without
+	// one (sqlite, memory) it is the default project's subscriptions, and an
+	// entry naming another project refuses the boot. Every delivery connects
+	// through the outbound address guard (OutboundAllowCIDRs). Driven by
+	// GATEWAY_WEBHOOK_SUBSCRIPTIONS. The secret in each entry is sensitive
+	// and never logged.
 	WebhookSubscriptions string
 
 	// AnonymousRetentionRaisedFrom is the unset default that was raised,
@@ -2306,9 +2342,6 @@ func loadFromEnv() *Config {
 		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", DefaultPhoneCodeCooldownSeconds),
 
 		SAMLIDPEnabled:  envBool("GATEWAY_SAML_IDP_ENABLED", false),
-		SAMLEntityID:    envStr("GATEWAY_SAML_ENTITY_ID", ""),
-		SAMLSSOURL:      envStr("GATEWAY_SAML_SSO_URL", ""),
-		SAMLSLOURL:      envStr("GATEWAY_SAML_SLO_URL", ""),
 		SAMLSigningKey:  envStr("GATEWAY_SAML_SIGNING_KEY", ""),
 		SAMLSigningCert: envStr("GATEWAY_SAML_SIGNING_CERT", ""),
 
@@ -2327,7 +2360,6 @@ func loadFromEnv() *Config {
 		PasskeyChallengeExpirySeconds:           envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
 		PasskeySignupEnabled:                    envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
 
-		QRLoginBaseURL:       envStr("GATEWAY_QR_LOGIN_BASE_URL", "http://localhost:9002"),
 		QRLoginExpirySeconds: envInt("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", DefaultQRLoginExpirySeconds),
 
 		LoginMaxFailedAttempts: envInt("GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS", DefaultLoginMaxFailedAttempts),
@@ -2363,8 +2395,9 @@ func loadFromEnv() *Config {
 		EmailListUnsubscribe:   envStr("GATEWAY_EMAIL_LIST_UNSUBSCRIBE", ""),
 
 		BrandingOwnersMayChooseHostDefault: envBool("GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		LinksOwnersMayChooseHostDefault:    envBool("GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
-		AppBaseURL:              envStr("GATEWAY_APP_BASE_URL", "http://localhost:9002"),
+		AppBaseURL:              envStr("GATEWAY_APP_BASE_URL", DefaultAppBaseURL),
 		EmailLinkBaseURL:        envStr("GATEWAY_EMAIL_LINK_BASE_URL", ""),
 		TenantInvitationPageURL: envStr("GATEWAY_TENANT_INVITATION_PAGE_URL", ""),
 		TenantMembersPageURL:    envStr("GATEWAY_TENANT_MEMBERS_PAGE_URL", ""),
@@ -2411,6 +2444,7 @@ func loadFromEnv() *Config {
 		RateLimitPhoneMatchPerTenant:          envInt("GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT", DefaultRateLimitPhoneMatchPerTenant),
 		RateLimitManagedAddressCheckPerTenant: envInt("GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT", DefaultRateLimitManagedAddressCheckPerTenant),
 		RateLimitSCIMPerIP:                    envInt("GATEWAY_RATE_LIMIT_SCIM_PER_IP", DefaultRateLimitSCIMPerIP),
+		RateLimitSAMLMetadataPerIP:            envInt("GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP", DefaultRateLimitSAMLMetadataPerIP),
 		RateLimitQrPollPerIP:                  envInt("GATEWAY_RATE_LIMIT_QR_POLL_PER_IP", DefaultRateLimitQrPollPerIP),
 		RateLimitManagedChildAuthPerIP:        envInt("GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP", DefaultRateLimitManagedChildAuthPerIP),
 		RateLimitAccountClassificationPerIP:   envInt("GATEWAY_RATE_LIMIT_ACCOUNT_CLASSIFICATION_PER_IP", DefaultRateLimitAccountClassificationPerIP),
@@ -2528,6 +2562,18 @@ func (c *Config) HasBrandingHostDefault() bool {
 	return c.EmailBrandProductName != "" || c.EmailBrandFrom != "" || c.EmailBrandFromName != "" ||
 		c.EmailBrandLogoURL != "" || c.EmailBrandPrimaryColor != "" || c.EmailBrandSupportEmail != "" ||
 		c.EmailListUnsubscribe != "" || c.TOTPIssuer != DefaultTOTPIssuer
+}
+
+// DefaultAppBaseURL is the app address when GATEWAY_APP_BASE_URL is not set: a
+// local development address, not a deployment's own.
+const DefaultAppBaseURL = "http://localhost:9002"
+
+// HasLinksHostDefault reports whether the host configured an address for its
+// projects' emailed links: an app base other than the local development
+// default, or any of the link or page bases.
+func (c *Config) HasLinksHostDefault() bool {
+	return (c.AppBaseURL != "" && c.AppBaseURL != DefaultAppBaseURL) || c.EmailLinkBaseURL != "" ||
+		c.TenantInvitationPageURL != "" || c.TenantMembersPageURL != ""
 }
 
 // CapturesTemplateMessages reports whether template-message verification
@@ -2992,14 +3038,19 @@ func revocationModeFromEnv(key string, def RevocationMode) RevocationMode {
 // Validate before handing it to app.New.
 // The breaking releases that removed an environment variable.
 const (
-	releaseV4 = "v4.0.0"
-	releaseV5 = "v5.0.0"
-	releaseV6 = "v6.0.0"
+	releaseV4  = "v4.0.0"
+	releaseV5  = "v5.0.0"
+	releaseV6  = "v6.0.0"
+	releaseV62 = "v6.2.0"
 )
 
 // envNonHumanIdentitiesEnabled is the switch of the accounts that are not a
 // human's and of everything they do, their sign-in included.
 const envNonHumanIdentitiesEnabled = "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED"
+
+// samlIdentityReplacement is what replaced the server-wide SAML entityID and
+// endpoints: each project's own, derived from its origin.
+const samlIdentityReplacement = "the project setting saml_idp.enabled, which derives each project's entityID and endpoints from its own origin"
 
 // removedEnvVar is an environment variable a breaking release removed: the
 // variable an operator must set instead, and the release that removed it.
@@ -3048,6 +3099,9 @@ var removedEnvVars = map[string]removedEnvVar{
 	"GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP":      {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", releaseV6},
 	"GATEWAY_AGENT_MACHINE_ENABLED":                 {envNonHumanIdentitiesEnabled, releaseV6},
 	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP":        {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_SAML_ENTITY_ID":                        {samlIdentityReplacement, releaseV62},
+	"GATEWAY_SAML_SSO_URL":                          {samlIdentityReplacement, releaseV62},
+	"GATEWAY_SAML_SLO_URL":                          {samlIdentityReplacement, releaseV62},
 }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still
@@ -3101,27 +3155,8 @@ func (c *Config) Validate() error {
 		return c.removedEnvVarErr
 	}
 
-	switch c.RevocationMode {
-	case "":
-		// Empty means "use default" in Load(); a directly-constructed
-		// Config (e.g. in tests) gets the same treatment so downstream
-		// switch statements behave consistently.
-		c.RevocationMode = RevocationModeTTL
-	case RevocationModeTTL, RevocationModeSession:
-	default:
-		return fmt.Errorf("config: invalid GATEWAY_REVOCATION_MODE %q (must be one of: ttl, session)", c.RevocationMode)
-	}
-
-	if c.RevocationMode == RevocationModeTTL && c.JWTExpirySeconds > RevocationModeTTLAccessTokenCap {
-		return fmt.Errorf(
-			"config: GATEWAY_JWT_EXPIRY_SECONDS=%d exceeds the %ds cap for GATEWAY_REVOCATION_MODE=ttl; "+
-				"set GATEWAY_REVOCATION_MODE=session to keep the longer access-token lifetime",
-			c.JWTExpirySeconds, RevocationModeTTLAccessTokenCap,
-		)
-	}
-
-	if c.SessionCacheTTLSeconds < 0 {
-		return fmt.Errorf("config: GATEWAY_SESSION_CACHE_TTL_SECONDS=%d must be >= 0", c.SessionCacheTTLSeconds)
+	if err := c.validateRevocation(); err != nil {
+		return err
 	}
 	if err := c.validateStaff(); err != nil {
 		return err
@@ -3142,12 +3177,8 @@ func (c *Config) Validate() error {
 	if err := c.validateTenantGovernance(); err != nil {
 		return err
 	}
-	if c.AccountMergeReauthMaxAgeSeconds < 0 || c.AccountMergeReauthMaxAgeSeconds > MaxAccountMergeReauthMaxAgeSeconds {
-		return fmt.Errorf(
-			"config: GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS=%d must be between 0 and %d (0 selects the default, %d; "+
-				"a longer window would let an old session count as a recent sign-in, and the check cannot be turned off)",
-			c.AccountMergeReauthMaxAgeSeconds, MaxAccountMergeReauthMaxAgeSeconds, DefaultAccountMergeReauthMaxAgeSeconds,
-		)
+	if err := c.validateAccountMerge(); err != nil {
+		return err
 	}
 
 	if err := c.validatePhoneDelivery(); err != nil {
@@ -3176,23 +3207,7 @@ func (c *Config) Validate() error {
 		return err
 	}
 
-	if err := c.validateSCIM(); err != nil {
-		return err
-	}
-
-	if err := c.validateSAML(); err != nil {
-		return err
-	}
-
-	if err := c.validateOIDC(); err != nil {
-		return err
-	}
-
-	if err := c.validateNativeOAuth(); err != nil {
-		return err
-	}
-
-	if err := c.validateMicrosoftTenants(); err != nil {
+	if err := c.validateSignInProviders(); err != nil {
 		return err
 	}
 
@@ -3204,19 +3219,73 @@ func (c *Config) Validate() error {
 		return err
 	}
 
+	return c.validateEmailedLinks()
+}
+
+// validateRevocation checks how sessions are revoked: the mode, the access
+// token lifetime that mode allows, and the session cache.
+func (c *Config) validateRevocation() error {
+	switch c.RevocationMode {
+	case "":
+		// Empty means "use default" in Load(); a directly-constructed
+		// Config (e.g. in tests) gets the same treatment so downstream
+		// switch statements behave consistently.
+		c.RevocationMode = RevocationModeTTL
+	case RevocationModeTTL, RevocationModeSession:
+	default:
+		return fmt.Errorf("config: invalid GATEWAY_REVOCATION_MODE %q (must be one of: ttl, session)", c.RevocationMode)
+	}
+
+	if c.RevocationMode == RevocationModeTTL && c.JWTExpirySeconds > RevocationModeTTLAccessTokenCap {
+		return fmt.Errorf(
+			"config: GATEWAY_JWT_EXPIRY_SECONDS=%d exceeds the %ds cap for GATEWAY_REVOCATION_MODE=ttl; "+
+				"set GATEWAY_REVOCATION_MODE=session to keep the longer access-token lifetime",
+			c.JWTExpirySeconds, RevocationModeTTLAccessTokenCap,
+		)
+	}
+
+	if c.SessionCacheTTLSeconds < 0 {
+		return fmt.Errorf("config: GATEWAY_SESSION_CACHE_TTL_SECONDS=%d must be >= 0", c.SessionCacheTTLSeconds)
+	}
+	return nil
+}
+
+// validateAccountMerge bounds how recent a sign-in an account merge needs.
+func (c *Config) validateAccountMerge() error {
+	if c.AccountMergeReauthMaxAgeSeconds < 0 || c.AccountMergeReauthMaxAgeSeconds > MaxAccountMergeReauthMaxAgeSeconds {
+		return fmt.Errorf(
+			"config: GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS=%d must be between 0 and %d (0 selects the default, %d; "+
+				"a longer window would let an old session count as a recent sign-in, and the check cannot be turned off)",
+			c.AccountMergeReauthMaxAgeSeconds, MaxAccountMergeReauthMaxAgeSeconds, DefaultAccountMergeReauthMaxAgeSeconds,
+		)
+	}
+	return nil
+}
+
+// validateSignInProviders checks the federated sign-in the server offers and
+// serves: SAML, OpenID Connect, native mobile OAuth and Microsoft tenants.
+func (c *Config) validateSignInProviders() error {
+	if err := c.validateSAML(); err != nil {
+		return err
+	}
+	if err := c.validateOIDC(); err != nil {
+		return err
+	}
+	if err := c.validateNativeOAuth(); err != nil {
+		return err
+	}
+	return c.validateMicrosoftTenants()
+}
+
+// validateEmailedLinks checks the host's addresses emailed links are built on.
+func (c *Config) validateEmailedLinks() error {
 	if err := c.validateEmailLinkBaseURL(); err != nil {
 		return err
 	}
-
 	if err := c.validateTenantInvitationPageURL(); err != nil {
 		return err
 	}
-
-	if err := validateEmailedLinkVar("GATEWAY_TENANT_MEMBERS_PAGE_URL", c.TenantMembersPageURL); err != nil {
-		return err
-	}
-
-	return nil
+	return validateEmailedLinkVar("GATEWAY_TENANT_MEMBERS_PAGE_URL", c.TenantMembersPageURL)
 }
 
 // validateLifetimes refuses a negative window, lifetime, lockout or cooldown.
@@ -3329,6 +3398,10 @@ func (c *Config) validateProjectSecrets() error {
 // GATEWAY_NATIVE_OAUTH_ENABLED=true with no env audiences is valid). It also
 // rejects a malformed product=projectID map.
 func (c *Config) validateNativeOAuth() error {
+	if c.NativeOAuthProductProjects != "" && c.RepoDriver != "" && c.RepoDriver != "postgres" {
+		return fmt.Errorf("config: %s needs %s=postgres: native product selectors are claims in the control plane (got %q)",
+			EnvNativeOauthProductProjects, EnvRepoDriver, c.RepoDriver)
+	}
 	if !c.NativeOAuthEnabled {
 		return nil
 	}
@@ -3408,19 +3481,23 @@ func (c *Config) validateOIDC() error {
 // is the minimum a generated secret should ever be.
 const MinSCIMBearerTokenLength = 32
 
-// validateSCIM enforces the SCIM invariant: a deployment that turns the
-// inbound SCIM server on must supply a sufficiently long bearer token (the
-// only credential gating account lifecycle operations) and a project id, since
-// every SCIM operation is scoped to that single project's users. Failing closed
-// at boot beats serving an unauthenticated, weakly-authenticated, or unscoped
-// provisioning endpoint.
-func (c *Config) validateSCIM() error {
-	if !c.SCIMEnabled {
+// ValidateSCIMEnvironmentToken checks the SCIM token the environment
+// declares. Each project has its own token (ADR-0027). With a control plane
+// (postgres) the pair is only what the first boot imports into the project
+// it names, and is read only until it has been imported, so a stale value
+// cannot stop the server; SCIM may be on with neither, each project's token
+// being set with the SCIM token RPCs. Without one (sqlite, memory) the pair
+// is the one project's token, and the boot refuses SCIM without it
+// (buildProjectRegistrations). Either way a token and its project go
+// together, and a token is long enough to resist guessing. Neither set is
+// valid.
+func (c *Config) ValidateSCIMEnvironmentToken() error {
+	if c.SCIMBearerToken == "" && c.SCIMProjectID == "" {
 		return nil
 	}
 	if c.SCIMBearerToken == "" {
 		return errors.New(
-			"config: GATEWAY_SCIM_ENABLED=true requires GATEWAY_SCIM_BEARER_TOKEN to be set",
+			"config: GATEWAY_SCIM_PROJECT_ID is set but GATEWAY_SCIM_BEARER_TOKEN is not; set both or neither",
 		)
 	}
 	if len(c.SCIMBearerToken) < MinSCIMBearerTokenLength {
@@ -3431,8 +3508,8 @@ func (c *Config) validateSCIM() error {
 	}
 	if c.SCIMProjectID == "" {
 		return errors.New(
-			"config: GATEWAY_SCIM_ENABLED=true requires GATEWAY_SCIM_PROJECT_ID to be set " +
-				"(the single project whose users the SCIM endpoint provisions)",
+			"config: GATEWAY_SCIM_BEARER_TOKEN is set but GATEWAY_SCIM_PROJECT_ID is not; " +
+				"set the project the token provisions",
 		)
 	}
 	return nil
@@ -3477,13 +3554,10 @@ func (c *Config) validateWebhooks() error {
 	if c.WebhooksBatchSize < 1 {
 		return fmt.Errorf("config: GATEWAY_WEBHOOKS_BATCH_SIZE=%d must be >= 1", c.WebhooksBatchSize)
 	}
-	// Fail fast on a malformed subscription (bad JSON, non-HTTPS URL, empty
-	// secret, unknown event type) so a misconfigured deploy never serves a
-	// request believing its webhooks are wired. Zero subscriptions is legal:
-	// the composition root logs a warning that nothing will be delivered.
-	if _, err := c.WebhookSubscriptionList(); err != nil {
-		return err
-	}
+	// GATEWAY_WEBHOOK_SUBSCRIPTIONS is parsed where it is used, and refused
+	// there when malformed: without a control plane as the default project's
+	// subscriptions, at every boot; with one only until it has been imported,
+	// after which it is never read, so a stale value cannot stop the server.
 	return nil
 }
 
@@ -3521,21 +3595,20 @@ func (c *Config) validateAgeGate() error {
 	return nil
 }
 
-// validateSAML enforces the SAML-IdP invariant: enabling the IdP requires
-// an entityID, an SSO URL, and a signing key + certificate. A disabled
-// deployment is unconstrained — the no-op issuer is wired and the fields
-// are ignored. The cryptographic validity of the key/cert pair is checked
-// when the issuer is constructed (samlidp.NewRSAIssuer); here we only fail
-// closed on missing required values so the server never boots an "enabled
-// but unusable" SAML surface.
+// validateSAML enforces the SAML-IdP invariant: enabling the IdP requires a
+// signing key + certificate, and an HTTPS GATEWAY_JWT_ISSUER origin, which
+// is the identity of the default project when it has no auth domain of its
+// own. A disabled deployment is unconstrained — the no-op issuer is wired
+// and the fields are ignored. The cryptographic validity of the key/cert
+// pair is checked when the issuer is constructed (samlidp.NewRSAIssuer);
+// here we only fail closed on missing required values so the server never
+// boots an "enabled but unusable" SAML surface.
 func (c *Config) validateSAML() error {
 	if !c.SAMLIDPEnabled {
 		return nil
 	}
-	if c.SAMLEntityID == "" || c.SAMLSSOURL == "" {
-		return errors.New(
-			"config: GATEWAY_SAML_IDP_ENABLED=true requires GATEWAY_SAML_ENTITY_ID and GATEWAY_SAML_SSO_URL",
-		)
+	if err := c.requireHTTPSIssuerOrigin(EnvSamlIdpEnabled); err != nil {
+		return err
 	}
 	if c.SAMLSigningKey == "" || c.SAMLSigningCert == "" {
 		return errors.New(
@@ -3602,6 +3675,9 @@ func (c *Config) validateRateLimits() error {
 	}
 	if c.RateLimitSCIMPerIP < 0 {
 		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_SCIM_PER_IP=%d must be >= 0 (0 disables it)", c.RateLimitSCIMPerIP)
+	}
+	if c.RateLimitSAMLMetadataPerIP < 0 {
+		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP=%d must be >= 0 (0 disables it)", c.RateLimitSAMLMetadataPerIP)
 	}
 	if c.RateLimitQrPollPerIP < 0 {
 		return fmt.Errorf("config: GATEWAY_RATE_LIMIT_QR_POLL_PER_IP=%d must be >= 0 (0 disables it)", c.RateLimitQrPollPerIP)

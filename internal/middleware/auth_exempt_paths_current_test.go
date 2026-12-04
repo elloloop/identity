@@ -40,6 +40,19 @@ func TestAuthExemptPaths_NameProceduresThatExist(t *testing.T) {
 	}
 }
 
+// Every operator call is JWT-exempt: an operator authenticates with the
+// admin secret or a staff token the operator service checks, and has no
+// user JWT, so an Admin* call left out of AuthExemptPaths cannot be reached
+// with the admin secret at all.
+func TestAuthExemptPaths_ExemptEveryOperatorCall(t *testing.T) {
+	const operatorPrefix = "/identity.v1.IdentityService/Admin"
+	for path := range connectProcedures(t) {
+		if strings.HasPrefix(path, operatorPrefix) && !AuthExemptPaths[path] {
+			t.Errorf("%s is an operator call missing from AuthExemptPaths", path)
+		}
+	}
+}
+
 // The gate's allowlists name procedures that exist too, for the same
 // reason: an allowlist entry left behind by a rename lets nothing through,
 // and one that a later procedure takes lets that through unreviewed.

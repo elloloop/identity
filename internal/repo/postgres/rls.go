@@ -39,6 +39,17 @@ import (
 // set_config / SET without prior registration.
 const rlsGUC = "app.current_project_id"
 
+// setTxProject binds the rest of tx to projectID's rows, for a transaction
+// that writes the rows of more than one project, such as a boot-time
+// import. The setting is the transaction's own (is_local), so it ends with
+// it, and the next acquire of the connection sets its own project anyway.
+func setTxProject(ctx context.Context, tx pgx.Tx, op, projectID string) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config($1, $2, true)", rlsGUC, projectID); err != nil {
+		return fmt.Errorf("postgres: %s: RLS: set %s: %w", op, rlsGUC, err)
+	}
+	return nil
+}
+
 // projectCtxKey is the context key under which the tracedPool stores the
 // bound project so the PrepareConn hook can read it at acquire time. A
 // dedicated unexported type avoids collisions with any other context

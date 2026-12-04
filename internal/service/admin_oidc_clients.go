@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/elloloop/identity/pkg/audit"
 )
 
 // oidcOperator is what the operator's calls on a project's OpenID Connect
@@ -23,10 +25,24 @@ func (s *ControlPlaneAdminService) WithOIDCProvider(provider *OIDCProviderServic
 }
 
 // operatorOIDCCall admits an operator call on a project's OpenID Connect
-// clients: the admin secret or a platform admin, never a tenant_operator
-// credential, whose authority is a tenant's and not the project's. It
-// returns the context scoped to the project named and the actor to record.
+// clients (operatorProjectCall). It returns the context scoped to the
+// project named and the actor to record.
 func (s *ControlPlaneAdminService) operatorOIDCCall(ctx context.Context, call OperatorCall, access operatorAccess) (context.Context, string, error) {
+	var disabled error
+	if s.oidc.provider == nil || s.oidc.scopes == nil {
+		disabled = ErrOIDCProviderDisabled
+	}
+	return s.operatorProjectCall(ctx, call, access, s.oidc.scopes, disabled)
+}
+
+// operatorProjectCall admits an operator call on something a project owns:
+// the admin secret or a platform admin, never a tenant_operator credential,
+// whose authority is a tenant's and not the project's. disabled, when not
+// nil, is the error for a surface this server does not serve, given once the
+// caller is authorized. It returns the context scoped to the active project
+// the call names, so its audit events land in that project's log, and the
+// actor to record. An unknown or suspended project is ErrNotFound.
+func (s *ControlPlaneAdminService) operatorProjectCall(ctx context.Context, call OperatorCall, access operatorAccess, scopes ProjectScopeReader, disabled error) (context.Context, string, error) {
 	op, err := s.authorize(ctx, call.Credentials, access)
 	if err != nil {
 		return nil, "", err
@@ -34,14 +50,14 @@ func (s *ControlPlaneAdminService) operatorOIDCCall(ctx context.Context, call Op
 	if op.isCredential() {
 		return nil, "", ErrPermissionDenied
 	}
-	if s.oidc.provider == nil || s.oidc.scopes == nil {
-		return nil, "", ErrOIDCProviderDisabled
+	if disabled != nil {
+		return nil, "", disabled
 	}
 	projectID := strings.TrimSpace(call.ProjectID)
 	if projectID == "" {
 		return nil, "", fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
-	resolved, err := s.oidc.scopes.ResolveByID(ctx, projectID)
+	resolved, err := scopes.ResolveByID(ctx, projectID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -52,7 +68,7 @@ func (s *ControlPlaneAdminService) operatorOIDCCall(ctx context.Context, call Op
 	if actor == "" {
 		actor = OperatorActorID
 	}
-	return op.bind(WithProjectScope(ctx, resolved.Scope())), actor, nil
+	return audit.ContextWithActor(WithProjectScope(ctx, resolved.Scope()), actor), actor, nil
 }
 
 // AdminCreateOIDCClient registers a client in the call's project and

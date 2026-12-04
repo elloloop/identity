@@ -61,7 +61,7 @@ func newRedTeamDelegation(t *testing.T, dsn string) *redTeamDelegation {
 		JWTExpirySeconds: 900, RefreshExpirySeconds: 604800,
 		LoginMaxFailedAttempts: 5, LoginLockoutSeconds: 900, LoginChallengeExpirySeconds: 300,
 		PasskeyRPID: "localhost", PasskeyRPName: "Test", PasskeyOrigin: "http://localhost:9002", PasskeyChallengeExpirySeconds: 300,
-		QRLoginBaseURL: "http://localhost:9002", QRLoginExpirySeconds: 300, TOTPIssuer: "Test", PasswordResetExpirySeconds: 3600,
+		AppBaseURL: "http://localhost:9002", QRLoginExpirySeconds: 300, TOTPIssuer: "Test", PasswordResetExpirySeconds: 3600,
 		NonHumanIdentitiesEnabled: true, JWTIssuer: "https://id.example.test", RevocationMode: config.RevocationModeSession,
 		NonHumanIdentityDelegationEnabled:                 true,
 		NonHumanIdentityDelegationAccessSeconds:           config.DefaultNonHumanIdentityDelegationAccessSeconds,
@@ -76,7 +76,11 @@ func newRedTeamDelegation(t *testing.T, dsn string) *redTeamDelegation {
 		audit.NewLogger(nil, project, zap.NewNop()),
 		[]byte("01234567890123456789012345678901"), []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 		nil, nil, zap.NewNop(), nil)
-	svc, err := service.NewNonHumanIdentityDelegationService(auth, repo)
+	credentials, err := cfg.NonHumanIdentityDelegationCredentials()
+	require.NoError(t, err)
+	resources, err := service.NewSingleProjectResourceServers(project, credentials)
+	require.NoError(t, err)
+	svc, err := service.NewNonHumanIdentityDelegationService(auth, repo, resources)
 	require.NoError(t, err)
 
 	d := &redTeamDelegation{
@@ -93,7 +97,7 @@ func newRedTeamDelegation(t *testing.T, dsn string) *redTeamDelegation {
 	d.other = human("other@example.test", service.RoleMember)
 	d.identity, err = d.store.CreateUser(d.ctx, &service.User{Name: "Builder", Role: service.RoleMember, Status: service.StatusActive, Kind: service.UserKindNonHuman, OwnerUserID: d.owner, CreatedAt: now, UpdatedAt: now})
 	require.NoError(t, err)
-	d.client = &service.OAuthClient{ID: "redteam-client", Kind: service.OAuthClientNativePublic, Revision: 1, CreatedAt: 1, UpdatedAt: 1, Registration: service.OAuthClientRegistration{
+	d.client = &service.OAuthClient{ID: "redteam-client", Kind: service.OAuthClientNativePublic, Revision: 1, ConsentRevision: 1, CreatedAt: 1, UpdatedAt: 1, Registration: service.OAuthClientRegistration{
 		Name: "Acme CLI", RedirectURIs: []string{redTeamRedirect},
 		GrantTypes: []string{service.OAuthGrantAuthorizationCode, service.OAuthGrantRefreshToken},
 		Resources:  []service.OAuthResourceBounds{{Resource: redTeamResource, Product: "acme-files", Scopes: []string{redTeamScope}}},

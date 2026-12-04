@@ -342,12 +342,16 @@ func TestRedesign_ProjectConsole_OwnerManagesUsers(t *testing.T) {
 		t.Fatalf("opening the project: %v", err)
 	}
 	// A project sends email through the host's relay only once its source says
-	// so, and which projects may is the operator's to assign, so the operator
-	// does (the owner's settings above stay as they are).
+	// so, and which projects may is the operator's to assign. It has no address
+	// to mail links on until it names one, and moving one takes an owner's
+	// second-factor session. So the operator sets both (the owner's settings
+	// above stay as they are).
 	if _, err := h.operator.UpsertProjectConfig(ctx, connect.NewRequest(&identitypb.UpsertProjectConfigRequest{
-		ProjectId: projectID, ConfigJson: `{"access":{"mode":"open"},"email_delivery":{"source":"host_default"},` + hostPolicySources + `}`,
+		ProjectId: projectID,
+		ConfigJson: `{"access":{"mode":"open"},"email_delivery":{"source":"host_default"},` +
+			`"links":{"app_base_url":"https://app.acme.example.test"},` + hostPolicySources + `}`,
 	})); err != nil {
-		t.Fatalf("giving the project the host's mail relay: %v", err)
+		t.Fatalf("giving the project the host's mail relay and naming its app address: %v", err)
 	}
 	app := h.ClientWithHost("", map[string]string{middleware.ProjectKeyHeader: projectKey})
 	customerAddr := consoleAddress("customer")

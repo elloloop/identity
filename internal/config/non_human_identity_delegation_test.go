@@ -23,12 +23,8 @@ func TestNonHumanIdentityDelegationConfigFailClosed(t *testing.T) {
 	require.Equal(t, DefaultNonHumanIdentityDelegationIntrospectionPerIP, defaulted.NonHumanIdentityDelegationIntrospectionPerIP)
 	cases := map[string]func(*Config){"negative protocol budget": func(c *Config) { c.NonHumanIdentityDelegationProtocolPerIP = -1 }, "negative introspection budget": func(c *Config) { c.NonHumanIdentityDelegationIntrospectionPerIP = -1 }, "non-human identities off": func(c *Config) { c.NonHumanIdentitiesEnabled = false }, "ttl revocation": func(c *Config) { c.RevocationMode = RevocationModeTTL }, "missing issuer": func(c *Config) { c.JWTIssuer = "" }, "oversized issuer": func(c *Config) {
 		c.JWTIssuer = "https://auth.example.test/" + strings.Repeat("x", maxIssuerBytes)
-	}, "http issuer": func(c *Config) { c.JWTIssuer = "http://auth.example.test" }, "issuer fragment": func(c *Config) { c.JWTIssuer += "#x" }, "issuer query": func(c *Config) { c.JWTIssuer += "?x=1" }, "trailing slash": func(c *Config) { c.JWTIssuer += "/" }, "missing credential": func(c *Config) { c.NonHumanIdentityDelegationResourceCredentialsJSON = "[]" }, "unknown credential field": func(c *Config) {
-		c.NonHumanIdentityDelegationResourceCredentialsJSON = `[{"id":"files","unexpected":true}]`
-	}, "zero access": func(c *Config) { c.NonHumanIdentityDelegationAccessSeconds = 0 }, "long access": func(c *Config) { c.NonHumanIdentityDelegationAccessSeconds = 901 }, "short grant": func(c *Config) { c.NonHumanIdentityDelegationConsentSeconds = 1 }, "long grant": func(c *Config) { c.NonHumanIdentityDelegationConsentSeconds = 31 * 24 * 60 * 60 }, "short idle": func(c *Config) { c.NonHumanIdentityDelegationRefreshIdleSeconds = 1 }, "wide idle": func(c *Config) {
+	}, "http issuer": func(c *Config) { c.JWTIssuer = "http://auth.example.test" }, "issuer fragment": func(c *Config) { c.JWTIssuer += "#x" }, "issuer query": func(c *Config) { c.JWTIssuer += "?x=1" }, "trailing slash": func(c *Config) { c.JWTIssuer += "/" }, "zero access": func(c *Config) { c.NonHumanIdentityDelegationAccessSeconds = 0 }, "long access": func(c *Config) { c.NonHumanIdentityDelegationAccessSeconds = 901 }, "short grant": func(c *Config) { c.NonHumanIdentityDelegationConsentSeconds = 1 }, "long grant": func(c *Config) { c.NonHumanIdentityDelegationConsentSeconds = 31 * 24 * 60 * 60 }, "short idle": func(c *Config) { c.NonHumanIdentityDelegationRefreshIdleSeconds = 1 }, "wide idle": func(c *Config) {
 		c.NonHumanIdentityDelegationRefreshIdleSeconds = c.NonHumanIdentityDelegationConsentSeconds + 1
-	}, "oversized config": func(c *Config) {
-		c.NonHumanIdentityDelegationResourceCredentialsJSON = strings.Repeat("x", maxNonHumanIdentityDelegationCredentialJSONBytes+1)
 	}}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -49,6 +45,66 @@ func TestNonHumanIdentityDelegationCredentialValidation(t *testing.T) {
 		c.NonHumanIdentityDelegationResourceCredentialsJSON = bad
 		_, err = c.NonHumanIdentityDelegationCredentials()
 		require.Error(t, err)
+	}
+}
+
+// Resource servers are registered per project, so the server needs none in
+// its environment: unset, blank or an empty list is none.
+func TestNonHumanIdentityDelegationCredentialsMayBeNone(t *testing.T) {
+	for _, value := range []string{"", "  ", "[]"} {
+		c := oauthConfig()
+		c.NonHumanIdentityDelegationResourceCredentialsJSON = value
+		credentials, err := c.NonHumanIdentityDelegationCredentials()
+		require.NoError(t, err, "%q", value)
+		require.Empty(t, credentials, "%q", value)
+		require.NoError(t, c.ValidateNonHumanIdentityDelegation(), "%q", value)
+	}
+}
+
+// The resource credentials are parsed where they are used, not by the
+// configuration's validation: with a control plane they are read only until
+// they have been imported, and a stale value must not stop the server.
+func TestNonHumanIdentityDelegationValidationLeavesTheCredentialsToTheirUse(t *testing.T) {
+	for name, value := range map[string]string{
+		"unknown credential field": `[{"id":"files","unexpected":true}]`,
+		"oversized config":         strings.Repeat("x", maxNonHumanIdentityDelegationCredentialJSONBytes+1),
+		"not json":                 "not json",
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := oauthConfig()
+			c.NonHumanIdentityDelegationResourceCredentialsJSON = value
+			require.NoError(t, c.ValidateNonHumanIdentityDelegation())
+			_, err := c.NonHumanIdentityDelegationCredentials()
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestNonHumanIdentityDelegationResourceAndIDRules(t *testing.T) {
+	for resource, want := range map[string]bool{
+		"https://files.example.test":       true,
+		"https://files.example.test/api":   true,
+		"urn:example:files":                true,
+		"http://files.example.test":        false,
+		"https://files.example.test/#frag": false,
+		"https://user@files.example.test":  false,
+		"https://":                         false,
+		"urn:":                             false,
+		"files.example.test":               false,
+		"urn:example:a b":                  false,
+		"urn:example:a\tb":                 false,
+		"urn:example:\u202eb":              false,
+		"urn:" + strings.Repeat("a", MaxNonHumanIdentityDelegationResourceBytes-len("urn:")):   true,
+		"urn:" + strings.Repeat("a", MaxNonHumanIdentityDelegationResourceBytes-len("urn:")+1): false,
+	} {
+		require.Equal(t, want, ValidNonHumanIdentityDelegationResource(resource), resource)
+	}
+	for id, want := range map[string]bool{
+		"files": true, "": false, "a:b": false, "a b": false, "a\x01": false,
+		strings.Repeat("x", maxNonHumanIdentityDelegationCredentialIDBytes):   true,
+		strings.Repeat("x", maxNonHumanIdentityDelegationCredentialIDBytes+1): false,
+	} {
+		require.Equal(t, want, ValidNonHumanIdentityDelegationCredentialID(id), "%q", id)
 	}
 }
 

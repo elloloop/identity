@@ -128,6 +128,7 @@ type AdminProject struct {
 	Sessions  ProjectSessionsConfig
 	Lifetimes ProjectLifetimesConfig
 	Cooldowns ProjectCooldownsConfig
+	Links     ProjectLinksConfig
 }
 
 // AdminProjectCredential is the credential row an operator mints. Only the
@@ -285,6 +286,20 @@ type ControlPlaneAdminService struct {
 	// secrets writes and reports a project's integration secrets
 	// (WithProjectSecrets); nil leaves those RPCs ErrUnimplemented.
 	secrets *ProjectSecrets
+	// registrations runs the operator's calls on a project's webhook
+	// subscriptions and SCIM token (WithProjectRegistrations); zero leaves
+	// them off.
+	registrations registrationOperator
+	// resourceServers runs the operator's calls on a project's resource
+	// servers (WithResourceServers); zero makes them
+	// ErrResourceServersUnmanaged.
+	resourceServers resourceServerOperator
+	// nativeProducts holds which project claimed each native product
+	// selector (WithNativeProducts); nil leaves those RPCs ErrUnimplemented.
+	nativeProducts NativeProductStore
+	// samlKeys generates and rotates projects' SAML signing keys
+	// (WithSAMLSigningKeys); nil leaves that RPC ErrUnimplemented.
+	samlKeys *SAMLSigningKeys
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess

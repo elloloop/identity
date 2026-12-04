@@ -26,16 +26,36 @@ func newSCIMTestHandler(t *testing.T, enabled bool) (http.Handler, service.Repos
 	t.Helper()
 	repo := memory.New()
 	mux := http.NewServeMux()
-	(&scimHandler{
-		repo:        repo,
-		projectID:   testSCIMProjectID,
-		bearerToken: testSCIMToken,
-		logger:      zap.NewNop(),
-	}).register(mux, enabled)
-	// Return the repository bound to the SAME fixed project the handler writes
-	// through, so test assertions read the partition the SCIM store mutates.
+	if enabled {
+		(&scimHandler{
+			repo:             repo,
+			tokens:           singleProjectSCIMTokens(testSCIMProjectID, testSCIMToken),
+			logger:           zap.NewNop(),
+			defaultProjectID: testSCIMProjectID,
+		}).register(mux)
+	}
+	// Return the repository bound to the project the handler serves, so test
+	// assertions read the partition the SCIM store mutates.
 	scoped := repo.WithProject(testSCIMProjectID)
-	return mux, scoped
+	return pinDefaultProject(testSCIMProjectID, mux), scoped
+}
+
+// singleProjectSCIMTokens is the token source of a server without a control
+// plane whose one project is projectID, with token as its SCIM token.
+func singleProjectSCIMTokens(projectID, token string) service.SCIMTokens {
+	return service.NewSingleProjectSCIMToken(&config.Config{DefaultProjectID: projectID, SCIMBearerToken: token})
+}
+
+// pinDefaultProject stands in for the project-resolution middleware: a
+// request that carries no project scope is pinned to projectID, as the
+// middleware pins one that resolves to no other project.
+func pinDefaultProject(projectID string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if service.ProjectScopeFromContext(r.Context()) == nil {
+			r = r.WithContext(service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: projectID}))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func scimReq(t *testing.T, h http.Handler, method, path, token, body string) *httptest.ResponseRecorder {
@@ -148,51 +168,6 @@ func TestSCIM_CreatePatchListThroughRepo(t *testing.T) {
 	}
 	if u, _ := repo.GetUser(context.Background(), id); u != nil {
 		t.Fatalf("user still present after delete: %+v", u)
-	}
-}
-
-// TestSCIM_IgnoresRequestProjectScope is the regression for the cross-project
-// provisioning hole: the SCIM credential is bound to ONE configured project, so
-// a request that resolves (via Host/auth-domain) to a DIFFERENT project must
-// still operate on the configured project's users only — never the resolved
-// one. The handler OVERWRITES the request scope with its own fixed project
-// (so audit + events also attribute to it); here we forge a foreign
-// ProjectScope on the request context and assert the created user lands in the
-// configured project and is absent from the forged one.
-func TestSCIM_IgnoresRequestProjectScope(t *testing.T) {
-	repo := memory.New()
-	mux := http.NewServeMux()
-	(&scimHandler{
-		repo:        repo,
-		projectID:   testSCIMProjectID,
-		bearerToken: testSCIMToken,
-		logger:      zap.NewNop(),
-	}).register(mux, true)
-
-	const foreignProject = "attacker-project"
-	body := `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"victim@example.com","active":true}`
-	req := httptest.NewRequest(http.MethodPost, "/scim/v2/Users", strings.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+testSCIMToken)
-	// Forge a resolved scope for a different project — what a malicious Host /
-	// auth-domain would inject through the project-resolution middleware.
-	req = req.WithContext(service.WithProjectScope(req.Context(),
-		&service.ProjectScope{ProjectID: foreignProject}))
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create status = %d body=%s", rec.Code, rec.Body.String())
-	}
-
-	ctx := context.Background()
-	// The user must exist in the CONFIGURED project...
-	if u, err := repo.WithProject(testSCIMProjectID).
-		FindUserByEmail(ctx, "victim@example.com"); err != nil || u == nil {
-		t.Fatalf("user must land in configured project %q: %v %#v", testSCIMProjectID, err, u)
-	}
-	// ...and must NOT have leaked into the forged project.
-	if u, err := repo.WithProject(foreignProject).
-		FindUserByEmail(ctx, "victim@example.com"); err != nil || u != nil {
-		t.Fatalf("cross-project leak: user reachable from forged project %q: %#v (err=%v)", foreignProject, u, err)
 	}
 }
 
@@ -330,7 +305,7 @@ func TestSCIM_ServedThroughFullChain(t *testing.T) {
 	cfg := newTestConfig()
 	cfg.SCIMEnabled = true
 	cfg.SCIMBearerToken = strings.Repeat("s", config.MinSCIMBearerTokenLength)
-	cfg.SCIMProjectID = testSCIMProjectID
+	cfg.SCIMProjectID = config.DefaultProjectIDFallback
 	handler, _, stop := buildTestApp(t, cfg)
 	defer stop()
 

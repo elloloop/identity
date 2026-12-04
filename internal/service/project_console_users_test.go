@@ -210,7 +210,7 @@ func TestProjectUsers_AdmitOnlyMembers(t *testing.T) {
 	}
 	// A token of the project itself is not a console account's, even when
 	// its user id is a member's.
-	projectCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{EmailDelivery: testHostMail, ProjectID: testUsersProject}))
+	projectCtx := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{Links: hostLinksChoice, EmailDelivery: testHostMail, ProjectID: testUsersProject}))
 	if err := read(projectCtx, testConsoleOwner, testUsersProject); !errors.Is(err, ErrPermissionDenied) {
 		t.Errorf("a request for another project: err = %v, want ErrPermissionDenied", err)
 	}

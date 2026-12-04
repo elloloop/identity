@@ -2173,7 +2173,7 @@ func testConfig() *config.Config {
 		PasskeyRPName:                   "Test",
 		PasskeyOrigin:                   "http://localhost:9002",
 		PasskeyChallengeExpirySeconds:   300,
-		QRLoginBaseURL:                  "http://localhost:9002",
+		AppBaseURL:                      "http://localhost:9002",
 		QRLoginExpirySeconds:            300,
 		TOTPIssuer:                      "Test",
 		PasswordResetExpirySeconds:      3600,

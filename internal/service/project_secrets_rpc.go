@@ -69,6 +69,12 @@ func (s *ControlPlaneAdminService) AdminListProjectSecrets(ctx context.Context, 
 // the project's canonical id, which every later step uses in place of the id
 // as the caller sent it.
 func (s *ProjectConsoleService) admitProjectCall(ctx context.Context, call ConsoleCall, change bool) (context.Context, consoleCaller, string, error) {
+	// A change's session check reads the console session through the auth
+	// service, so without it no change can be told to have a second factor:
+	// every change call is unimplemented, never let through.
+	if change && s.nonHumanIdentities == nil {
+		return nil, consoleCaller{}, "", ErrUnimplemented
+	}
 	var (
 		caller consoleCaller
 		err    error
@@ -93,9 +99,10 @@ func (s *ProjectConsoleService) admitProjectCall(ctx context.Context, call Conso
 	return audit.ContextWithActor(projectCtx, call.CallerID), caller, admitted.project.ID, nil
 }
 
-// requireSecretSession holds a change to a project's secrets to a recent
-// sign-in and to a console session the server still holds that proved a
-// second factor (consoleSession reads it).
+// requireSecretSession holds a change to a project's secrets, or to where its
+// emailed links point (requireLinkBaseAuthority), to a recent sign-in and to
+// a console session the server still holds that proved a second factor
+// (consoleSession reads it).
 func (s *ProjectConsoleService) requireSecretSession(ctx context.Context, call ConsoleCall, caller consoleCaller) error {
 	if !signedInWithin(s.nowFunc(), call.SignIn.AuthTimeSec, caller.settings.reauthenticationMaxAge()) {
 		return ErrConsoleReauthenticationRequired
@@ -116,9 +123,7 @@ func (s *ProjectConsoleService) requireSecretSession(ctx context.Context, call C
 // SetProjectSecret sets the call's project's secret called name, or clears it
 // when value is empty (ProjectSecrets.Set). The value is never returned.
 func (s *ProjectConsoleService) SetProjectSecret(ctx context.Context, call ConsoleCall, name, value string) (ProjectSecretStatus, error) {
-	// The session check reads the console session through the auth service,
-	// so without it no change can be told to have a second factor.
-	if s.secrets == nil || s.nonHumanIdentities == nil {
+	if s.secrets == nil {
 		return ProjectSecretStatus{}, ErrUnimplemented
 	}
 	ctx, caller, projectID, err := s.admitProjectCall(ctx, call, true)

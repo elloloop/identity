@@ -246,7 +246,6 @@ func StartServerWith(t *testing.T, mutate func(*config.Config), decorate func(*a
 		PasskeyRPName:                 "Identity E2E",
 		PasskeyOrigin:                 "http://localhost",
 		PasskeyChallengeExpirySeconds: 300,
-		QRLoginBaseURL:                "http://localhost",
 		QRLoginExpirySeconds:          300,
 		TOTPIssuer:                    "Identity E2E",
 		AllowedOrigins:                "http://localhost",

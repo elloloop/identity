@@ -47,6 +47,12 @@ const adoptionStepBranding = "host_default_sources.branding"
 // providers' settings share it: they are one area, adopted together.
 const adoptionStepOAuth = "host_default_sources_oauth"
 
+// adoptionStepSAMLIDP is the step of the SAML signing key's source.
+const adoptionStepSAMLIDP = "host_default_sources_saml_idp"
+
+// adoptionStepLinks is the record that the adoption of the links finished.
+const adoptionStepLinks = "host_default_sources.links"
+
 // adoptionCutoffSuffix names, after a setting's AdoptionStep, the record of
 // when that setting's adoption first began.
 const adoptionCutoffSuffix = "_cutoff"
@@ -116,6 +122,15 @@ type HostDefaults struct {
 	// value in that policy section other than the compiled default
 	// (HostConfiguresPolicy).
 	LoginPolicy, Sessions, Lifetimes, Cooldowns bool
+	// SAMLIDP: the host serves SAML and has a signing key of its own
+	// (GATEWAY_SAML_IDP_ENABLED and its key and certificate).
+	SAMLIDP bool
+	// Links: the host has an address for its projects' emailed links and QR
+	// codes to point at (GATEWAY_APP_BASE_URL, GATEWAY_EMAIL_LINK_BASE_URL,
+	// GATEWAY_TENANT_INVITATION_PAGE_URL, GATEWAY_TENANT_MEMBERS_PAGE_URL),
+	// which every project's links were built on before they became the
+	// project's own.
+	Links bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.

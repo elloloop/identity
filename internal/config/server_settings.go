@@ -117,15 +117,11 @@ var publicServerSettings = []string{
 	"GATEWAY_TOTP_ISSUER",
 	"GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY",
 
-	// Given out by the server: URLs in emails, QR codes, redirects and SAML
-	// metadata.
+	// Given out by the server: URLs in emails, QR codes and redirects.
 	"GATEWAY_APP_BASE_URL",
 	"GATEWAY_EMAIL_LINK_BASE_URL",
 	"GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
-	"GATEWAY_QR_LOGIN_BASE_URL",
-	"GATEWAY_SAML_ENTITY_ID",
-	"GATEWAY_SAML_SLO_URL",
-	"GATEWAY_SAML_SSO_URL",
+
 	"GATEWAY_TENANT_INVITATION_PAGE_URL",
 	"GATEWAY_TENANT_MEMBERS_PAGE_URL",
 

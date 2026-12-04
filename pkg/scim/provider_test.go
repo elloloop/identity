@@ -175,7 +175,7 @@ func do(t *testing.T, h http.Handler, method, path, body string) *httptest.Respo
 }
 
 func TestProvider_UserLifecycle(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 
 	// Create
 	rec := do(t, h, http.MethodPost, "/scim/v2/Users", `{
@@ -258,7 +258,7 @@ func TestProvider_UserLifecycle(t *testing.T) {
 }
 
 func TestProvider_DuplicateUserNameConflict(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 	body := `{"schemas":["` + SchemaUser + `"],"userName":"dup@example.com","active":true}`
 	if rec := do(t, h, http.MethodPost, "/scim/v2/Users", body); rec.Code != http.StatusCreated {
 		t.Fatalf("first create = %d", rec.Code)
@@ -270,7 +270,7 @@ func TestProvider_DuplicateUserNameConflict(t *testing.T) {
 }
 
 func TestProvider_CreateRequiresUserName(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 	rec := do(t, h, http.MethodPost, "/scim/v2/Users", `{"schemas":["`+SchemaUser+`"],"active":true}`)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("create without userName = %d, want 400", rec.Code)
@@ -289,7 +289,7 @@ func TestProvider_ReplaceRejectsEmptyUserName(t *testing.T) {
 	} {
 		st := newMemStore()
 		u, _ := st.CreateUser(context.Background(), User{UserName: "keep@example.com", Email: "keep@example.com", Active: true})
-		h := NewProvider(st).Handler()
+		h := NewProvider(st).Handler(DefaultBasePath)
 		rec := do(t, h, http.MethodPut, "/scim/v2/Users/"+u.ID, body)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("PUT %s = %d, want 400 (resp=%s)", body, rec.Code, rec.Body.String())
@@ -309,7 +309,7 @@ func TestProvider_ReplaceRejectsEmptyUserName(t *testing.T) {
 func TestProvider_PatchUnsupportedAttributeRejected(t *testing.T) {
 	st := newMemStore()
 	u, _ := st.CreateUser(context.Background(), User{UserName: "x@example.com", Email: "x@example.com", Active: true})
-	h := NewProvider(st).Handler()
+	h := NewProvider(st).Handler(DefaultBasePath)
 	// An attribute this server does not model is still rejected cleanly (400),
 	// not silently ignored.
 	rec := do(t, h, http.MethodPatch, "/scim/v2/Users/"+u.ID, `{
@@ -327,7 +327,7 @@ func TestProvider_PatchAttributes(t *testing.T) {
 		UserName: "p@example.com", Email: "p@example.com",
 		GivenName: "Pat", FamilyName: "Old", ExternalID: "okta-p", Active: true,
 	})
-	h := NewProvider(st).Handler()
+	h := NewProvider(st).Handler(DefaultBasePath)
 
 	// PATCH replace of email, name (given+family), externalId, and active in
 	// one request — the Entra-style profile sync.
@@ -378,7 +378,7 @@ func TestProvider_PatchUserNameConflict(t *testing.T) {
 	ctx := context.Background()
 	a, _ := st.CreateUser(ctx, User{UserName: "a@example.com", Email: "a@example.com", Active: true})
 	_, _ = st.CreateUser(ctx, User{UserName: "b@example.com", Email: "b@example.com", Active: true})
-	h := NewProvider(st).Handler()
+	h := NewProvider(st).Handler(DefaultBasePath)
 	// PATCH that renames a onto b's userName must be a 409 conflict.
 	rec := do(t, h, http.MethodPatch, "/scim/v2/Users/"+a.ID, `{
 		"schemas":["`+SchemaPatchOp+`"],
@@ -406,7 +406,7 @@ func (changedStore) PatchUser(context.Context, string, UserPatch) (User, error) 
 func TestProvider_ChangedResourceIsAConflictWithoutUniquenessType(t *testing.T) {
 	st := changedStore{newMemStore()}
 	u, _ := st.CreateUser(context.Background(), User{UserName: "a@example.com", Email: "a@example.com", Active: true})
-	h := NewProvider(st).Handler()
+	h := NewProvider(st).Handler(DefaultBasePath)
 	for name, rec := range map[string]*httptest.ResponseRecorder{
 		"PUT": do(t, h, http.MethodPut, "/scim/v2/Users/"+u.ID,
 			`{"schemas":["`+SchemaUser+`"],"userName":"a@example.com","active":false}`),
@@ -427,7 +427,7 @@ func TestProvider_ChangedResourceIsAConflictWithoutUniquenessType(t *testing.T) 
 }
 
 func TestProvider_Discovery(t *testing.T) {
-	h := NewProvider(newMemStore()).Handler()
+	h := NewProvider(newMemStore()).Handler(DefaultBasePath)
 	for _, path := range []string{
 		"/scim/v2/ServiceProviderConfig",
 		"/scim/v2/Schemas",
@@ -465,5 +465,33 @@ func mustJSON(t *testing.T, rec *httptest.ResponseRecorder, dst any) {
 	t.Helper()
 	if err := json.Unmarshal(rec.Body.Bytes(), dst); err != nil {
 		t.Fatalf("decode body %q: %v", rec.Body.String(), err)
+	}
+}
+
+// A surface mounted under another base path routes there, refuses the
+// default path, and writes its own base into every location it returns, so a
+// client following one stays on the surface it called.
+func TestProvider_MountedUnderBasePath(t *testing.T) {
+	const base = "/scim/v2/projects/proj_acme"
+	h := NewProvider(newMemStore()).Handler(base)
+
+	if rec := do(t, h, http.MethodGet, "/scim/v2/Users", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("default path status = %d, want 404", rec.Code)
+	}
+	rec := do(t, h, http.MethodPost, base+"/Users", `{"schemas":["`+SchemaUser+`"],"userName":"alice@example.com","active":true}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	var created Resource
+	mustJSON(t, rec, &created)
+	if want := base + "/Users/" + created.ID; created.Meta == nil || created.Meta.Location != want {
+		t.Fatalf("location = %+v, want %q", created.Meta, want)
+	}
+	if rec := do(t, h, http.MethodGet, base+"/Users/"+created.ID, ""); rec.Code != http.StatusOK {
+		t.Fatalf("get status = %d", rec.Code)
+	}
+	rec = do(t, h, http.MethodGet, base+"/ServiceProviderConfig", "")
+	if !strings.Contains(rec.Body.String(), `"location":"`+base+`/ServiceProviderConfig"`) {
+		t.Fatalf("service provider config location: %s", rec.Body.String())
 	}
 }

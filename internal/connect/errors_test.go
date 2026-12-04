@@ -421,6 +421,30 @@ func TestToConnectErrorManagedAccountReset(t *testing.T) {
 	}
 }
 
+// The project registrations' refusals and the refusals beside them in the
+// mapping keep their codes: an integration the server does not serve is
+// FAILED_PRECONDITION and a project at its limit RESOURCE_EXHAUSTED, as an
+// OIDC client limit is; a decided hosted request is NOT_FOUND; a refused
+// delegated grant and a refused anonymous refresh are PERMISSION_DENIED; a
+// merge that raced another change is ABORTED, so it can be retried.
+func TestToConnectErrorRegistrationsAndNeighbours(t *testing.T) {
+	for err, want := range map[error]connect.Code{
+		service.ErrWebhooksDisabled:                         connect.CodeFailedPrecondition,
+		service.ErrSCIMDisabled:                             connect.CodeFailedPrecondition,
+		service.ErrOwnerIntegrationDisabled:                 connect.CodeFailedPrecondition,
+		service.ErrWebhookSubscriptionLimit:                 connect.CodeResourceExhausted,
+		service.ErrOIDCClientLimit:                          connect.CodeResourceExhausted,
+		service.ErrOIDCGrant:                                connect.CodeNotFound,
+		service.ErrNonHumanIdentityDelegationGrant:          connect.CodePermissionDenied,
+		service.ErrAnonymousRefreshDisabled:                 connect.CodePermissionDenied,
+		fmt.Errorf("wrapped: %w", service.ErrMergeConflict): connect.CodeAborted,
+	} {
+		if got := toConnectError(err).Code(); got != want {
+			t.Errorf("%v: code = %v, want %v", err, got, want)
+		}
+	}
+}
+
 // A managed standing that could not be read is retryable: UNAVAILABLE, not
 // the FAILED_PRECONDITION an account that is not active gets.
 func TestToConnectErrorManagedStandingUnread(t *testing.T) {
@@ -430,5 +454,48 @@ func TestToConnectErrorManagedStandingUnread(t *testing.T) {
 	}
 	if got := connect.CodeOf(toConnectError(fmt.Errorf("%w: suspended", service.ErrAccountNotActive))); got != connect.CodeFailedPrecondition {
 		t.Fatalf("not active = %v, want FailedPrecondition", got)
+	}
+}
+
+// Every sentinel in sentinelCodes reaches its own entry, wrapped or not: no
+// sentinel is listed twice, so none is shadowed by an earlier entry, and each
+// maps to the entry's code (or the code the entry's builder gives).
+func TestSentinelCodes_EachSentinelReachesItsEntry(t *testing.T) {
+	seen := map[error]int{}
+	for i, entry := range sentinelCodes {
+		want := entry.code
+		if entry.build != nil {
+			want = connect.CodeOf(entry.build(entry.errs[0]))
+		}
+		for _, sentinel := range entry.errs {
+			if first, dup := seen[sentinel]; dup {
+				t.Errorf("%v is in entries %d and %d", sentinel, first, i)
+			}
+			seen[sentinel] = i
+			for _, err := range []error{sentinel, fmt.Errorf("wrapped: %w", sentinel)} {
+				if got := connect.CodeOf(toConnectError(err)); got != want {
+					t.Errorf("toConnectError(%v) = %v, want %v (entry %d)", err, got, want, i)
+				}
+			}
+		}
+	}
+}
+
+// The resource-server and webhook refusals, a SAML key rotation inside a
+// running overlap, and a project with no link base map to the codes their RPC
+// documentation names.
+func TestToConnectErrorProjectRecordsAndLinks(t *testing.T) {
+	for err, want := range map[error]connect.Code{
+		service.ErrResourceServersUnmanaged:        connect.CodeFailedPrecondition,
+		service.ErrResourceServerLimit:             connect.CodeResourceExhausted,
+		service.ErrWebhookSubscriptionLimit:        connect.CodeResourceExhausted,
+		service.ErrSAMLKeyOverlapRunning:           connect.CodeFailedPrecondition,
+		service.ErrLinkBaseUnavailable:             connect.CodeFailedPrecondition,
+		service.ErrNonHumanIdentityDelegationGrant: connect.CodePermissionDenied,
+		service.ErrOIDCGrant:                       connect.CodeNotFound,
+	} {
+		if got := connect.CodeOf(toConnectError(err)); got != want {
+			t.Errorf("toConnectError(%v) = %v, want %v", err, got, want)
+		}
 	}
 }

@@ -36,7 +36,7 @@ func bootDeps(t *testing.T, cfg *config.Config) Deps {
 	cfg.PasskeyRPName = "Identity Test"
 	cfg.PasskeyOrigin = "http://localhost:9002"
 	cfg.PasskeyChallengeExpirySeconds = 300
-	cfg.QRLoginBaseURL = "http://localhost:9002"
+	cfg.AppBaseURL = "http://localhost:9002"
 	cfg.QRLoginExpirySeconds = 300
 	cfg.TOTPIssuer = "Identity Test"
 

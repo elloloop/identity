@@ -93,7 +93,7 @@ func delegationConfig(t *testing.T) *config.Config {
 		JWTExpirySeconds: 900, RefreshExpirySeconds: 604800,
 		LoginMaxFailedAttempts: 5, LoginLockoutSeconds: 900, LoginChallengeExpirySeconds: 300,
 		PasskeyRPID: "localhost", PasskeyRPName: "Test", PasskeyOrigin: "http://localhost:9002", PasskeyChallengeExpirySeconds: 300,
-		QRLoginBaseURL: "http://localhost:9002", QRLoginExpirySeconds: 300, TOTPIssuer: "Test", PasswordResetExpirySeconds: 3600,
+		AppBaseURL: "http://localhost:9002", QRLoginExpirySeconds: 300, TOTPIssuer: "Test", PasswordResetExpirySeconds: 3600,
 		NonHumanIdentitiesEnabled: true, JWTIssuer: delegationIssuer, RevocationMode: config.RevocationModeSession,
 		AgeGateEnabled: true, AgeGateChildMaxAge: 12, AgeGateAdultAge: 18,
 		NonHumanIdentityDelegationEnabled:                 true,
@@ -111,6 +111,17 @@ func resourceCredentials(secret string) string {
 	return `[{"id":"api","project_id":"` + delegationProject + `","resource":"` + delegationResource + `","secret_sha256":"` + hex.EncodeToString(digest[:]) + `"}]`
 }
 
+// delegationResources is the resource servers cfg declares, as a server
+// without a control plane serves them to its default project.
+func delegationResources(t *testing.T, cfg *config.Config) service.ResourceServers {
+	t.Helper()
+	credentials, err := cfg.NonHumanIdentityDelegationCredentials()
+	require.NoError(t, err)
+	resources, err := service.NewSingleProjectResourceServers(delegationProject, credentials)
+	require.NoError(t, err)
+	return resources
+}
+
 func newDelegation(t *testing.T) *delegation {
 	t.Helper()
 	cfg := delegationConfig(t)
@@ -122,7 +133,7 @@ func newDelegation(t *testing.T) *delegation {
 		audit.NewLogger(events, delegationProject, zap.NewNop()),
 		[]byte("01234567890123456789012345678901"), []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 		nil, nil, zap.NewNop(), nil)
-	svc, err := service.NewNonHumanIdentityDelegationService(auth, root)
+	svc, err := service.NewNonHumanIdentityDelegationService(auth, root, delegationResources(t, cfg))
 	require.NoError(t, err)
 	d := &delegation{
 		svc: svc, auth: auth, store: root.WithProject(delegationProject), events: events,
@@ -217,27 +228,25 @@ func TestNewNonHumanIdentityDelegationService_RefusesWhatItCannotServe(t *testin
 	d := newDelegation(t)
 	root := memory.New()
 
-	_, err := service.NewNonHumanIdentityDelegationService(nil, root)
+	resources := delegationResources(t, delegationConfig(t))
+	_, err := service.NewNonHumanIdentityDelegationService(nil, root, resources)
 	assert.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationDisabled)
 
 	off := delegationConfig(t)
 	off.NonHumanIdentityDelegationEnabled = false
 	offAuth := service.NewAuthService(root, off, nil, nil, audit.NewLogger(nil, "", zap.NewNop()), nil, []byte(strings.Repeat("p", 32)), nil, nil, zap.NewNop())
-	_, err = service.NewNonHumanIdentityDelegationService(offAuth, root)
+	_, err = service.NewNonHumanIdentityDelegationService(offAuth, root, resources)
 	assert.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationDisabled)
 
-	_, err = service.NewNonHumanIdentityDelegationService(d.auth, service.StubRepository{})
+	_, err = service.NewNonHumanIdentityDelegationService(d.auth, service.StubRepository{}, resources)
 	assert.ErrorContains(t, err, "durable repository")
 
 	unsigned := service.NewAuthService(root, delegationConfig(t), nil, nil, audit.NewLogger(nil, "", zap.NewNop()), nil, []byte(strings.Repeat("p", 32)), nil, nil, zap.NewNop())
-	_, err = service.NewNonHumanIdentityDelegationService(unsigned, root)
+	_, err = service.NewNonHumanIdentityDelegationService(unsigned, root, resources)
 	assert.ErrorContains(t, err, "signer")
 
-	broken := delegationConfig(t)
-	broken.NonHumanIdentityDelegationResourceCredentialsJSON = "[]"
-	brokenAuth := service.NewAuthService(root, broken, nil, nil, audit.NewLogger(nil, "", zap.NewNop()), nil, []byte(strings.Repeat("p", 32)), nil, nil, zap.NewNop())
-	_, err = service.NewNonHumanIdentityDelegationService(brokenAuth, root)
-	assert.Error(t, err, "a resource credential set that does not validate")
+	_, err = service.NewNonHumanIdentityDelegationService(d.auth, root, nil)
+	assert.ErrorContains(t, err, "resource servers")
 }
 
 // A resource server proves itself with the secret the project configured for
@@ -364,6 +373,65 @@ func TestDelegationGetConsent_RefusesAChangedClient(t *testing.T) {
 
 	_, err = d.svc.GetConsent(d.ctx, human, request.ID, 0)
 	assert.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant)
+}
+
+// A scope added to the client's resource reaches an identity only through a
+// new consent. The grants approved before it stay signed in and keep exactly
+// their scopes: their tokens, refreshed or not, never carry the new one, and
+// a refresh that asks for it is refused. A request still pending is shown
+// for consent as it was asked. Removing the scope again revokes every grant.
+func TestDelegation_AddedScopeReachesTheIdentityOnlyThroughConsent(t *testing.T) {
+	const added = "files.write"
+	d := newDelegation(t)
+	_, tokens, human := d.redeemed(t)
+	pending := d.start(t)
+
+	wider := d.client.Clone().Registration
+	wider.Resources[0].Scopes = []string{delegationScope, added}
+	updated, err := d.auth.UpdateOAuthClient(d.ctx, d.admin.ID, service.SessionSignIn{}, d.client.ID, d.client.Revision, &wider)
+	require.NoError(t, err)
+	require.Equal(t, d.client.ConsentRevision, updated.ConsentRevision)
+
+	scopeOf := func(access string) string {
+		t.Helper()
+		active, err := d.svc.Introspect(d.ctx, delegationResource, access)
+		require.NoError(t, err)
+		require.True(t, active.Active)
+		return active.Scope
+	}
+	assert.Equal(t, delegationScope, scopeOf(tokens.AccessToken), "the token issued before the update is still live")
+	_, err = d.svc.Refresh(d.ctx, d.client.ID, delegationResource, tokens.RefreshToken, delegationScope+" "+added)
+	require.ErrorIs(t, err, service.ErrNonHumanIdentityDelegationGrant, "a refresh cannot widen the grant")
+	rotated, err := d.svc.Refresh(d.ctx, d.client.ID, delegationResource, tokens.RefreshToken, "")
+	require.NoError(t, err)
+	assert.Equal(t, delegationScope, scopeOf(rotated.AccessToken), "a refreshed token carries only the approved scope")
+
+	consent, err := d.svc.GetConsent(d.ctx, human, pending.ID, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []string{delegationScope}, consent.Request.Scopes)
+
+	request, err := d.svc.Start(d.ctx, service.NonHumanIdentityDelegationStart{
+		ClientID: d.client.ID, RedirectURI: delegationRedirect, Resource: delegationResource,
+		Scopes: []string{delegationScope, added}, Challenge: challenge(pkceVerifier), State: delegationState,
+	})
+	require.NoError(t, err)
+	redirect, err := d.svc.Decide(d.ctx, human, request.ID, request.Revision, true, d.identity.ID)
+	require.NoError(t, err)
+	target, err := url.Parse(redirect)
+	require.NoError(t, err)
+	wide, err := d.svc.Redeem(d.ctx, d.client.ID, delegationRedirect, delegationResource, target.Query().Get("code"), pkceVerifier)
+	require.NoError(t, err)
+	assert.Equal(t, delegationScope+" "+added, scopeOf(wide.AccessToken), "the new scope comes with the consent that approved it")
+
+	narrower := updated.Clone().Registration
+	narrower.Resources[0].Scopes = []string{delegationScope}
+	_, err = d.auth.UpdateOAuthClient(d.ctx, d.admin.ID, service.SessionSignIn{}, d.client.ID, updated.Revision, &narrower)
+	require.NoError(t, err)
+	for _, access := range []string{rotated.AccessToken, wide.AccessToken} {
+		active, err := d.svc.Introspect(d.ctx, delegationResource, access)
+		require.NoError(t, err)
+		assert.False(t, active.Active, "removing a scope revokes every grant of the client")
+	}
 }
 
 // Approving sends the client back its code and state; denying sends it an

@@ -22,17 +22,23 @@ import (
 // SSO (HTTP-POST/Redirect) and SLO binding handlers are a later slice.
 // Publishing those Location URLs now would point an importing SP at routes
 // that return 404. The endpoints are added here once their handlers exist
-// (the issuer already carries the configured ssoURL/sloURL for that slice).
+// (the Identity already carries the SSOURL/SLOURL for that slice).
 //
 // Every dynamic value is XML-escaped via escape; attribute values are never
 // emitted with fmt %q (see escape's documentation for why).
-func (i *RSAIssuer) Metadata() ([]byte, error) {
+func (i *RSAIssuer) Metadata(id Identity) ([]byte, error) {
+	if err := id.validate(); err != nil {
+		return nil, err
+	}
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
-	fmt.Fprintf(&b, `<md:EntityDescriptor xmlns:md="%s" entityID="%s">`, escape(nsMetadata), escape(i.entityID))
+	fmt.Fprintf(&b, `<md:EntityDescriptor xmlns:md="%s" entityID="%s">`, escape(nsMetadata), escape(id.EntityID))
 	fmt.Fprintf(&b, `<md:IDPSSODescriptor WantAuthnRequestsSigned="false" protocolSupportEnumeration="%s">`, escape(nsProtocol))
-	// Signing certificate.
-	fmt.Fprintf(&b, `<md:KeyDescriptor use="signing"><ds:KeyInfo xmlns:ds="%s"><ds:X509Data><ds:X509Certificate>%s</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>`, escape(nsDSig), i.certBase64())
+	// Signing certificates: the one assertions are signed with, then any a
+	// rotation is still publishing.
+	for _, cert := range i.publishedCertsBase64() {
+		fmt.Fprintf(&b, `<md:KeyDescriptor use="signing"><ds:KeyInfo xmlns:ds="%s"><ds:X509Data><ds:X509Certificate>%s</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>`, escape(nsDSig), cert)
+	}
 	fmt.Fprintf(&b, `<md:NameIDFormat>%s</md:NameIDFormat>`, escape(nameIDFormatEmail))
 	b.WriteString(`</md:IDPSSODescriptor></md:EntityDescriptor>`)
 	return []byte(b.String()), nil
@@ -41,7 +47,10 @@ func (i *RSAIssuer) Metadata() ([]byte, error) {
 // Issue implements AssertionIssuer. It builds an enveloped-signature SAML
 // assertion (signed with RSA-SHA256 over a SHA-256 digest) wrapped in a
 // SAML Response addressed to the SP's ACS URL.
-func (i *RSAIssuer) Issue(_ context.Context, sp ServiceProvider, subject Subject, req AuthnRequestInfo) (Response, error) {
+func (i *RSAIssuer) Issue(_ context.Context, id Identity, sp ServiceProvider, subject Subject, req AuthnRequestInfo) (Response, error) {
+	if err := id.validate(); err != nil {
+		return Response{}, err
+	}
 	if strings.TrimSpace(sp.EntityID) == "" || strings.TrimSpace(sp.ACSURL) == "" {
 		return Response{}, fmt.Errorf("%w: SP EntityID and ACSURL are required", ErrUnknownServiceProvider)
 	}
@@ -79,6 +88,7 @@ func (i *RSAIssuer) Issue(_ context.Context, sp ServiceProvider, subject Subject
 
 	assertion := i.buildAssertion(assertionParams{
 		id:           assertionID,
+		issuer:       id.EntityID,
 		issueInstant: issued,
 		notOnOrAfter: notOnOrAfter,
 		audience:     audience,
@@ -94,12 +104,13 @@ func (i *RSAIssuer) Issue(_ context.Context, sp ServiceProvider, subject Subject
 		return Response{}, err
 	}
 
-	respXML := i.buildResponse(responseID, issued, acs, req.ID, signed)
+	respXML := i.buildResponse(responseID, id.EntityID, issued, acs, req.ID, signed)
 	return Response{XML: []byte(respXML), ACSURL: acs, RelayState: req.RelayState}, nil
 }
 
 type assertionParams struct {
 	id           string
+	issuer       string
 	issueInstant time.Time
 	notOnOrAfter time.Time
 	audience     string
@@ -129,7 +140,7 @@ func (i *RSAIssuer) buildAssertion(p assertionParams) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<saml:Assertion xmlns:saml="%s" ID="%s" IssueInstant="%s" Version="2.0">`,
 		escape(nsAssertion), escape(p.id), escape(samlTime(p.issueInstant)))
-	fmt.Fprintf(&b, `<saml:Issuer>%s</saml:Issuer>`, escape(i.entityID))
+	fmt.Fprintf(&b, `<saml:Issuer>%s</saml:Issuer>`, escape(p.issuer))
 	// Subject.
 	b.WriteString(`<saml:Subject>`)
 	fmt.Fprintf(&b, `<saml:NameID Format="%s">%s</saml:NameID>`, escape(p.nameIDFormat), escape(p.nameID))
@@ -194,12 +205,12 @@ func (i *RSAIssuer) signAssertion(assertionID, assertion string) (string, error)
 	return assertion[:insertAt] + signature + assertion[insertAt:], nil
 }
 
-func (i *RSAIssuer) buildResponse(responseID string, issued time.Time, acs, inResponseTo, signedAssertion string) string {
+func (i *RSAIssuer) buildResponse(responseID, issuer string, issued time.Time, acs, inResponseTo, signedAssertion string) string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
 	fmt.Fprintf(&b, `<samlp:Response xmlns:samlp="%s" xmlns:saml="%s" ID="%s" Version="2.0" IssueInstant="%s" Destination="%s" InResponseTo="%s">`,
 		escape(nsProtocol), escape(nsAssertion), escape(responseID), escape(samlTime(issued)), escape(acs), escape(inResponseTo))
-	fmt.Fprintf(&b, `<saml:Issuer>%s</saml:Issuer>`, escape(i.entityID))
+	fmt.Fprintf(&b, `<saml:Issuer>%s</saml:Issuer>`, escape(issuer))
 	fmt.Fprintf(&b, `<samlp:Status><samlp:StatusCode Value="%s"/></samlp:Status>`, escape(statusSuccess))
 	b.WriteString(signedAssertion)
 	b.WriteString(`</samlp:Response>`)

@@ -57,6 +57,16 @@ var allowedGatewayTokens = map[string]string{
 	"GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES_BY_PRODUCT": "removed; migrate to per-project config_json native_audiences (docs/UPGRADE.md)",
 	"GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES_BY_PRODUCT":  "removed; migrate to per-project config_json native_audiences (docs/UPGRADE.md)",
 
+	// Removed in v6.2: the server-wide SAML entityID and endpoints, replaced by
+	// each project's own, derived from its origin; docs/UPGRADE.md names them
+	// so operators know what to delete.
+	"GATEWAY_SAML_ENTITY_ID": "removed in v6.2; derived per project from its origin (docs/UPGRADE.md)",
+	"GATEWAY_SAML_SSO_URL":   "removed in v6.2; derived per project from its origin (docs/UPGRADE.md)",
+	"GATEWAY_SAML_SLO_URL":   "removed in v6.2; derived per project from its origin (docs/UPGRADE.md)",
+	// Removed in v6.2: the QR login address follows the project's app base
+	// (links.app_base_url); documented in docs/UPGRADE.md as a variable to delete.
+	"GATEWAY_QR_LOGIN_BASE_URL": "removed in v6.2; the QR login address follows the project's app base (docs/UPGRADE.md)",
+
 	// Removed in v4.0 (client-assurance layer, ADR-0012): the inline-CAPTCHA
 	// env surface, renamed to GATEWAY_ASSURANCE_*; the upgrade guide's
 	// rename table names the old vars so operators know what to replace.

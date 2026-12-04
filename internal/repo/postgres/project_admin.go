@@ -75,6 +75,7 @@ func (s *ProjectStore) ActiveProjectByID(ctx context.Context, projectID string) 
 		Sessions:       cfg.Sessions,
 		Lifetimes:      cfg.Lifetimes,
 		Cooldowns:      cfg.Cooldowns,
+		Links:          cfg.Links,
 	}, nil
 }
 

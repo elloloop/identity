@@ -190,6 +190,10 @@ const (
 	IdentityService_AdminCreateProjectCredential_FullMethodName              = "/identity.v1.IdentityService/AdminCreateProjectCredential"
 	IdentityService_AdminRevokeProjectCredential_FullMethodName              = "/identity.v1.IdentityService/AdminRevokeProjectCredential"
 	IdentityService_AdminAddProjectAuthDomain_FullMethodName                 = "/identity.v1.IdentityService/AdminAddProjectAuthDomain"
+	IdentityService_AdminClaimNativeProduct_FullMethodName                   = "/identity.v1.IdentityService/AdminClaimNativeProduct"
+	IdentityService_AdminReleaseNativeProduct_FullMethodName                 = "/identity.v1.IdentityService/AdminReleaseNativeProduct"
+	IdentityService_AdminListNativeProducts_FullMethodName                   = "/identity.v1.IdentityService/AdminListNativeProducts"
+	IdentityService_AdminRotateProjectSAMLKey_FullMethodName                 = "/identity.v1.IdentityService/AdminRotateProjectSAMLKey"
 	IdentityService_AddProjectAuthDomain_FullMethodName                      = "/identity.v1.IdentityService/AddProjectAuthDomain"
 	IdentityService_VerifyProjectAuthDomain_FullMethodName                   = "/identity.v1.IdentityService/VerifyProjectAuthDomain"
 	IdentityService_ListProjectAuthDomains_FullMethodName                    = "/identity.v1.IdentityService/ListProjectAuthDomains"
@@ -282,6 +286,28 @@ const (
 	IdentityService_AdminListProjectSecrets_FullMethodName                   = "/identity.v1.IdentityService/AdminListProjectSecrets"
 	IdentityService_SetProjectSecret_FullMethodName                          = "/identity.v1.IdentityService/SetProjectSecret"
 	IdentityService_ListProjectSecrets_FullMethodName                        = "/identity.v1.IdentityService/ListProjectSecrets"
+	IdentityService_AdminCreateWebhookSubscription_FullMethodName            = "/identity.v1.IdentityService/AdminCreateWebhookSubscription"
+	IdentityService_AdminListWebhookSubscriptions_FullMethodName             = "/identity.v1.IdentityService/AdminListWebhookSubscriptions"
+	IdentityService_AdminDeleteWebhookSubscription_FullMethodName            = "/identity.v1.IdentityService/AdminDeleteWebhookSubscription"
+	IdentityService_AdminRotateWebhookSubscriptionSecret_FullMethodName      = "/identity.v1.IdentityService/AdminRotateWebhookSubscriptionSecret"
+	IdentityService_CreateProjectWebhookSubscription_FullMethodName          = "/identity.v1.IdentityService/CreateProjectWebhookSubscription"
+	IdentityService_ListProjectWebhookSubscriptions_FullMethodName           = "/identity.v1.IdentityService/ListProjectWebhookSubscriptions"
+	IdentityService_DeleteProjectWebhookSubscription_FullMethodName          = "/identity.v1.IdentityService/DeleteProjectWebhookSubscription"
+	IdentityService_RotateProjectWebhookSubscriptionSecret_FullMethodName    = "/identity.v1.IdentityService/RotateProjectWebhookSubscriptionSecret"
+	IdentityService_AdminRotateProjectSCIMToken_FullMethodName               = "/identity.v1.IdentityService/AdminRotateProjectSCIMToken"
+	IdentityService_AdminRevokeProjectSCIMToken_FullMethodName               = "/identity.v1.IdentityService/AdminRevokeProjectSCIMToken"
+	IdentityService_AdminGetProjectSCIMToken_FullMethodName                  = "/identity.v1.IdentityService/AdminGetProjectSCIMToken"
+	IdentityService_RotateProjectSCIMToken_FullMethodName                    = "/identity.v1.IdentityService/RotateProjectSCIMToken"
+	IdentityService_RevokeProjectSCIMToken_FullMethodName                    = "/identity.v1.IdentityService/RevokeProjectSCIMToken"
+	IdentityService_GetProjectSCIMToken_FullMethodName                       = "/identity.v1.IdentityService/GetProjectSCIMToken"
+	IdentityService_AdminRegisterResourceServer_FullMethodName               = "/identity.v1.IdentityService/AdminRegisterResourceServer"
+	IdentityService_AdminListResourceServers_FullMethodName                  = "/identity.v1.IdentityService/AdminListResourceServers"
+	IdentityService_AdminDeleteResourceServer_FullMethodName                 = "/identity.v1.IdentityService/AdminDeleteResourceServer"
+	IdentityService_AdminRotateResourceServerSecret_FullMethodName           = "/identity.v1.IdentityService/AdminRotateResourceServerSecret"
+	IdentityService_RegisterProjectResourceServer_FullMethodName             = "/identity.v1.IdentityService/RegisterProjectResourceServer"
+	IdentityService_ListProjectResourceServers_FullMethodName                = "/identity.v1.IdentityService/ListProjectResourceServers"
+	IdentityService_DeleteProjectResourceServer_FullMethodName               = "/identity.v1.IdentityService/DeleteProjectResourceServer"
+	IdentityService_RotateProjectResourceServerSecret_FullMethodName         = "/identity.v1.IdentityService/RotateProjectResourceServerSecret"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
@@ -958,6 +984,31 @@ type IdentityServiceClient interface {
 	// AdminRevokeProjectCredentialRequest describes.
 	AdminRevokeProjectCredential(ctx context.Context, in *AdminRevokeProjectCredentialRequest, opts ...grpc.CallOption) (*AdminRevokeProjectCredentialResponse, error)
 	AdminAddProjectAuthDomain(ctx context.Context, in *AdminAddProjectAuthDomainRequest, opts ...grpc.CallOption) (*AdminAddProjectAuthDomainResponse, error)
+	// Claims a product selector for a project: a native client that sends the
+	// selector as the product of NativeOAuthLogin then signs in to that project.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
+	AdminClaimNativeProduct(ctx context.Context, in *AdminClaimNativeProductRequest, opts ...grpc.CallOption) (*AdminClaimNativeProductResponse, error)
+	// Releases a product selector the project holds, so native clients sending
+	// it route by project id again. NOT_FOUND when the project does not hold it.
+	AdminReleaseNativeProduct(ctx context.Context, in *AdminReleaseNativeProductRequest, opts ...grpc.CallOption) (*AdminReleaseNativeProductResponse, error)
+	// Lists the product selectors a project holds.
+	AdminListNativeProducts(ctx context.Context, in *AdminListNativeProductsRequest, opts ...grpc.CallOption) (*AdminListNativeProductsResponse, error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(ctx context.Context, in *AdminRotateProjectSAMLKeyRequest, opts ...grpc.CallOption) (*AdminRotateProjectSAMLKeyResponse, error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -1634,6 +1685,99 @@ type IdentityServiceClient interface {
 	// UNIMPLEMENTED unless the console is served.
 	SetProjectSecret(ctx context.Context, in *SetProjectSecretRequest, opts ...grpc.CallOption) (*SetProjectSecretResponse, error)
 	ListProjectSecrets(ctx context.Context, in *ListProjectSecretsRequest, opts ...grpc.CallOption) (*ListProjectSecretsResponse, error)
+	// ── A project's webhook subscriptions and SCIM token (ADR-0027) ──
+	//
+	// Each project has its own webhook subscriptions and its own SCIM token;
+	// nothing is shared with another project or the host. A project's events
+	// reach only its own subscriptions, each delivery signed (the
+	// X-Identity-Signature header, HMAC-SHA256 of the body) with the
+	// subscription's own secret. A SCIM token provisions only its own
+	// project. Secrets and tokens are generated by the server and returned
+	// only by the call that creates or rotates them; the server keeps a
+	// signing secret sealed with GATEWAY_PROJECT_SECRETS_KEY and a SCIM token
+	// as its SHA-256 digest. Every change is audited without the secret.
+	//
+	// The Admin* calls are operator-only, like the other Admin* calls: the
+	// admin secret, or a platform admin's access token, never a
+	// tenant_operator credential (PERMISSION_DENIED). The other calls are the
+	// console's, for an owner or admin of the project, and a change needs a
+	// sign-in within console.reauthentication_max_age_seconds in a live session
+	// of the caller's (FAILED_PRECONDITION `reauthentication_required`) that
+	// proved a second factor (FAILED_PRECONDITION `second_factor_required`), as
+	// setting a project secret does; UNIMPLEMENTED unless
+	// the console is served. NOT_FOUND for an unknown or suspended project or
+	// subscription. FAILED_PRECONDITION when the server does not deliver
+	// webhooks (GATEWAY_WEBHOOKS_ENABLED) or serve SCIM (GATEWAY_SCIM_ENABLED),
+	// or, for a subscription, when GATEWAY_PROJECT_SECRETS_KEY is not set.
+	//
+	// AdminCreateWebhookSubscription registers an endpoint. INVALID_ARGUMENT
+	// for a URL that is not https, has credentials or a fragment, or whose
+	// host does not resolve to a public address (the outbound address guard,
+	// which every delivery's connection is checked against again), and for an
+	// unknown event type; RESOURCE_EXHAUSTED past 16 subscriptions.
+	AdminCreateWebhookSubscription(ctx context.Context, in *AdminCreateWebhookSubscriptionRequest, opts ...grpc.CallOption) (*AdminCreateWebhookSubscriptionResponse, error)
+	AdminListWebhookSubscriptions(ctx context.Context, in *AdminListWebhookSubscriptionsRequest, opts ...grpc.CallOption) (*AdminListWebhookSubscriptionsResponse, error)
+	// AdminDeleteWebhookSubscription removes an endpoint; deliveries still
+	// pending for it are dropped.
+	AdminDeleteWebhookSubscription(ctx context.Context, in *AdminDeleteWebhookSubscriptionRequest, opts ...grpc.CallOption) (*AdminDeleteWebhookSubscriptionResponse, error)
+	// AdminRotateWebhookSubscriptionSecret gives an endpoint a new signing
+	// secret; the next delivery, retries included, is signed with it.
+	AdminRotateWebhookSubscriptionSecret(ctx context.Context, in *AdminRotateWebhookSubscriptionSecretRequest, opts ...grpc.CallOption) (*AdminRotateWebhookSubscriptionSecretResponse, error)
+	CreateProjectWebhookSubscription(ctx context.Context, in *CreateProjectWebhookSubscriptionRequest, opts ...grpc.CallOption) (*CreateProjectWebhookSubscriptionResponse, error)
+	ListProjectWebhookSubscriptions(ctx context.Context, in *ListProjectWebhookSubscriptionsRequest, opts ...grpc.CallOption) (*ListProjectWebhookSubscriptionsResponse, error)
+	DeleteProjectWebhookSubscription(ctx context.Context, in *DeleteProjectWebhookSubscriptionRequest, opts ...grpc.CallOption) (*DeleteProjectWebhookSubscriptionResponse, error)
+	RotateProjectWebhookSubscriptionSecret(ctx context.Context, in *RotateProjectWebhookSubscriptionSecretRequest, opts ...grpc.CallOption) (*RotateProjectWebhookSubscriptionSecretResponse, error)
+	// AdminRotateProjectSCIMToken issues the project a new SCIM token and ends
+	// the one it had. Its identity provider presents it as a bearer token at
+	// /scim/v2/ on a host of the project, or at /scim/v2/projects/{project_id}/.
+	AdminRotateProjectSCIMToken(ctx context.Context, in *AdminRotateProjectSCIMTokenRequest, opts ...grpc.CallOption) (*AdminRotateProjectSCIMTokenResponse, error)
+	// AdminRevokeProjectSCIMToken removes it; NOT_FOUND when there is none.
+	AdminRevokeProjectSCIMToken(ctx context.Context, in *AdminRevokeProjectSCIMTokenRequest, opts ...grpc.CallOption) (*AdminRevokeProjectSCIMTokenResponse, error)
+	AdminGetProjectSCIMToken(ctx context.Context, in *AdminGetProjectSCIMTokenRequest, opts ...grpc.CallOption) (*AdminGetProjectSCIMTokenResponse, error)
+	RotateProjectSCIMToken(ctx context.Context, in *RotateProjectSCIMTokenRequest, opts ...grpc.CallOption) (*RotateProjectSCIMTokenResponse, error)
+	RevokeProjectSCIMToken(ctx context.Context, in *RevokeProjectSCIMTokenRequest, opts ...grpc.CallOption) (*RevokeProjectSCIMTokenResponse, error)
+	GetProjectSCIMToken(ctx context.Context, in *GetProjectSCIMTokenRequest, opts ...grpc.CallOption) (*GetProjectSCIMTokenResponse, error)
+	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+	//
+	// A resource server is an API that accepts the access tokens a project's
+	// non-human identities are delegated, and authenticates to the
+	// introspection endpoint with a credential id and secret. Each one belongs
+	// to one project, under a resource (the audience its tokens name) unique in
+	// that project. The server generates the credential id and the secret and
+	// returns the secret once, from the call that registers or rotates it; it
+	// keeps only the secret's SHA-256 digest. A credential of one project never
+	// authenticates for another. Every change is audited without the secret.
+	//
+	// On a server without a control plane (SQLite, memory) these calls answer
+	// FAILED_PRECONDITION and the default project's resource servers are
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+	// do on a server that does not serve delegated OAuth
+	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+	//
+	// The Admin* calls are the operator's: the admin secret or a platform
+	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// for an unknown project or resource server; INVALID_ARGUMENT for a
+	// resource that is not an https URL with a host and no user info or
+	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+	// a resource server for; RESOURCE_EXHAUSTED for a project that already has
+	// 64.
+	AdminRegisterResourceServer(ctx context.Context, in *AdminRegisterResourceServerRequest, opts ...grpc.CallOption) (*AdminRegisterResourceServerResponse, error)
+	AdminListResourceServers(ctx context.Context, in *AdminListResourceServersRequest, opts ...grpc.CallOption) (*AdminListResourceServersResponse, error)
+	AdminDeleteResourceServer(ctx context.Context, in *AdminDeleteResourceServerRequest, opts ...grpc.CallOption) (*AdminDeleteResourceServerResponse, error)
+	AdminRotateResourceServerSecret(ctx context.Context, in *AdminRotateResourceServerSecretRequest, opts ...grpc.CallOption) (*AdminRotateResourceServerSecretResponse, error)
+	// The console's calls are an owner's or admin's of the project, refused as
+	// GetProjectSettings is for a project the caller is not a member of.
+	// Listing asks nothing more. A change also needs a sign-in within
+	// console.reauthentication_max_age_seconds in the caller's own live
+	// session, which proved a second factor (FAILED_PRECONDITION
+	// `reauthentication_required` or `second_factor_required`, as
+	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+	RegisterProjectResourceServer(ctx context.Context, in *RegisterProjectResourceServerRequest, opts ...grpc.CallOption) (*RegisterProjectResourceServerResponse, error)
+	ListProjectResourceServers(ctx context.Context, in *ListProjectResourceServersRequest, opts ...grpc.CallOption) (*ListProjectResourceServersResponse, error)
+	DeleteProjectResourceServer(ctx context.Context, in *DeleteProjectResourceServerRequest, opts ...grpc.CallOption) (*DeleteProjectResourceServerResponse, error)
+	RotateProjectResourceServerSecret(ctx context.Context, in *RotateProjectResourceServerSecretRequest, opts ...grpc.CallOption) (*RotateProjectResourceServerSecretResponse, error)
 }
 
 type identityServiceClient struct {
@@ -3354,6 +3498,46 @@ func (c *identityServiceClient) AdminAddProjectAuthDomain(ctx context.Context, i
 	return out, nil
 }
 
+func (c *identityServiceClient) AdminClaimNativeProduct(ctx context.Context, in *AdminClaimNativeProductRequest, opts ...grpc.CallOption) (*AdminClaimNativeProductResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminClaimNativeProductResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminClaimNativeProduct_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminReleaseNativeProduct(ctx context.Context, in *AdminReleaseNativeProductRequest, opts ...grpc.CallOption) (*AdminReleaseNativeProductResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminReleaseNativeProductResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminReleaseNativeProduct_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListNativeProducts(ctx context.Context, in *AdminListNativeProductsRequest, opts ...grpc.CallOption) (*AdminListNativeProductsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListNativeProductsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListNativeProducts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRotateProjectSAMLKey(ctx context.Context, in *AdminRotateProjectSAMLKeyRequest, opts ...grpc.CallOption) (*AdminRotateProjectSAMLKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRotateProjectSAMLKeyResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRotateProjectSAMLKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *identityServiceClient) AddProjectAuthDomain(ctx context.Context, in *AddProjectAuthDomainRequest, opts ...grpc.CallOption) (*AddProjectAuthDomainResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AddProjectAuthDomainResponse)
@@ -4274,6 +4458,226 @@ func (c *identityServiceClient) ListProjectSecrets(ctx context.Context, in *List
 	return out, nil
 }
 
+func (c *identityServiceClient) AdminCreateWebhookSubscription(ctx context.Context, in *AdminCreateWebhookSubscriptionRequest, opts ...grpc.CallOption) (*AdminCreateWebhookSubscriptionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminCreateWebhookSubscriptionResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminCreateWebhookSubscription_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListWebhookSubscriptions(ctx context.Context, in *AdminListWebhookSubscriptionsRequest, opts ...grpc.CallOption) (*AdminListWebhookSubscriptionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListWebhookSubscriptionsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListWebhookSubscriptions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminDeleteWebhookSubscription(ctx context.Context, in *AdminDeleteWebhookSubscriptionRequest, opts ...grpc.CallOption) (*AdminDeleteWebhookSubscriptionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminDeleteWebhookSubscriptionResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminDeleteWebhookSubscription_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRotateWebhookSubscriptionSecret(ctx context.Context, in *AdminRotateWebhookSubscriptionSecretRequest, opts ...grpc.CallOption) (*AdminRotateWebhookSubscriptionSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRotateWebhookSubscriptionSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRotateWebhookSubscriptionSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) CreateProjectWebhookSubscription(ctx context.Context, in *CreateProjectWebhookSubscriptionRequest, opts ...grpc.CallOption) (*CreateProjectWebhookSubscriptionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateProjectWebhookSubscriptionResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CreateProjectWebhookSubscription_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListProjectWebhookSubscriptions(ctx context.Context, in *ListProjectWebhookSubscriptionsRequest, opts ...grpc.CallOption) (*ListProjectWebhookSubscriptionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListProjectWebhookSubscriptionsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProjectWebhookSubscriptions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) DeleteProjectWebhookSubscription(ctx context.Context, in *DeleteProjectWebhookSubscriptionRequest, opts ...grpc.CallOption) (*DeleteProjectWebhookSubscriptionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteProjectWebhookSubscriptionResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DeleteProjectWebhookSubscription_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RotateProjectWebhookSubscriptionSecret(ctx context.Context, in *RotateProjectWebhookSubscriptionSecretRequest, opts ...grpc.CallOption) (*RotateProjectWebhookSubscriptionSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RotateProjectWebhookSubscriptionSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RotateProjectWebhookSubscriptionSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRotateProjectSCIMToken(ctx context.Context, in *AdminRotateProjectSCIMTokenRequest, opts ...grpc.CallOption) (*AdminRotateProjectSCIMTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRotateProjectSCIMTokenResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRotateProjectSCIMToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRevokeProjectSCIMToken(ctx context.Context, in *AdminRevokeProjectSCIMTokenRequest, opts ...grpc.CallOption) (*AdminRevokeProjectSCIMTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRevokeProjectSCIMTokenResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRevokeProjectSCIMToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminGetProjectSCIMToken(ctx context.Context, in *AdminGetProjectSCIMTokenRequest, opts ...grpc.CallOption) (*AdminGetProjectSCIMTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminGetProjectSCIMTokenResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminGetProjectSCIMToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RotateProjectSCIMToken(ctx context.Context, in *RotateProjectSCIMTokenRequest, opts ...grpc.CallOption) (*RotateProjectSCIMTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RotateProjectSCIMTokenResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RotateProjectSCIMToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RevokeProjectSCIMToken(ctx context.Context, in *RevokeProjectSCIMTokenRequest, opts ...grpc.CallOption) (*RevokeProjectSCIMTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeProjectSCIMTokenResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RevokeProjectSCIMToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetProjectSCIMToken(ctx context.Context, in *GetProjectSCIMTokenRequest, opts ...grpc.CallOption) (*GetProjectSCIMTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetProjectSCIMTokenResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetProjectSCIMToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRegisterResourceServer(ctx context.Context, in *AdminRegisterResourceServerRequest, opts ...grpc.CallOption) (*AdminRegisterResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRegisterResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRegisterResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListResourceServers(ctx context.Context, in *AdminListResourceServersRequest, opts ...grpc.CallOption) (*AdminListResourceServersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListResourceServersResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListResourceServers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminDeleteResourceServer(ctx context.Context, in *AdminDeleteResourceServerRequest, opts ...grpc.CallOption) (*AdminDeleteResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminDeleteResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminDeleteResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminRotateResourceServerSecret(ctx context.Context, in *AdminRotateResourceServerSecretRequest, opts ...grpc.CallOption) (*AdminRotateResourceServerSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRotateResourceServerSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRotateResourceServerSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RegisterProjectResourceServer(ctx context.Context, in *RegisterProjectResourceServerRequest, opts ...grpc.CallOption) (*RegisterProjectResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegisterProjectResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RegisterProjectResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListProjectResourceServers(ctx context.Context, in *ListProjectResourceServersRequest, opts ...grpc.CallOption) (*ListProjectResourceServersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListProjectResourceServersResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProjectResourceServers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) DeleteProjectResourceServer(ctx context.Context, in *DeleteProjectResourceServerRequest, opts ...grpc.CallOption) (*DeleteProjectResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteProjectResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DeleteProjectResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RotateProjectResourceServerSecret(ctx context.Context, in *RotateProjectResourceServerSecretRequest, opts ...grpc.CallOption) (*RotateProjectResourceServerSecretResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RotateProjectResourceServerSecretResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RotateProjectResourceServerSecret_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IdentityServiceServer is the server API for IdentityService service.
 // All implementations must embed UnimplementedIdentityServiceServer
 // for forward compatibility.
@@ -4948,6 +5352,31 @@ type IdentityServiceServer interface {
 	// AdminRevokeProjectCredentialRequest describes.
 	AdminRevokeProjectCredential(context.Context, *AdminRevokeProjectCredentialRequest) (*AdminRevokeProjectCredentialResponse, error)
 	AdminAddProjectAuthDomain(context.Context, *AdminAddProjectAuthDomainRequest) (*AdminAddProjectAuthDomainResponse, error)
+	// Claims a product selector for a project: a native client that sends the
+	// selector as the product of NativeOAuthLogin then signs in to that project.
+	// Operator-only; no project setting claims a selector. NOT_FOUND for an
+	// unknown project (checked first); INVALID_ARGUMENT for a selector of the
+	// wrong shape or one that is another project's id in any case;
+	// ALREADY_EXISTS when another project holds it. Idempotent for the project
+	// that already holds it, and then it changes and records nothing.
+	// PERMISSION_DENIED for a tenant_operator credential, whose authority is a
+	// tenant's.
+	AdminClaimNativeProduct(context.Context, *AdminClaimNativeProductRequest) (*AdminClaimNativeProductResponse, error)
+	// Releases a product selector the project holds, so native clients sending
+	// it route by project id again. NOT_FOUND when the project does not hold it.
+	AdminReleaseNativeProduct(context.Context, *AdminReleaseNativeProductRequest) (*AdminReleaseNativeProductResponse, error)
+	// Lists the product selectors a project holds.
+	AdminListNativeProducts(context.Context, *AdminListNativeProductsRequest) (*AdminListNativeProductsResponse, error)
+	// Generates a project's own SAML signing key, replacing the one it has (the
+	// first call makes its first), and publishes the replaced key's certificate
+	// for the overlap the request names. Operator-only: the admin secret or a
+	// platform admin, never a tenant_operator credential. The project signs
+	// with it when saml_idp.key_source is project; the key is never returned.
+	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
+	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
+	// INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an
+	// unknown project. Audited as project_saml_key_rotated.
+	AdminRotateProjectSAMLKey(context.Context, *AdminRotateProjectSAMLKeyRequest) (*AdminRotateProjectSAMLKeyResponse, error)
 	// Customer-owned custom auth-domains: a project registers a serving
 	// hostname, proves ownership via a DNS TXT challenge, then it resolves.
 	// An unverified custom domain does NOT resolve requests.
@@ -5624,6 +6053,99 @@ type IdentityServiceServer interface {
 	// UNIMPLEMENTED unless the console is served.
 	SetProjectSecret(context.Context, *SetProjectSecretRequest) (*SetProjectSecretResponse, error)
 	ListProjectSecrets(context.Context, *ListProjectSecretsRequest) (*ListProjectSecretsResponse, error)
+	// ── A project's webhook subscriptions and SCIM token (ADR-0027) ──
+	//
+	// Each project has its own webhook subscriptions and its own SCIM token;
+	// nothing is shared with another project or the host. A project's events
+	// reach only its own subscriptions, each delivery signed (the
+	// X-Identity-Signature header, HMAC-SHA256 of the body) with the
+	// subscription's own secret. A SCIM token provisions only its own
+	// project. Secrets and tokens are generated by the server and returned
+	// only by the call that creates or rotates them; the server keeps a
+	// signing secret sealed with GATEWAY_PROJECT_SECRETS_KEY and a SCIM token
+	// as its SHA-256 digest. Every change is audited without the secret.
+	//
+	// The Admin* calls are operator-only, like the other Admin* calls: the
+	// admin secret, or a platform admin's access token, never a
+	// tenant_operator credential (PERMISSION_DENIED). The other calls are the
+	// console's, for an owner or admin of the project, and a change needs a
+	// sign-in within console.reauthentication_max_age_seconds in a live session
+	// of the caller's (FAILED_PRECONDITION `reauthentication_required`) that
+	// proved a second factor (FAILED_PRECONDITION `second_factor_required`), as
+	// setting a project secret does; UNIMPLEMENTED unless
+	// the console is served. NOT_FOUND for an unknown or suspended project or
+	// subscription. FAILED_PRECONDITION when the server does not deliver
+	// webhooks (GATEWAY_WEBHOOKS_ENABLED) or serve SCIM (GATEWAY_SCIM_ENABLED),
+	// or, for a subscription, when GATEWAY_PROJECT_SECRETS_KEY is not set.
+	//
+	// AdminCreateWebhookSubscription registers an endpoint. INVALID_ARGUMENT
+	// for a URL that is not https, has credentials or a fragment, or whose
+	// host does not resolve to a public address (the outbound address guard,
+	// which every delivery's connection is checked against again), and for an
+	// unknown event type; RESOURCE_EXHAUSTED past 16 subscriptions.
+	AdminCreateWebhookSubscription(context.Context, *AdminCreateWebhookSubscriptionRequest) (*AdminCreateWebhookSubscriptionResponse, error)
+	AdminListWebhookSubscriptions(context.Context, *AdminListWebhookSubscriptionsRequest) (*AdminListWebhookSubscriptionsResponse, error)
+	// AdminDeleteWebhookSubscription removes an endpoint; deliveries still
+	// pending for it are dropped.
+	AdminDeleteWebhookSubscription(context.Context, *AdminDeleteWebhookSubscriptionRequest) (*AdminDeleteWebhookSubscriptionResponse, error)
+	// AdminRotateWebhookSubscriptionSecret gives an endpoint a new signing
+	// secret; the next delivery, retries included, is signed with it.
+	AdminRotateWebhookSubscriptionSecret(context.Context, *AdminRotateWebhookSubscriptionSecretRequest) (*AdminRotateWebhookSubscriptionSecretResponse, error)
+	CreateProjectWebhookSubscription(context.Context, *CreateProjectWebhookSubscriptionRequest) (*CreateProjectWebhookSubscriptionResponse, error)
+	ListProjectWebhookSubscriptions(context.Context, *ListProjectWebhookSubscriptionsRequest) (*ListProjectWebhookSubscriptionsResponse, error)
+	DeleteProjectWebhookSubscription(context.Context, *DeleteProjectWebhookSubscriptionRequest) (*DeleteProjectWebhookSubscriptionResponse, error)
+	RotateProjectWebhookSubscriptionSecret(context.Context, *RotateProjectWebhookSubscriptionSecretRequest) (*RotateProjectWebhookSubscriptionSecretResponse, error)
+	// AdminRotateProjectSCIMToken issues the project a new SCIM token and ends
+	// the one it had. Its identity provider presents it as a bearer token at
+	// /scim/v2/ on a host of the project, or at /scim/v2/projects/{project_id}/.
+	AdminRotateProjectSCIMToken(context.Context, *AdminRotateProjectSCIMTokenRequest) (*AdminRotateProjectSCIMTokenResponse, error)
+	// AdminRevokeProjectSCIMToken removes it; NOT_FOUND when there is none.
+	AdminRevokeProjectSCIMToken(context.Context, *AdminRevokeProjectSCIMTokenRequest) (*AdminRevokeProjectSCIMTokenResponse, error)
+	AdminGetProjectSCIMToken(context.Context, *AdminGetProjectSCIMTokenRequest) (*AdminGetProjectSCIMTokenResponse, error)
+	RotateProjectSCIMToken(context.Context, *RotateProjectSCIMTokenRequest) (*RotateProjectSCIMTokenResponse, error)
+	RevokeProjectSCIMToken(context.Context, *RevokeProjectSCIMTokenRequest) (*RevokeProjectSCIMTokenResponse, error)
+	GetProjectSCIMToken(context.Context, *GetProjectSCIMTokenRequest) (*GetProjectSCIMTokenResponse, error)
+	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
+	//
+	// A resource server is an API that accepts the access tokens a project's
+	// non-human identities are delegated, and authenticates to the
+	// introspection endpoint with a credential id and secret. Each one belongs
+	// to one project, under a resource (the audience its tokens name) unique in
+	// that project. The server generates the credential id and the secret and
+	// returns the secret once, from the call that registers or rotates it; it
+	// keeps only the secret's SHA-256 digest. A credential of one project never
+	// authenticates for another. Every change is audited without the secret.
+	//
+	// On a server without a control plane (SQLite, memory) these calls answer
+	// FAILED_PRECONDITION and the default project's resource servers are
+	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
+	// do on a server that does not serve delegated OAuth
+	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
+	//
+	// The Admin* calls are the operator's: the admin secret or a platform
+	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// for an unknown project or resource server; INVALID_ARGUMENT for a
+	// resource that is not an https URL with a host and no user info or
+	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
+	// a resource server for; RESOURCE_EXHAUSTED for a project that already has
+	// 64.
+	AdminRegisterResourceServer(context.Context, *AdminRegisterResourceServerRequest) (*AdminRegisterResourceServerResponse, error)
+	AdminListResourceServers(context.Context, *AdminListResourceServersRequest) (*AdminListResourceServersResponse, error)
+	AdminDeleteResourceServer(context.Context, *AdminDeleteResourceServerRequest) (*AdminDeleteResourceServerResponse, error)
+	AdminRotateResourceServerSecret(context.Context, *AdminRotateResourceServerSecretRequest) (*AdminRotateResourceServerSecretResponse, error)
+	// The console's calls are an owner's or admin's of the project, refused as
+	// GetProjectSettings is for a project the caller is not a member of.
+	// Listing asks nothing more. A change also needs a sign-in within
+	// console.reauthentication_max_age_seconds in the caller's own live
+	// session, which proved a second factor (FAILED_PRECONDITION
+	// `reauthentication_required` or `second_factor_required`, as
+	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
+	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
+	RegisterProjectResourceServer(context.Context, *RegisterProjectResourceServerRequest) (*RegisterProjectResourceServerResponse, error)
+	ListProjectResourceServers(context.Context, *ListProjectResourceServersRequest) (*ListProjectResourceServersResponse, error)
+	DeleteProjectResourceServer(context.Context, *DeleteProjectResourceServerRequest) (*DeleteProjectResourceServerResponse, error)
+	RotateProjectResourceServerSecret(context.Context, *RotateProjectResourceServerSecretRequest) (*RotateProjectResourceServerSecretResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
 }
 
@@ -6147,6 +6669,18 @@ func (UnimplementedIdentityServiceServer) AdminRevokeProjectCredential(context.C
 func (UnimplementedIdentityServiceServer) AdminAddProjectAuthDomain(context.Context, *AdminAddProjectAuthDomainRequest) (*AdminAddProjectAuthDomainResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminAddProjectAuthDomain not implemented")
 }
+func (UnimplementedIdentityServiceServer) AdminClaimNativeProduct(context.Context, *AdminClaimNativeProductRequest) (*AdminClaimNativeProductResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminClaimNativeProduct not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminReleaseNativeProduct(context.Context, *AdminReleaseNativeProductRequest) (*AdminReleaseNativeProductResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminReleaseNativeProduct not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListNativeProducts(context.Context, *AdminListNativeProductsRequest) (*AdminListNativeProductsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListNativeProducts not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRotateProjectSAMLKey(context.Context, *AdminRotateProjectSAMLKeyRequest) (*AdminRotateProjectSAMLKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRotateProjectSAMLKey not implemented")
+}
 func (UnimplementedIdentityServiceServer) AddProjectAuthDomain(context.Context, *AddProjectAuthDomainRequest) (*AddProjectAuthDomainResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AddProjectAuthDomain not implemented")
 }
@@ -6422,6 +6956,72 @@ func (UnimplementedIdentityServiceServer) SetProjectSecret(context.Context, *Set
 }
 func (UnimplementedIdentityServiceServer) ListProjectSecrets(context.Context, *ListProjectSecretsRequest) (*ListProjectSecretsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListProjectSecrets not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminCreateWebhookSubscription(context.Context, *AdminCreateWebhookSubscriptionRequest) (*AdminCreateWebhookSubscriptionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminCreateWebhookSubscription not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListWebhookSubscriptions(context.Context, *AdminListWebhookSubscriptionsRequest) (*AdminListWebhookSubscriptionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListWebhookSubscriptions not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminDeleteWebhookSubscription(context.Context, *AdminDeleteWebhookSubscriptionRequest) (*AdminDeleteWebhookSubscriptionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminDeleteWebhookSubscription not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRotateWebhookSubscriptionSecret(context.Context, *AdminRotateWebhookSubscriptionSecretRequest) (*AdminRotateWebhookSubscriptionSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRotateWebhookSubscriptionSecret not implemented")
+}
+func (UnimplementedIdentityServiceServer) CreateProjectWebhookSubscription(context.Context, *CreateProjectWebhookSubscriptionRequest) (*CreateProjectWebhookSubscriptionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateProjectWebhookSubscription not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProjectWebhookSubscriptions(context.Context, *ListProjectWebhookSubscriptionsRequest) (*ListProjectWebhookSubscriptionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProjectWebhookSubscriptions not implemented")
+}
+func (UnimplementedIdentityServiceServer) DeleteProjectWebhookSubscription(context.Context, *DeleteProjectWebhookSubscriptionRequest) (*DeleteProjectWebhookSubscriptionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteProjectWebhookSubscription not implemented")
+}
+func (UnimplementedIdentityServiceServer) RotateProjectWebhookSubscriptionSecret(context.Context, *RotateProjectWebhookSubscriptionSecretRequest) (*RotateProjectWebhookSubscriptionSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RotateProjectWebhookSubscriptionSecret not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRotateProjectSCIMToken(context.Context, *AdminRotateProjectSCIMTokenRequest) (*AdminRotateProjectSCIMTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRotateProjectSCIMToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRevokeProjectSCIMToken(context.Context, *AdminRevokeProjectSCIMTokenRequest) (*AdminRevokeProjectSCIMTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRevokeProjectSCIMToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminGetProjectSCIMToken(context.Context, *AdminGetProjectSCIMTokenRequest) (*AdminGetProjectSCIMTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminGetProjectSCIMToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) RotateProjectSCIMToken(context.Context, *RotateProjectSCIMTokenRequest) (*RotateProjectSCIMTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RotateProjectSCIMToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) RevokeProjectSCIMToken(context.Context, *RevokeProjectSCIMTokenRequest) (*RevokeProjectSCIMTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeProjectSCIMToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetProjectSCIMToken(context.Context, *GetProjectSCIMTokenRequest) (*GetProjectSCIMTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetProjectSCIMToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRegisterResourceServer(context.Context, *AdminRegisterResourceServerRequest) (*AdminRegisterResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRegisterResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListResourceServers(context.Context, *AdminListResourceServersRequest) (*AdminListResourceServersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListResourceServers not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminDeleteResourceServer(context.Context, *AdminDeleteResourceServerRequest) (*AdminDeleteResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminDeleteResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRotateResourceServerSecret(context.Context, *AdminRotateResourceServerSecretRequest) (*AdminRotateResourceServerSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRotateResourceServerSecret not implemented")
+}
+func (UnimplementedIdentityServiceServer) RegisterProjectResourceServer(context.Context, *RegisterProjectResourceServerRequest) (*RegisterProjectResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterProjectResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProjectResourceServers(context.Context, *ListProjectResourceServersRequest) (*ListProjectResourceServersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProjectResourceServers not implemented")
+}
+func (UnimplementedIdentityServiceServer) DeleteProjectResourceServer(context.Context, *DeleteProjectResourceServerRequest) (*DeleteProjectResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteProjectResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) RotateProjectResourceServerSecret(context.Context, *RotateProjectResourceServerSecretRequest) (*RotateProjectResourceServerSecretResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RotateProjectResourceServerSecret not implemented")
 }
 func (UnimplementedIdentityServiceServer) mustEmbedUnimplementedIdentityServiceServer() {}
 func (UnimplementedIdentityServiceServer) testEmbeddedByValue()                         {}
@@ -9522,6 +10122,78 @@ func _IdentityService_AdminAddProjectAuthDomain_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_AdminClaimNativeProduct_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminClaimNativeProductRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminClaimNativeProduct(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminClaimNativeProduct_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminClaimNativeProduct(ctx, req.(*AdminClaimNativeProductRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminReleaseNativeProduct_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminReleaseNativeProductRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminReleaseNativeProduct(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminReleaseNativeProduct_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminReleaseNativeProduct(ctx, req.(*AdminReleaseNativeProductRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListNativeProducts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListNativeProductsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListNativeProducts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListNativeProducts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListNativeProducts(ctx, req.(*AdminListNativeProductsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRotateProjectSAMLKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRotateProjectSAMLKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRotateProjectSAMLKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRotateProjectSAMLKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRotateProjectSAMLKey(ctx, req.(*AdminRotateProjectSAMLKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IdentityService_AddProjectAuthDomain_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AddProjectAuthDomainRequest)
 	if err := dec(in); err != nil {
@@ -11178,6 +11850,402 @@ func _IdentityService_ListProjectSecrets_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_AdminCreateWebhookSubscription_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminCreateWebhookSubscriptionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminCreateWebhookSubscription(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminCreateWebhookSubscription_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminCreateWebhookSubscription(ctx, req.(*AdminCreateWebhookSubscriptionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListWebhookSubscriptions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListWebhookSubscriptionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListWebhookSubscriptions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListWebhookSubscriptions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListWebhookSubscriptions(ctx, req.(*AdminListWebhookSubscriptionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminDeleteWebhookSubscription_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminDeleteWebhookSubscriptionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminDeleteWebhookSubscription(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminDeleteWebhookSubscription_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminDeleteWebhookSubscription(ctx, req.(*AdminDeleteWebhookSubscriptionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRotateWebhookSubscriptionSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRotateWebhookSubscriptionSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRotateWebhookSubscriptionSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRotateWebhookSubscriptionSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRotateWebhookSubscriptionSecret(ctx, req.(*AdminRotateWebhookSubscriptionSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_CreateProjectWebhookSubscription_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateProjectWebhookSubscriptionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CreateProjectWebhookSubscription(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CreateProjectWebhookSubscription_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CreateProjectWebhookSubscription(ctx, req.(*CreateProjectWebhookSubscriptionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListProjectWebhookSubscriptions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProjectWebhookSubscriptionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProjectWebhookSubscriptions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProjectWebhookSubscriptions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProjectWebhookSubscriptions(ctx, req.(*ListProjectWebhookSubscriptionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_DeleteProjectWebhookSubscription_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteProjectWebhookSubscriptionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).DeleteProjectWebhookSubscription(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_DeleteProjectWebhookSubscription_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).DeleteProjectWebhookSubscription(ctx, req.(*DeleteProjectWebhookSubscriptionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RotateProjectWebhookSubscriptionSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateProjectWebhookSubscriptionSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RotateProjectWebhookSubscriptionSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RotateProjectWebhookSubscriptionSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RotateProjectWebhookSubscriptionSecret(ctx, req.(*RotateProjectWebhookSubscriptionSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRotateProjectSCIMToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRotateProjectSCIMTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRotateProjectSCIMToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRotateProjectSCIMToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRotateProjectSCIMToken(ctx, req.(*AdminRotateProjectSCIMTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRevokeProjectSCIMToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRevokeProjectSCIMTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRevokeProjectSCIMToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRevokeProjectSCIMToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRevokeProjectSCIMToken(ctx, req.(*AdminRevokeProjectSCIMTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminGetProjectSCIMToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminGetProjectSCIMTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminGetProjectSCIMToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminGetProjectSCIMToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminGetProjectSCIMToken(ctx, req.(*AdminGetProjectSCIMTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RotateProjectSCIMToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateProjectSCIMTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RotateProjectSCIMToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RotateProjectSCIMToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RotateProjectSCIMToken(ctx, req.(*RotateProjectSCIMTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RevokeProjectSCIMToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeProjectSCIMTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RevokeProjectSCIMToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RevokeProjectSCIMToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RevokeProjectSCIMToken(ctx, req.(*RevokeProjectSCIMTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GetProjectSCIMToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetProjectSCIMTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetProjectSCIMToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetProjectSCIMToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetProjectSCIMToken(ctx, req.(*GetProjectSCIMTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRegisterResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRegisterResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRegisterResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRegisterResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRegisterResourceServer(ctx, req.(*AdminRegisterResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListResourceServers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListResourceServersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListResourceServers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListResourceServers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListResourceServers(ctx, req.(*AdminListResourceServersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminDeleteResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminDeleteResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminDeleteResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminDeleteResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminDeleteResourceServer(ctx, req.(*AdminDeleteResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminRotateResourceServerSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRotateResourceServerSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRotateResourceServerSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRotateResourceServerSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRotateResourceServerSecret(ctx, req.(*AdminRotateResourceServerSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RegisterProjectResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterProjectResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RegisterProjectResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RegisterProjectResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RegisterProjectResourceServer(ctx, req.(*RegisterProjectResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListProjectResourceServers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProjectResourceServersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProjectResourceServers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProjectResourceServers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProjectResourceServers(ctx, req.(*ListProjectResourceServersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_DeleteProjectResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteProjectResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).DeleteProjectResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_DeleteProjectResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).DeleteProjectResourceServer(ctx, req.(*DeleteProjectResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RotateProjectResourceServerSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateProjectResourceServerSecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RotateProjectResourceServerSecret(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RotateProjectResourceServerSecret_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RotateProjectResourceServerSecret(ctx, req.(*RotateProjectResourceServerSecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IdentityService_ServiceDesc is the grpc.ServiceDesc for IdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -11870,6 +12938,22 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IdentityService_AdminAddProjectAuthDomain_Handler,
 		},
 		{
+			MethodName: "AdminClaimNativeProduct",
+			Handler:    _IdentityService_AdminClaimNativeProduct_Handler,
+		},
+		{
+			MethodName: "AdminReleaseNativeProduct",
+			Handler:    _IdentityService_AdminReleaseNativeProduct_Handler,
+		},
+		{
+			MethodName: "AdminListNativeProducts",
+			Handler:    _IdentityService_AdminListNativeProducts_Handler,
+		},
+		{
+			MethodName: "AdminRotateProjectSAMLKey",
+			Handler:    _IdentityService_AdminRotateProjectSAMLKey_Handler,
+		},
+		{
 			MethodName: "AddProjectAuthDomain",
 			Handler:    _IdentityService_AddProjectAuthDomain_Handler,
 		},
@@ -12236,6 +13320,94 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListProjectSecrets",
 			Handler:    _IdentityService_ListProjectSecrets_Handler,
+		},
+		{
+			MethodName: "AdminCreateWebhookSubscription",
+			Handler:    _IdentityService_AdminCreateWebhookSubscription_Handler,
+		},
+		{
+			MethodName: "AdminListWebhookSubscriptions",
+			Handler:    _IdentityService_AdminListWebhookSubscriptions_Handler,
+		},
+		{
+			MethodName: "AdminDeleteWebhookSubscription",
+			Handler:    _IdentityService_AdminDeleteWebhookSubscription_Handler,
+		},
+		{
+			MethodName: "AdminRotateWebhookSubscriptionSecret",
+			Handler:    _IdentityService_AdminRotateWebhookSubscriptionSecret_Handler,
+		},
+		{
+			MethodName: "CreateProjectWebhookSubscription",
+			Handler:    _IdentityService_CreateProjectWebhookSubscription_Handler,
+		},
+		{
+			MethodName: "ListProjectWebhookSubscriptions",
+			Handler:    _IdentityService_ListProjectWebhookSubscriptions_Handler,
+		},
+		{
+			MethodName: "DeleteProjectWebhookSubscription",
+			Handler:    _IdentityService_DeleteProjectWebhookSubscription_Handler,
+		},
+		{
+			MethodName: "RotateProjectWebhookSubscriptionSecret",
+			Handler:    _IdentityService_RotateProjectWebhookSubscriptionSecret_Handler,
+		},
+		{
+			MethodName: "AdminRotateProjectSCIMToken",
+			Handler:    _IdentityService_AdminRotateProjectSCIMToken_Handler,
+		},
+		{
+			MethodName: "AdminRevokeProjectSCIMToken",
+			Handler:    _IdentityService_AdminRevokeProjectSCIMToken_Handler,
+		},
+		{
+			MethodName: "AdminGetProjectSCIMToken",
+			Handler:    _IdentityService_AdminGetProjectSCIMToken_Handler,
+		},
+		{
+			MethodName: "RotateProjectSCIMToken",
+			Handler:    _IdentityService_RotateProjectSCIMToken_Handler,
+		},
+		{
+			MethodName: "RevokeProjectSCIMToken",
+			Handler:    _IdentityService_RevokeProjectSCIMToken_Handler,
+		},
+		{
+			MethodName: "GetProjectSCIMToken",
+			Handler:    _IdentityService_GetProjectSCIMToken_Handler,
+		},
+		{
+			MethodName: "AdminRegisterResourceServer",
+			Handler:    _IdentityService_AdminRegisterResourceServer_Handler,
+		},
+		{
+			MethodName: "AdminListResourceServers",
+			Handler:    _IdentityService_AdminListResourceServers_Handler,
+		},
+		{
+			MethodName: "AdminDeleteResourceServer",
+			Handler:    _IdentityService_AdminDeleteResourceServer_Handler,
+		},
+		{
+			MethodName: "AdminRotateResourceServerSecret",
+			Handler:    _IdentityService_AdminRotateResourceServerSecret_Handler,
+		},
+		{
+			MethodName: "RegisterProjectResourceServer",
+			Handler:    _IdentityService_RegisterProjectResourceServer_Handler,
+		},
+		{
+			MethodName: "ListProjectResourceServers",
+			Handler:    _IdentityService_ListProjectResourceServers_Handler,
+		},
+		{
+			MethodName: "DeleteProjectResourceServer",
+			Handler:    _IdentityService_DeleteProjectResourceServer_Handler,
+		},
+		{
+			MethodName: "RotateProjectResourceServerSecret",
+			Handler:    _IdentityService_RotateProjectResourceServerSecret_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

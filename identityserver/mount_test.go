@@ -55,7 +55,7 @@ func newTestServerWith(t *testing.T, mutate func(*config.Config), decorate func(
 		PasskeyRPName:                 "MountTest",
 		PasskeyOrigin:                 "http://localhost:9002",
 		PasskeyChallengeExpirySeconds: 300,
-		QRLoginBaseURL:                "http://localhost:9002",
+		AppBaseURL:                    "http://localhost:9002",
 		QRLoginExpirySeconds:          300,
 		TOTPIssuer:                    "MountTest",
 		PasswordResetExpirySeconds:    3600,

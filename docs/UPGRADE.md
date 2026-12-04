@@ -1,5 +1,459 @@
 # Upgrade guide
 
+## Next — v6.2.0: adding a scope to an OAuth client no longer revokes its delegated grants (migration `0098_add_oauth_client_consent_revision`, schema 98; SQLite `0049`; additive; additive field `consent_revision` on `OAuthClient`; **behaviour change for `UpdateOAuthClient`**; `service.OAuthClient` gains `ConsentRevision` and drivers of `service.Repository` must store it (Go API))
+
+Every `UpdateOAuthClient` used to revoke every delegated grant of the
+client, so an administrator adding an optional scope to a registered
+resource signed out every non-human identity using the client. An OAuth
+client now has two revisions:
+
+- `revision` advances on every update, as before, and is still the
+  `expected_revision` an update names.
+- `consent_revision` is the one delegated grants are bound to. It advances,
+  and revokes every grant of the client, on every update **except** one that
+  only adds scopes to `resources[].scopes` of resources already registered,
+  in the same order, and changes nothing else.
+
+Removing or renaming a scope, an update that adds one scope and removes
+another, and any change to the name, redirects, resources, products, grant
+types or `disabled` still advance `consent_revision` and revoke, as does an
+update the server cannot show to be purely additive. An update that changes
+nothing keeps it.
+
+A grant keeps exactly the scopes it was approved for. Its tokens, issued or
+refreshed after a scope is added, never carry the new scope, and a refresh
+that asks for it is refused with `invalid_grant`. The new scope reaches an
+identity only when the client starts a new authorization request for it and
+the owner approves it on the consent page, as for any other request. A
+request still pending when the scope is added is shown for consent as it was
+asked.
+
+### Upgrading
+
+The migration sets every client's `consent_revision` to its `revision`, the
+revision its grants were approved under, so the upgrade revokes no grant.
+It moves the `non_human_identity_delegation_client_update` trigger from
+`revision` to `consent_revision`, and holds an `ACCESS EXCLUSIVE` lock on
+`oauth_clients`, one row per registered client, for the migration's short
+transaction (PostgreSQL `lock_timeout` 10s; on a timeout, `identity migrate
+force 97` and migrate again).
+
+A custom `service.Repository` stores `ConsentRevision` beside `Revision`,
+creates a client with both at 1, and applies an update as
+`(*service.OAuthClient).Updated` computes it, revoking the client's grants
+when `ConsentRevision` changes; the conformance suite checks it.
+
+### Rolling back
+
+The down migration drops `consent_revision` and moves the trigger back to
+`revision`. A grant approved while the client's two revisions differed is
+bound to a revision the earlier release no longer finds, so that release
+refuses it: the identity's owner approves it again.
+
+## Next — v6.2.0: per-project webhook subscriptions and SCIM tokens (migration `0093_add_project_webhooks_and_scim_tokens`, schema 93; additive; `GATEWAY_WEBHOOK_SUBSCRIPTIONS` and `GATEWAY_SCIM_BEARER_TOKEN` become import sources on postgres; fourteen additive RPCs; seven audit events; **behaviour changes for webhooks on a private address and for SCIM at a project other than the default**)
+
+Webhook subscriptions and the SCIM token now belong to one project each,
+under the integration model of [ADR-0027](adr/0027-project-integrations-and-secrets.md).
+A project's events go only to its own subscriptions, each signed with that
+subscription's own secret, and a project's SCIM token provisions that project
+and no other.
+
+### Before you upgrade (postgres)
+
+If `GATEWAY_WEBHOOK_SUBSCRIPTIONS` is set, set `GATEWAY_PROJECT_SECRETS_KEY`
+before the first boot of v6.2.0. The import below stores each subscription's
+signing secret sealed with it, and refuses the boot without it, naming both
+variables; nothing is imported until it is set. The key is also needed to
+create a subscription afterwards. The SCIM token needs no key.
+
+### What changes, by driver
+
+**Postgres** (the driver with a control plane):
+
+- A project's subscriptions and SCIM token are stored in the new tables
+  `project_webhook_subscriptions` and `project_scim_tokens`, under forced
+  row-level security on `app.current_project_id` like the project data
+  tables. They are
+  managed with the operator RPCs `AdminCreateWebhookSubscription`,
+  `AdminListWebhookSubscriptions`, `AdminDeleteWebhookSubscription`,
+  `AdminRotateWebhookSubscriptionSecret`, `AdminRotateProjectSCIMToken`,
+  `AdminRevokeProjectSCIMToken` and `AdminGetProjectSCIMToken` (the operator;
+  a `tenant_operator` key is refused), and the console RPCs
+  `CreateProjectWebhookSubscription`, `ListProjectWebhookSubscriptions`,
+  `DeleteProjectWebhookSubscription`, `RotateProjectWebhookSubscriptionSecret`,
+  `RotateProjectSCIMToken`, `RevokeProjectSCIMToken` and `GetProjectSCIMToken`
+  (owners and admins of the project; a change needs a recent sign-in in a
+  live session that proved a second factor, as `SetProjectSecret` does).
+  The new developer-project setting `console.owner_integrations` (`webhooks`,
+  `scim`; unset allows both) decides which of the two owners may change
+  from the console; a change it leaves out is refused with
+  `FAILED_PRECONDITION` (`owner_action_disabled`). Reading needs neither.
+- A subscription's signing secret and a SCIM token are generated by the
+  server and returned **once**, by the call that creates or rotates them. The
+  signing secret is stored sealed with `GATEWAY_PROJECT_SECRETS_KEY`, which is
+  required to create one; the SCIM token is stored only as a SHA-256 digest.
+  No read returns either.
+- A subscription URL must be `https`, and is checked against the outbound
+  address guard when it is registered and again on every connection, so a
+  name that later resolves to a private address is refused. A host that
+  does not resolve and one the guard blocks get the same `INVALID_ARGUMENT`,
+  so the answer does not tell which internal names exist; the cause is in
+  the server's log (`webhook_endpoint_refused`). A project has at most 16
+  subscriptions.
+- `GATEWAY_WEBHOOK_SUBSCRIPTIONS` and `GATEWAY_SCIM_BEARER_TOKEN` /
+  `GATEWAY_SCIM_PROJECT_ID` are read **only** by the one-time import below.
+  After it, they never serve and are not even parsed, so a stale or malformed
+  value cannot stop the server; the server logs
+  `webhook_subscriptions_environment_ignored` or
+  `scim_token_environment_ignored` at every boot while they are still set.
+  Remove them once the import has run.
+
+**SQLite and memory** (one project, the default):
+
+- `GATEWAY_WEBHOOK_SUBSCRIPTIONS` and `GATEWAY_SCIM_BEARER_TOKEN` stay the
+  configuration, read once at boot as the default project's. An entry or a
+  `GATEWAY_SCIM_PROJECT_ID` that names another project refuses the boot.
+  The RPCs above answer `FAILED_PRECONDITION`.
+- `GATEWAY_SCIM_ENABLED=true` still needs both `GATEWAY_SCIM_BEARER_TOKEN`
+  and `GATEWAY_SCIM_PROJECT_ID`, and the project must be the default.
+  On postgres it no longer does: SCIM can be on with no token in the
+  environment, and a project without a token refuses every SCIM request.
+  The two variables are set together or not at all.
+
+**Every driver:**
+
+- Every webhook delivery connects through the outbound address guard. **A
+  subscription on loopback or a private network** (a local receiver, an
+  internal service) is now refused at delivery. Set
+  `GATEWAY_OUTBOUND_ALLOW_CIDRS` to the narrowest ranges that cover it, for
+  example `127.0.0.1/32` for local development.
+- A delivery is made only to a subscription of the project the event
+  happened in, read afresh at each attempt: a deleted subscription receives
+  nothing more, and a retry after a rotation is signed with the new secret.
+- A delivery that fails before an answer is logged and stored with the
+  endpoint's host and the cause only, never its path or query.
+- A project's audit log records a refused SCIM request
+  (`scim_auth_failed`) at most once a minute; the next entry counts the
+  refusals in between (`refusals_not_recorded`). The `scim_auth_failed` log
+  line is still written for each, and now names the project.
+
+### What happens to existing deployments (postgres)
+
+At the first boot of v6.2.0 a one-time step, recorded in `upgrade_steps`,
+imports the environment:
+
+- Each `GATEWAY_WEBHOOK_SUBSCRIPTIONS` entry goes to the project named by its
+  `project_id`, or to the default project when it names none, which is the
+  project it served before. Its secret is kept, so subscribers verify as
+  before.
+- `GATEWAY_SCIM_BEARER_TOKEN` goes to `GATEWAY_SCIM_PROJECT_ID`, as a digest
+  the identity provider's token still matches. Nothing needs rotating.
+- An entry that cannot be placed refuses the boot with a message naming it:
+  a project that is not active, a missing default project, an `http` URL, or
+  one entry more than the 16 subscriptions a project may have. Subscriptions
+  without `GATEWAY_PROJECT_SECRETS_KEY` refuse it too (see above). Fix the
+  variable and restart; nothing has been imported.
+- Each part is one transaction with its record written last: a crash imports
+  everything or nothing, and a boot after a success imports nothing again,
+  even if the variables have changed since.
+
+**SCIM at a project other than the default.** Before, the bare
+`/scim/v2/...` path served `GATEWAY_SCIM_PROJECT_ID` on any host. It now
+serves the project the request resolves to (by its domain), like every other
+route. An identity provider provisioning a project other than the default
+must use that project's own domain, or
+`https://<main host>/scim/v2/projects/<project id>/`. A deployment whose
+`GATEWAY_SCIM_PROJECT_ID` is the default project changes nothing.
+
+### New audit events
+
+`webhook_subscription_created`, `webhook_subscription_deleted`,
+`webhook_subscription_secret_rotated`, `webhook_subscriptions_imported`,
+`scim_token_rotated`, `scim_token_revoked` and `scim_token_imported`. None
+carries a secret, a token or a digest.
+
+### Rolling back
+
+The down migration drops both tables and the imports' records
+(`webhook_subscriptions_from_environment` and `scim_token_from_environment`
+in `upgrade_steps`), so upgrading again imports the environment afresh.
+**Before upgrading again, remove from `GATEWAY_WEBHOOK_SUBSCRIPTIONS` every
+subscription that was deleted or whose secret was rotated since the first
+upgrade, and unset `GATEWAY_SCIM_BEARER_TOKEN` if the project's token was
+rotated or revoked**: the import brings back whatever the variables still
+hold, old secrets and tokens included. Each import logs what it brought
+back (`webhook_subscriptions_imported` with the subscription ids per
+project, `scim_token_imported` with the project), and audits it.
+
+### Go API
+
+`pkg/events`: the outbox no longer stores subscriptions
+(`OutboxStore.ListActiveSubscriptions` and `MemoryOutbox.AddSubscription` are
+gone). `NewOutboxPublisher` and `WorkerConfig` take an `events.Subscriptions`,
+and `Sender.Deliver` takes the subscription. `pkg/scim`: `Provider.Handler`
+takes the base path it is mounted under (`scim.DefaultBasePath`).
+`identityserver` deps gain `WebhookSubscriptions` and `SCIMTokens` through the
+repository driver.
+
+## Next — v6.2.0: per-project resource servers for delegated non-human identity OAuth (migration `0094_add_project_resource_servers`, schema 94; additive; `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` becomes an import source on postgres; eight additive RPCs; four audit events; a new value `manage_resource_servers` in `console.owner_non_human_identity_actions`)
+
+The resource servers that accept delegated non-human identity access tokens
+and authenticate to the introspection endpoint now belong to one project
+each, under the integration model of
+[ADR-0027](adr/0027-project-integrations-and-secrets.md). A resource server
+is registered under a `resource` (its tokens' audience) unique in its
+project, with a credential id and a secret the server generates and returns
+once; only the secret's SHA-256 digest is kept. A credential of one project
+never authenticates for another. A project may register at most 64. A
+`resource` is at most 2048 bytes of printable characters with no space.
+
+### What changes, by driver
+
+**Postgres** (the driver with a control plane):
+
+- A project's resource servers are rows in the new table
+  `project_resource_servers`, under forced row-level security on
+  `app.current_project_id` like the project data tables, so a connection
+  bound to one project reads and writes only its rows. The operator manages
+  them with
+  `AdminRegisterResourceServer`, `AdminListResourceServers`,
+  `AdminRotateResourceServerSecret` and `AdminDeleteResourceServer` (the admin
+  secret or a platform admin; a `tenant_operator` key is refused), and a
+  project's owners and admins with `RegisterProjectResourceServer`,
+  `ListProjectResourceServers`, `RotateProjectResourceServerSecret` and
+  `DeleteProjectResourceServer`, from a card on the console's non-human
+  identities page. A console change needs a recent sign-in in a live session
+  that proved a second factor, as `SetProjectSecret` does.
+- `manage_resource_servers` is a new value of the developer project's
+  `console.owner_non_human_identity_actions`. **Unset, owners get it, as they
+  get every action but `delete`**. A deployment that lists the actions
+  explicitly does not get it until it is added; one that wants owners kept
+  out of it and leaves the list unset should set the list without it.
+- `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` is read
+  **only** by the one-time import below, and may now be empty with delegation
+  on. After the import it is never read, not even parsed, so a stale or
+  malformed value cannot stop the server; the server logs
+  `resource_servers_environment_ignored` at every boot while it is still set.
+  Remove it once the import has run.
+
+**SQLite and memory** (one project, the default):
+
+- `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` stays the
+  configuration, read once at boot as the default project's resource servers.
+  **An entry whose `project_id` is not the default project, or a `resource`
+  declared twice, now refuses the boot**; before, such an entry was accepted
+  and served the project it named. The RPCs above answer
+  `FAILED_PRECONDITION`.
+- It may be empty with delegation on, in which case no resource is delegated.
+
+### What happens to existing deployments (postgres)
+
+At the first boot of v6.2.0 a one-time step, recorded in `upgrade_steps` as
+`resource_servers_from_environment`, imports the variable:
+
+- Each entry goes to the project its `project_id` names, keeping its `id` and
+  `secret_sha256`, so each resource server keeps authenticating with the
+  secret it holds. Nothing needs rotating.
+- A value that does not parse (it holds at most 64 entries) refuses the
+  boot, naming the variable, as does an entry that cannot be placed, named:
+  a project that is not active, or a `resource` declared twice for one
+  project. Fix the variable and restart; nothing has been imported.
+- The import is one transaction with its record written last: a crash
+  imports everything or nothing, and a boot after a success imports nothing
+  again, even if the variable has changed since.
+
+### New audit events
+
+`resource_server_registered`, `resource_server_deleted`,
+`resource_server_secret_rotated` and `resource_servers_imported`. None
+carries a secret or a digest.
+
+### Rolling back
+
+The down migration drops the table and the import's record
+(`resource_servers_from_environment` in `upgrade_steps`), so upgrading again
+imports the variable afresh. The secrets were only ever kept as digests, so
+put the registrations back in
+`GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON` for the
+release rolled back to. **Before upgrading again, remove from the variable
+every resource server that was deleted or whose secret was rotated since the
+first upgrade**: the import brings back whatever the variable still holds,
+old secrets included. It logs the credential ids it brought back, per
+project (`resource_servers_imported`), and audits them.
+
+### Go API
+
+`service.NewNonHumanIdentityDelegationService` takes a third argument, the
+`service.ResourceServers` it authenticates resource servers against
+(`service.NewSingleProjectResourceServers` on a server without a control
+plane). `identityserver` deps gain `ResourceServers` through the repository
+driver.
+
+## Next — v6.2.0: each project's SAML identity and signing key are its own, and native product routing is the operator's (migrations `0095_add_native_product_claims` and `0096_add_saml_idp_settings_authority`, schema 96; SQLite `0047`; additive; `GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP`; **breaking for a deployment that sets `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` or `GATEWAY_SAML_SLO_URL`: the settings are removed and refuse boot**; **behaviour change: a non-default project serves SAML only on a key source the operator chose**; a `saml_idp` section in `config_json` with `enabled` and `key_source`; four additive RPCs; three audit events; `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` is read once)
+
+Three settings that were one value for the whole server become per project, and
+**one project never serves another's**.
+
+### SAML: the entityID and URLs come from the project's own origin
+
+`GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` and `GATEWAY_SAML_SLO_URL`
+are removed. A server that still sets one refuses to boot, naming the
+replacement, because a removed setting that was ignored would silently change
+the identity a service provider trusts.
+
+- A project's identity is derived from its **primary auth domain**:
+  `https://<domain>/saml/metadata` is its entityID, and `https://<domain>/saml/sso`
+  and `https://<domain>/saml/slo` are its endpoints. The default project, which
+  has no auth domain of its own, uses `GATEWAY_JWT_ISSUER`. The metadata, the
+  assertion's issuer and its destination are all that project's, so a service
+  provider registered against one project never receives an assertion issued
+  as another.
+- `GATEWAY_SAML_IDP_ENABLED` stays the host's switch, and now also needs an
+  HTTPS `GATEWAY_JWT_ISSUER` (without one the boot is refused, naming the
+  setting), since the default project's identity comes from it. It is the whole
+  switch for the default project. Every other project also sets
+  `saml_idp.enabled` to `true`; until it does, its metadata and sign-in answer
+  `404`, and it no longer answers with the default project's identity.
+  The whole `saml_idp` section is the operator's: it is above the owner
+  ceiling, so no `console.owner_editable_settings` can hand it to owners.
+- **Each project signs with its own key.** `saml_idp.key_source` says whose
+  key: `project` (a key generated for that project), `host_default` (the
+  server's `GATEWAY_SAML_SIGNING_KEY` and `GATEWAY_SAML_SIGNING_CERT`, shared by
+  every project on it; the operator assigns it) or `none`, the default, under
+  which the project serves nothing. A project's metadata publishes its own
+  certificate only, never the host's or another project's, and an assertion
+  one project signed does not verify against another's metadata. The default
+  project, the host's own, is on the host's key unless its `key_source`
+  says otherwise, so a deployment that serves SAML for its default project
+  needs no config written.
+- `AdminRotateProjectSAMLKey` (operator: the admin secret or a platform admin;
+  never a `tenant_operator` credential) generates the project's key, and again
+  replaces it. The key is stored sealed with `GATEWAY_PROJECT_SECRETS_KEY`,
+  which it needs, as the secrets `saml_idp.signing_key` and
+  `saml_idp.retiring_certificate`; they appear in the secret lists, are
+  generated and never supplied (`AdminSetProjectSecret` and `SetProjectSecret`
+  refuse them), and no read returns them. `key_source` `project` is refused
+  until the key exists.
+- A rotation has an **overlap**: the new key signs at once, and the
+  certificate of the key it replaced stays in the metadata, signing nothing,
+  for `overlap_seconds` (default 14 days, at most 90) so service providers
+  that have not refreshed the metadata keep trusting what they were sent.
+  Rotating again while an overlap is running is refused;
+  `drop_previous` removes the replaced key from the metadata at once, for a key
+  that must stop being trusted now. The response names the new certificate by
+  its SHA-256 fingerprint; the audit event `project_saml_key_rotated` records
+  the project and fingerprint, never key material.
+
+#### What to do
+
+1. Remove `GATEWAY_SAML_ENTITY_ID`, `GATEWAY_SAML_SSO_URL` and
+   `GATEWAY_SAML_SLO_URL`.
+2. Make sure `GATEWAY_JWT_ISSUER` is the HTTPS origin the default project's
+   service providers already use. If your entityID was a different value,
+   re-register it with each service provider as the new
+   `<origin>/saml/metadata`.
+3. For every other project that serves SAML, give it a primary auth domain,
+   generate its key with `AdminRotateProjectSAMLKey`, and set
+   `saml_idp.enabled` to `true` and `saml_idp.key_source` to `project`
+   (or to `host_default` to keep the server's key).
+
+#### What happens to existing projects
+
+A one-time step recorded in `upgrade_steps` as `host_default_sources_saml_idp`,
+a name of its own so a database that already ran the WhatsApp step still runs
+it, sets `saml_idp.key_source` to `host_default` for a project **only if** the
+host serves SAML (`GATEWAY_SAML_IDP_ENABLED` with its key and certificate) and
+the project already has `saml_idp.enabled` with no source chosen, and writes a
+`project_config_updated` audit event for each project it changes. The
+default project needs nothing, as above. Every other project served the
+default project's identity before this release and has no SAML identity of its
+own to carry forward, so none is recorded for it: until the operator sets it
+up as above it answers `404`. Projects created afterwards start at `none`.
+Like the WhatsApp step, it reaches only projects created before it first
+began, a moment kept in its own row, `host_default_sources_saml_idp_cutoff`
+(each area has its own cutoff), and a project whose stored config does not parse
+is skipped, audited once, and keeps the step pending.
+
+### SAML metadata is rate limited
+
+The public `/saml/metadata` document now has a per-IP budget,
+`GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP` (default 120 requests per window; `0`
+disables it), applied only where `GATEWAY_SAML_IDP_ENABLED` is on. A project's
+own signing key is parsed once and kept until it is rotated, so the document is
+not built from the sealed key on every request.
+
+### SAML settings do not revoke delegated grants (migration `0096_add_saml_idp_settings_authority`)
+
+Rotating a project's SAML signing key rewrites its `saml_idp` section. The
+section joins the settings whose change does not revoke the project's
+delegated non-human identity grants, as delegation admission never reads it
+(Postgres `0096`, SQLite `0047`; both replace the list the previous migration
+wrote with `saml_idp` added).
+
+### Native sign-in: a product selector is a claim only the operator makes
+
+A native client names the `product` it signs in for, and a selector routes the
+sign-in to a project. The routing was `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS`,
+one server-wide map. It is now a claim in the control plane (migration
+`0095_add_native_product_claims`; Postgres only, since only Postgres has a
+control plane), and no project setting can claim one: a project that could
+would receive another product's sign-ins.
+
+- `AdminClaimNativeProduct`, `AdminReleaseNativeProduct` and
+  `AdminListNativeProducts` are the operator's (the admin secret or a platform
+  admin; never a `tenant_operator` credential). A selector is lower-cased
+  and held by one project at a time; a claim of one another project holds
+  answers `ALREADY_EXISTS`. A claim of another project's id is refused, as a
+  native client may send a project's id as its product.
+- An unclaimed selector is still read as a project id, as before. Without a
+  control plane a native login names its project by id.
+- A selector is 1 to 128 letters, digits, `.`, `_` and `-`, starting with a
+  letter or digit, matched without regard to case. A claim is refused when the
+  selector is **another project's id in any case** (a login routes a claimed
+  selector before it reads the product as a project id, so the claim would
+  take that project's sign-ins); a project may claim its own id. A project
+  that does not exist answers `NOT_FOUND` before anything else, including
+  `ALREADY_EXISTS`.
+- New audit events: `native_product_claimed` and `native_product_released`,
+  with the project, the selector and the `source` (`operator` or `upgrade`).
+  Claiming a selector the project already holds changes nothing and writes no
+  event.
+
+#### What happens to an existing deployment
+
+At the first boot of this version, a step recorded in `upgrade_steps` claims
+every pair of `GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` for its project, so the
+deployment routes as it did, and writes a `native_product_claimed` audit event
+(source `upgrade`) for each. A pair whose selector has the wrong shape, or
+whose project does not exist, is logged as `native_product_import_skipped` and
+left out: a login through it did not reach a working project before either.
+**A selector that is the id of another project (in any case), or that another
+project already holds, stops the boot.** Left out, those sign-ins would reach a
+different project after the upgrade than the map sent them to before. The
+import claims every other pair, then the server refuses to start with an error
+that names each such selector, the project the map sent it to and the project
+involved, and the step stays unrecorded. Correct
+`GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS` (remove the entry, or give the selector
+to one project: two entries that differ only in case name the same selector)
+and start again; what was claimed already is not claimed twice. **The setting is not read again** once the import succeeds: remove it
+once the claims are there, and any change after that is an operator call. A server with the
+setting set and `GATEWAY_REPO_DRIVER` other than `postgres` refuses to boot.
+
+### Go API
+
+`AuthService.WithNativeOAuth` no longer reads the product map; wire it with
+`AuthService.WithNativeProductRoutes`. `NativeProductStore.ClaimNativeProduct`
+reports whether it inserted the claim. `service.SAMLIDPIdentities` is replaced
+by `service.SAMLIDPResolver`, which returns the issuer holding the key as well
+as the identity; `service.NewSAMLSigningKeys` and
+`ControlPlaneAdminService.WithSAMLSigningKeys` wire the rotation, and
+`HostDefaultAdoption` runs one step per area (`integrationSourceSettings`
+entries carry a `Step`). `config.Config` loses `SAMLEntityID`,
+`SAMLSSOURL` and `SAMLSLOURL`. `samlidp.MetadataProvider.Metadata` and
+`samlidp.AssertionIssuer.Issue` take the per-call `samlidp.Identity`, and
+`samlidp.Options` carries the key and certificate only. `samlidp.GenerateKeyPair`
+and `samlidp.NewRSAIssuerFromKeyPair` make an issuer for a project's own key.
+
 ## Next — OAuth sign-in failures keep their cause, and an unreachable provider is `UNAVAILABLE` with no host in the message (no schema change; the error codes below change)
 
 The following changed in how a failed OAuth sign-in, link or upgrade is reported.
@@ -579,7 +1033,7 @@ Check that nothing in your deployment relied on a project differing from them.
 `Lifetimes` and `Cooldowns` sections. `ProfileService` gains `WithServerConfig`
 and `WithActiveProjects`.
 
-## Next — v6.2.0: per-project integrations and write-only secrets (migration `0088_add_upgrade_steps`, schema 88; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; a `whatsapp` block in `phone`, `source` and `smtp` in `email_delivery`, and new `branding` fields in `config_json`; a `source` on every OAuth provider and a `prompt` on Google and Microsoft in `config_json`; **`GATEWAY_OAUTH_HUB_SHARING` is replaced: it is read once by the upgrade and then ignored with a warning (a server with no control plane refuses to boot with it)**; additive fields `source` and `prompt` on `ProjectOAuthProviderConfig`; four additive RPCs; three audit events; **a project that has not chosen an email source sends no email; behaviour changes for email branding and the TOTP issuer**)
+## Next — v6.2.0: per-project integrations and write-only secrets (migrations `0088_add_upgrade_steps` and `0097_exempt_links_from_non_human_identity_revocation`, schema 97; SQLite `0048`; additive; `GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, `GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT`; **`GATEWAY_QR_LOGIN_BASE_URL` removed**; a `whatsapp` block in `phone`, `source` and `smtp` in `email_delivery`, new `branding` fields and a `links` section in `config_json`; a `source` on every OAuth provider and a `prompt` on Google and Microsoft in `config_json`; **`GATEWAY_OAUTH_HUB_SHARING` is replaced: it is read once by the upgrade and then ignored with a warning (a server with no control plane refuses to boot with it)**; additive fields `source` and `prompt` on `ProjectOAuthProviderConfig`; four additive RPCs; four audit events; **a project that has not chosen an email source sends no email; behaviour changes for email branding, the TOTP issuer and the addresses in emails and QR codes**)
 
 Each project can now bring its own delivery configuration, and **projects share
 nothing with the host by default**. The design is
@@ -901,8 +1355,8 @@ default), `project` or `host_default`, the same switch as above.
 - `GATEWAY_EMAIL_LIST_UNSUBSCRIBE` and `GATEWAY_TOTP_ISSUER` are checked at
   boot against the same rules; an invalid value stops the server.
 - The `branding` section is now editable by project owners in the console, like
-  the other sections an operator allows them. `branding.email_link_base_url`
-  stays operator-only: where emailed tokens go is not an owner's setting.
+  the other sections an operator allows them. That includes
+  `branding.email_link_base_url`, under the link-base rules below.
 
 For an existing deployment: a one-time step of its own, recorded as
 `host_default_sources.branding` (so a database that already ran the steps
@@ -910,9 +1364,83 @@ before it still runs it, with a cutoff of its own), sets `branding.source` to
 `host_default` on every existing project **only if** the host has any of the
 values above configured, so those projects look as they did. It writes a
 `project_config_updated` audit event for each project it changes. Projects
-created later start at `none`. A host with no branding configured changes
-nothing. To give a project its own look, set its fields and `source` to
+created later start at `none`, and a project created after the first boot that
+ran any step is not adopted (the cutoff above). A host with no branding
+configured changes nothing. To give a project its own look, set its fields and `source` to
 `project` or `none`.
+
+### Links are per project
+
+The addresses the server puts in emails and QR codes no longer reach a project
+from the server unless the project chose them. A new `links` section holds
+`source` (`none`, the default, `project` or `host_default`, the same switch as
+above) and three addresses: `app_base_url`, `tenant_invitation_page_url` and
+`tenant_members_page_url`. `branding.email_link_base_url`, also settable per
+product, is the base of the password-reset and email-verification pages.
+
+- A link to the app (magic link, email change, account set-up, tenant
+  invitation) and the cross-device sign-in QR code are built on, in order, the
+  project's `links.app_base_url`, its primary auth domain, then
+  `GATEWAY_APP_BASE_URL` **only under `host_default`**. A project with none of
+  them has no address to link to: the send is refused (a console call answers
+  `FAILED_PRECONDITION` with `link_base_unavailable`; a password reset still
+  answers as for any account, so it reveals nothing, and sends nothing). No
+  token is stored for a link that is not sent.
+- `GATEWAY_EMAIL_LINK_BASE_URL`, `GATEWAY_TENANT_INVITATION_PAGE_URL` and
+  `GATEWAY_TENANT_MEMBERS_PAGE_URL` are host defaults, used only under
+  `host_default` and only for the fields the project leaves empty. Before, the
+  email link base applied to every project without one of its own. A
+  tenant-members notice has no Open Members button without a page.
+- **`GATEWAY_QR_LOGIN_BASE_URL` is removed** and no longer read. A QR code now
+  follows the app base above. Remove the variable from your environment;
+  a deployment that set it to something other than `GATEWAY_APP_BASE_URL`
+  should set `links.app_base_url` on the projects concerned instead.
+- `GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT` (default `false`) lets project
+  owners choose `host_default` themselves in the console. The `links` section
+  and `branding.email_link_base_url` are editable by owners in the console, like
+  the other sections an operator allows them. An operator who does not want
+  owners to move these addresses removes `links` and `branding` from
+  `console.owner_editable_settings` (`branding` also holds the look of the
+  emails; removing it takes that from owners too).
+- Every address takes the rules of `GATEWAY_EMAIL_LINK_BASE_URL`: an absolute
+  `https` URL (`http` for a loopback host only), no userinfo, query or
+  fragment, at most 2048 bytes. Another value is refused at write time.
+- Moving a link base (setting, changing or clearing one of the four addresses,
+  or a product's page base) is held, in the console, to what setting a
+  project secret is: **only a project's owner** can do it (an admin gets
+  `PERMISSION_DENIED`), with a recent sign-in (`FAILED_PRECONDITION`,
+  `reauthentication_required`) from a live session that proved a second factor
+  (`FAILED_PRECONDITION`, `second_factor_required`), because where reset and
+  verification links point decides who receives the tokens that take an
+  account over. An edit that moves no base needs none of this. A move is audited as the new
+  `project_link_base_changed` event (the path, the old and the new address,
+  who changed it; the event's target is the project) and sends a notice that
+  names the path, not the address, to every owner of the project and to the
+  account that made the change. The operator's write is audited the same way.
+  Changing `source` alone is not a move.
+- The default project, the developer project and the staff project are the
+  host's own: they take the host's values unless they chose another source,
+  even with no stored config. This is for **every** host default, not only
+  links: the developer and staff projects now take the WhatsApp sender and the
+  branding defaults too, as the default project already did. That is intended,
+  since they are the host's own projects and not another party's. A deployment
+  with no project resolved keeps the server values as before.
+
+Migration `0097` (SQLite `0048`) adds `links` to the settings sections whose
+change does not revoke delegated non-human identity grants, as `branding` is:
+delegation never reads an address an email points at. It replaces one function
+(a trigger on SQLite) and is reversible.
+
+For an existing deployment: a one-time step of its own, recorded as
+`host_default_sources.links`, sets `links.source` to `host_default` on every
+existing project **only if** the host has any of the values above configured
+(an app base other than the built-in `http://localhost:9002`, an email link
+base, an invitation page or a members page), so those projects keep their
+links. It writes a `project_config_updated` audit event for each project it
+changes. Like the other steps it has a cutoff of its own, recorded at the first
+boot that ran it: a project created after that boot is not adopted. Projects
+created later start at `none`; to give one its own links, set its addresses and
+`source` to `project` or `none`.
 
 ## Next — outbound address guard (`GATEWAY_OUTBOUND_ALLOW_CIDRS` and `GATEWAY_OUTBOUND_NAT64_PREFIXES`, default empty; no migration; **behaviour change for a project whose own provider endpoints are not public**; new Go package `pkg/netguard`)
 
@@ -927,8 +1455,9 @@ loopback, private (RFC 1918, unique-local), link-local (including the
 unspecified, documentation and reserved ranges, and IPv6 forms wrapping those
 (IPv4-mapped, NAT64, 6to4). The client follows no redirects and ignores the
 environment's proxy settings. Endpoints set in the server's own environment
-(`GATEWAY_OAUTH_*`, the server's own SMTP relay, webhooks) are the operator's
-and are not guarded.
+(`GATEWAY_OAUTH_*`, the server's own SMTP relay) are the operator's and are
+not guarded. Webhook deliveries are guarded too, from v6.2.0 (see the webhook
+entry above).
 
 **If a project's provider is on a private network** (a self-hosted identity
 provider, a test double on loopback), its sign-in now fails, and the server's

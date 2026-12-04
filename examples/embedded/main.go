@@ -66,7 +66,7 @@ func run() error {
 			PasskeyRPName:                 "Embedded Demo",
 			PasskeyOrigin:                 "http://localhost:8080",
 			PasskeyChallengeExpirySeconds: 300,
-			QRLoginBaseURL:                "http://localhost:8080",
+			AppBaseURL:                    "http://localhost:8080",
 			QRLoginExpirySeconds:          300,
 			TOTPIssuer:                    "Embedded Demo",
 			PasswordResetExpirySeconds:    3600,
