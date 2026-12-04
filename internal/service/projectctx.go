@@ -59,6 +59,11 @@ type ProjectScope struct {
 	// resolved, only for a project that names an rp_id, so a domain verified
 	// after the rp_id was set still stops the passkeys.
 	PasskeyRPIDShared bool
+	// ReturnURLs is the project's return_urls section, parsed from its
+	// config_json. AuthService.ReturnAllowlist turns it into the allowlist
+	// the request's browser flows check. Zero for a project that configures
+	// none, which allows no return URL unless it is the default project.
+	ReturnURLs ProjectReturnURLs
 
 	// Branding is the project's transactional-email branding, parsed from
 	// its config_json. Empty fields fall back to the global defaults
@@ -261,6 +266,7 @@ type ResolvedProject struct {
 	CORSSource         string
 	AuthDomains        []string
 	PasskeyRPIDShared  bool
+	ReturnURLs         ProjectReturnURLs
 	Branding           ProjectBrandingConfig
 	Passkey            ProjectPasskeyConfig
 	LoginDefaults      ProjectLoginConfig
@@ -293,6 +299,7 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		CORSSource:         rp.CORSSource,
 		AuthDomains:        rp.AuthDomains,
 		PasskeyRPIDShared:  rp.PasskeyRPIDShared,
+		ReturnURLs:         rp.ReturnURLs,
 		Branding:           rp.Branding,
 		Passkey:            rp.Passkey,
 		LoginDefaults:      rp.LoginDefaults,

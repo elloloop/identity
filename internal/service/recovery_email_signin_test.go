@@ -932,12 +932,11 @@ func TestRecoveryEmailSignIn_PolicyThatRefusesEmailCodesRefusesIt(t *testing.T) 
 
 func TestRecoveryEmailSignIn_MagicLinkSignsInToTheHoldingAccount(t *testing.T) {
 	f := newRecoverySignInFixture(t, ProjectAccessConfig{Mode: AccessModeOpen})
-	f.svc.returnAllow = mustReturnAllowlist(t, "https://app.test/")
 	user := seedVerified(f.repo, "owner@example.com", "")
 	f.add(t, user, "spare@example.net")
 	users := f.userCount()
 
-	if err := f.svc.RequestMagicLink(f.ctx, "Spare@example.net", "https://app.test/finish"); err != nil {
+	if err := f.svc.RequestMagicLink(withReturnURLs(f.ctx, t, "https://app.test/"), "Spare@example.net", "https://app.test/finish"); err != nil {
 		t.Fatalf("RequestMagicLink: %v", err)
 	}
 	links := f.mailedTo("spare@example.net")

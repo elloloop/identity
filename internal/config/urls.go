@@ -48,6 +48,13 @@ func parseHTTPSOrLoopbackURL(raw string) (*url.URL, error) {
 	}
 }
 
+// ValidateHTTPSOrLoopbackURL checks that raw is an absolute https URL, or an
+// http one on a loopback host, under parseHTTPSOrLoopbackURL's rules.
+func ValidateHTTPSOrLoopbackURL(raw string) error {
+	_, err := parseHTTPSOrLoopbackURL(raw)
+	return err
+}
+
 // ValidateEmailedLinkURL checks raw, a URL that emailed links are built on,
 // wherever it is configured: it must be an absolute https URL (http only for
 // a loopback host), and carry no userinfo, query or fragment, since the link

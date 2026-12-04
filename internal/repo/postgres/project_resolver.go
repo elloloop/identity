@@ -77,6 +77,10 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 	if err != nil {
 		return nil, err
 	}
+	returnURLs, err := cfg.ReturnURLs.Resolve()
+	if err != nil {
+		return nil, fmt.Errorf("project %q: %w", p.ID, err)
+	}
 	return &service.ResolvedProject{
 		Guardian:           cfg.Guardian,
 		AgeGate:            cfg.AgeGate,
@@ -89,6 +93,7 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		CORSSource:         cfg.CORS.Source,
 		AuthDomains:        authDomains,
 		PasskeyRPIDShared:  rpIDShared,
+		ReturnURLs:         returnURLs,
 		Branding:           cfg.Branding,
 		Passkey:            cfg.Passkey,
 		LoginDefaults:      cfg.Login,

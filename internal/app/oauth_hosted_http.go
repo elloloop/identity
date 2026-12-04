@@ -33,9 +33,8 @@ import (
 // incoming request so the same value is produced at /start and
 // /callback time.
 type hostedOAuthHandler struct {
-	auth      *service.AuthService
-	allowlist service.ReturnAllowlist
-	logger    *zap.Logger
+	auth   *service.AuthService
+	logger *zap.Logger
 }
 
 const (
@@ -43,16 +42,11 @@ const (
 	hostedOAuthCSRFMaxTokens    = 16
 )
 
-// register wires the hosted routes onto mux. It is a no-op when the
-// allowlist is empty (hosted flow disabled), leaving the routes
-// unregistered so they 404 — the headless RPCs are unaffected.
+// register wires the hosted routes onto mux.
 func (h *hostedOAuthHandler) register(mux *http.ServeMux) {
-	if !h.allowlist.Enabled() {
-		return
-	}
 	mux.HandleFunc("/oauth/start/", h.handleStart)
 	mux.HandleFunc("/oauth/callback/", h.handleCallback)
-	mux.Handle(ui.CodePagePath, ui.CodePageHandler(h.allowlist))
+	mux.Handle(ui.CodePagePath, ui.CodePageHandler(h.auth))
 }
 
 func (h *hostedOAuthHandler) handleStart(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +63,13 @@ func (h *hostedOAuthHandler) handleStart(w http.ResponseWriter, r *http.Request)
 	// Trimmed as the allowlist and the state token trim it, so every check
 	// below judges the value the state token will carry.
 	returnTo := strings.TrimSpace(r.URL.Query().Get("return_to"))
-	if !h.allowlist.Allows(returnTo) {
+	allowlist, err := h.auth.ReturnAllowlist(r.Context())
+	if err != nil {
+		h.logger.Warn("hosted_oauth_return_urls_unavailable", zap.Error(err))
+		http.Error(w, "the project's return URLs are unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if !allowlist.Allows(returnTo) {
 		// Fail closed: a disallowed return_to is rejected before any
 		// provider round-trip. We do not echo the value back to avoid
 		// reflecting attacker-controlled content.
@@ -83,7 +83,7 @@ func (h *hostedOAuthHandler) handleStart(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "code_challenge must be an S256 challenge sent with code_challenge_method=S256", http.StatusBadRequest)
 		return
 	}
-	if refusal := h.codePageReturnRefusal(r, returnTo, appCodeChallenge); refusal != nil {
+	if refusal := codePageReturnRefusal(r, allowlist, returnTo, appCodeChallenge); refusal != nil {
 		h.logger.Info("hosted_oauth_code_page_return_rejected",
 			zap.String("provider", provider), zap.String("reason", refusal.reason))
 		http.Error(w, refusal.message, http.StatusBadRequest)
@@ -206,7 +206,7 @@ func hostedAppCodeChallenge(q url.Values) (challenge string, ok bool) {
 
 // finishCallback spends the flow's CSRF token and redirects to target, a
 // return_to recovered from the signed, tamper-proof hosted state token whose
-// value was validated against GATEWAY_OAUTH_ALLOWED_RETURN_URLS at /start.
+// value was validated against its project's return-URL allowlist at /start.
 func (h *hostedOAuthHandler) finishCallback(w http.ResponseWriter, r *http.Request, provider string, csrfTokens []string, spent, target string) {
 	remainingCSRFTokens := removeHostedOAuthCSRFToken(csrfTokens, spent)
 	maxAge := 900
@@ -311,7 +311,7 @@ type codePageRefusal struct {
 // opt a deployment into a page whose code a human is asked to hand over.
 // The page enforces that last rule itself, on every host; refusing here
 // tells the app before the human signs in.
-func (h *hostedOAuthHandler) codePageReturnRefusal(r *http.Request, returnTo, appCodeChallenge string) *codePageRefusal {
+func codePageReturnRefusal(r *http.Request, allowlist service.ReturnAllowlist, returnTo, appCodeChallenge string) *codePageRefusal {
 	u, err := url.Parse(returnTo)
 	if err != nil {
 		// Allows admitted this value, so this cannot happen; refuse rather
@@ -325,7 +325,7 @@ func (h *hostedOAuthHandler) codePageReturnRefusal(r *http.Request, returnTo, ap
 	switch {
 	case u.Path != ui.CodePagePath:
 		return &codePageRefusal{reason: "path_not_exact", message: "a code page return_to must name the page as exactly " + ui.CodePagePath}
-	case !h.allowlist.AllowsExactly(returnTo):
+	case !allowlist.AllowsExactly(returnTo):
 		return &codePageRefusal{reason: "not_listed_exactly", message: "return_to is not allowed: the code page must be listed exactly"}
 	case appCodeChallenge == "":
 		return &codePageRefusal{

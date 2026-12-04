@@ -50,9 +50,9 @@ func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDef
 
 // adoptHostDefaults runs, once per deployment and setting, the upgrade that
 // keeps the projects already using a host default (its senders, its
-// identity-verification requirement) as they were, now that a project's
-// source starts unset. Without a control plane there are no projects to
-// adopt.
+// identity-verification requirement, its return URLs: hostReturnAllow) as
+// they were, now that a project's source starts unset. Without a control
+// plane there are no projects to adopt.
 //
 // oauthProviders are the providers the host's OAuth registry holds. Hub
 // sharing, which let every project without a provider of its own use them,
@@ -61,7 +61,7 @@ func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDef
 // this one upgrade; once it is recorded the setting is ignored and logged as a
 // warning, so the other replicas of a rolling upgrade start (a server with no
 // control plane has nothing to share and refuses it).
-func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []string, auditLog *audit.Logger, logger *zap.Logger) error {
+func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []string, hostReturnAllow service.ReturnAllowlist, auditLog *audit.Logger, logger *zap.Logger) error {
 	if deps.ControlPlaneStore == nil || deps.UpgradeSteps == nil {
 		if deps.Config.OAuthHubSharing {
 			return service.ErrOAuthHubSharingWithoutProjects
@@ -69,6 +69,7 @@ func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []stri
 		return nil
 	}
 	host := hostDefaultsOf(deps.Config, senders)
+	host.ReturnURLs = hostReturnAllow.Enabled()
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
 	if deps.Config.OAuthHubSharing {

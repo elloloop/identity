@@ -96,7 +96,7 @@ func formatLinkLifetime(d time.Duration) string {
 // reset only while it is active, and only at its own address
 // and only while it stands in its tenant (managedPasswordResettable).
 func (s *AuthService) RequestPasswordReset(ctx context.Context, emailAddr string, params EmailLinkParams) error {
-	link, err := s.checkEmailLinkParams(params)
+	link, err := s.checkEmailLinkParams(ctx, params)
 	if err != nil {
 		return err
 	}
@@ -377,7 +377,7 @@ func (s *AuthService) SendEmailVerification(ctx context.Context, userID string, 
 	if err := refuseNonHumanIdentity(ctx, s.repo(ctx), userID); err != nil {
 		return err
 	}
-	link, err := s.checkEmailLinkParams(params)
+	link, err := s.checkEmailLinkParams(ctx, params)
 	if err != nil {
 		return err
 	}

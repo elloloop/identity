@@ -116,6 +116,10 @@ type AdminProject struct {
 	// verification email a native sign-in sends comes from the project's
 	// sender and links to its link base, as on the middleware-resolved paths.
 	Branding ProjectBrandingConfig
+	// ReturnURLs is the project's parsed return_urls section, so a request
+	// pinned to the default project checks the source and list its stored
+	// config chose, as a host-resolved request does.
+	ReturnURLs ProjectReturnURLs
 }
 
 // AdminProjectCredential is the credential row an operator mints. Only the

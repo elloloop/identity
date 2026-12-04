@@ -62,6 +62,9 @@ var projectSettingChanges = map[string]struct {
 	"managed_help": {`{"max_per_tenant":10}`, false},
 	"rate_limits":  {`{"login_per_ip":10}`, false},
 	"retention":    {`{"account_deletion_grace_days":14}`, false},
+	// return_urls lists where the project's sign-ins may send a browser back;
+	// delegation admission never reads it.
+	"return_urls": {`{"allowed":["https://app.example.test"]}`, false},
 }
 
 type projectSettingsCase struct {

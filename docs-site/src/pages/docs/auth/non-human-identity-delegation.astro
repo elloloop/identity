@@ -55,7 +55,8 @@ A used refresh token replay terminally revokes the whole grant.</li>
 </ol>
 <h2>Hosted sign-in choices</h2>
 <p>The review page offers only providers enabled for the current project. Provider
-sign-in also requires <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code> to admit the
+sign-in also requires the project's return URLs (<code>return_urls</code>, or
+<code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code> where it takes the host's default) to admit the
 actual consent page, such as <code>https://auth.example.com/auth/non-human-identity-consent</code>.
 An unlisted page explains that hosted sign-in is unavailable; it does not offer
 broken provider links. Hub-shared providers start on their configured origin and

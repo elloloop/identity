@@ -83,11 +83,11 @@ func TestAdoptHostDefaults_RefusesTheSettingWithoutAControlPlane(t *testing.T) {
 	t.Parallel()
 	deps := Deps{Config: &config.Config{OAuthHubSharing: true}}
 
-	err := adoptHostDefaults(deps, outboundSenders{}, []string{"google"}, audit.NewLogger(nil, "test", nil), zap.NewNop())
+	err := adoptHostDefaults(deps, outboundSenders{}, []string{"google"}, service.ReturnAllowlist{}, audit.NewLogger(nil, "test", nil), zap.NewNop())
 	require.ErrorIs(t, err, service.ErrOAuthHubSharingWithoutProjects)
 
 	deps.Config.OAuthHubSharing = false
-	assert.NoError(t, adoptHostDefaults(deps, outboundSenders{}, []string{"google"}, audit.NewLogger(nil, "test", nil), zap.NewNop()),
+	assert.NoError(t, adoptHostDefaults(deps, outboundSenders{}, []string{"google"}, service.ReturnAllowlist{}, audit.NewLogger(nil, "test", nil), zap.NewNop()),
 		"a server without the setting boots")
 }
 
@@ -128,7 +128,7 @@ func TestAdoptHostDefaults_ASecondReplicaWithTheSettingStartsAndWarns(t *testing
 	}
 	boot := func() *observer.ObservedLogs {
 		core, logs := observer.New(zap.WarnLevel)
-		err := adoptHostDefaults(deps, outboundSenders{}, []string{"google"}, audit.NewLogger(nil, "test", nil), zap.New(core))
+		err := adoptHostDefaults(deps, outboundSenders{}, []string{"google"}, service.ReturnAllowlist{}, audit.NewLogger(nil, "test", nil), zap.New(core))
 		require.NoError(t, err)
 		return logs
 	}

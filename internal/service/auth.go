@@ -1714,12 +1714,12 @@ type AuthService struct {
 	// newWhatsAppSender builds the sender of a project's own WhatsApp
 	// number, the one place a send leaves the process for the provider.
 	newWhatsAppSender func(templatemsg.WhatsAppCloudConfig) (templatemsg.Sender, error)
-	// returnAllow validates the magic-link return_to against
-	// GATEWAY_OAUTH_ALLOWED_RETURN_URLS — the same allowlist the hosted
-	// OAuth flow uses. Injected with WithReturnAllowlist; the zero value
-	// disables magic-link sign-in.
-	returnAllow ReturnAllowlist
-	nowFunc     func() time.Time // overridable for testing
+	// hostReturnAllow is the host's default return_to allowlist
+	// (GATEWAY_OAUTH_ALLOWED_RETURN_URLS), which only the projects that take
+	// the host default use (ReturnAllowlist). Injected with
+	// WithHostReturnAllowlist.
+	hostReturnAllow ReturnAllowlist
+	nowFunc         func() time.Time // overridable for testing
 
 	// defaultProjectAccess is the env-configured default project's access policy
 	// (GATEWAY_DEFAULT_PROJECT_ACCESS_MODE + allowlists), parsed and canonicalized
@@ -2063,13 +2063,12 @@ func (s *AuthService) WithAsyncEmailDispatch(reg prometheus.Registerer) (*AuthSe
 	return s, nil
 }
 
-// WithReturnAllowlist sets the return_to allowlist the magic-link flow checks.
-// app.New parses GATEWAY_OAUTH_ALLOWED_RETURN_URLS once, refuses to start on
-// an invalid list, and injects the result here and into the hosted OAuth
-// handler, so both flows enforce the same parsed allowlist. It is a set-once
-// construction option that returns the receiver for chaining.
-func (s *AuthService) WithReturnAllowlist(a ReturnAllowlist) *AuthService {
-	s.returnAllow = a
+// WithHostReturnAllowlist sets the host's default return_to allowlist. app.New
+// parses GATEWAY_OAUTH_ALLOWED_RETURN_URLS once, refuses to start on an
+// invalid list, and injects the result here. It is a set-once construction
+// option that returns the receiver for chaining.
+func (s *AuthService) WithHostReturnAllowlist(a ReturnAllowlist) *AuthService {
+	s.hostReturnAllow = a
 	return s
 }
 

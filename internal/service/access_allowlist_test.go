@@ -572,8 +572,7 @@ func TestProjectAccess_RequestMagicLink_SendGatedByMode(t *testing.T) {
 	send := func(t *testing.T, cfgJSON string) int {
 		t.Helper()
 		svc, _, rec := newAuthSvcWithMailer(t)
-		svc.returnAllow = mustReturnAllowlist(t, "https://app.test/")
-		ctx := accessScope(t, cfgJSON)
+		ctx := withReturnURLs(accessScope(t, cfgJSON), t, "https://app.test/")
 		require.NoError(t, svc.RequestMagicLink(ctx, "x@any.com", "https://app.test/cb"))
 		return len(rec.Sent())
 	}
@@ -803,8 +802,7 @@ func TestProjectAccess_NonCanonical_PasswordlessOTP_CrossVariant(t *testing.T) {
 
 func TestProjectAccess_NonCanonical_MagicLink(t *testing.T) {
 	svc, repo, rec := newAuthSvcWithMailer(t)
-	svc.returnAllow = mustReturnAllowlist(t, "https://app.test/")
-	ctx := accessScope(t, gmailAllowlistJSON)
+	ctx := withReturnURLs(accessScope(t, gmailAllowlistJSON), t, "https://app.test/")
 
 	require.NoError(t, svc.RequestMagicLink(ctx, nonCanonSignup, "https://app.test/cb"))
 	require.Len(t, rec.Sent(), 1)

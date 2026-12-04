@@ -52,6 +52,10 @@ func (s *ProjectStore) ActiveProjectByID(ctx context.Context, projectID string) 
 	if err != nil {
 		return nil, fmt.Errorf("project %q: %w", p.ID, err)
 	}
+	returnURLs, err := cfg.ReturnURLs.Resolve()
+	if err != nil {
+		return nil, fmt.Errorf("project %q: %w", p.ID, err)
+	}
 	return &service.AdminProject{
 		Guardian:       cfg.Guardian,
 		AgeGate:        cfg.AgeGate,
@@ -63,6 +67,7 @@ func (s *ProjectStore) ActiveProjectByID(ctx context.Context, projectID string) 
 		OAuth:          cfg.OAuth,
 		Access:         cfg.Access,
 		Products:       cfg.Products,
+		ReturnURLs:     returnURLs,
 		Jurisdictions:  cfg.Jurisdictions,
 		Accounts:       cfg.Accounts,
 		Branding:       cfg.Branding,
