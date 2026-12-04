@@ -264,12 +264,16 @@ func TestHostDefaultAdoption_BrandingRunsEvenWhenAnotherStepAlreadyDid(t *testin
 	assert.Zero(t, again.Adopted, "a step that finished never runs again")
 }
 
-func TestAdoptionSteps_EachIntegrationHasItsOwnName(t *testing.T) {
+// A step runs once per name, so one shared by two areas would leave the second
+// unadopted on a database that had run it for the first. The settings of one
+// area, such as the OAuth providers, share the step of their area.
+func TestAdoptionSteps_EachAreaHasItsOwnName(t *testing.T) {
 	t.Parallel()
+	area := func(path string) string { return strings.SplitN(path, ".", 2)[0] }
 	seen := map[string]string{}
 	for _, setting := range integrationSourceSettings {
 		require.NotEmpty(t, setting.AdoptionStep, setting.Path)
-		if other, shared := seen[setting.AdoptionStep]; shared {
+		if other, shared := seen[setting.AdoptionStep]; shared && area(other) != area(setting.Path) {
 			t.Errorf("%s and %s share the adoption step %q: steps run once per name", setting.Path, other, setting.AdoptionStep)
 		}
 		seen[setting.AdoptionStep] = setting.Path

@@ -17173,6 +17173,29 @@ components:
         githubUserMailUrl:
           type: string
           title: github_user_mail_url
+        source:
+          type: string
+          title: source
+          description: |-
+            source says whose client signs the project's users in through this
+             provider: "project" (the client in this block, which must be complete;
+             Google, Microsoft and Apple also take native_audiences alone, for native
+             sign-in only),
+             "host_default" (the server's own client for the provider, shared with every
+             project that chose it: the operator assigns it, and the block then needs no
+             client of its own) or "none" (the provider is off for the project, native
+             sign-in included). Empty is the project's own client when the block
+             configures one, and otherwise none, except for the default project, which
+             is the server's own and uses the server's client. A project never uses the
+             server's client unless its source says host_default.
+        prompt:
+          type: string
+          title: prompt
+          description: |-
+            prompt is the OAuth `prompt` to ask the provider to show this project's
+             users: "select_account", "login" or "consent". Google and Microsoft only;
+             any other provider refuses it. Empty sends none for the project's own
+             client and the server's GATEWAY_OAUTH_PROMPT for the server's.
       title: ProjectOAuthProviderConfig
       additionalProperties: false
       description: |-

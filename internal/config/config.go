@@ -760,21 +760,26 @@ type Config struct {
 	// RPCs are unaffected. Driven by GATEWAY_OAUTH_ALLOWED_RETURN_URLS.
 	OAuthAllowedReturnURLs string
 
-	// OAuthHubSharing lets a non-default project with no OAuth provider of its
-	// own borrow the default project's env-configured providers when routing
-	// hosted OAuth through the central hub (the Firebase/Auth0 model: one
-	// provider client + one registered redirect URI serve every project).
-	// It is a deployment-level opt-in because it is only safe when all
-	// projects belong to the same trust domain as the hub — the provider
-	// consent screen shows the shared client's branding. A project's own
-	// config_json.oauth providers always take precedence (ADR-0011). Driven
-	// by GATEWAY_OAUTH_HUB_SHARING; defaults false (strict ADR-0010
-	// isolation).
+	// OAuthHubSharing says that, before sources existed, a non-default project
+	// with no OAuth provider of its own borrowed the default project's
+	// env-configured providers through the central hub (ADR-0011). Whether a
+	// project uses the host's provider is now the project's own source for it
+	// (config_json oauth.<provider>.source, host_default), which only the
+	// operator assigns. This setting is read once, by the upgrade that
+	// introduced sources, to give each project the host providers it was
+	// borrowing; after that upgrade is recorded the server ignores it and
+	// logs a warning, so a stale setting is not mistaken for a switch that
+	// still shares anything. Driven by GATEWAY_OAUTH_HUB_SHARING; defaults
+	// false.
 	OAuthHubSharing bool
 
-	// OAuthPrompt is the OAuth `prompt` parameter forwarded to providers that
-	// support it (Google, Microsoft) on the hosted authorization request.
-	// Defaults to "select_account" so a signed-in user is always offered the
+	// OAuthPrompt is the host's default OAuth `prompt` parameter, forwarded
+	// to providers that support it (Google, Microsoft) on the hosted
+	// authorization request made through the server's own clients: those of
+	// the default project and of projects whose source is host_default. A
+	// project's own prompt setting (oauth.<provider>.prompt) takes its place
+	// for that project, and a project's own client sends none unless its
+	// prompt says so. Defaults to "select_account" so a signed-in user is always offered the
 	// account chooser — without it the provider silently reuses its existing
 	// SSO session, so after signing out of an app (whose local tokens were
 	// cleared but whose provider session persists) the user cannot switch to a
