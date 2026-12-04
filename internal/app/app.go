@@ -934,16 +934,7 @@ func New(deps Deps) (*Built, error) {
 	}
 	oauthRegistry = wrapOAuthRegistry(oauthRegistry)
 
-	// Resolve the native-OAuth verifier into the service-layer seam. Assign
-	// only a non-nil concrete verifier so the interface stays a true nil when
-	// native login is disabled — boxing a typed-nil *oauth.NativeVerifier would
-	// make WithNativeOAuth's "nil disables the RPC" guard read non-nil.
-	var nativeVerifier service.NativeIDTokenVerifier
-	if v := deps.NativeOAuthVerifier; v != nil {
-		nativeVerifier = v
-	} else if v := buildNativeOAuthVerifier(deps.Config, logger); v != nil {
-		nativeVerifier = v
-	}
+	nativeVerifier := nativeOAuthVerifier(deps, logger)
 
 	// User-lifecycle eventing (#261): webhooks disabled yields a nil publisher
 	// (the service treats nil as the no-op path) and nil lifecycle hooks; enabled,
@@ -988,18 +979,8 @@ func New(deps Deps) (*Built, error) {
 		WithEnvOAuthProviders(envOAuthBuilder).
 		WithHostReturnAllowlist(returnAllow).
 		WithNonHumanIdentityLimiter(nonHumanIdentityLimiter(deps.Config))
-	// Dispatch credential emails asynchronously in the served deployment so SMTP
-	// latency cannot time the gated send/no-send decision. Tests that read the
-	// mailer synchronously opt out via Deps.SynchronousEmailSend.
-	if !deps.SynchronousEmailSend {
-		if authSvc, err = authSvc.WithAsyncEmailDispatch(deps.MetricsRegistry); err != nil {
-			return nil, err
-		}
-	}
-	if deps.Config.ManagedAccountsEnabled {
-		if authSvc, err = authSvc.WithManagedHelpMetrics(deps.MetricsRegistry); err != nil {
-			return nil, err
-		}
+	if authSvc, err = withAuthDispatch(authSvc, deps); err != nil {
+		return nil, err
 	}
 	adminSvc := service.NewAdminService(repo, deps.DB, deps.Config.DefaultProjectID, auditLog, deps.Config, mailer, logger).
 		WithEventPublisher(eventPublisher).
@@ -1070,30 +1051,18 @@ func New(deps Deps) (*Built, error) {
 	if err != nil {
 		return nil, err
 	}
-	if controlAdminSvc != nil {
-		controlAdminSvc.WithProjectRegistrations(regs.webhooks, regs.scim, deps.ProjectScopes)
-	}
 	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
 	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
 	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
 	handler.WithOIDCProvider(oidcProvider)
 	consoleSvc := buildProjectConsole(deps, consoleAccounts{repo: repo, users: users, admin: adminSvc, auth: authSvc}, senders.mailDelivers, auditLog, logger)
-	if consoleSvc != nil {
-		consoleSvc.WithProjectRegistrations(regs.webhooks, regs.scim)
-	}
 	handler.WithProjectConsole(consoleSvc)
 	linkProjectConsole(consoleSvc, oidcProvider, authSvc, controlAdminSvc)
 	handler.WithAccountClassification(buildAccountClassification(deps, authSvc, logger))
 
-	resourceServers, err := buildResourceServers(deps, auditLog, logger)
+	resourceServers, err := wireProjectRecords(deps, regs, controlAdminSvc, consoleSvc, auditLog, logger)
 	if err != nil {
 		return nil, err
-	}
-	if controlAdminSvc != nil {
-		controlAdminSvc.WithResourceServers(resourceServers.manager, deps.ProjectScopes)
-	}
-	if consoleSvc != nil {
-		consoleSvc.WithResourceServers(resourceServers.manager)
 	}
 
 	mux := http.NewServeMux()
@@ -1239,6 +1208,63 @@ func buildDefaultProject(deps Deps, logger *zap.Logger) (middleware.DefaultProje
 		Tenants:   service.ProjectTenantsConfig{SelfService: deps.Config.SelfServiceTenantsEnabled},
 		Host:      deps.Config,
 	}, nil
+}
+
+// nativeOAuthVerifier resolves the native-OAuth verifier into the
+// service-layer seam: an embedder's, else one built from config. Only a
+// non-nil concrete verifier is assigned, so the interface stays a true nil
+// when native login is disabled — boxing a typed-nil *oauth.NativeVerifier
+// would make WithNativeOAuth's "nil disables the RPC" guard read non-nil.
+func nativeOAuthVerifier(deps Deps, logger *zap.Logger) service.NativeIDTokenVerifier {
+	if v := deps.NativeOAuthVerifier; v != nil {
+		return v
+	}
+	if v := buildNativeOAuthVerifier(deps.Config, logger); v != nil {
+		return v
+	}
+	return nil
+}
+
+// withAuthDispatch sets how the auth service sends: credential emails are
+// dispatched asynchronously in the served deployment so SMTP latency cannot
+// time the gated send/no-send decision (tests that read the mailer
+// synchronously opt out via Deps.SynchronousEmailSend), and managed-account
+// help requests are counted where managed accounts are on.
+func withAuthDispatch(authSvc *service.AuthService, deps Deps) (*service.AuthService, error) {
+	var err error
+	if !deps.SynchronousEmailSend {
+		if authSvc, err = authSvc.WithAsyncEmailDispatch(deps.MetricsRegistry); err != nil {
+			return nil, err
+		}
+	}
+	if deps.Config.ManagedAccountsEnabled {
+		if authSvc, err = authSvc.WithManagedHelpMetrics(deps.MetricsRegistry); err != nil {
+			return nil, err
+		}
+	}
+	return authSvc, nil
+}
+
+// wireProjectRecords gives the operator and console services, where they
+// exist, each project's webhook subscriptions, SCIM token and resource
+// servers, and returns the resource servers for the delegation endpoints.
+func wireProjectRecords(
+	deps Deps, regs projectRegistrations, controlAdminSvc *service.ControlPlaneAdminService, consoleSvc *service.ProjectConsoleService,
+	auditLog *audit.Logger, logger *zap.Logger,
+) (projectResourceServers, error) {
+	resourceServers, err := buildResourceServers(deps, auditLog, logger)
+	if err != nil {
+		return projectResourceServers{}, err
+	}
+	if controlAdminSvc != nil {
+		controlAdminSvc.WithProjectRegistrations(regs.webhooks, regs.scim, deps.ProjectScopes)
+		controlAdminSvc.WithResourceServers(resourceServers.manager, deps.ProjectScopes)
+	}
+	if consoleSvc != nil {
+		consoleSvc.WithProjectRegistrations(regs.webhooks, regs.scim)
+		consoleSvc.WithResourceServers(resourceServers.manager)
+	}
+	return resourceServers, nil
 }
 
 // linkProjectConsole connects the project console, when there is one, to the

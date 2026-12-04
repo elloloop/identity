@@ -3155,27 +3155,8 @@ func (c *Config) Validate() error {
 		return c.removedEnvVarErr
 	}
 
-	switch c.RevocationMode {
-	case "":
-		// Empty means "use default" in Load(); a directly-constructed
-		// Config (e.g. in tests) gets the same treatment so downstream
-		// switch statements behave consistently.
-		c.RevocationMode = RevocationModeTTL
-	case RevocationModeTTL, RevocationModeSession:
-	default:
-		return fmt.Errorf("config: invalid GATEWAY_REVOCATION_MODE %q (must be one of: ttl, session)", c.RevocationMode)
-	}
-
-	if c.RevocationMode == RevocationModeTTL && c.JWTExpirySeconds > RevocationModeTTLAccessTokenCap {
-		return fmt.Errorf(
-			"config: GATEWAY_JWT_EXPIRY_SECONDS=%d exceeds the %ds cap for GATEWAY_REVOCATION_MODE=ttl; "+
-				"set GATEWAY_REVOCATION_MODE=session to keep the longer access-token lifetime",
-			c.JWTExpirySeconds, RevocationModeTTLAccessTokenCap,
-		)
-	}
-
-	if c.SessionCacheTTLSeconds < 0 {
-		return fmt.Errorf("config: GATEWAY_SESSION_CACHE_TTL_SECONDS=%d must be >= 0", c.SessionCacheTTLSeconds)
+	if err := c.validateRevocation(); err != nil {
+		return err
 	}
 	if err := c.validateStaff(); err != nil {
 		return err
@@ -3196,12 +3177,8 @@ func (c *Config) Validate() error {
 	if err := c.validateTenantGovernance(); err != nil {
 		return err
 	}
-	if c.AccountMergeReauthMaxAgeSeconds < 0 || c.AccountMergeReauthMaxAgeSeconds > MaxAccountMergeReauthMaxAgeSeconds {
-		return fmt.Errorf(
-			"config: GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS=%d must be between 0 and %d (0 selects the default, %d; "+
-				"a longer window would let an old session count as a recent sign-in, and the check cannot be turned off)",
-			c.AccountMergeReauthMaxAgeSeconds, MaxAccountMergeReauthMaxAgeSeconds, DefaultAccountMergeReauthMaxAgeSeconds,
-		)
+	if err := c.validateAccountMerge(); err != nil {
+		return err
 	}
 
 	if err := c.validatePhoneDelivery(); err != nil {
@@ -3230,19 +3207,7 @@ func (c *Config) Validate() error {
 		return err
 	}
 
-	if err := c.validateSAML(); err != nil {
-		return err
-	}
-
-	if err := c.validateOIDC(); err != nil {
-		return err
-	}
-
-	if err := c.validateNativeOAuth(); err != nil {
-		return err
-	}
-
-	if err := c.validateMicrosoftTenants(); err != nil {
+	if err := c.validateSignInProviders(); err != nil {
 		return err
 	}
 
@@ -3254,19 +3219,73 @@ func (c *Config) Validate() error {
 		return err
 	}
 
+	return c.validateEmailedLinks()
+}
+
+// validateRevocation checks how sessions are revoked: the mode, the access
+// token lifetime that mode allows, and the session cache.
+func (c *Config) validateRevocation() error {
+	switch c.RevocationMode {
+	case "":
+		// Empty means "use default" in Load(); a directly-constructed
+		// Config (e.g. in tests) gets the same treatment so downstream
+		// switch statements behave consistently.
+		c.RevocationMode = RevocationModeTTL
+	case RevocationModeTTL, RevocationModeSession:
+	default:
+		return fmt.Errorf("config: invalid GATEWAY_REVOCATION_MODE %q (must be one of: ttl, session)", c.RevocationMode)
+	}
+
+	if c.RevocationMode == RevocationModeTTL && c.JWTExpirySeconds > RevocationModeTTLAccessTokenCap {
+		return fmt.Errorf(
+			"config: GATEWAY_JWT_EXPIRY_SECONDS=%d exceeds the %ds cap for GATEWAY_REVOCATION_MODE=ttl; "+
+				"set GATEWAY_REVOCATION_MODE=session to keep the longer access-token lifetime",
+			c.JWTExpirySeconds, RevocationModeTTLAccessTokenCap,
+		)
+	}
+
+	if c.SessionCacheTTLSeconds < 0 {
+		return fmt.Errorf("config: GATEWAY_SESSION_CACHE_TTL_SECONDS=%d must be >= 0", c.SessionCacheTTLSeconds)
+	}
+	return nil
+}
+
+// validateAccountMerge bounds how recent a sign-in an account merge needs.
+func (c *Config) validateAccountMerge() error {
+	if c.AccountMergeReauthMaxAgeSeconds < 0 || c.AccountMergeReauthMaxAgeSeconds > MaxAccountMergeReauthMaxAgeSeconds {
+		return fmt.Errorf(
+			"config: GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS=%d must be between 0 and %d (0 selects the default, %d; "+
+				"a longer window would let an old session count as a recent sign-in, and the check cannot be turned off)",
+			c.AccountMergeReauthMaxAgeSeconds, MaxAccountMergeReauthMaxAgeSeconds, DefaultAccountMergeReauthMaxAgeSeconds,
+		)
+	}
+	return nil
+}
+
+// validateSignInProviders checks the federated sign-in the server offers and
+// serves: SAML, OpenID Connect, native mobile OAuth and Microsoft tenants.
+func (c *Config) validateSignInProviders() error {
+	if err := c.validateSAML(); err != nil {
+		return err
+	}
+	if err := c.validateOIDC(); err != nil {
+		return err
+	}
+	if err := c.validateNativeOAuth(); err != nil {
+		return err
+	}
+	return c.validateMicrosoftTenants()
+}
+
+// validateEmailedLinks checks the host's addresses emailed links are built on.
+func (c *Config) validateEmailedLinks() error {
 	if err := c.validateEmailLinkBaseURL(); err != nil {
 		return err
 	}
-
 	if err := c.validateTenantInvitationPageURL(); err != nil {
 		return err
 	}
-
-	if err := validateEmailedLinkVar("GATEWAY_TENANT_MEMBERS_PAGE_URL", c.TenantMembersPageURL); err != nil {
-		return err
-	}
-
-	return nil
+	return validateEmailedLinkVar("GATEWAY_TENANT_MEMBERS_PAGE_URL", c.TenantMembersPageURL)
 }
 
 // validateLifetimes refuses a negative window, lifetime, lockout or cooldown.

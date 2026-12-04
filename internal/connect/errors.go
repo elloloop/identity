@@ -22,251 +22,10 @@ func toConnectError(err error) *connect.Error {
 		return cerr
 	}
 
-	switch {
-	case errors.Is(err, service.ErrNonHumanIdentityDelegationRevision), errors.Is(err, service.ErrOAuthClientRevision), errors.Is(err, service.ErrOIDCClientRevision):
-		return connect.NewError(connect.CodeAborted, err)
-
-	case errors.Is(err, service.ErrNonHumanIdentityDelegationReauthenticationRequired), errors.Is(err, service.ErrReauthenticationKeyEnrollmentRequired),
-		errors.Is(err, service.ErrOIDCReauthenticationRequired), errors.Is(err, service.ErrOIDCProviderDisabled),
-		errors.Is(err, service.ErrOIDCClientChanged), errors.Is(err, service.ErrOIDCPublicClientHasNoSecret),
-		errors.Is(err, service.ErrWebhooksDisabled), errors.Is(err, service.ErrSCIMDisabled),
-		errors.Is(err, service.ErrResourceServersUnmanaged):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	case errors.Is(err, service.ErrOIDCClientLimit), errors.Is(err, service.ErrWebhookSubscriptionLimit),
-		errors.Is(err, service.ErrResourceServerLimit):
-		return connect.NewError(connect.CodeResourceExhausted, err)
-	case errors.Is(err, service.ErrOIDCGrant):
-		// On the hosted page's calls: a request already decided or expired.
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, service.ErrNonHumanIdentityDelegationGrant):
-		return connect.NewError(connect.CodePermissionDenied, err)
-	case errors.Is(err, service.ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, err)
-
-	case errors.Is(err, service.ErrPermissionDenied),
-		errors.Is(err, service.ErrAdminOwnAccount),
-		errors.Is(err, service.ErrAccessNotAllowed),
-		errors.Is(err, service.ErrSignupByInvitationOnly),
-		errors.Is(err, service.ErrProductAgeRestricted),
-		errors.Is(err, service.ErrAssuranceRequired),
-		errors.Is(err, service.ErrAssuranceFailed),
-		errors.Is(err, service.ErrNonHumanIdentitySignIn),
-		errors.Is(err, service.ErrRemovedFromTenant),
-		errors.Is(err, service.ErrMemberSuspended),
-		errors.Is(err, service.ErrManagedAccount),
-		errors.Is(err, service.ErrManagedResetReauthenticationRequired):
-		return connect.NewError(connect.CodePermissionDenied, err)
-
-	// Unimplemented: the capability is absent from this deployment, not
-	// refused for this caller. Mapped here rather than in the handlers so
-	// one sentinel yields one code on every path — without a case it falls
-	// through to CodeInternal, and a deliberate config change would return
-	// 500s that SDKs retry and operators alert on.
-	case errors.Is(err, service.ErrAnonymousDisabled):
-		return connect.NewError(connect.CodeUnimplemented, err)
-
-	// PermissionDenied, not Unimplemented: this arrives on RefreshToken,
-	// which IS implemented. The caller is refused, the RPC is not absent.
-	case errors.Is(err, service.ErrAnonymousRefreshDisabled):
-		return connect.NewError(connect.CodePermissionDenied, err)
-
-	case errors.Is(err, service.ErrNotAnonymous),
-		errors.Is(err, service.ErrInviteRoleDiffers),
-		errors.Is(err, service.ErrAnonymousMustUpgrade),
-		errors.Is(err, service.ErrUseNonHumanIdentityControls):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-
-	// Retryable. An assurance failure means the evidence could not be judged
-	// (upstream provider unreachable); it stays generic because the
-	// underlying error can carry provider response text and this RPC is
-	// unauthenticated.
-	case errors.Is(err, service.ErrUnavailable),
-		errors.Is(err, service.ErrAssuranceUnavailable):
-		return connect.NewError(connect.CodeUnavailable, err)
-
-	case errors.Is(err, service.ErrAlreadyExists),
-		errors.Is(err, service.ErrPhoneAlreadyVerified),
-		errors.Is(err, service.ErrRecoveryEmailTaken),
-		errors.Is(err, service.ErrPhoneNumberTaken):
-		return connect.NewError(connect.CodeAlreadyExists, err)
-
-	case errors.Is(err, service.ErrUnauthenticated),
-		errors.Is(err, service.ErrTokenExpired),
-		errors.Is(err, service.ErrSessionExpired),
-		errors.Is(err, service.ErrOAuthCodeInvalid),
-		errors.Is(err, service.ErrEmailLoginCodeInvalid),
-		errors.Is(err, service.ErrMagicLinkInvalid),
-		errors.Is(err, service.ErrPhoneCodeInvalid),
-		errors.Is(err, service.ErrRecoveryEmailCodeInvalid),
-		errors.Is(err, service.ErrNativeTokenReplayed),
-		errors.Is(err, service.ErrNonHumanIdentityAssertionRefused),
-		errors.Is(err, service.ErrParentalConsentStepUpFailed):
-		return connect.NewError(connect.CodeUnauthenticated, err)
-
-	case errors.Is(err, service.ErrInvalidArgument),
-		errors.Is(err, service.ErrWeakPassword),
-		errors.Is(err, service.ErrManagedChildNotMinor):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-
-	case errors.Is(err, service.ErrAccountLocked),
-		errors.Is(err, service.ErrSignupThrottled),
-		errors.Is(err, service.ErrNonHumanIdentityLimitReached),
-		errors.Is(err, service.ErrNonHumanIdentityRateLimited),
-		errors.Is(err, service.ErrTenantCreationLimited),
-		errors.Is(err, service.ErrProjectCreationLimited),
-		errors.Is(err, service.ErrInvitationLimited),
-		errors.Is(err, service.ErrInvitationResendTooSoon),
-		errors.Is(err, service.ErrInviterLimited),
-		errors.Is(err, service.ErrInvitationRecipientLimited),
-		errors.Is(err, service.ErrDomainAttemptsLimited),
-		errors.Is(err, service.ErrRecoveryEmailLimit),
-		errors.Is(err, service.ErrPhoneMatchLimited),
-		errors.Is(err, service.ErrManagedAddressCheckLimited),
-		errors.Is(err, service.ErrManagedSetupLimited):
-		// CodeResourceExhausted: lockout is a per-account quota of failed
-		// attempts. ResourceExhausted matches gRPC's documented semantics
-		// for "the resource is exhausted" / rate-limit-style failures and
-		// signals to clients that the request itself is over-budget on
-		// this resource (the account), not a transient infra failure
-		// (which would be CodeUnavailable).
-		return connect.NewError(connect.CodeResourceExhausted, err)
-
-	case errors.Is(err, service.ErrPasskeysUnavailable):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-
-	case errors.Is(err, service.ErrTotpRequired),
-		errors.Is(err, service.ErrSSORequired):
-		// Not really an error — the client must do something else next
-		// (call VerifyTotp, or start the tenant's SSO flow). Use
-		// FailedPrecondition to signal "you need to do something else first".
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-
-	case errors.Is(err, service.ErrQrLoginExpired):
-		return connect.NewError(connect.CodeDeadlineExceeded, err)
-
-	case errors.Is(err, service.ErrInvalidTotpCode):
-		return connect.NewError(connect.CodeUnauthenticated, err)
-
-	case errors.Is(err, service.ErrNoPasswordSet),
-		errors.Is(err, service.ErrAccountNotActive),
-		errors.Is(err, service.ErrInvitationPending),
-		errors.Is(err, service.ErrSignupDisabled),
-		errors.Is(err, service.ErrMergeRefused),
-		errors.Is(err, service.ErrAccountMergeDisabled),
-		errors.Is(err, service.ErrNonHumanIdentitiesDisabled),
-		errors.Is(err, service.ErrSelfServiceTenantsDisabled),
-		errors.Is(err, service.ErrInvitationNoteNotAllowed),
-		errors.Is(err, service.ErrSelfServiceProjectsDisabled),
-		errors.Is(err, service.ErrOwnerAdmissionDisabled),
-		errors.Is(err, service.ErrOwnerActionDisabled),
-		errors.Is(err, service.ErrOwnerNonHumanIdentityActionDisabled),
-		errors.Is(err, service.ErrOwnerIntegrationDisabled),
-		errors.Is(err, service.ErrIneligibleProjectOwner),
-		errors.Is(err, service.ErrOwnerHasAccount),
-		errors.Is(err, service.ErrConsoleReauthenticationRequired),
-		errors.Is(err, service.ErrPasswordResetUnavailable),
-		errors.Is(err, service.ErrProjectConfigAmbiguous),
-		errors.Is(err, service.ErrTenantSelectionDisabled),
-		errors.Is(err, service.ErrNonHumanIdentityDelegationDisabled),
-		errors.Is(err, service.ErrReauthenticationRequired),
-		errors.Is(err, service.ErrRecoveryReauthenticationRequired),
-		errors.Is(err, service.ErrRecoverySession),
-		errors.Is(err, service.ErrRecoveryEmailsDisabled),
-		errors.Is(err, service.ErrEmailDeliveryDisabled),
-		errors.Is(err, service.ErrLinkBaseUnavailable),
-		errors.Is(err, service.ErrPhoneCountryNotAllowed),
-		errors.Is(err, service.ErrPhoneVerificationRequired),
-		errors.Is(err, service.ErrAccountKindOff),
-		errors.Is(err, service.ErrPasskeySignupDisabled),
-		errors.Is(err, service.ErrNativeOAuthDisabled),
-		errors.Is(err, service.ErrParentalConsentRequired),
-		errors.Is(err, service.ErrAccountNotDeactivated),
-		errors.Is(err, service.ErrParentalConsentFactorMissing),
-		errors.Is(err, service.ErrParentalConsentNotPending),
-		errors.Is(err, service.ErrGuardianRightsExpired),
-		errors.Is(err, service.ErrIDVRequired),
-		errors.Is(err, service.ErrIDVUnavailable),
-		errors.Is(err, service.ErrEmailVerificationRequired),
-		errors.Is(err, service.ErrAccountDeletionNotAllowed),
-		errors.Is(err, service.ErrDOBAlreadySet),
-		errors.Is(err, service.ErrMinorDataMinimized),
-		errors.Is(err, service.ErrNonHumanIdentityCredential),
-		errors.Is(err, service.ErrNonHumanIdentityKeyLimit),
-		errors.Is(err, service.ErrNonHumanIdentityReauthenticationRequired),
-		errors.Is(err, service.ErrNonHumanIdentitySecondFactorRequired),
-		errors.Is(err, service.ErrNonHumanIdentitySelfRotationOff),
-		errors.Is(err, service.ErrNonHumanIdentityRotatedRecently),
-		errors.Is(err, service.ErrManagedSetupNeedsMailer):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-
-	case errors.Is(err, service.ErrInvitationUsed),
-		errors.Is(err, service.ErrInvitationExpired),
-		errors.Is(err, service.ErrInvitationRevoked),
-		errors.Is(err, service.ErrInvitationSignupUnavailable),
-		errors.Is(err, service.ErrManagedSetupStale):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-
-	case errors.Is(err, service.ErrLastOwner),
-		errors.Is(err, service.ErrTenantStatusConflict),
-		errors.Is(err, service.ErrTenantStillGoverned),
-		errors.Is(err, service.ErrIneligibleTenantOwner),
-		errors.Is(err, service.ErrIneligibleTenantMember),
-		errors.Is(err, service.ErrMemberRefusedByTenant),
-		errors.Is(err, service.ErrMemberIsOwner),
-		errors.Is(err, service.ErrIneligibleTenantAdmin),
-		errors.Is(err, service.ErrLastTenantGovernor),
-		errors.Is(err, service.ErrPlatformAdminExists),
-		errors.Is(err, service.ErrLastPlatformAdmin),
-		errors.Is(err, service.ErrStaffProjectNotConfigured),
-		errors.Is(err, service.ErrStaffLockout),
-		errors.Is(err, service.ErrOperatorSignInTooOld),
-		errors.Is(err, service.ErrFirstAdminBootstrapDisabled),
-		errors.Is(err, service.ErrAuthDomainNotVerified),
-		errors.Is(err, service.ErrProjectSecretsKeyMissing),
-		errors.Is(err, service.ErrProjectSecretSecondFactorRequired),
-		errors.Is(err, service.ErrSAMLKeyOverlapRunning),
-		errors.Is(err, service.ErrLastCredential):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-
-	case errors.Is(err, service.ErrQrLoginNotPending):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-
-	case errors.Is(err, service.ErrDOBRequired):
-		// FailedPrecondition — like ErrTotpRequired, the client must do
-		// something else first (submit a date of birth via SubmitDateOfBirth).
-		// The completion ticket rides along as an error detail so the client
-		// can complete the step without a session.
-		return dobRequiredConnectError(err)
-
-	case errors.Is(err, service.ErrPasswordChangeRequired):
-		// FailedPrecondition, like dob_required: the client completes a step
-		// (CompleteRequiredPasswordChange) with the ticket in the detail.
-		return passwordChangeRequiredConnectError(err)
-
-	case errors.Is(err, service.ErrMergeConflict):
-		// One of the two accounts changed between the merge's checks and its
-		// transaction (a concurrent merge or deactivation): retryable.
-		return connect.NewError(connect.CodeAborted, err)
-
-	case errors.Is(err, service.ErrTenantStatusChanged):
-		// Another operator call changed the tenant's status between this
-		// call's read and its compare-and-set: retryable.
-		return connect.NewError(connect.CodeAborted, err)
-
-	case errors.Is(err, service.ErrProjectConfigConflict):
-		// A per-project config_json write lost its optimistic-concurrency
-		// compare-and-swap after exhausting retries. CodeAborted is gRPC's
-		// documented, retryable signal for a concurrency/sequencer conflict —
-		// the operator can simply retry the whole write.
-		return connect.NewError(connect.CodeAborted, err)
-
-	case errors.Is(err, service.ErrLocalAuthDisabled),
-		errors.Is(err, service.ErrOAuthDisabled),
-		errors.Is(err, service.ErrPhoneVerificationUnavailable):
-		return connect.NewError(connect.CodeUnavailable, err)
-
-	case errors.Is(err, service.ErrUnimplemented):
-		return connect.NewError(connect.CodeUnimplemented, err)
+	for _, entry := range sentinelCodes {
+		if entry.matches(err) {
+			return entry.connectError(err)
+		}
 	}
 
 	// Check for common error message patterns from the admin/group/help
@@ -284,6 +43,382 @@ func toConnectError(err error) *connect.Error {
 	}
 
 	return connect.NewError(connect.CodeInternal, err)
+}
+
+// sentinelCodes maps the service layer's sentinel errors to their Connect
+// codes, in order: the first entry with a sentinel the error matches
+// (errors.Is, so wrapped errors match) decides it. An entry with build makes
+// the error itself, to carry a detail.
+var sentinelCodes = []sentinelCode{
+	{
+		code: connect.CodeAborted,
+		errs: []error{
+			service.ErrNonHumanIdentityDelegationRevision,
+			service.ErrOAuthClientRevision,
+			service.ErrOIDCClientRevision,
+		},
+	},
+	{
+		code: connect.CodeFailedPrecondition,
+		errs: []error{
+			service.ErrNonHumanIdentityDelegationReauthenticationRequired,
+			service.ErrReauthenticationKeyEnrollmentRequired,
+			service.ErrOIDCReauthenticationRequired,
+			service.ErrOIDCProviderDisabled,
+			service.ErrOIDCClientChanged,
+			service.ErrOIDCPublicClientHasNoSecret,
+			service.ErrWebhooksDisabled,
+			service.ErrSCIMDisabled,
+			service.ErrResourceServersUnmanaged,
+		},
+	},
+	{
+		code: connect.CodeResourceExhausted,
+		errs: []error{
+			service.ErrOIDCClientLimit,
+			service.ErrWebhookSubscriptionLimit,
+			service.ErrResourceServerLimit,
+		},
+	},
+	{
+		// On the hosted page's calls: a request already decided or expired.
+		code: connect.CodeNotFound,
+		errs: []error{
+			service.ErrOIDCGrant,
+		},
+	},
+	{
+		code: connect.CodePermissionDenied,
+		errs: []error{
+			service.ErrNonHumanIdentityDelegationGrant,
+		},
+	},
+	{
+		code: connect.CodeNotFound,
+		errs: []error{
+			service.ErrNotFound,
+		},
+	},
+	{
+		code: connect.CodePermissionDenied,
+		errs: []error{
+			service.ErrPermissionDenied,
+			service.ErrAdminOwnAccount,
+			service.ErrAccessNotAllowed,
+			service.ErrSignupByInvitationOnly,
+			service.ErrProductAgeRestricted,
+			service.ErrAssuranceRequired,
+			service.ErrAssuranceFailed,
+			service.ErrNonHumanIdentitySignIn,
+			service.ErrRemovedFromTenant,
+			service.ErrMemberSuspended,
+			service.ErrManagedAccount,
+			service.ErrManagedResetReauthenticationRequired,
+		},
+	},
+	// Unimplemented: the capability is absent from this deployment, not
+	// refused for this caller. Mapped here rather than in the handlers so
+	// one sentinel yields one code on every path — without a case it falls
+	// through to CodeInternal, and a deliberate config change would return
+	// 500s that SDKs retry and operators alert on.
+	{
+		code: connect.CodeUnimplemented,
+		errs: []error{
+			service.ErrAnonymousDisabled,
+		},
+	},
+	// PermissionDenied, not Unimplemented: this arrives on RefreshToken,
+	// which IS implemented. The caller is refused, the RPC is not absent.
+	{
+		code: connect.CodePermissionDenied,
+		errs: []error{
+			service.ErrAnonymousRefreshDisabled,
+		},
+	},
+	{
+		code: connect.CodeFailedPrecondition,
+		errs: []error{
+			service.ErrNotAnonymous,
+			service.ErrInviteRoleDiffers,
+			service.ErrAnonymousMustUpgrade,
+			service.ErrUseNonHumanIdentityControls,
+		},
+	},
+	// Retryable. An assurance failure means the evidence could not be judged
+	// (upstream provider unreachable); it stays generic because the
+	// underlying error can carry provider response text and this RPC is
+	// unauthenticated.
+	{
+		code: connect.CodeUnavailable,
+		errs: []error{
+			service.ErrUnavailable,
+			service.ErrAssuranceUnavailable,
+		},
+	},
+	{
+		code: connect.CodeAlreadyExists,
+		errs: []error{
+			service.ErrAlreadyExists,
+			service.ErrPhoneAlreadyVerified,
+			service.ErrRecoveryEmailTaken,
+			service.ErrPhoneNumberTaken,
+		},
+	},
+	{
+		code: connect.CodeUnauthenticated,
+		errs: []error{
+			service.ErrUnauthenticated,
+			service.ErrTokenExpired,
+			service.ErrSessionExpired,
+			service.ErrOAuthCodeInvalid,
+			service.ErrEmailLoginCodeInvalid,
+			service.ErrMagicLinkInvalid,
+			service.ErrPhoneCodeInvalid,
+			service.ErrRecoveryEmailCodeInvalid,
+			service.ErrNativeTokenReplayed,
+			service.ErrNonHumanIdentityAssertionRefused,
+			service.ErrParentalConsentStepUpFailed,
+		},
+	},
+	{
+		code: connect.CodeInvalidArgument,
+		errs: []error{
+			service.ErrInvalidArgument,
+			service.ErrWeakPassword,
+			service.ErrManagedChildNotMinor,
+		},
+	},
+	{
+		// CodeResourceExhausted: lockout is a per-account quota of failed
+		// attempts. ResourceExhausted matches gRPC's documented semantics
+		// for "the resource is exhausted" / rate-limit-style failures and
+		// signals to clients that the request itself is over-budget on
+		// this resource (the account), not a transient infra failure
+		// (which would be CodeUnavailable).
+		code: connect.CodeResourceExhausted,
+		errs: []error{
+			service.ErrAccountLocked,
+			service.ErrSignupThrottled,
+			service.ErrNonHumanIdentityLimitReached,
+			service.ErrNonHumanIdentityRateLimited,
+			service.ErrTenantCreationLimited,
+			service.ErrProjectCreationLimited,
+			service.ErrInvitationLimited,
+			service.ErrInvitationResendTooSoon,
+			service.ErrInviterLimited,
+			service.ErrInvitationRecipientLimited,
+			service.ErrDomainAttemptsLimited,
+			service.ErrRecoveryEmailLimit,
+			service.ErrPhoneMatchLimited,
+			service.ErrManagedAddressCheckLimited,
+			service.ErrManagedSetupLimited,
+		},
+	},
+	{
+		code: connect.CodeFailedPrecondition,
+		errs: []error{
+			service.ErrPasskeysUnavailable,
+		},
+	},
+	{
+		// Not really an error — the client must do something else next
+		// (call VerifyTotp, or start the tenant's SSO flow). Use
+		// FailedPrecondition to signal "you need to do something else first".
+		code: connect.CodeFailedPrecondition,
+		errs: []error{
+			service.ErrTotpRequired,
+			service.ErrSSORequired,
+		},
+	},
+	{
+		code: connect.CodeDeadlineExceeded,
+		errs: []error{
+			service.ErrQrLoginExpired,
+		},
+	},
+	{
+		code: connect.CodeUnauthenticated,
+		errs: []error{
+			service.ErrInvalidTotpCode,
+		},
+	},
+	{
+		code: connect.CodeFailedPrecondition,
+		errs: []error{
+			service.ErrNoPasswordSet,
+			service.ErrAccountNotActive,
+			service.ErrInvitationPending,
+			service.ErrSignupDisabled,
+			service.ErrMergeRefused,
+			service.ErrAccountMergeDisabled,
+			service.ErrNonHumanIdentitiesDisabled,
+			service.ErrSelfServiceTenantsDisabled,
+			service.ErrInvitationNoteNotAllowed,
+			service.ErrSelfServiceProjectsDisabled,
+			service.ErrOwnerAdmissionDisabled,
+			service.ErrOwnerActionDisabled,
+			service.ErrOwnerNonHumanIdentityActionDisabled,
+			service.ErrOwnerIntegrationDisabled,
+			service.ErrIneligibleProjectOwner,
+			service.ErrOwnerHasAccount,
+			service.ErrConsoleReauthenticationRequired,
+			service.ErrPasswordResetUnavailable,
+			service.ErrProjectConfigAmbiguous,
+			service.ErrTenantSelectionDisabled,
+			service.ErrNonHumanIdentityDelegationDisabled,
+			service.ErrReauthenticationRequired,
+			service.ErrRecoveryReauthenticationRequired,
+			service.ErrRecoverySession,
+			service.ErrRecoveryEmailsDisabled,
+			service.ErrEmailDeliveryDisabled,
+			service.ErrLinkBaseUnavailable,
+			service.ErrPhoneCountryNotAllowed,
+			service.ErrPhoneVerificationRequired,
+			service.ErrAccountKindOff,
+			service.ErrPasskeySignupDisabled,
+			service.ErrNativeOAuthDisabled,
+			service.ErrParentalConsentRequired,
+			service.ErrAccountNotDeactivated,
+			service.ErrParentalConsentFactorMissing,
+			service.ErrParentalConsentNotPending,
+			service.ErrGuardianRightsExpired,
+			service.ErrIDVRequired,
+			service.ErrIDVUnavailable,
+			service.ErrEmailVerificationRequired,
+			service.ErrAccountDeletionNotAllowed,
+			service.ErrDOBAlreadySet,
+			service.ErrMinorDataMinimized,
+			service.ErrNonHumanIdentityCredential,
+			service.ErrNonHumanIdentityKeyLimit,
+			service.ErrNonHumanIdentityReauthenticationRequired,
+			service.ErrNonHumanIdentitySecondFactorRequired,
+			service.ErrNonHumanIdentitySelfRotationOff,
+			service.ErrNonHumanIdentityRotatedRecently,
+			service.ErrManagedSetupNeedsMailer,
+		},
+	},
+	{
+		code: connect.CodeFailedPrecondition,
+		errs: []error{
+			service.ErrInvitationUsed,
+			service.ErrInvitationExpired,
+			service.ErrInvitationRevoked,
+			service.ErrInvitationSignupUnavailable,
+			service.ErrManagedSetupStale,
+		},
+	},
+	{
+		code: connect.CodeFailedPrecondition,
+		errs: []error{
+			service.ErrLastOwner,
+			service.ErrTenantStatusConflict,
+			service.ErrTenantStillGoverned,
+			service.ErrIneligibleTenantOwner,
+			service.ErrIneligibleTenantMember,
+			service.ErrMemberRefusedByTenant,
+			service.ErrMemberIsOwner,
+			service.ErrIneligibleTenantAdmin,
+			service.ErrLastTenantGovernor,
+			service.ErrPlatformAdminExists,
+			service.ErrLastPlatformAdmin,
+			service.ErrStaffProjectNotConfigured,
+			service.ErrStaffLockout,
+			service.ErrOperatorSignInTooOld,
+			service.ErrFirstAdminBootstrapDisabled,
+			service.ErrAuthDomainNotVerified,
+			service.ErrProjectSecretsKeyMissing,
+			service.ErrProjectSecretSecondFactorRequired,
+			service.ErrSAMLKeyOverlapRunning,
+			service.ErrLastCredential,
+		},
+	},
+	{
+		code: connect.CodeFailedPrecondition,
+		errs: []error{
+			service.ErrQrLoginNotPending,
+		},
+	},
+	{
+		// FailedPrecondition — like ErrTotpRequired, the client must do
+		// something else first (submit a date of birth via SubmitDateOfBirth).
+		// The completion ticket rides along as an error detail so the client
+		// can complete the step without a session.
+		build: dobRequiredConnectError,
+		errs: []error{
+			service.ErrDOBRequired,
+		},
+	},
+	{
+		// FailedPrecondition, like dob_required: the client completes a step
+		// (CompleteRequiredPasswordChange) with the ticket in the detail.
+		build: passwordChangeRequiredConnectError,
+		errs: []error{
+			service.ErrPasswordChangeRequired,
+		},
+	},
+	{
+		// One of the two accounts changed between the merge's checks and its
+		// transaction (a concurrent merge or deactivation): retryable.
+		code: connect.CodeAborted,
+		errs: []error{
+			service.ErrMergeConflict,
+		},
+	},
+	{
+		// Another operator call changed the tenant's status between this
+		// call's read and its compare-and-set: retryable.
+		code: connect.CodeAborted,
+		errs: []error{
+			service.ErrTenantStatusChanged,
+		},
+	},
+	{
+		// A per-project config_json write lost its optimistic-concurrency
+		// compare-and-swap after exhausting retries. CodeAborted is gRPC's
+		// documented, retryable signal for a concurrency/sequencer conflict —
+		// the operator can simply retry the whole write.
+		code: connect.CodeAborted,
+		errs: []error{
+			service.ErrProjectConfigConflict,
+		},
+	},
+	{
+		code: connect.CodeUnavailable,
+		errs: []error{
+			service.ErrLocalAuthDisabled,
+			service.ErrOAuthDisabled,
+			service.ErrPhoneVerificationUnavailable,
+		},
+	},
+	{
+		code: connect.CodeUnimplemented,
+		errs: []error{
+			service.ErrUnimplemented,
+		},
+	},
+}
+
+// sentinelCode is one entry of sentinelCodes.
+type sentinelCode struct {
+	errs  []error
+	code  connect.Code
+	build func(error) *connect.Error
+}
+
+func (e sentinelCode) matches(err error) bool {
+	for _, sentinel := range e.errs {
+		if errors.Is(err, sentinel) {
+			return true
+		}
+	}
+	return false
+}
+
+func (e sentinelCode) connectError(err error) *connect.Error {
+	if e.build != nil {
+		return e.build(err)
+	}
+	return connect.NewError(e.code, err)
 }
 
 // typedRefusalConnectError maps the refusals that carry their own detail,

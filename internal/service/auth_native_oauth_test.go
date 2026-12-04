@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -200,12 +201,10 @@ func newNativeTestAuthServiceWith(t *testing.T, repo Repository, verifier Native
 	kr := testKeyRing(t)
 	pkSvc, _ := passkeys.NewWebAuthnService(passkeys.Config{RPID: cfg.PasskeyRPID, RPName: cfg.PasskeyRPName, Origin: cfg.PasskeyOrigin})
 
-	// The product selectors are claims; seed them the way a deployment gets its
-	// first ones, through the upgrade import of the server's product map.
+	// The product selectors are claims: the ones the server's product map names,
+	// as the upgrade import (TestNativeProductImport_*) leaves them.
 	claims := newFakeNativeProductStore()
-	_, err := NewNativeProductImport(claims, &fakeUpgradeSteps{done: map[string]int64{}}, cfg.NativeOAuthProductProjectMap(),
-		audit.NewLogger(nil, "test", nil), zap.NewNop()).Run(context.Background())
-	require.NoError(t, err)
+	maps.Copy(claims.claims, cfg.NativeOAuthProductProjectMap())
 
 	return NewAuthServiceWithOAuth(
 		repo, cfg, kr, pkSvc,
