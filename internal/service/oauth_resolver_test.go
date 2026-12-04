@@ -80,7 +80,7 @@ func authURL(t *testing.T, e oauth.Exchanger) string {
 }
 
 func TestOAuthResolver_DefaultProjectUsesEnv(t *testing.T) {
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), false, nil).
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 
 	// Unscoped and default-project-scoped requests both use the env provider.
@@ -102,7 +102,7 @@ func TestOAuthResolver_DefaultProjectUsesEnv(t *testing.T) {
 }
 
 func TestOAuthResolver_NonDefaultProjectWithoutConfig_Unavailable(t *testing.T) {
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), false, nil).
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "other"})
 
@@ -114,30 +114,33 @@ func TestOAuthResolver_NonDefaultProjectWithoutConfig_Unavailable(t *testing.T) 
 	}
 }
 
-// Hub sharing (GATEWAY_OAUTH_HUB_SHARING) relaxes precedence rule 3: a
-// non-default project with no config of its own borrows the default
-// project's providers (ADR-0011).
-func TestOAuthResolver_HubSharing_NonDefaultBorrowsDefault(t *testing.T) {
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), true, nil).
+// A non-default project whose source for a provider is host_default uses the
+// host's provider (ADR-0011): one client serves every project that was given it.
+func TestOAuthResolver_HostDefault_NonDefaultBorrowsDefault(t *testing.T) {
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
-	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "other"})
+	ctx := WithProjectScope(context.Background(), &ProjectScope{
+		EmailDelivery: testHostMail,
+		ProjectID:     "other",
+		OAuth:         ProjectOAuthConfig{Google: &ProjectOAuthGoogle{Source: IntegrationSourceHostDefault}},
+	})
 
 	if !r.available(ctx) {
-		t.Fatal("hub sharing must make the default providers available to a non-default project")
+		t.Fatal("source host_default must make the host's providers available to a non-default project")
 	}
 	e, ok := r.exchangerFor(ctx, "google", "")
 	if !ok {
-		t.Fatal("hub sharing must resolve the env google provider for a non-default project")
+		t.Fatal("source host_default must resolve the env google provider for a non-default project")
 	}
 	if got := authURL(t, e); !strings.Contains(got, "client_id=env-google") {
 		t.Errorf("want borrowed env client_id in %q", got)
 	}
 }
 
-// Hub sharing never overrides rule 1: a project's own provider config still
-// wins over the hub's.
-func TestOAuthResolver_HubSharing_ProjectConfigStillWins(t *testing.T) {
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), true, nil).
+// A project whose source is project, or that states none, uses its own
+// provider config, not the host's.
+func TestOAuthResolver_HostDefault_ProjectConfigStillWins(t *testing.T) {
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 
 	e, ok := r.exchangerFor(projectGoogleScope(t, "other", "proj-google"), "google", "")
@@ -150,7 +153,7 @@ func TestOAuthResolver_HubSharing_ProjectConfigStillWins(t *testing.T) {
 }
 
 func TestOAuthResolver_ProjectConfigWinsAndIsolated(t *testing.T) {
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), false, nil).
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 
 	// A second project with its OWN google client_id resolves to THAT client_id.
@@ -174,7 +177,7 @@ func TestOAuthResolver_ProjectConfigWinsAndIsolated(t *testing.T) {
 func TestOAuthResolver_DefaultProjectConfigOverridesEnv(t *testing.T) {
 	// Even for the default project, an explicit config_json provider wins over
 	// the env-configured one.
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), false, nil).
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	ctx := projectGoogleScope(t, "default", "override-google")
 
@@ -218,7 +221,7 @@ func projectGitHubScope(t *testing.T, projectID, clientID string) context.Contex
 // default project falls back to the env-configured provider, and a non-default
 // project without a GitHub block cannot use GitHub (no env inheritance).
 func TestOAuthResolver_GitHubPerProjectIsolation(t *testing.T) {
-	r := newOAuthResolver("default", envGitHubRegistry("env-github"), false, nil).
+	r := newOAuthResolver(hostConfig("default"), envGitHubRegistry("env-github"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 
 	// A non-default project with its OWN github client_id resolves to THAT id.
@@ -249,7 +252,7 @@ func TestOAuthResolver_GitHubPerProjectIsolation(t *testing.T) {
 }
 
 func TestOAuthResolver_CacheReusesAndRebuilds(t *testing.T) {
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	ctx := projectGoogleScope(t, "other", "proj-google")
 
@@ -282,7 +285,7 @@ func TestOAuthResolver_MissingSecretsKey_ProviderUnavailable(t *testing.T) {
 	// No withSecrets: a project that stores an encrypted secret cannot be built.
 	// The secret ciphertext value is irrelevant here — the key is absent — so a
 	// plain marker string exercises every provider's decrypt-error branch.
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil)
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil)
 	cases := map[string]ProjectOAuthConfig{
 		"google":    {Google: &ProjectOAuthGoogle{ClientID: "g", ClientSecretEnc: "enc"}},
 		"microsoft": {Microsoft: &ProjectOAuthMicrosoft{ClientID: "m", ClientSecretEnc: "enc"}},
@@ -304,7 +307,7 @@ func TestOAuthResolver_MissingSecretsKey_ProviderUnavailable(t *testing.T) {
 }
 
 func TestOAuthResolver_UnknownProviderMisses(t *testing.T) {
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), false, nil).
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "default"})
 	if _, ok := r.exchangerFor(ctx, "github", ""); ok {
@@ -313,7 +316,7 @@ func TestOAuthResolver_UnknownProviderMisses(t *testing.T) {
 }
 
 func TestOAuthResolver_DisabledWhenNoProviders(t *testing.T) {
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	if r.available(context.Background()) {
 		t.Fatal("empty env registry + no project config must be unavailable")
@@ -321,7 +324,7 @@ func TestOAuthResolver_DisabledWhenNoProviders(t *testing.T) {
 }
 
 func TestOAuthResolver_BuildsAllProviders(t *testing.T) {
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).
 		withSecrets(resolverSecretsKey(), nil)
 
 	cases := map[string]ProjectOAuthConfig{
@@ -340,7 +343,7 @@ func TestOAuthResolver_BuildsAllProviders(t *testing.T) {
 }
 
 func TestOAuthResolver_CacheSingleSlotPerProviderEvictsSuperseded(t *testing.T) {
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).
 		withSecrets(resolverSecretsKey(), nil)
 
 	// Build the initial config, then a rotated one (different hash) for the SAME
@@ -363,7 +366,7 @@ func TestOAuthResolver_CacheSingleSlotPerProviderEvictsSuperseded(t *testing.T) 
 func TestOAuthResolver_NegativeResultCachedNoRebuildOrRelog(t *testing.T) {
 	core, logs := observer.New(zap.WarnLevel)
 	// No withSecrets: every build fails (cannot decrypt) and logs a warning.
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, zap.New(core))
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), zap.New(core))
 	ctx := projectGoogleScope(t, "other", "proj-google")
 
 	// Repeated logins with the SAME broken config must neither rebuild nor

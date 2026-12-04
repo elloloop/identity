@@ -106,13 +106,34 @@ import { Code } from "astro-expressive-code/components";
       <strong>unavailable</strong> for that project (the same
       "unknown provider" error an unregistered provider returns). A non-default
       project never inherits the default project's providers, so credentials
-      never leak across projects, unless the deployment opts into hub sharing
-      (<code>GATEWAY_OAUTH_HUB_SHARING</code>, ADR-0011): then it borrows the
-      default project's env provider, and the flow runs on the hub's auth
-      domain, unless the page's host has its own client for that provider
-      (see <a href="#host-clients">A client per auth host</a>).
+      never leak across projects, unless the operator gave it the host's
+      provider with <code>"source": "host_default"</code> on that provider's
+      block (ADR-0011, ADR-0027): then it uses the env provider, and the flow
+      runs on the hub's auth domain, unless the page's host has its own client
+      for that provider (see <a href="#host-clients">A client per auth host</a>).
     </li>
   </ul>
+  <p>
+    Each provider block takes a <code>source</code>:
+    <code>project</code> (the block's own client, which must be complete, or for
+    Google, Microsoft and Apple <code>native_audiences</code> alone, for native
+    sign-in only; the default for a block that has one), <code>host_default</code> (the server's
+    client, shared with every project that chose it, so the block needs no
+    client of its own) or <code>none</code> (the provider is off for the
+    project, native sign-in included). Only the operator assigns
+    <code>host_default</code>: the <code>oauth</code> section is above what
+    project owners can edit. Nothing is assigned by default, and the server's
+    former <code>GATEWAY_OAUTH_HUB_SHARING</code> switch is gone: the upgrade
+    gave each project that was borrowing the host's providers its
+    <code>host_default</code>, and a server that still has the setting on
+    ignores it and logs a warning.
+  </p>
+  <p>
+    Google and Microsoft blocks also take a <code>prompt</code>
+    (<code>select_account</code>, <code>login</code> or <code>consent</code>)
+    that replaces the host's <code>GATEWAY_OAUTH_PROMPT</code> for that
+    project's users, through the host's client and its own alike.
+  </p>
   <p>
     A project's providers live under an <code>"oauth"</code> object in its
     <code>config_json</code> (the same per-project blob that carries branding,
@@ -275,7 +296,8 @@ curl -sS https://auth.example.com/identity.v1.IdentityService/AdminSetProjectOAu
     <li>
       An override swaps the client and nothing else. The provider is still
       the one the precedence above selects, including the env provider of the
-      default project and a hub provider borrowed under hub sharing, and every
+      default project and a host provider the project was given
+      (<code>host_default</code>), and every
       other setting comes from it. Apple's override is a Services ID of the
       same team, signed with the same key; the others are a client id and
       secret.

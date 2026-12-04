@@ -1013,7 +1013,7 @@ func New(deps Deps) (*Built, error) {
 	if membershipSvc != nil {
 		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc).WithNonHumanIdentityReach(authSvc)
 	}
-	if err := adoptHostDefaults(deps, senders, auditLog, logger); err != nil {
+	if err := adoptHostDefaults(deps, senders, oauthRegistry.Providers(), auditLog, logger); err != nil {
 		return nil, err
 	}
 	warnHostIDVRequirement(deps.Config, logger)

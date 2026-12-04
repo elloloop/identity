@@ -807,7 +807,7 @@ func (s *AuthService) BeginOAuthLogin(
 		return nil, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
 	authorizationURL, err := authorizer.AuthorizationURL(
-		ctx,
+		withPrompt(ctx, provider),
 		redirectURI,
 		state,
 		oauth.CodeChallengeS256(codeVerifier),

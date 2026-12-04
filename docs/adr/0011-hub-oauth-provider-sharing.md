@@ -8,6 +8,13 @@ Amended by [ADR-0019](./0019-per-host-oauth-clients.md): within the provider
 this precedence selects, a project may name another client for one callback
 host.
 
+Amended by [ADR-0027](./0027-project-integrations-and-secrets.md): the
+deployment-wide `GATEWAY_OAUTH_HUB_SHARING` flag below is replaced by each
+project's own `oauth.<provider>.source`. A project uses the host's provider
+only when its source is `host_default`, which only the operator assigns; the
+flag is read once by the upgrade that gave projects their sources, and a server
+that still has it on afterwards ignores it and logs a warning.
+
 Amends ADR-0010 (Per-project OAuth providers): precedence rule 4's "a
 non-default project **never** falls back to the env providers" becomes "…never,
 **unless** the deployment explicitly opts into hub sharing". ADR-0010's

@@ -1246,7 +1246,7 @@
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "lets a non-default project with no OAuth provider of its own borrow the default project's env-configured providers when routing hosted OAuth through the central hub (the Firebase/Auth0 model: one provider client + one registered redirect URI serve every project).",
+    "description": "says that, before sources existed, a non-default project with no OAuth provider of its own borrowed the default project's env-configured providers through the central hub (ADR-0011).",
     "category": "OAuth",
     "anchor": "oauth"
   },
@@ -1345,7 +1345,7 @@
     "type": "string",
     "default": "select_account",
     "required": false,
-    "description": "is the OAuth `prompt` parameter forwarded to providers that support it (Google, Microsoft) on the hosted authorization request.",
+    "description": "is the host's default OAuth `prompt` parameter, forwarded to providers that support it (Google, Microsoft) on the hosted authorization request made through the server's own clients: those of the default project and of projects whose source is host_default.",
     "category": "OAuth",
     "anchor": "oauth"
   },
