@@ -421,6 +421,30 @@ func TestToConnectErrorManagedAccountReset(t *testing.T) {
 	}
 }
 
+// The project registrations' refusals and the refusals beside them in the
+// mapping keep their codes: an integration the server does not serve is
+// FAILED_PRECONDITION and a project at its limit RESOURCE_EXHAUSTED, as an
+// OIDC client limit is; a decided hosted request is NOT_FOUND; a refused
+// delegated grant and a refused anonymous refresh are PERMISSION_DENIED; a
+// merge that raced another change is ABORTED, so it can be retried.
+func TestToConnectErrorRegistrationsAndNeighbours(t *testing.T) {
+	for err, want := range map[error]connect.Code{
+		service.ErrWebhooksDisabled:                         connect.CodeFailedPrecondition,
+		service.ErrSCIMDisabled:                             connect.CodeFailedPrecondition,
+		service.ErrOwnerIntegrationDisabled:                 connect.CodeFailedPrecondition,
+		service.ErrWebhookSubscriptionLimit:                 connect.CodeResourceExhausted,
+		service.ErrOIDCClientLimit:                          connect.CodeResourceExhausted,
+		service.ErrOIDCGrant:                                connect.CodeNotFound,
+		service.ErrNonHumanIdentityDelegationGrant:          connect.CodePermissionDenied,
+		service.ErrAnonymousRefreshDisabled:                 connect.CodePermissionDenied,
+		fmt.Errorf("wrapped: %w", service.ErrMergeConflict): connect.CodeAborted,
+	} {
+		if got := toConnectError(err).Code(); got != want {
+			t.Errorf("%v: code = %v, want %v", err, got, want)
+		}
+	}
+}
+
 // A managed standing that could not be read is retryable: UNAVAILABLE, not
 // the FAILED_PRECONDITION an account that is not active gets.
 func TestToConnectErrorManagedStandingUnread(t *testing.T) {
