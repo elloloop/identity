@@ -30,8 +30,25 @@ func newProbeBudget(windowMs int64, limit int) *probeBudget {
 	return &probeBudget{windowMs: windowMs, limit: limit, spent: make(map[string]probeWindow)}
 }
 
-func (b *probeBudget) disabled(key string) bool {
-	return b == nil || b.windowMs <= 0 || b.limit <= 0 || key == ""
+func (b *probeBudget) disabled(key string, limit int) bool {
+	return b == nil || b.windowMs <= 0 || limit <= 0 || key == ""
+}
+
+// limitWithin is the budget's limit under a tighter one a caller chose for
+// itself: the stricter of the two, where 0 or less is none. The budget's own
+// limit is the ceiling the operator set, so a choice above it loosens nothing.
+func (b *probeBudget) limitWithin(chosen int) int {
+	if b == nil {
+		return 0
+	}
+	switch {
+	case chosen <= 0:
+		return b.limit
+	case b.limit <= 0:
+		return chosen
+	default:
+		return min(b.limit, chosen)
+	}
 }
 
 // reserve takes one unit for key, or reports false when its budget for the
@@ -40,11 +57,24 @@ func (b *probeBudget) reserve(key string, nowMs int64) bool {
 	return b.reserveUnits(key, 1, nowMs)
 }
 
+// reserveWithin is reserve under the stricter of the budget's limit and
+// chosen, the limit a project set for its own callers.
+func (b *probeBudget) reserveWithin(key string, chosen int, nowMs int64) bool {
+	return b.reserveUnitsWithin(key, 1, chosen, nowMs)
+}
+
 // reserveUnits takes n units for key at once, or none, reporting false, when
 // fewer than n are left in the current window. A disabled budget and an
 // empty key always pass.
 func (b *probeBudget) reserveUnits(key string, n int, nowMs int64) bool {
-	if b.disabled(key) {
+	return b.reserveUnitsWithin(key, n, 0, nowMs)
+}
+
+// reserveUnitsWithin is reserveUnits under the stricter of the budget's limit
+// and chosen.
+func (b *probeBudget) reserveUnitsWithin(key string, n, chosen int, nowMs int64) bool {
+	limit := b.limitWithin(chosen)
+	if b.disabled(key, limit) {
 		return true
 	}
 	b.mu.Lock()
@@ -56,7 +86,7 @@ func (b *probeBudget) reserveUnits(key string, n int, nowMs int64) bool {
 		}
 		w = probeWindow{startMs: nowMs}
 	}
-	if w.count+n > b.limit {
+	if w.count+n > limit {
 		return false
 	}
 	w.count += n
@@ -66,7 +96,7 @@ func (b *probeBudget) reserveUnits(key string, n int, nowMs int64) bool {
 
 // refund gives back a unit reserve took, for an answer that revealed nothing.
 func (b *probeBudget) refund(key string, nowMs int64) {
-	if b.disabled(key) {
+	if b == nil || b.windowMs <= 0 || key == "" {
 		return
 	}
 	b.mu.Lock()

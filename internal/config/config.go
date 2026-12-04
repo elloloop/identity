@@ -346,6 +346,7 @@ const DefaultAuditRetentionDays = 730
 // default for it, and Validate refuses a negative value.
 const (
 	DefaultRateLimitWindowSeconds        = 60
+	DefaultRateLimitHostWideFactor       = 4
 	DefaultJWTExpirySeconds              = 900
 	DefaultRefreshExpirySeconds          = 604800
 	DefaultPasswordResetExpirySeconds    = 900
@@ -769,21 +770,26 @@ type Config struct {
 	// RPCs are unaffected. Driven by GATEWAY_OAUTH_ALLOWED_RETURN_URLS.
 	OAuthAllowedReturnURLs string
 
-	// OAuthHubSharing lets a non-default project with no OAuth provider of its
-	// own borrow the default project's env-configured providers when routing
-	// hosted OAuth through the central hub (the Firebase/Auth0 model: one
-	// provider client + one registered redirect URI serve every project).
-	// It is a deployment-level opt-in because it is only safe when all
-	// projects belong to the same trust domain as the hub — the provider
-	// consent screen shows the shared client's branding. A project's own
-	// config_json.oauth providers always take precedence (ADR-0011). Driven
-	// by GATEWAY_OAUTH_HUB_SHARING; defaults false (strict ADR-0010
-	// isolation).
+	// OAuthHubSharing says that, before sources existed, a non-default project
+	// with no OAuth provider of its own borrowed the default project's
+	// env-configured providers through the central hub (ADR-0011). Whether a
+	// project uses the host's provider is now the project's own source for it
+	// (config_json oauth.<provider>.source, host_default), which only the
+	// operator assigns. This setting is read once, by the upgrade that
+	// introduced sources, to give each project the host providers it was
+	// borrowing; after that upgrade is recorded the server ignores it and
+	// logs a warning, so a stale setting is not mistaken for a switch that
+	// still shares anything. Driven by GATEWAY_OAUTH_HUB_SHARING; defaults
+	// false.
 	OAuthHubSharing bool
 
-	// OAuthPrompt is the OAuth `prompt` parameter forwarded to providers that
-	// support it (Google, Microsoft) on the hosted authorization request.
-	// Defaults to "select_account" so a signed-in user is always offered the
+	// OAuthPrompt is the host's default OAuth `prompt` parameter, forwarded
+	// to providers that support it (Google, Microsoft) on the hosted
+	// authorization request made through the server's own clients: those of
+	// the default project and of projects whose source is host_default. A
+	// project's own prompt setting (oauth.<provider>.prompt) takes its place
+	// for that project, and a project's own client sends none unless its
+	// prompt says so. Defaults to "select_account" so a signed-in user is always offered the
 	// account chooser — without it the provider silently reuses its existing
 	// SSO session, so after signing out of an app (whose local tokens were
 	// cleared but whose provider session persists) the user cannot switch to a
@@ -955,11 +961,21 @@ type Config struct {
 	// the refresh-token lifetime, and the adjustment is logged once at boot
 	// as anonymous_retention_raised. Like the device window this is
 	// retention, not expiry. 0 (or negative) disables the sweep, keeping
-	// anonymous users forever. Deployment-wide: there is no per-project
-	// override, because the sweeper runs against the repository bound at
-	// boot. An EXPLICITLY set window that does not exceed the refresh
-	// lifetime fails boot instead of being raised.
+	// anonymous users forever. It is the window of every project that
+	// chooses none for itself (retention.anonymous_days), which may choose
+	// within GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN and _MAX. An EXPLICITLY set
+	// window that does not exceed the refresh lifetime fails boot instead of
+	// being raised.
 	AnonymousRetentionDays int
+	// AnonymousRetentionDaysMin is the fewest days a project may choose to
+	// keep its own anonymous users (retention.anonymous_days), default 1; a
+	// project's window must still outlive the refresh-token lifetime, so the
+	// floor is the larger of this and that lifetime in days plus one.
+	AnonymousRetentionDaysMin int
+	// AnonymousRetentionDaysMax is the most days a project may choose to keep
+	// its own anonymous users; 0 selects 10000, the most the sweep can compute
+	// a cutoff for.
+	AnonymousRetentionDaysMax int
 	// AnonymousRequireAssurance makes SignInAnonymously require a valid
 	// assurance token, exactly like the six enforce flags on the identified
 	// auth endpoints. It is the intended anti-abuse control for anonymous
@@ -1530,6 +1546,14 @@ type Config struct {
 	// refused at boot; it is never a window that renews on every call. Read
 	// it through RateLimitWindow.
 	RateLimitWindowSeconds int
+	// RateLimitHostWideFactor sizes the host-wide per-address ceiling kept
+	// beside each project's own bucket: one address is allowed this many
+	// times a limit's per-project quota per window across all projects
+	// together, so splitting its requests across projects cannot multiply what
+	// the host sends or hashes for it. Zero selects the default; a negative
+	// value is refused at boot. Read it through HostWideRateLimit. Driven by
+	// GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR.
+	RateLimitHostWideFactor int
 	// RateLimitSignupPerIP is the per-IP request cap per window on the
 	// account-creating RPCs. PasswordSignup, UsernameSignup and
 	// SignUpWithTenantInvitation share one budget; SignInAnonymously,
@@ -1710,6 +1734,16 @@ type Config struct {
 	// during the window restores the account. Driven by
 	// GATEWAY_ACCOUNT_DELETION_GRACE_DAYS (default 30); must be >= 1.
 	AccountDeletionGraceDays int
+	// AccountDeletionGraceDaysMin is the fewest days of deletion grace a
+	// project may choose for itself (retention.account_deletion_grace_days),
+	// default 1; the host answers for the law it is subject to, and a project
+	// chooses within the range from this to GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MAX.
+	AccountDeletionGraceDaysMin int
+	// AccountDeletionGraceDaysMax is the most days of deletion grace a project
+	// may choose for itself, at most 36500; 0 selects the larger of 3650 and
+	// GATEWAY_ACCOUNT_DELETION_GRACE_DAYS, so the window already in force
+	// never falls outside the range.
+	AccountDeletionGraceDaysMax int
 
 	// ExportMaxAuditEvents caps how many of the caller's own audit events a
 	// self-service data export (GDPR Art 15) includes, newest first. It bounds
@@ -1717,6 +1751,15 @@ type Config struct {
 	// unbounded log. Driven by GATEWAY_EXPORT_MAX_AUDIT_EVENTS (default 1000);
 	// a non-positive value falls back to the safe default.
 	ExportMaxAuditEvents int
+	// ExportMaxAuditEventsMin is the fewest audit events a project may choose
+	// for its own users' data exports to include
+	// (retention.export_max_audit_events), default 1.
+	ExportMaxAuditEventsMin int
+	// ExportMaxAuditEventsMax is the most audit events a project may choose for
+	// its own users' data exports to include, which bounds the audit scan one
+	// export can make, at most 100000; 0 selects the larger of 10000 and
+	// GATEWAY_EXPORT_MAX_AUDIT_EVENTS.
+	ExportMaxAuditEventsMax int
 
 	// NonHumanIdentitiesEnabled turns on non-human identities: non-human
 	// accounts a human owns, managed by their owner or a project admin through
@@ -2103,6 +2146,8 @@ func loadFromEnv() *Config {
 		AssuranceDeviceRetentionDays:     envInt("GATEWAY_ASSURANCE_DEVICE_RETENTION_DAYS", DefaultAssuranceDeviceRetentionDays),
 		AnonymousEnabled:                 envBool("GATEWAY_ANONYMOUS_ENABLED", false),
 		AnonymousRetentionDays:           envInt("GATEWAY_ANONYMOUS_RETENTION_DAYS", DefaultAnonymousRetentionDays),
+		AnonymousRetentionDaysMin:        envInt("GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN", MinProjectRetentionValue),
+		AnonymousRetentionDaysMax:        envInt("GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX", 0),
 		AnonymousRequireAssurance:        envBool("GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE", false),
 		AssuranceAllowProjectOnly:        envBool("GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY", false),
 
@@ -2242,6 +2287,7 @@ func loadFromEnv() *Config {
 		),
 
 		RateLimitWindowSeconds:                envInt("GATEWAY_RATE_LIMIT_WINDOW_SECONDS", DefaultRateLimitWindowSeconds),
+		RateLimitHostWideFactor:               envInt("GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR", DefaultRateLimitHostWideFactor),
 		RateLimitSignupPerIP:                  envInt("GATEWAY_RATE_LIMIT_SIGNUP_PER_IP", 10),
 		RateLimitUsernameTakenPerIP:           envInt("GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP", 5),
 		RateLimitLoginPerIP:                   envInt("GATEWAY_RATE_LIMIT_LOGIN_PER_IP", 30),
@@ -2285,8 +2331,12 @@ func loadFromEnv() *Config {
 		SweeperBatchSize:       envInt("GATEWAY_SWEEPER_BATCH_SIZE", 500),
 		SweeperGraceSeconds:    envInt("GATEWAY_SWEEPER_GRACE_SECONDS", 60),
 
-		AccountDeletionGraceDays:                          envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS", 30),
+		AccountDeletionGraceDays:                          envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS", DefaultAccountDeletionGraceDays),
+		AccountDeletionGraceDaysMin:                       envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN", MinProjectRetentionValue),
+		AccountDeletionGraceDaysMax:                       envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MAX", 0),
 		ExportMaxAuditEvents:                              envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS", DefaultExportMaxAuditEvents),
+		ExportMaxAuditEventsMin:                           envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN", MinProjectRetentionValue),
+		ExportMaxAuditEventsMax:                           envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MAX", 0),
 		NonHumanIdentitiesEnabled:                         envBool("GATEWAY_NON_HUMAN_IDENTITIES_ENABLED", false),
 		NonHumanIdentityDelegationProtocolPerIP:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP", DefaultNonHumanIdentityDelegationProtocolPerIP),
 		NonHumanIdentityDelegationIntrospectionPerIP:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", DefaultNonHumanIdentityDelegationIntrospectionPerIP),
@@ -2628,6 +2678,21 @@ func (c *Config) RateLimitWindow() time.Duration {
 	return secondsOrDefault(c.RateLimitWindowSeconds, DefaultRateLimitWindowSeconds)
 }
 
+// HostWideRateLimit is the per-address quota, per window, across every
+// project together that a limit whose per-project quota is perProject is
+// held to: RateLimitHostWideFactor times it (the default when unset), or 0
+// where the limit is off.
+func (c *Config) HostWideRateLimit(perProject int) int {
+	if perProject <= 0 {
+		return 0
+	}
+	factor := c.RateLimitHostWideFactor
+	if factor <= 0 {
+		factor = DefaultRateLimitHostWideFactor
+	}
+	return perProject * factor
+}
+
 // LoginChallengeExpiry is how long a user has to complete the second factor
 // after a password: the configured value, or the default when unset.
 func (c *Config) LoginChallengeExpiry() time.Duration {
@@ -2962,6 +3027,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 
+	if err := c.validateProjectBounds(); err != nil {
+		return err
+	}
 	if err := c.validateAnonymous(); err != nil {
 		return err
 	}
@@ -3030,6 +3098,7 @@ func (c *Config) validateLifetimes() error {
 		note  string
 	}{
 		{EnvRateLimitWindowSeconds, int64(c.RateLimitWindowSeconds), defaultNote(DefaultRateLimitWindowSeconds)},
+		{EnvRateLimitHostWideFactor, int64(c.RateLimitHostWideFactor), defaultNote(DefaultRateLimitHostWideFactor)},
 		{EnvJwtExpirySeconds, int64(c.JWTExpirySeconds), defaultNote(DefaultJWTExpirySeconds)},
 		{EnvRefreshExpirySeconds, int64(c.RefreshExpirySeconds), defaultNote(DefaultRefreshExpirySeconds)},
 		{EnvPasswordResetExpirySeconds, int64(c.PasswordResetExpirySeconds), defaultNote(DefaultPasswordResetExpirySeconds)},

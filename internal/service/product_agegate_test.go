@@ -63,7 +63,7 @@ func newProductAgeSvc(t *testing.T) (*AuthService, *fakeRepo, *recordingTranspor
 	// The mailer-backed constructor wires no OAuth registry and no magic-link
 	// return allowlist; both are needed here because one service drives every
 	// issuing path, OAuth and magic-link included.
-	svc.oauthResolver = newOAuthResolver(svc.cfg.DefaultProjectID, defaultTestOAuthRegistry(), svc.cfg.OAuthHubSharing, zap.NewNop())
+	svc.oauthResolver = newOAuthResolver(svc.cfg, defaultTestOAuthRegistry(), zap.NewNop())
 	svc.returnAllow = mustReturnAllowlist(t, "https://app.test/")
 	return svc, repo, rec
 }

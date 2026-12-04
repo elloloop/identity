@@ -113,14 +113,16 @@ func TestOAuthLogin_HostClient_HeadlessRedirectURI(t *testing.T) {
 // that host, needing no project key; every other provider starts where its
 // base client is registered, as before.
 func TestHostedUIOptions_HostClientStartsOnThePageHost(t *testing.T) {
-	svc := hubSharingService(t, newFakeRepo(), true)
+	svc := hubService(t, newFakeRepo())
 	svc.cfg.DefaultProjectAuthDomains = "auth.hub.test"
 	scope := &ProjectScope{
 		EmailDelivery:     testHostMail,
 		ProjectID:         "proj-own",
 		PrimaryAuthDomain: hostA,
 		OAuth: ProjectOAuthConfig{
-			Google: &ProjectOAuthGoogle{ClientID: "own-google"},
+			Google:    &ProjectOAuthGoogle{ClientID: "own-google"},
+			Microsoft: &ProjectOAuthMicrosoft{Source: IntegrationSourceHostDefault},
+			GitHub:    &ProjectOAuthGitHub{Source: IntegrationSourceHostDefault},
 			Hosts: ProjectOAuthHosts{
 				hostB: {
 					oauthProviderGoogle:    {ClientID: "b-google", ClientSecretEnc: "enc"},
@@ -150,7 +152,9 @@ func TestHostedUIOptions_HostClientStartsOnThePageHost(t *testing.T) {
 
 	// Only a provider the precedence already offers is listed: a host client
 	// adds none.
-	strict := hubSharingService(t, newFakeRepo(), false)
-	assert.Equal(t, []string{"google"}, providerKeys(strict.HostedUIOptions(ctx, "https://auth.b.example").OAuthProviders),
-		"without hub sharing microsoft has no base, and its host client must not list it")
+	strictScope := *scope
+	strictScope.OAuth.Microsoft, strictScope.OAuth.GitHub = nil, nil
+	strictCtx := WithProjectScope(context.Background(), &strictScope)
+	assert.Equal(t, []string{"google"}, providerKeys(svc.HostedUIOptions(strictCtx, "https://auth.b.example").OAuthProviders),
+		"without source host_default microsoft has no base, and its host client must not list it")
 }

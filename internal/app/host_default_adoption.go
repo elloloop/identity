@@ -53,13 +53,38 @@ func hostDefaultsOf(cfg *config.Config, senders outboundSenders) service.HostDef
 // identity-verification requirement) as they were, now that a project's
 // source starts unset. Without a control plane there are no projects to
 // adopt.
-func adoptHostDefaults(deps Deps, senders outboundSenders, auditLog *audit.Logger, logger *zap.Logger) error {
+//
+// oauthProviders are the providers the host's OAuth registry holds. Hub
+// sharing, which let every project without a provider of its own use them,
+// existed only as GATEWAY_OAUTH_HUB_SHARING: with it on, each such project
+// is given them as its source for them, host_default. The setting is read by
+// this one upgrade; once it is recorded the setting is ignored and logged as a
+// warning, so the other replicas of a rolling upgrade start (a server with no
+// control plane has nothing to share and refuses it).
+func adoptHostDefaults(deps Deps, senders outboundSenders, oauthProviders []string, auditLog *audit.Logger, logger *zap.Logger) error {
 	if deps.ControlPlaneStore == nil || deps.UpgradeSteps == nil {
+		if deps.Config.OAuthHubSharing {
+			return service.ErrOAuthHubSharingWithoutProjects
+		}
 		return nil
 	}
+	host := hostDefaultsOf(deps.Config, senders)
 	ctx, cancel := context.WithTimeout(context.Background(), hostDefaultAdoptionTimeout)
 	defer cancel()
-	result, err := service.NewHostDefaultAdoption(deps.ControlPlaneStore, deps.UpgradeSteps, hostDefaultsOf(deps.Config, senders), auditLog, logger).Run(ctx)
+	if deps.Config.OAuthHubSharing {
+		spent, err := service.OAuthHubSharingSpent(ctx, deps.UpgradeSteps)
+		if err != nil {
+			return fmt.Errorf("adopting the host's defaults: %w", err)
+		}
+		if spent {
+			logger.Warn("oauth_hub_sharing_ignored",
+				zap.String("setting", config.EnvOauthHubSharing),
+				zap.String("hint", "the upgrade that read it already ran; each project's oauth.<provider>.source decides now; remove the setting"))
+		} else {
+			host.OAuthHubProviders = oauthProviders
+		}
+	}
+	result, err := service.NewHostDefaultAdoption(deps.ControlPlaneStore, deps.UpgradeSteps, host, auditLog, logger).Run(ctx)
 	if err != nil {
 		return fmt.Errorf("adopting the host's defaults: %w", err)
 	}

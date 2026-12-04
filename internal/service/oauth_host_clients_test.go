@@ -74,7 +74,7 @@ func mustClientID(ctx context.Context, t *testing.T, r *OAuthResolver, provider,
 // that host, keeping the base's other settings, and through its own client on
 // every other host and when no redirect URI is known.
 func TestOAuthHostClient_OwnProviderBase(t *testing.T) {
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), false, nil).
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	ctx := hostClientScope("other", ProjectOAuthConfig{Google: &ProjectOAuthGoogle{
 		ClientID:         "proj-google",
@@ -99,7 +99,7 @@ func TestOAuthHostClient_OwnProviderBase(t *testing.T) {
 // The default project's env provider (rule 2) is rebuilt with the host's
 // client; the env client stays everywhere else.
 func TestOAuthHostClient_EnvProviderBase(t *testing.T) {
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), false, nil).
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	r.envProvider = envGoogleBuilder
 	ctx := hostClientScope("default", ProjectOAuthConfig{}, encForProject(t, "host-secret"))
@@ -112,21 +112,25 @@ func TestOAuthHostClient_EnvProviderBase(t *testing.T) {
 	}
 }
 
-// A non-default project borrowing the hub's env provider (rule 3, hub
-// sharing) gets the host's client too; without hub sharing it has no base,
+// A non-default project borrowing the host's env provider (source
+// host_default) gets the host's client too; without it the project has no base,
 // and the override does not create one.
 func TestOAuthHostClient_BorrowedBase(t *testing.T) {
 	for _, sharing := range []bool{true, false} {
-		r := newOAuthResolver("default", envGoogleRegistry("env-google"), sharing, nil).
+		r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 			withSecrets(resolverSecretsKey(), nil)
 		r.envProvider = envGoogleBuilder
-		ctx := hostClientScope("other", ProjectOAuthConfig{}, encForProject(t, "host-secret"))
+		var cfg ProjectOAuthConfig
+		if sharing {
+			cfg.Google = &ProjectOAuthGoogle{Source: IntegrationSourceHostDefault}
+		}
+		ctx := hostClientScope("other", cfg, encForProject(t, "host-secret"))
 
 		_, okB := r.exchangerFor(ctx, oauthProviderGoogle, callbackOnB)
 		_, okA := r.exchangerFor(ctx, oauthProviderGoogle, callbackOnA)
 		if !sharing {
 			if okB || okA {
-				t.Fatalf("without hub sharing: host B ok=%v, host A ok=%v; an override must never enable a provider", okB, okA)
+				t.Fatalf("without source host_default: host B ok=%v, host A ok=%v; an override must never enable a provider", okB, okA)
 			}
 			continue
 		}
@@ -142,7 +146,7 @@ func TestOAuthHostClient_BorrowedBase(t *testing.T) {
 // A provider the env does not configure has no base for the default project,
 // so its override leaves it unavailable.
 func TestOAuthHostClient_NoEnvBaseNeverEnables(t *testing.T) {
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	r.envProvider = envGoogleBuilder
 	ctx := hostClientScope("default", ProjectOAuthConfig{}, encForProject(t, "host-secret"))
@@ -176,13 +180,12 @@ func TestOAuthHostClient_NativeOnlyBaseNeverEnables(t *testing.T) {
 	for _, base := range []struct {
 		name, projectID string
 		env             *oauth.Registry
-		hubSharing      bool
 	}{
-		{"no other base", "other", oauth.NewRegistry(), false},
-		{"over the default project's env base", "default", env, false},
-		{"over a borrowed hub base", "other", env, true},
+		{"no other base", "other", oauth.NewRegistry()},
+		{"over the default project's env base", "default", env},
+		{"over a borrowed hub base", "other", env},
 	} {
-		r := newOAuthResolver("default", base.env, base.hubSharing, nil).withSecrets(resolverSecretsKey(), nil)
+		r := newOAuthResolver(hostConfig("default"), base.env, nil).withSecrets(resolverSecretsKey(), nil)
 		r.envProvider = rebuild
 		for _, tc := range []struct {
 			provider string
@@ -219,7 +222,12 @@ func TestOAuthHostClient_NativeOnlyBaseNeverEnables(t *testing.T) {
 		if base.env.Len() > 0 {
 			// The same request without the own block reaches the other base,
 			// so the cases above are not unavailable for want of one.
-			ctx := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: base.projectID})
+			// A non-default project reaches the host's base only by choosing it.
+			other := ProjectScope{EmailDelivery: testHostMail, ProjectID: base.projectID}
+			if base.projectID != "default" {
+				other.OAuth = hostProviderConfig(oauthProviderGoogle)
+			}
+			ctx := WithProjectScope(context.Background(), &other)
 			if _, ok := r.exchangerFor(ctx, oauthProviderGoogle, callbackOnA); !ok {
 				t.Fatalf("%s: without the own block google must resolve to the other base", base.name)
 			}
@@ -232,7 +240,7 @@ func TestOAuthHostClient_NativeOnlyBaseNeverEnables(t *testing.T) {
 func TestOAuthHostClient_AppleSwapsOnlyTheServicesID(t *testing.T) {
 	hosts := ProjectOAuthHosts{hostB: {oauthProviderApple: {ClientID: hostBAppleID}}}
 
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).withSecrets(resolverSecretsKey(), nil)
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).withSecrets(resolverSecretsKey(), nil)
 	own := WithProjectScope(context.Background(), &ProjectScope{EmailDelivery: testHostMail, ProjectID: "other", OAuth: ProjectOAuthConfig{
 		Apple: &ProjectOAuthApple{ClientID: "example.base.web", TeamID: "TEAM", KeyID: "KEY", PrivateKeyEnc: encForProject(t, "apple-private-key-pem")},
 		Hosts: hosts,
@@ -244,7 +252,7 @@ func TestOAuthHostClient_AppleSwapsOnlyTheServicesID(t *testing.T) {
 	env := oauth.NewRegistry()
 	env.Register(oauthProviderApple, oauth.NewApple(oauth.AppleConfig{ClientID: "example.env.web", TeamID: "TEAM", KeyID: "KEY", PrivateKey: "pem"}))
 	var gotSecret string
-	r = newOAuthResolver("default", env, false, nil).withSecrets(resolverSecretsKey(), nil)
+	r = newOAuthResolver(hostConfig("default"), env, nil).withSecrets(resolverSecretsKey(), nil)
 	r.envProvider = func(provider, clientID, clientSecret string) (oauth.Exchanger, bool) {
 		gotSecret = clientSecret
 		return oauth.NewApple(oauth.AppleConfig{ClientID: clientID, TeamID: "TEAM", KeyID: "KEY", PrivateKey: "pem"}), provider == oauthProviderApple
@@ -264,7 +272,7 @@ func TestOAuthHostClient_AppleSwapsOnlyTheServicesID(t *testing.T) {
 // and other hosts keep the base.
 func TestOAuthHostClient_BrokenOverrideIsUnavailableOnItsHost(t *testing.T) {
 	core, logs := observer.New(zap.WarnLevel)
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), false, zap.New(core)).
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), zap.New(core)).
 		withSecrets(resolverSecretsKey(), nil)
 	r.envProvider = envGoogleBuilder
 	ctx := hostClientScope("default", ProjectOAuthConfig{}, "not-ciphertext")
@@ -290,7 +298,7 @@ func TestOAuthHostClient_BrokenOverrideIsUnavailableOnItsHost(t *testing.T) {
 // an env provider with, so an override whose base is one is unavailable on its
 // host rather than signing in through the embedder's client.
 func TestOAuthHostClient_EnvBaseWithoutBuilderIsUnavailable(t *testing.T) {
-	r := newOAuthResolver("default", envGoogleRegistry("env-google"), false, nil).
+	r := newOAuthResolver(hostConfig("default"), envGoogleRegistry("env-google"), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	ctx := hostClientScope("default", ProjectOAuthConfig{}, encForProject(t, "host-secret"))
 	if _, ok := r.exchangerFor(ctx, oauthProviderGoogle, callbackOnB); ok {
@@ -304,7 +312,7 @@ func TestOAuthHostClient_EnvBaseWithoutBuilderIsUnavailable(t *testing.T) {
 // A host client is cached in its own slot beside the base's: the same config
 // reuses it, and editing the override or the base rebuilds it.
 func TestOAuthHostClient_CacheReusesAndRebuilds(t *testing.T) {
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	base := func(authorizationURL string) ProjectOAuthConfig {
 		return ProjectOAuthConfig{Google: &ProjectOAuthGoogle{

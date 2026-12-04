@@ -573,12 +573,16 @@ func TestHostDefaultAdoption_EachSettingHasItsOwnCutoff(t *testing.T) {
 
 func TestAdoptionSteps_NameEveryIntegrationsStep(t *testing.T) {
 	t.Parallel()
+	// A step is one area's: the OAuth providers' settings share theirs, since a
+	// provider is one setting of an area adopted together, and no step is shared
+	// across areas.
 	seen := map[string]string{}
 	for _, setting := range integrationSourceSettings {
 		require.NotEmpty(t, setting.AdoptionStep, setting.Path)
+		area, _, _ := strings.Cut(setting.Path, settingPathSeparator)
 		other, dup := seen[setting.AdoptionStep]
-		require.False(t, dup, "%s and %s share the step %s", setting.Path, other, setting.AdoptionStep)
-		seen[setting.AdoptionStep] = setting.Path
+		require.False(t, dup && other != area, "%s shares the step %s with the %s area", setting.Path, setting.AdoptionStep, other)
+		seen[setting.AdoptionStep] = area
 	}
 	assert.Equal(t, "host_default_sources", adoptionStepOf(t, "phone.whatsapp.source"), "the name an earlier release recorded")
 }

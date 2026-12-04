@@ -45,7 +45,7 @@ func TestOAuthResolver_ProjectProviderRefusesNonGlobalEndpoint(t *testing.T) {
 	srv, hits := countingServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"access_token":"x"}`))
 	})
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).
 		withSecrets(resolverSecretsKey(), nil)
 
 	e, ok := r.exchangerFor(projectGitHubScopeAt(t, srv.URL+"/login/oauth/access_token"), "github", "")
@@ -65,7 +65,7 @@ func TestOAuthResolver_ProjectProviderReachesOperatorAllowedRange(t *testing.T) 
 	})
 	allow, err := netguard.ParseCIDRs("127.0.0.0/8")
 	require.NoError(t, err)
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).
 		withSecrets(resolverSecretsKey(), nil).
 		withOutboundPolicy(netguard.NewPolicy(allow, nil))
 
@@ -81,7 +81,7 @@ func TestOAuthResolver_ProjectProviderReachesOperatorAllowedRange(t *testing.T) 
 // A project's OIDC discovery document is fetched from a URL the project
 // supplied, so a metadata-service address is refused before any request.
 func TestOAuthResolver_ProjectOIDCRefusesMetadataDiscovery(t *testing.T) {
-	r := newOAuthResolver("default", oauth.NewRegistry(), false, nil).
+	r := newOAuthResolver(hostConfig("default"), oauth.NewRegistry(), nil).
 		withSecrets(resolverSecretsKey(), nil)
 	ctx := WithProjectScope(context.Background(), &ProjectScope{
 		ProjectID: "other",

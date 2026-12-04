@@ -230,7 +230,9 @@ type ProjectConsoleDeps struct {
 	Secrets *ProjectSecrets
 	// ServerConfig is the configuration the server runs with, which decides
 	// the choices a project's owners may make for their own project (the
-	// host default of an integration). Nil lets them choose none of them.
+	// host default of an integration) and the bounds their limits, caps and
+	// retention must lie within. Nil lets them choose none of the former and
+	// holds the latter to the compiled defaults.
 	ServerConfig *config.Config
 	Audit        *audit.Logger
 	Logger       *zap.Logger
@@ -248,6 +250,9 @@ type ProjectConsoleDeps struct {
 // It exists only where there is a control plane (postgres): on memory the app
 // constructs none and the handler answers Unimplemented.
 type ProjectConsoleService struct {
+	// hostBounds is what the host lets a project choose for its limits and
+	// retention: a member's settings write is held to it.
+	hostBounds         HostBounds
 	developerProjectID string
 	staffProjectID     string
 	members            ProjectMemberStore
@@ -283,6 +288,7 @@ func NewProjectConsoleService(deps ProjectConsoleDeps) *ProjectConsoleService {
 		auditLog = audit.NewLogger(nil, "", zap.NewNop())
 	}
 	return &ProjectConsoleService{
+		hostBounds:         NewHostBounds(deps.ServerConfig),
 		developerProjectID: deps.DeveloperProjectID,
 		staffProjectID:     deps.StaffProjectID,
 		members:            deps.Members,
@@ -549,7 +555,7 @@ func (s *ProjectConsoleService) UpdateProjectSettings(
 	if err != nil {
 		return "", 0, err
 	}
-	if err := validateProjectConfigJSON(next); err != nil {
+	if err := validateProjectConfigWithin(current, next, s.hostBounds); err != nil {
 		return "", 0, err
 	}
 	if err := s.refuseUnpermittedHostDefaults(project, current, next); err != nil {

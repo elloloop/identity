@@ -15,8 +15,7 @@ import (
 // logger writes to writer, with the default 30-day grace window.
 func newTestProfileServiceForDeletion(repo *fakeRepo, writer *recordingAuditWriter) *ProfileService {
 	auditLog := audit.NewLogger(writer, "test-tenant", zap.NewNop())
-	return NewProfileService(repo, newFakeDB(), "test-tenant", auditLog, zap.NewNop()).
-		WithAccountDeletionGraceDays(30)
+	return NewProfileService(repo, newFakeDB(), "test-tenant", auditLog, zap.NewNop())
 }
 
 func seedRevocableUser(t *testing.T, repo *fakeRepo, email, status string) *User {

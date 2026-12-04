@@ -17,6 +17,7 @@ import (
 	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
+	"github.com/elloloop/identity/pkg/oauth"
 	"github.com/elloloop/identity/pkg/passkeys"
 )
 
@@ -303,15 +304,20 @@ func TestHostedOAuth_Complete_ProjectMismatchRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "project mismatch")
 }
 
-// hubSharingService builds a service whose default project is "default" so
-// every other project id is genuinely non-default (unlike testConfig, whose
-// empty DefaultProjectID makes every request resolve as the default project),
-// with the env registry as the hub's providers and hub sharing set to sharing.
-func hubSharingService(t *testing.T, repo *fakeRepo, sharing bool) *AuthService {
+// hubService builds a service whose default project is "default" so every
+// other project id is genuinely non-default (unlike testConfig, whose empty
+// DefaultProjectID makes every request resolve as the default project), with
+// the env registry as the hub's providers.
+func hubService(t *testing.T, repo *fakeRepo) *AuthService {
+	t.Helper()
+	return hubServiceWith(t, repo, defaultTestOAuthRegistry())
+}
+
+// hubServiceWith is hubService with registry as the hub's providers.
+func hubServiceWith(t *testing.T, repo *fakeRepo, registry *oauth.Registry) *AuthService {
 	t.Helper()
 	cfg := testConfig()
 	cfg.DefaultProjectID = "default"
-	cfg.OAuthHubSharing = sharing
 	passkeysSvc, _ := passkeys.NewWebAuthnService(passkeys.Config{
 		RPID: cfg.PasskeyRPID, RPName: cfg.PasskeyRPName, Origin: cfg.PasskeyOrigin,
 	})
@@ -319,17 +325,49 @@ func hubSharingService(t *testing.T, repo *fakeRepo, sharing bool) *AuthService 
 		repo, cfg, testKeyRing(t), passkeysSvc,
 		audit.NewLogger(nil, "test", nil),
 		testTotpKey(), testTotpRecoveryPepper(), email.NewLogOnly(zap.NewNop()), nil, zap.NewNop(),
-		defaultTestOAuthRegistry(),
+		registry,
 	)
 }
 
+// withHostProviders is a request for projectID, open to sign-ups, whose
+// operator gave it the host's providers named: each one's source is
+// host_default, with no client of the project's own.
+func withHostProviders(projectID string, providers ...string) context.Context {
+	return WithProjectScope(context.Background(), &ProjectScope{
+		ProjectID: projectID,
+		Access:    ProjectAccessConfig{Mode: AccessModeOpen},
+		OAuth:     hostProviderConfig(providers...),
+	})
+}
+
+// hostProviderConfig is the oauth section of a project whose source for each
+// provider named is host_default.
+func hostProviderConfig(providers ...string) ProjectOAuthConfig {
+	var cfg ProjectOAuthConfig
+	for _, provider := range providers {
+		switch provider {
+		case oauthProviderGoogle:
+			cfg.Google = &ProjectOAuthGoogle{Source: IntegrationSourceHostDefault}
+		case oauthProviderMicrosoft:
+			cfg.Microsoft = &ProjectOAuthMicrosoft{Source: IntegrationSourceHostDefault}
+		case oauthProviderGitHub:
+			cfg.GitHub = &ProjectOAuthGitHub{Source: IntegrationSourceHostDefault}
+		case oauthProviderApple:
+			cfg.Apple = &ProjectOAuthApple{Source: IntegrationSourceHostDefault}
+		case oauthProviderOIDC:
+			cfg.OIDC = &ProjectOAuthOIDC{Source: IntegrationSourceHostDefault}
+		}
+	}
+	return cfg
+}
+
 // The central-hub regression: a NON-DEFAULT project with no providers of its
-// own completes the whole hosted flow — begin, callback, redeem — by
-// borrowing the hub's provider when GATEWAY_OAUTH_HUB_SHARING is on.
-func TestHostedOAuth_HubSharing_NonDefaultProjectFullFlow(t *testing.T) {
+// own completes the whole hosted flow — begin, callback, redeem — by using
+// the host's provider when its source for it is host_default.
+func TestHostedOAuth_HostDefault_NonDefaultProjectFullFlow(t *testing.T) {
 	repo := newFakeRepo()
-	svc := hubSharingService(t, repo, true)
-	ctx := withProject("proj-hub")
+	svc := hubService(t, repo)
+	ctx := withHostProviders("proj-hub", oauthProviderGoogle)
 
 	begin, err := svc.BeginHostedOAuth(ctx, "google",
 		"https://hub.test/oauth/callback/google", "https://app.test/finish", "csrf-123", "", "pk_hub")
@@ -348,15 +386,23 @@ func TestHostedOAuth_HubSharing_NonDefaultProjectFullFlow(t *testing.T) {
 	assert.Equal(t, "hub-user@example.com", login.User.Email)
 }
 
-// With hub sharing off (the default), the strict ADR-0010 isolation holds: a
-// non-default project without its own providers cannot use the hosted flow.
-func TestHostedOAuth_HubSharingOff_NonDefaultProjectDisabled(t *testing.T) {
+// Without the operator's assignment the strict ADR-0010 isolation holds: a
+// non-default project that has not been given the host's provider cannot use
+// the hosted flow, whether it states nothing or says none.
+func TestHostedOAuth_NoHostDefault_NonDefaultProjectDisabled(t *testing.T) {
 	repo := newFakeRepo()
-	svc := hubSharingService(t, repo, false)
+	svc := hubService(t, repo)
+	chosenNone := WithProjectScope(context.Background(), &ProjectScope{
+		ProjectID: "proj-hub",
+		Access:    ProjectAccessConfig{Mode: AccessModeOpen},
+		OAuth:     ProjectOAuthConfig{Google: &ProjectOAuthGoogle{Source: IntegrationSourceNone}},
+	})
 
-	_, err := svc.BeginHostedOAuth(withProject("proj-hub"), "google",
-		"https://hub.test/oauth/callback/google", "https://app.test/finish", "csrf-123", "", "pk_hub")
-	assert.True(t, errors.Is(err, ErrOAuthDisabled))
+	for name, ctx := range map[string]context.Context{"no opt-in": withProject("proj-hub"), "source none": chosenNone} {
+		_, err := svc.BeginHostedOAuth(ctx, "google",
+			"https://hub.test/oauth/callback/google", "https://app.test/finish", "csrf-123", "", "pk_hub")
+		assert.True(t, errors.Is(err, ErrOAuthDisabled), name)
+	}
 }
 
 func TestRedeemOAuthCode_DisabledNoRegistry(t *testing.T) {

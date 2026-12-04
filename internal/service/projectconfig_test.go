@@ -319,7 +319,7 @@ func TestParseProjectConfig_OAuth_Present(t *testing.T) {
 	assert.Equal(t, "enc-pk", cfg.OAuth.Apple.PrivateKeyEnc)
 	require.NotNil(t, cfg.OAuth.OIDC)
 	assert.Equal(t, "openid email", cfg.OAuth.OIDC.Scopes)
-	assert.True(t, cfg.OAuth.hasAny())
+	assert.NotEmpty(t, cfg.OAuth.providers())
 }
 
 func TestParseProjectConfig_OAuth_GitHub_Present(t *testing.T) {
@@ -335,7 +335,7 @@ func TestParseProjectConfig_OAuth_GitHub_Present(t *testing.T) {
 	assert.Equal(t, "https://ghe.example/login/oauth/access_token", cfg.OAuth.GitHub.TokenURL)
 	assert.Equal(t, "https://ghe.example/user", cfg.OAuth.GitHub.UserURL)
 	assert.Equal(t, "https://ghe.example/user/emails", cfg.OAuth.GitHub.UserMailURL)
-	assert.True(t, cfg.OAuth.hasAny())
+	assert.NotEmpty(t, cfg.OAuth.providers())
 	// GitHub is hosted-only: it never carries a native-audience allow-list.
 	assert.Nil(t, cfg.OAuth.nativeAudiences("github"))
 }
@@ -396,7 +396,7 @@ func TestParseProjectConfig_OAuth_Absent(t *testing.T) {
 	cfg, err := ParseProjectConfig(`{"cors":{"allowed_origins":["https://a.example.com"]}}`)
 	require.NoError(t, err)
 	assert.Nil(t, cfg.OAuth.Google)
-	assert.False(t, cfg.OAuth.hasAny())
+	assert.Empty(t, cfg.OAuth.providers())
 }
 
 func TestParseProjectConfig_OAuth_PartialGoogleRejected(t *testing.T) {
