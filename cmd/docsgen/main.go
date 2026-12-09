@@ -11,6 +11,9 @@
 //     with the Config field it sets, which AdminGetServerSettings serves.
 //   - docs-site/src/data/generated/audit-events.json — every audit event-type
 //     string, extracted from the EventType constants in pkg/audit/logger.go.
+//   - docs-site/src/data/generated/services.json — every Connect service, RPC,
+//     auth requirement, and non-proto HTTP endpoint extracted from
+//     proto/identity/v1/identity.proto and Go handler wiring.
 //
 // Run it via `make docs-gen` or `go generate ./...`. The emitted files are
 // generated artifacts: do not hand-edit them.
@@ -68,6 +71,10 @@ func main() {
 	if err != nil {
 		fail(fmt.Errorf("parse audit events: %w", err))
 	}
+	services, err := generateServices(root)
+	if err != nil {
+		fail(fmt.Errorf("generate services: %w", err))
+	}
 
 	outDir := filepath.Join(root, "docs-site", "src", "data", "generated")
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
@@ -79,12 +86,15 @@ func main() {
 	if err := writeJSON(filepath.Join(outDir, "audit-events.json"), events); err != nil {
 		fail(err)
 	}
+	if err := writeJSON(filepath.Join(outDir, "services.json"), services); err != nil {
+		fail(err)
+	}
 	if err := os.WriteFile(filepath.Join(outDir, "README.md"), []byte(readmeText), 0o644); err != nil {
 		fail(err)
 	}
 
-	fmt.Printf("docsgen: wrote %d config vars and %d audit events to %s, and the config vars to %s\n",
-		len(configVars), len(events), outDir, serverSettingsPath)
+	fmt.Printf("docsgen: wrote %d config vars, %d audit events, and %d RPCs to %s, and the config vars to %s\n",
+		len(configVars), len(events), len(services.Services[0].RPCs), outDir, serverSettingsPath)
 }
 
 // configFile is the file of the config package whose Config literal reads the
@@ -945,6 +955,8 @@ truth. **Do not hand-edit them** — your changes will be overwritten.
   extracted from ` + "`internal/config/config.go`" + `.
 - ` + "`audit-events.json`" + ` — every audit event-type string, extracted from
   the ` + "`EventType`" + ` constants in ` + "`pkg/audit/logger.go`" + `.
+- ` + "`services.json`" + ` — every Connect RPC (auth rule + proto comment) and
+  non-proto HTTP endpoint extracted from proto descriptors and Go handlers.
 
 Regenerate with:
 

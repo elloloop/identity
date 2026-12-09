@@ -7,6 +7,8 @@ truth. **Do not hand-edit them** — your changes will be overwritten.
   extracted from `internal/config/config.go`.
 - `audit-events.json` — every audit event-type string, extracted from
   the `EventType` constants in `pkg/audit/logger.go`.
+- `services.json` — every Connect RPC (auth rule + proto comment) and
+  non-proto HTTP endpoint extracted from proto descriptors and Go handlers.
 
 Regenerate with:
 

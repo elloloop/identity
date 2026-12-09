@@ -1,6 +1,64 @@
 ---
 import DocsLayout from "../../../layouts/DocsLayout.astro";
 import { Code } from "astro-expressive-code/components";
+import servicesData from "../../../data/generated/services.json";
+
+interface RpcDoc {
+  name: string;
+  procedure: string;
+  request: string;
+  response: string;
+  group: string;
+  auth: string;
+  description?: string;
+}
+
+interface HttpRouteDoc {
+  path: string;
+  auth: string;
+  surface: string;
+  description: string;
+}
+
+const rpcs = (servicesData.services[0]?.rpcs ?? []) as RpcDoc[];
+const httpRoutes = (servicesData.httpRoutes ?? []) as HttpRouteDoc[];
+
+const groupOrder = [
+  "Authentication, passwordless & recovery",
+  "Sessions & self-service profile",
+  "Passkey / WebAuthn",
+  "Two-factor (TOTP)",
+  "QR cross-device login",
+  "OAuth clients, OIDC & federated sign-in",
+  "Non-human identities & delegation",
+  "Client assurance",
+  "Phone & identity verification",
+  "Age gating, guardians & managed children",
+  "Groups",
+  "Tenants, domains & invitations",
+  "Users, directory & audit",
+  "Project console",
+  "Platform operator & control plane",
+];
+
+const byGroup = new Map<string, RpcDoc[]>();
+for (const r of rpcs) {
+  const list = byGroup.get(r.group) ?? [];
+  list.push(r);
+  byGroup.set(r.group, list);
+}
+
+const orderedGroups: Array<[string, RpcDoc[]]> = [];
+for (const g of groupOrder) {
+  const list = byGroup.get(g);
+  if (list && list.length > 0) {
+    orderedGroups.push([g, list]);
+    byGroup.delete(g);
+  }
+}
+for (const [g, list] of [...byGroup.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  orderedGroups.push([g, list]);
+}
 ---
 
 <DocsLayout title="gRPC Reference">
@@ -8,154 +66,79 @@ import { Code } from "astro-expressive-code/components";
   <p>
     For the full, interactive per-RPC reference generated from the proto,
     see the <a href="/identity/docs/api-reference/rest">API Reference (OpenAPI)</a>.
-    This page explains how the transport works.
+    This page documents the wire transport and lists every RPC and non-proto
+    HTTP endpoint generated from source.
   </p>
   <p>
-    All RPCs live on the single service
-    <code>identity.v1.IdentityService</code>. The wire transports is
-    Connect-RPC over HTTP/JSON; the underlying schema is plain protobuf.
-    Method paths take the shape
+    All {rpcs.length} RPCs live on <code>identity.v1.IdentityService</code>. The
+    wire transport is Connect-RPC over HTTP/JSON, gRPC, or gRPC-Web; the
+    underlying schema is protobuf at{" "}
+    <a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto"><code>proto/identity/v1/identity.proto</code></a>.
+    Method paths take the shape{" "}
     <code>/identity.v1.IdentityService/&lt;Method&gt;</code>.
   </p>
+  <aside class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
+    <strong>Generated 1:1 from proto and handler source.</strong> The tables
+    below are emitted directly from <code>proto/identity/v1/identity.proto</code>{" "}
+    and Go handler auth checks by <code>make docs-gen</code>, and CI checks
+    that every RPC in the proto appears here. Do not hand-edit this list.
+  </aside>
+
+  {
+    orderedGroups.map(([group, groupRPCs]) => (
+      <section>
+        <h2>{group} ({groupRPCs.length})</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>RPC</th>
+              <th>Auth</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groupRPCs.map((rpc) => (
+              <tr>
+                <td>
+                  <code>{rpc.name}</code>
+                  <div class="mt-0.5 text-xs text-muted-foreground">
+                    <code>{rpc.request}</code> → <code>{rpc.response}</code>
+                  </div>
+                </td>
+                <td><code>{rpc.auth}</code></td>
+                <td>{rpc.description ? rpc.description : <span class="text-muted-foreground">—</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    ))
+  }
+
+  <h2>Non-proto HTTP endpoints ({httpRoutes.length})</h2>
   <p>
-    The canonical schema lives at
-    <a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto"><code>proto/identity/v1/identity.proto</code></a>.
-    This page summarises the surface; consult the .proto for exact field
-    types and reservations.
-  </p>
-  <p>
-    Proto changes are checked by Buf in CI. Pull requests must pass
-    <code>buf lint</code> and a breaking-change check against
-    <code>main</code>, so wire-compatible additions are allowed but removed
-    fields, changed field numbers, renamed RPCs, and changed field types are
-    blocked before merge.
-  </p>
-
-  <h2>Authentication</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>BeginOAuthLogin</code></td><td>none</td><td>Mint OAuth state + PKCE artifacts and return the provider authorization URL</td></tr>
-    <tr><td><code>OAuthLogin</code></td><td>none</td><td>Exchange the authorization code, validate provider identity, upsert the user, and issue tokens</td></tr>
-    <tr><td><code>PasswordSignup</code></td><td>none</td><td>Create user with email + password</td></tr>
-    <tr><td><code>UsernameSignup</code></td><td>none</td><td>Create user with username + password (project's <code>accounts.username_signup</code> must be <code>self</code>)</td></tr>
-    <tr><td><code>PasswordLogin</code></td><td>none</td><td>Email or username + password → tokens (or TOTP challenge)</td></tr>
-  </table>
-
-  <h2>Session / token</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>GetCurrentUser</code></td><td>optional bearer</td><td>Return the caller's profile, or empty if unauthenticated</td></tr>
-    <tr><td><code>RefreshToken</code></td><td>none</td><td>Rotate a refresh token to fresh access + refresh. An optional <code>tenant_id</code> chooses the token's tenant; a refused choice carries <code>TenantSelectionRefusedDetails</code> and leaves the refresh token unspent, so retry without <code>tenant_id</code> only when that detail is present</td></tr>
-    <tr><td><code>Logout</code></td><td>none</td><td>Revoke a single refresh token</td></tr>
-    <tr><td><code>UpdateProfile</code></td><td>bearer</td><td>Self-service name / avatar update</td></tr>
-  </table>
-
-  <h2>Password management</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>ChangePassword</code></td><td>bearer</td><td>Old + new password</td></tr>
-    <tr><td><code>RequestPasswordReset</code></td><td>none</td><td>Send recovery-email reset link (no enumeration)</td></tr>
-  </table>
-
-  <h2>Admin help</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>RequestAdminHelp</code></td><td>none</td><td>User raises a "can't log in" ticket</td></tr>
-    <tr><td><code>ListHelpRequests</code></td><td>admin</td><td>Paginated, filterable list</td></tr>
-    <tr><td><code>ResolveHelpRequest</code></td><td>admin</td><td>Resolve or reject a ticket</td></tr>
-  </table>
-
-  <h2>Passkey</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>BeginPasskeyRegistration</code></td><td>bearer or enrolment ticket</td><td>Start enrollment (returns options + challenge)</td></tr>
-    <tr><td><code>CompletePasskeyRegistration</code></td><td>bearer or enrolment ticket</td><td>Persist the credential; a ticket redemption also issues the managed child&rsquo;s first tokens</td></tr>
-    <tr><td><code>BeginPasskeyLogin</code></td><td>none</td><td>Start authentication ceremony</td></tr>
-    <tr><td><code>CompletePasskeyLogin</code></td><td>none</td><td>Verify assertion, issue tokens</td></tr>
-    <tr><td><code>ListPasskeys</code></td><td>bearer</td><td>List the caller's passkeys</td></tr>
-    <tr><td><code>DeletePasskey</code></td><td>bearer</td><td>Remove a passkey by credential ID</td></tr>
-  </table>
-
-  <h2>QR cross-device login</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>InitiateQrLogin</code></td><td>none</td><td>New device requests a session</td></tr>
-    <tr><td><code>GetQrLoginSession</code></td><td>bearer</td><td>Authenticated device looks up the session for display</td></tr>
-    <tr><td><code>ApproveQrLogin</code></td><td>bearer</td><td>Authenticated device approves or rejects</td></tr>
-    <tr><td><code>PollQrLogin</code></td><td>none</td><td>New device polls for completion (returns tokens once approved)</td></tr>
-  </table>
-
-  <h2>2FA / TOTP</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>BeginTotpSetup</code></td><td>bearer</td><td>Issue secret + recovery codes</td></tr>
-    <tr><td><code>VerifyTotpSetup</code></td><td>bearer</td><td>Confirm enrollment with a code</td></tr>
-    <tr><td><code>DisableTotp</code></td><td>bearer</td><td>Turn 2FA off (requires password)</td></tr>
-    <tr><td><code>VerifyTotp</code></td><td>none</td><td>Complete a pending login challenge</td></tr>
-    <tr><td><code>RegenerateRecoveryCodes</code></td><td>bearer</td><td>New batch of 10 (requires password)</td></tr>
-  </table>
-
-  <h2>Sessions</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>ListMySessions</code></td><td>bearer</td><td>List the caller's sessions</td></tr>
-    <tr><td><code>RevokeSession</code></td><td>bearer</td><td>Revoke one by ID</td></tr>
-    <tr><td><code>RevokeAllSessions</code></td><td>bearer + password</td><td>Revoke all the caller's sessions</td></tr>
-    <tr><td><code>SignOutEverywhere</code></td><td>bearer + password</td><td>Same as above; named for clarity in UIs</td></tr>
-  </table>
-
-  <h2>Audit</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>ListAuditEvents</code></td><td>admin</td><td>Cursor-paginated, filterable by actor / target / type / time range</td></tr>
-  </table>
-
-  <h2>Users</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>CreateUser</code></td><td>admin</td><td>Direct create, by email or by <code>username</code> (a username account returns a <code>temporary_password</code>)</td></tr>
-    <tr><td><code>GetUser</code></td><td>admin</td><td>Fetch one</td></tr>
-    <tr><td><code>UpdateUser</code></td><td>admin</td><td>Edit name / avatar / role</td></tr>
-    <tr><td><code>DeleteUser</code></td><td>admin</td><td>Hard delete</td></tr>
-    <tr><td><code>ListUsers</code></td><td>admin</td><td>Paginated; filter and search</td></tr>
-  </table>
-
-  <h2>Groups + membership</h2>
-  <p>
-    These RPCs manage identity-owned group and membership data. They do
-    not make group membership an authorization decision for other RPCs or
-    downstream resources.
+    Protocol, probe, metrics, and hosted UI endpoints registered directly on the
+    Go HTTP mux rather than via protobuf RPCs:
   </p>
   <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>CreateGroup</code></td><td>admin</td><td>Create a group record</td></tr>
-    <tr><td><code>UpdateGroup</code></td><td>admin</td><td>Edit a group's name or description</td></tr>
-    <tr><td><code>DeleteGroup</code></td><td>admin</td><td>Delete a group record</td></tr>
-    <tr><td><code>ListGroups</code></td><td>admin</td><td>Paginated list of groups</td></tr>
-    <tr><td><code>AddGroupMember</code></td><td>admin</td><td>Create a membership edge from user to group</td></tr>
-    <tr><td><code>RemoveGroupMember</code></td><td>admin</td><td>Delete a membership edge from user to group</td></tr>
-    <tr><td><code>ListGroupMembers</code></td><td>admin</td><td>List the users currently attached to a group</td></tr>
-  </table>
-
-  <h2>Admin user management</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>InviteUser</code></td><td>admin</td><td>Send invite, or create + return temp password</td></tr>
-    <tr><td><code>AcceptInvitation</code></td><td>none</td><td>User redeems invitation token</td></tr>
-    <tr><td><code>DeactivateUser</code></td><td>admin</td><td>Disable a user</td></tr>
-    <tr><td><code>ReactivateUser</code></td><td>admin</td><td>Re-enable</td></tr>
-    <tr><td><code>ResetUserPassword</code></td><td>admin</td><td>Temp password or reset token</td></tr>
-    <tr><td><code>SetUserQuota</code></td><td>admin</td><td>Set <code>quota_bytes</code></td></tr>
-  </table>
-
-  <h2>Tenant invitations</h2>
-  <table>
-    <tr><th>RPC</th><th>Auth</th><th>Purpose</th></tr>
-    <tr><td><code>CreateTenantInvitation</code></td><td>bearer (tenant owner or admin)</td><td>Invite an address to a tenant; the token travels in the email</td></tr>
-    <tr><td><code>GetTenantInvitation</code></td><td>none (the token)</td><td>Describe the invitation a token names, for its link's page; changes nothing</td></tr>
-    <tr><td><code>SignUpWithTenantInvitation</code></td><td>none (the token; assurance as for <code>PasswordSignup</code>)</td><td>Create the invited address's account with a name and password, verified, and return its session; the invitation stays pending</td></tr>
-    <tr><td><code>AcceptTenantInvitation</code></td><td>bearer (the invited address, verified)</td><td>Redeem the token and join the tenant</td></tr>
-    <tr><td><code>ListTenantInvitations</code></td><td>bearer (tenant owner or admin)</td><td>List a tenant's invitations</td></tr>
+    <thead>
+      <tr>
+        <th>Path</th>
+        <th>Surface</th>
+        <th>Auth</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      {httpRoutes.map((route) => (
+        <tr>
+          <td><code>{route.path}</code></td>
+          <td>{route.surface}</td>
+          <td><code>{route.auth}</code></td>
+          <td>{route.description}</td>
+        </tr>
+      ))}
+    </tbody>
   </table>
 
   <h2>Calling Connect-RPC over JSON</h2>
