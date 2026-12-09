@@ -530,3 +530,25 @@ func TestScanRequired_HostDefaultVariablesAreOptional(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateServices_CoversAllProtoRPCsAndHTTPRoutes(t *testing.T) {
+	root := filepath.Join("..", "..")
+	got, err := generateServices(root)
+	if err != nil {
+		t.Fatalf("generateServices: %v", err)
+	}
+	if len(got.Services) != 1 || got.Services[0].Name != "IdentityService" {
+		t.Fatalf("unexpected services: %+v", got.Services)
+	}
+	if len(got.Services[0].RPCs) < 200 {
+		t.Fatalf("expected full RPC catalog, got %d", len(got.Services[0].RPCs))
+	}
+	if len(got.HTTPRoutes) < 10 {
+		t.Fatalf("expected non-proto HTTP routes, got %d", len(got.HTTPRoutes))
+	}
+	for _, r := range got.Services[0].RPCs {
+		if r.Name == "" || r.Auth == "" || r.Group == "" || r.Request == "" || r.Response == "" {
+			t.Fatalf("incomplete RPC doc entry: %+v", r)
+		}
+	}
+}

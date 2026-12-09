@@ -1,0 +1,2631 @@
+{
+  "package": "identity.v1",
+  "services": [
+    {
+      "name": "IdentityService",
+      "fullName": "identity.v1.IdentityService",
+      "rpcs": [
+        {
+          "name": "GetNonHumanIdentityAuthorization",
+          "procedure": "/identity.v1.IdentityService/GetNonHumanIdentityAuthorization",
+          "request": "GetNonHumanIdentityAuthorizationRequest",
+          "response": "GetNonHumanIdentityAuthorizationResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "OAuth-only human consent requires a live durable human SID and recent sign-in. Callers cannot supply actor, client, resource, scopes or an arbitrary proof."
+        },
+        {
+          "name": "DecideNonHumanIdentityAuthorization",
+          "procedure": "/identity.v1.IdentityService/DecideNonHumanIdentityAuthorization",
+          "request": "DecideNonHumanIdentityAuthorizationRequest",
+          "response": "DecideNonHumanIdentityAuthorizationResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListNonHumanIdentityDelegations",
+          "procedure": "/identity.v1.IdentityService/ListNonHumanIdentityDelegations",
+          "request": "ListNonHumanIdentityDelegationsRequest",
+          "response": "ListNonHumanIdentityDelegationsResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "RevokeNonHumanIdentityDelegation",
+          "procedure": "/identity.v1.IdentityService/RevokeNonHumanIdentityDelegation",
+          "request": "RevokeNonHumanIdentityDelegationRequest",
+          "response": "RevokeNonHumanIdentityDelegationResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "CreateOAuthClient",
+          "procedure": "/identity.v1.IdentityService/CreateOAuthClient",
+          "request": "CreateOAuthClientRequest",
+          "response": "CreateOAuthClientResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "bearer",
+          "description": "Same-project active human administrator required. No dynamic registration."
+        },
+        {
+          "name": "GetOAuthClient",
+          "procedure": "/identity.v1.IdentityService/GetOAuthClient",
+          "request": "GetOAuthClientRequest",
+          "response": "GetOAuthClientResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "bearer"
+        },
+        {
+          "name": "UpdateOAuthClient",
+          "procedure": "/identity.v1.IdentityService/UpdateOAuthClient",
+          "request": "UpdateOAuthClientRequest",
+          "response": "UpdateOAuthClientResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListOAuthClients",
+          "procedure": "/identity.v1.IdentityService/ListOAuthClients",
+          "request": "ListOAuthClientsRequest",
+          "response": "ListOAuthClientsResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "bearer"
+        },
+        {
+          "name": "BeginOAuthLogin",
+          "procedure": "/identity.v1.IdentityService/BeginOAuthLogin",
+          "request": "BeginOAuthLoginRequest",
+          "response": "BeginOAuthLoginResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "none / credential in body",
+          "description": "Authentication"
+        },
+        {
+          "name": "OAuthLogin",
+          "procedure": "/identity.v1.IdentityService/OAuthLogin",
+          "request": "OAuthLoginRequest",
+          "response": "OAuthLoginResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "NativeOAuthLogin",
+          "procedure": "/identity.v1.IdentityService/NativeOAuthLogin",
+          "request": "NativeOAuthLoginRequest",
+          "response": "NativeOAuthLoginResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "RedeemOAuthCode",
+          "procedure": "/identity.v1.IdentityService/RedeemOAuthCode",
+          "request": "RedeemOAuthCodeRequest",
+          "response": "RedeemOAuthCodeResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "PasswordSignup",
+          "procedure": "/identity.v1.IdentityService/PasswordSignup",
+          "request": "PasswordSignupRequest",
+          "response": "PasswordSignupResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "UsernameSignup",
+          "procedure": "/identity.v1.IdentityService/UsernameSignup",
+          "request": "UsernameSignupRequest",
+          "response": "UsernameSignupResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body",
+          "description": "UsernameSignup creates an account identified by a username and a password (accounts.username_signup \"self\"). Sign in with PasswordLogin."
+        },
+        {
+          "name": "MergeAccounts",
+          "procedure": "/identity.v1.IdentityService/MergeAccounts",
+          "request": "MergeAccountsRequest",
+          "response": "MergeAccountsResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer",
+          "description": "MergeAccounts merges another of the caller's accounts into the caller's (see MergeAccountsRequest). Authenticated."
+        },
+        {
+          "name": "PasswordLogin",
+          "procedure": "/identity.v1.IdentityService/PasswordLogin",
+          "request": "PasswordLoginRequest",
+          "response": "PasswordLoginResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "SubmitDateOfBirth",
+          "procedure": "/identity.v1.IdentityService/SubmitDateOfBirth",
+          "request": "SubmitDateOfBirthRequest",
+          "response": "SubmitDateOfBirthResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "none / credential in body",
+          "description": "Required-DOB completion step (GATEWAY_AGEGATE_REQUIRE_DOB): the only RPC that accepts the completion ticket carried by the dob_required error detail. Unauthenticated — the caller holds a ticket, not a session."
+        },
+        {
+          "name": "CompleteRequiredPasswordChange",
+          "procedure": "/identity.v1.IdentityService/CompleteRequiredPasswordChange",
+          "request": "CompleteRequiredPasswordChangeRequest",
+          "response": "CompleteRequiredPasswordChangeResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body",
+          "description": "Required password change: the only RPC that accepts the completion ticket carried by the password_change_required error detail. Unauthenticated — the caller holds a ticket, not a session."
+        },
+        {
+          "name": "RequestEmailLoginCode",
+          "procedure": "/identity.v1.IdentityService/RequestEmailLoginCode",
+          "request": "RequestEmailLoginCodeRequest",
+          "response": "RequestEmailLoginCodeResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body",
+          "description": "Passwordless email login (OTP code + magic link)"
+        },
+        {
+          "name": "VerifyEmailLoginCode",
+          "procedure": "/identity.v1.IdentityService/VerifyEmailLoginCode",
+          "request": "VerifyEmailLoginCodeRequest",
+          "response": "VerifyEmailLoginCodeResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "RequestMagicLink",
+          "procedure": "/identity.v1.IdentityService/RequestMagicLink",
+          "request": "RequestMagicLinkRequest",
+          "response": "RequestMagicLinkResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "RedeemMagicLink",
+          "procedure": "/identity.v1.IdentityService/RedeemMagicLink",
+          "request": "RedeemMagicLinkRequest",
+          "response": "RedeemMagicLinkResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "CreateAssuranceChallenge",
+          "procedure": "/identity.v1.IdentityService/CreateAssuranceChallenge",
+          "request": "CreateAssuranceChallengeRequest",
+          "response": "CreateAssuranceChallengeResponse",
+          "group": "Client assurance",
+          "auth": "none / credential in body",
+          "description": "Client assurance — App Check-style attestation, independent of user identity. A client proves it is a genuine build on genuine hardware (iOS App Attest / Android Play Integrity) or a human-passed web client (Turnstile / reCAPTCHA), and receives a short-lived assurance token to attach as the X-Assurance-Token header on subsequent RPCs."
+        },
+        {
+          "name": "IssueAssuranceToken",
+          "procedure": "/identity.v1.IdentityService/IssueAssuranceToken",
+          "request": "IssueAssuranceTokenRequest",
+          "response": "IssueAssuranceTokenResponse",
+          "group": "Client assurance",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "RefreshAssuranceToken",
+          "procedure": "/identity.v1.IdentityService/RefreshAssuranceToken",
+          "request": "RefreshAssuranceTokenRequest",
+          "response": "RefreshAssuranceTokenResponse",
+          "group": "Client assurance",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "RequestPhoneVerification",
+          "procedure": "/identity.v1.IdentityService/RequestPhoneVerification",
+          "request": "RequestPhoneVerificationRequest",
+          "response": "RequestPhoneVerificationResponse",
+          "group": "Phone \u0026 identity verification",
+          "auth": "bearer",
+          "description": "Phone verification (one-time code) — proves the authenticated caller owns a phone number"
+        },
+        {
+          "name": "VerifyPhoneCode",
+          "procedure": "/identity.v1.IdentityService/VerifyPhoneCode",
+          "request": "VerifyPhoneCodeRequest",
+          "response": "VerifyPhoneCodeResponse",
+          "group": "Phone \u0026 identity verification",
+          "auth": "bearer"
+        },
+        {
+          "name": "RemovePhone",
+          "procedure": "/identity.v1.IdentityService/RemovePhone",
+          "request": "RemovePhoneRequest",
+          "response": "RemovePhoneResponse",
+          "group": "Phone \u0026 identity verification",
+          "auth": "bearer",
+          "description": "RemovePhone clears the caller's phone number and its verified state, freeing the number for another account where the project keeps numbers unique. A caller with no number gets their user back unchanged. A tenant that requires a verified phone can no longer be selected afterwards. Like RequestPhoneVerification and VerifyPhoneCode, it is refused to a session a recovery hold binds (RecoveryHoldDetails)."
+        },
+        {
+          "name": "RequestRecoveryEmail",
+          "procedure": "/identity.v1.IdentityService/RequestRecoveryEmail",
+          "request": "RequestRecoveryEmailRequest",
+          "response": "RequestRecoveryEmailResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer",
+          "description": "Recovery emails — additional addresses the authenticated caller has proved they control. VerifyRecoveryEmail answers ALREADY_EXISTS for an address another account of the project holds and RESOURCE_EXHAUSTED past the project's cap; RequestRecoveryEmail answers them for the caller's own addresses and its own full list, and INVALID_ARGUMENT for an address a sign-up would refuse. A project that has not turned the feature on refuses RequestRecoveryEmail and VerifyRecoveryEmail with FAILED_PRECONDITION, while addresses already kept can still be listed and removed. Adding or removing an address mails a notice to the account's other addresses, and a removal to the removed address too. During a recovery hold a session a recovery email opened can do neither (RecoveryHoldDetails)."
+        },
+        {
+          "name": "VerifyRecoveryEmail",
+          "procedure": "/identity.v1.IdentityService/VerifyRecoveryEmail",
+          "request": "VerifyRecoveryEmailRequest",
+          "response": "VerifyRecoveryEmailResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListRecoveryEmails",
+          "procedure": "/identity.v1.IdentityService/ListRecoveryEmails",
+          "request": "ListRecoveryEmailsRequest",
+          "response": "ListRecoveryEmailsResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer"
+        },
+        {
+          "name": "RemoveRecoveryEmail",
+          "procedure": "/identity.v1.IdentityService/RemoveRecoveryEmail",
+          "request": "RemoveRecoveryEmailRequest",
+          "response": "RemoveRecoveryEmailResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer"
+        },
+        {
+          "name": "GetCurrentUser",
+          "procedure": "/identity.v1.IdentityService/GetCurrentUser",
+          "request": "GetCurrentUserRequest",
+          "response": "GetCurrentUserResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "optional bearer",
+          "description": "Session / Token Auth"
+        },
+        {
+          "name": "RefreshToken",
+          "procedure": "/identity.v1.IdentityService/RefreshToken",
+          "request": "RefreshTokenRequest",
+          "response": "RefreshTokenResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "Logout",
+          "procedure": "/identity.v1.IdentityService/Logout",
+          "request": "LogoutRequest",
+          "response": "LogoutResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "UpdateProfile",
+          "procedure": "/identity.v1.IdentityService/UpdateProfile",
+          "request": "UpdateProfileRequest",
+          "response": "UpdateProfileResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer",
+          "description": "Self-service profile"
+        },
+        {
+          "name": "SetAccountMarket",
+          "procedure": "/identity.v1.IdentityService/SetAccountMarket",
+          "request": "SetAccountMarketRequest",
+          "response": "SetAccountMarketResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer",
+          "description": "Self-service account market (jurisdiction) change. Audited; re-derives the caller's age band under the new market's thresholds and re-gates the account to PENDING_PARENTAL_CONSENT when it newly classifies as CHILD."
+        },
+        {
+          "name": "DeleteMyAccount",
+          "procedure": "/identity.v1.IdentityService/DeleteMyAccount",
+          "request": "DeleteMyAccountRequest",
+          "response": "DeleteMyAccountResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer",
+          "description": "Self-service account deletion (GDPR Art 17). The caller schedules deletion of their OWN account (grace-period soft delete); a login during the window, or an explicit cancel, restores it."
+        },
+        {
+          "name": "CancelAccountDeletion",
+          "procedure": "/identity.v1.IdentityService/CancelAccountDeletion",
+          "request": "CancelAccountDeletionRequest",
+          "response": "CancelAccountDeletionResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer"
+        },
+        {
+          "name": "ExportMyData",
+          "procedure": "/identity.v1.IdentityService/ExportMyData",
+          "request": "ExportMyDataRequest",
+          "response": "ExportMyDataResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer",
+          "description": "Self-service data export (GDPR Art 15 access + Art 20 portability). The caller downloads a structured, machine-readable copy of the personal data the identity service holds about them. Secret material is never included."
+        },
+        {
+          "name": "ChangePassword",
+          "procedure": "/identity.v1.IdentityService/ChangePassword",
+          "request": "ChangePasswordRequest",
+          "response": "ChangePasswordResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer",
+          "description": "Password Management"
+        },
+        {
+          "name": "RequestPasswordReset",
+          "procedure": "/identity.v1.IdentityService/RequestPasswordReset",
+          "request": "RequestPasswordResetRequest",
+          "response": "RequestPasswordResetResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "ConfirmPasswordReset",
+          "procedure": "/identity.v1.IdentityService/ConfirmPasswordReset",
+          "request": "ConfirmPasswordResetRequest",
+          "response": "ConfirmPasswordResetResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "SendEmailVerification",
+          "procedure": "/identity.v1.IdentityService/SendEmailVerification",
+          "request": "SendEmailVerificationRequest",
+          "response": "SendEmailVerificationResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer",
+          "description": "Email Verification"
+        },
+        {
+          "name": "VerifyEmail",
+          "procedure": "/identity.v1.IdentityService/VerifyEmail",
+          "request": "VerifyEmailRequest",
+          "response": "VerifyEmailResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "RequestEmailChange",
+          "procedure": "/identity.v1.IdentityService/RequestEmailChange",
+          "request": "RequestEmailChangeRequest",
+          "response": "RequestEmailChangeResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer",
+          "description": "Email Change (primary-email rotation, double-opt-in) Enforces the project's access policy against the NEW address and returns PERMISSION_DENIED when the project refuses it — otherwise the flow would be a way around every access rule the project has. Login semantics, so an invite-only project still permits an existing member to rotate."
+        },
+        {
+          "name": "ConfirmEmailChange",
+          "procedure": "/identity.v1.IdentityService/ConfirmEmailChange",
+          "request": "ConfirmEmailChangeRequest",
+          "response": "ConfirmEmailChangeResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body",
+          "description": "Re-checks the project's access policy against the new address before applying the change, returning PERMISSION_DENIED if the project now refuses it: a change token outlives the request that created it, so a policy tightened in between would otherwise leave every outstanding token as a hole. A refusal does not consume the token."
+        },
+        {
+          "name": "BeginIdentityVerification",
+          "procedure": "/identity.v1.IdentityService/BeginIdentityVerification",
+          "request": "BeginIdentityVerificationRequest",
+          "response": "BeginIdentityVerificationResponse",
+          "group": "Phone \u0026 identity verification",
+          "auth": "bearer",
+          "description": "Identity Verification (document + selfie via pluggable provider)"
+        },
+        {
+          "name": "GetIdentityVerificationStatus",
+          "procedure": "/identity.v1.IdentityService/GetIdentityVerificationStatus",
+          "request": "GetIdentityVerificationStatusRequest",
+          "response": "GetIdentityVerificationStatusResponse",
+          "group": "Phone \u0026 identity verification",
+          "auth": "bearer"
+        },
+        {
+          "name": "GrantParentalConsent",
+          "procedure": "/identity.v1.IdentityService/GrantParentalConsent",
+          "request": "GrantParentalConsentRequest",
+          "response": "GrantParentalConsentResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer",
+          "description": "Verifiable Parental Consent — grant/withdraw a recorded, revocable parental consent for a child-band account, moving it in/out of USER_STATUS_PENDING_PARENTAL_CONSENT. Both server-side checks in GrantParentalConsent (a strong verified factor on the consenting adult's account AND a step-up re-authentication at the moment of consent) are mandatory; a client cannot bypass them."
+        },
+        {
+          "name": "RevokeParentalConsent",
+          "procedure": "/identity.v1.IdentityService/RevokeParentalConsent",
+          "request": "RevokeParentalConsentRequest",
+          "response": "RevokeParentalConsentResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListManagedChildren",
+          "procedure": "/identity.v1.IdentityService/ListManagedChildren",
+          "request": "ListManagedChildrenRequest",
+          "response": "ListManagedChildrenResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer",
+          "description": "Guardian edges — the account-graph facts recording which adult accounts manage which child accounts. ListManagedChildren is self-only (the guardian is always the session user); GetGuardians is callable by a guardian of the child or a project admin, and answers identically whether or not the child exists (no existence disclosure)."
+        },
+        {
+          "name": "GetGuardians",
+          "procedure": "/identity.v1.IdentityService/GetGuardians",
+          "request": "GetGuardiansRequest",
+          "response": "GetGuardiansResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer"
+        },
+        {
+          "name": "CreateManagedChildAccount",
+          "procedure": "/identity.v1.IdentityService/CreateManagedChildAccount",
+          "request": "CreateManagedChildAccountRequest",
+          "response": "CreateManagedChildAccountResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer",
+          "description": "Managed child accounts — the parent-creates-child flow. An authenticated adult creates a minor's account (born USER_STATUS_ACTIVE under the caller's guardianship, consent recorded atomically in the same call), identified by a parent-chosen username, with either a parent-chosen password or a passkey-enrolment ticket as the child's credential. The calling adult is the session user; the project access mode does not gate this (it is not self-signup)."
+        },
+        {
+          "name": "GetManagedChildProfile",
+          "procedure": "/identity.v1.IdentityService/GetManagedChildProfile",
+          "request": "GetManagedChildProfileRequest",
+          "response": "GetManagedChildProfileResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer",
+          "description": "Parental account management — the guardian-authorized surface over a child account (view, credentials, sessions, lifecycle). Every RPC is gated on the same two checks at one chokepoint: an active guardianOf edge from the session user to the child, AND a step-up password re-entry. A caller without an edge gets the same PERMISSION_DENIED whether or not the child exists; a target that has aged past the adult threshold is refused (an adult's account is their own)."
+        },
+        {
+          "name": "SetManagedChildPassword",
+          "procedure": "/identity.v1.IdentityService/SetManagedChildPassword",
+          "request": "SetManagedChildPasswordRequest",
+          "response": "SetManagedChildPasswordResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer"
+        },
+        {
+          "name": "SetManagedChildUsername",
+          "procedure": "/identity.v1.IdentityService/SetManagedChildUsername",
+          "request": "SetManagedChildUsernameRequest",
+          "response": "SetManagedChildUsernameResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer"
+        },
+        {
+          "name": "RevokeManagedChildSessions",
+          "procedure": "/identity.v1.IdentityService/RevokeManagedChildSessions",
+          "request": "RevokeManagedChildSessionsRequest",
+          "response": "RevokeManagedChildSessionsResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer"
+        },
+        {
+          "name": "DeactivateManagedChildAccount",
+          "procedure": "/identity.v1.IdentityService/DeactivateManagedChildAccount",
+          "request": "DeactivateManagedChildAccountRequest",
+          "response": "DeactivateManagedChildAccountResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer"
+        },
+        {
+          "name": "ReactivateManagedChildAccount",
+          "procedure": "/identity.v1.IdentityService/ReactivateManagedChildAccount",
+          "request": "ReactivateManagedChildAccountRequest",
+          "response": "ReactivateManagedChildAccountResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer"
+        },
+        {
+          "name": "DeleteManagedChildAccount",
+          "procedure": "/identity.v1.IdentityService/DeleteManagedChildAccount",
+          "request": "DeleteManagedChildAccountRequest",
+          "response": "DeleteManagedChildAccountResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer"
+        },
+        {
+          "name": "CreateNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/CreateNonHumanIdentity",
+          "request": "CreateNonHumanIdentityRequest",
+          "response": "CreateNonHumanIdentityResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Non-human identities — non-human accounts a human owns. Each RPC is authorized for the non-human identity's owner or a project admin, and answering a transfer for its recipient alone; any other caller gets the same PERMISSION_DENIED whether or not the non-human identity exists. A transfer is an offer the recipient accepts or declines. A non-human identity signs in only with its own key. Its owner's standing does not decide its own: deleting the owner leaves it unowned, and the project suspends it once non_human_identities.orphan_grace_days pass. Off unless GATEWAY_NON_HUMAN_IDENTITIES_ENABLED is set."
+        },
+        {
+          "name": "ListNonHumanIdentities",
+          "procedure": "/identity.v1.IdentityService/ListNonHumanIdentities",
+          "request": "ListNonHumanIdentitiesRequest",
+          "response": "ListNonHumanIdentitiesResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "UpdateNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/UpdateNonHumanIdentity",
+          "request": "UpdateNonHumanIdentityRequest",
+          "response": "UpdateNonHumanIdentityResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "TransferNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/TransferNonHumanIdentity",
+          "request": "TransferNonHumanIdentityRequest",
+          "response": "TransferNonHumanIdentityResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "AcceptNonHumanIdentityTransfer",
+          "procedure": "/identity.v1.IdentityService/AcceptNonHumanIdentityTransfer",
+          "request": "AcceptNonHumanIdentityTransferRequest",
+          "response": "AcceptNonHumanIdentityTransferResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "DeclineNonHumanIdentityTransfer",
+          "procedure": "/identity.v1.IdentityService/DeclineNonHumanIdentityTransfer",
+          "request": "DeclineNonHumanIdentityTransferRequest",
+          "response": "DeclineNonHumanIdentityTransferResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "CancelNonHumanIdentityTransfer",
+          "procedure": "/identity.v1.IdentityService/CancelNonHumanIdentityTransfer",
+          "request": "CancelNonHumanIdentityTransferRequest",
+          "response": "CancelNonHumanIdentityTransferResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListIncomingNonHumanIdentityTransfers",
+          "procedure": "/identity.v1.IdentityService/ListIncomingNonHumanIdentityTransfers",
+          "request": "ListIncomingNonHumanIdentityTransfersRequest",
+          "response": "ListIncomingNonHumanIdentityTransfersResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "DeactivateNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/DeactivateNonHumanIdentity",
+          "request": "DeactivateNonHumanIdentityRequest",
+          "response": "DeactivateNonHumanIdentityResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "ReactivateNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/ReactivateNonHumanIdentity",
+          "request": "ReactivateNonHumanIdentityRequest",
+          "response": "ReactivateNonHumanIdentityResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "DeleteNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/DeleteNonHumanIdentity",
+          "request": "DeleteNonHumanIdentityRequest",
+          "response": "DeleteNonHumanIdentityResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer"
+        },
+        {
+          "name": "AddNonHumanIdentityKey",
+          "procedure": "/identity.v1.IdentityService/AddNonHumanIdentityKey",
+          "request": "AddNonHumanIdentityKeyRequest",
+          "response": "AddNonHumanIdentityKeyResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Adds a key the identity will sign in with: the one approval a human gives. For someone with authority over the identity. A human caller needs what registering any lasting authority needs, and more: a sign-in within the project's enrollment_reauth_max_age_seconds, a session the server still holds, a second factor proved on that session, and no recovery hold. FAILED_PRECONDITION (`reauthentication_required`, `second_factor_required`, `recovery_hold`): one of those is missing. INVALID_ARGUMENT: a blank name, a key that is not a DER SubjectPublicKeyInfo of its algorithm, or an expires_at outside the project's limits. FAILED_PRECONDITION: the identity already has two keys that work, or is not active. ALREADY_EXISTS: the project already holds that public key. The owner is emailed when someone else adds it."
+        },
+        {
+          "name": "ListNonHumanIdentityKeys",
+          "procedure": "/identity.v1.IdentityService/ListNonHumanIdentityKeys",
+          "request": "ListNonHumanIdentityKeysRequest",
+          "response": "ListNonHumanIdentityKeysResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Lists an identity's keys, for someone with authority over it."
+        },
+        {
+          "name": "RevokeNonHumanIdentityKey",
+          "procedure": "/identity.v1.IdentityService/RevokeNonHumanIdentityKey",
+          "request": "RevokeNonHumanIdentityKeyRequest",
+          "response": "RevokeNonHumanIdentityKeyResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Revokes a key at once, for someone with authority over the identity. Sessions the key opened end with it. A key that has already stopped keeps its time and reason. NOT_FOUND: the identity has no such key."
+        },
+        {
+          "name": "RotateNonHumanIdentityKey",
+          "procedure": "/identity.v1.IdentityService/RotateNonHumanIdentityKey",
+          "request": "RotateNonHumanIdentityKeyRequest",
+          "response": "RotateNonHumanIdentityKeyResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "none / credential in body",
+          "description": "Adds the identity's next key on the word of a key it holds now, and brings that key's expiry forward to the project's rotation_overlap_hours from now. The caller presents nothing but the assertion. Allowed once in 24 hours, only while the project's self_rotation is on, and never past two keys that work. The owner is emailed. UNAUTHENTICATED, with one message for every cause, as for SignInNonHumanIdentity. FAILED_PRECONDITION: self-rotation is off, the identity rotated in the last 24 hours, or it already has two keys."
+        },
+        {
+          "name": "SignInNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/SignInNonHumanIdentity",
+          "request": "SignInNonHumanIdentityRequest",
+          "response": "SignInNonHumanIdentityResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "none / credential in body",
+          "description": "Signs a non-human identity in: it presents nothing but an assertion signed with one of its keys, and receives an access token and a session. The project is resolved as for a human's sign-in and must be the assertion's. The session lives under the project's session policy. UNAUTHENTICATED, with one message for every cause: an assertion that is malformed, of another type or algorithm, signed by another key, for another audience, outside its time window, longer than 60 seconds or already used; a key that is unknown, revoked or expired; an identity that is not active; a network it may not sign in from; a tenant it is not an active member of. The audit log records which. RESOURCE_EXHAUSTED: too many attempts for the identity or from the address."
+        },
+        {
+          "name": "RenewNonHumanIdentitySession",
+          "procedure": "/identity.v1.IdentityService/RenewNonHumanIdentitySession",
+          "request": "RenewNonHumanIdentitySessionRequest",
+          "response": "RenewNonHumanIdentitySessionResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "none / credential in body",
+          "description": "Extends a live session and returns a new access token for it, on a new assertion that names the session in sid. It is checked as a sign-in is, and the session must be within the project's idle and absolute limits. UNAUTHENTICATED as for SignInNonHumanIdentity, and for a session that has ended or is not the identity's."
+        },
+        {
+          "name": "ListNonHumanIdentitySessions",
+          "procedure": "/identity.v1.IdentityService/ListNonHumanIdentitySessions",
+          "request": "ListNonHumanIdentitySessionsRequest",
+          "response": "ListNonHumanIdentitySessionsResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Lists an identity's live sessions, for someone with authority over it. The identity lists its own with ListMySessions."
+        },
+        {
+          "name": "RevokeNonHumanIdentitySessions",
+          "procedure": "/identity.v1.IdentityService/RevokeNonHumanIdentitySessions",
+          "request": "RevokeNonHumanIdentitySessionsRequest",
+          "response": "RevokeNonHumanIdentitySessionsResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Ends one of an identity's sessions, or all of them, for someone with authority over it. The identity ends its own with Logout, RevokeSession and RevokeAllSessions."
+        },
+        {
+          "name": "SetNonHumanIdentityRole",
+          "procedure": "/identity.v1.IdentityService/SetNonHumanIdentityRole",
+          "request": "SetNonHumanIdentityRoleRequest",
+          "response": "SetNonHumanIdentityRoleResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Sets an identity's project role, for someone with authority over it. Nobody gives a role above their own, and \"admin\" is refused unless the project's allow_admin_roles is on. PERMISSION_DENIED: either of those."
+        },
+        {
+          "name": "SetNonHumanIdentityAllowedNetworks",
+          "procedure": "/identity.v1.IdentityService/SetNonHumanIdentityAllowedNetworks",
+          "request": "SetNonHumanIdentityAllowedNetworksRequest",
+          "response": "SetNonHumanIdentityAllowedNetworksResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Sets the networks an identity may sign in from, for someone with authority over it. INVALID_ARGUMENT: more than 32 entries, or one that is not a canonical CIDR."
+        },
+        {
+          "name": "SuspendNonHumanIdentities",
+          "procedure": "/identity.v1.IdentityService/SuspendNonHumanIdentities",
+          "request": "SuspendNonHumanIdentitiesRequest",
+          "response": "SuspendNonHumanIdentitiesResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Suspends many non-human identities at once and ends their sessions. project: a project admin or the operator. owner_user_id: that human, a project admin or the operator. tenant_id: an owner or admin of that tenant, a project admin or the operator; it suspends the identities' membership of the tenant, not the identities. Each is reactivated one by one, as any suspended account or member is."
+        },
+        {
+          "name": "AddNonHumanIdentityTenantMember",
+          "procedure": "/identity.v1.IdentityService/AddNonHumanIdentityTenantMember",
+          "request": "AddNonHumanIdentityTenantMemberRequest",
+          "response": "AddNonHumanIdentityTenantMemberResponse",
+          "group": "Non-human identities \u0026 delegation",
+          "auth": "bearer",
+          "description": "Adds a non-human identity of the project to a tenant by its id, as a member, for an owner or admin of the tenant. There is no invitation: it has no mailbox to accept one from. Its role is then set as a human member's is; an owner or admin role is refused unless the project's allow_admin_roles is on."
+        },
+        {
+          "name": "AdminCreateNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/AdminCreateNonHumanIdentity",
+          "request": "AdminCreateNonHumanIdentityRequest",
+          "response": "AdminCreateNonHumanIdentityResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "── Non-human identities: the operator's calls ── Operator-only, authorized like the other Admin* calls: the admin secret, or a platform admin's access token (ADR-0023), whose writes need a recent sign-in. Each names its project and runs the same rules as the project's own call it wraps, with the operator in place of the owner or project admin; each record names the platform admin, or \"operator\" for the secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also needs a sign-in within the project's enrollment_reauth_max_age_seconds. An id that names no non-human identity of the project is NOT_FOUND."
+        },
+        {
+          "name": "AdminListNonHumanIdentities",
+          "procedure": "/identity.v1.IdentityService/AdminListNonHumanIdentities",
+          "request": "AdminListNonHumanIdentitiesRequest",
+          "response": "AdminListNonHumanIdentitiesResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminGetNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/AdminGetNonHumanIdentity",
+          "request": "AdminGetNonHumanIdentityRequest",
+          "response": "AdminGetNonHumanIdentityResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminUpdateNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/AdminUpdateNonHumanIdentity",
+          "request": "AdminUpdateNonHumanIdentityRequest",
+          "response": "AdminUpdateNonHumanIdentityResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminDeactivateNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/AdminDeactivateNonHumanIdentity",
+          "request": "AdminDeactivateNonHumanIdentityRequest",
+          "response": "AdminDeactivateNonHumanIdentityResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminReactivateNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/AdminReactivateNonHumanIdentity",
+          "request": "AdminReactivateNonHumanIdentityRequest",
+          "response": "AdminReactivateNonHumanIdentityResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminDeleteNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/AdminDeleteNonHumanIdentity",
+          "request": "AdminDeleteNonHumanIdentityRequest",
+          "response": "AdminDeleteNonHumanIdentityResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminTransferNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/AdminTransferNonHumanIdentity",
+          "request": "AdminTransferNonHumanIdentityRequest",
+          "response": "AdminTransferNonHumanIdentityResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Offers the identity to another owner, or, for an identity whose owner was deleted, gives it to them at once."
+        },
+        {
+          "name": "AdminAddNonHumanIdentityKey",
+          "procedure": "/identity.v1.IdentityService/AdminAddNonHumanIdentityKey",
+          "request": "AdminAddNonHumanIdentityKeyRequest",
+          "response": "AdminAddNonHumanIdentityKeyResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminListNonHumanIdentityKeys",
+          "procedure": "/identity.v1.IdentityService/AdminListNonHumanIdentityKeys",
+          "request": "AdminListNonHumanIdentityKeysRequest",
+          "response": "AdminListNonHumanIdentityKeysResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminRevokeNonHumanIdentityKey",
+          "procedure": "/identity.v1.IdentityService/AdminRevokeNonHumanIdentityKey",
+          "request": "AdminRevokeNonHumanIdentityKeyRequest",
+          "response": "AdminRevokeNonHumanIdentityKeyResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminListNonHumanIdentitySessions",
+          "procedure": "/identity.v1.IdentityService/AdminListNonHumanIdentitySessions",
+          "request": "AdminListNonHumanIdentitySessionsRequest",
+          "response": "AdminListNonHumanIdentitySessionsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminRevokeNonHumanIdentitySessions",
+          "procedure": "/identity.v1.IdentityService/AdminRevokeNonHumanIdentitySessions",
+          "request": "AdminRevokeNonHumanIdentitySessionsRequest",
+          "response": "AdminRevokeNonHumanIdentitySessionsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminSetNonHumanIdentityRole",
+          "procedure": "/identity.v1.IdentityService/AdminSetNonHumanIdentityRole",
+          "request": "AdminSetNonHumanIdentityRoleRequest",
+          "response": "AdminSetNonHumanIdentityRoleResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminSetNonHumanIdentityAllowedNetworks",
+          "procedure": "/identity.v1.IdentityService/AdminSetNonHumanIdentityAllowedNetworks",
+          "request": "AdminSetNonHumanIdentityAllowedNetworksRequest",
+          "response": "AdminSetNonHumanIdentityAllowedNetworksResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminSuspendNonHumanIdentities",
+          "procedure": "/identity.v1.IdentityService/AdminSuspendNonHumanIdentities",
+          "request": "AdminSuspendNonHumanIdentitiesRequest",
+          "response": "AdminSuspendNonHumanIdentitiesResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminAddNonHumanIdentityTenantMember",
+          "procedure": "/identity.v1.IdentityService/AdminAddNonHumanIdentityTenantMember",
+          "request": "AdminAddNonHumanIdentityTenantMemberRequest",
+          "response": "AdminAddNonHumanIdentityTenantMemberResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "RequestAdminHelp",
+          "procedure": "/identity.v1.IdentityService/RequestAdminHelp",
+          "request": "RequestAdminHelpRequest",
+          "response": "RequestAdminHelpResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "none / credential in body",
+          "description": "Admin help (replaces self-serve ForgotPassword)"
+        },
+        {
+          "name": "ListHelpRequests",
+          "procedure": "/identity.v1.IdentityService/ListHelpRequests",
+          "request": "ListHelpRequestsRequest",
+          "response": "ListHelpRequestsResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "ResolveHelpRequest",
+          "procedure": "/identity.v1.IdentityService/ResolveHelpRequest",
+          "request": "ResolveHelpRequestRequest",
+          "response": "ResolveHelpRequestResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "BeginPasskeyRegistration",
+          "procedure": "/identity.v1.IdentityService/BeginPasskeyRegistration",
+          "request": "BeginPasskeyRegistrationRequest",
+          "response": "BeginPasskeyRegistrationResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "bearer or enrolment ticket",
+          "description": "Passkey / WebAuthn"
+        },
+        {
+          "name": "CompletePasskeyRegistration",
+          "procedure": "/identity.v1.IdentityService/CompletePasskeyRegistration",
+          "request": "CompletePasskeyRegistrationRequest",
+          "response": "CompletePasskeyRegistrationResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "bearer or enrolment ticket"
+        },
+        {
+          "name": "BeginPasskeySignup",
+          "procedure": "/identity.v1.IdentityService/BeginPasskeySignup",
+          "request": "BeginPasskeySignupRequest",
+          "response": "BeginPasskeySignupResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "none / credential in body",
+          "description": "Passkey-first signup — unauthenticated account creation via a passkey."
+        },
+        {
+          "name": "CompletePasskeySignup",
+          "procedure": "/identity.v1.IdentityService/CompletePasskeySignup",
+          "request": "CompletePasskeySignupRequest",
+          "response": "CompletePasskeySignupResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "BeginPasskeyLogin",
+          "procedure": "/identity.v1.IdentityService/BeginPasskeyLogin",
+          "request": "BeginPasskeyLoginRequest",
+          "response": "BeginPasskeyLoginResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "CompletePasskeyLogin",
+          "procedure": "/identity.v1.IdentityService/CompletePasskeyLogin",
+          "request": "CompletePasskeyLoginRequest",
+          "response": "CompletePasskeyLoginResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "ListPasskeys",
+          "procedure": "/identity.v1.IdentityService/ListPasskeys",
+          "request": "ListPasskeysRequest",
+          "response": "ListPasskeysResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "bearer"
+        },
+        {
+          "name": "DeletePasskey",
+          "procedure": "/identity.v1.IdentityService/DeletePasskey",
+          "request": "DeletePasskeyRequest",
+          "response": "DeletePasskeyResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "bearer"
+        },
+        {
+          "name": "InitiateQrLogin",
+          "procedure": "/identity.v1.IdentityService/InitiateQrLogin",
+          "request": "InitiateQrLoginRequest",
+          "response": "InitiateQrLoginResponse",
+          "group": "QR cross-device login",
+          "auth": "none / credential in body",
+          "description": "QR Login (cross-device authorization)"
+        },
+        {
+          "name": "GetQrLoginSession",
+          "procedure": "/identity.v1.IdentityService/GetQrLoginSession",
+          "request": "GetQrLoginSessionRequest",
+          "response": "GetQrLoginSessionResponse",
+          "group": "QR cross-device login",
+          "auth": "bearer"
+        },
+        {
+          "name": "ApproveQrLogin",
+          "procedure": "/identity.v1.IdentityService/ApproveQrLogin",
+          "request": "ApproveQrLoginRequest",
+          "response": "ApproveQrLoginResponse",
+          "group": "QR cross-device login",
+          "auth": "bearer"
+        },
+        {
+          "name": "PollQrLogin",
+          "procedure": "/identity.v1.IdentityService/PollQrLogin",
+          "request": "PollQrLoginRequest",
+          "response": "PollQrLoginResponse",
+          "group": "QR cross-device login",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "BeginTotpSetup",
+          "procedure": "/identity.v1.IdentityService/BeginTotpSetup",
+          "request": "BeginTotpSetupRequest",
+          "response": "BeginTotpSetupResponse",
+          "group": "Two-factor (TOTP)",
+          "auth": "bearer",
+          "description": "2FA TOTP"
+        },
+        {
+          "name": "VerifyTotpSetup",
+          "procedure": "/identity.v1.IdentityService/VerifyTotpSetup",
+          "request": "VerifyTotpSetupRequest",
+          "response": "VerifyTotpSetupResponse",
+          "group": "Two-factor (TOTP)",
+          "auth": "bearer"
+        },
+        {
+          "name": "DisableTotp",
+          "procedure": "/identity.v1.IdentityService/DisableTotp",
+          "request": "DisableTotpRequest",
+          "response": "DisableTotpResponse",
+          "group": "Two-factor (TOTP)",
+          "auth": "bearer"
+        },
+        {
+          "name": "VerifyTotp",
+          "procedure": "/identity.v1.IdentityService/VerifyTotp",
+          "request": "VerifyTotpRequest",
+          "response": "VerifyTotpResponse",
+          "group": "Two-factor (TOTP)",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "RegenerateRecoveryCodes",
+          "procedure": "/identity.v1.IdentityService/RegenerateRecoveryCodes",
+          "request": "RegenerateRecoveryCodesRequest",
+          "response": "RegenerateRecoveryCodesResponse",
+          "group": "Two-factor (TOTP)",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListMySessions",
+          "procedure": "/identity.v1.IdentityService/ListMySessions",
+          "request": "ListMySessionsRequest",
+          "response": "ListMySessionsResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer",
+          "description": "Session management"
+        },
+        {
+          "name": "RevokeSession",
+          "procedure": "/identity.v1.IdentityService/RevokeSession",
+          "request": "RevokeSessionRequest",
+          "response": "RevokeSessionResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer"
+        },
+        {
+          "name": "RevokeAllSessions",
+          "procedure": "/identity.v1.IdentityService/RevokeAllSessions",
+          "request": "RevokeAllSessionsRequest",
+          "response": "RevokeAllSessionsResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer"
+        },
+        {
+          "name": "SignOutEverywhere",
+          "procedure": "/identity.v1.IdentityService/SignOutEverywhere",
+          "request": "SignOutEverywhereRequest",
+          "response": "SignOutEverywhereResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListAuditEvents",
+          "procedure": "/identity.v1.IdentityService/ListAuditEvents",
+          "request": "ListAuditEventsRequest",
+          "response": "ListAuditEventsResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer",
+          "description": "Audit log"
+        },
+        {
+          "name": "CreateUser",
+          "procedure": "/identity.v1.IdentityService/CreateUser",
+          "request": "CreateUserRequest",
+          "response": "CreateUserResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)",
+          "description": "Users"
+        },
+        {
+          "name": "GetUser",
+          "procedure": "/identity.v1.IdentityService/GetUser",
+          "request": "GetUserRequest",
+          "response": "GetUserResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "UpdateUser",
+          "procedure": "/identity.v1.IdentityService/UpdateUser",
+          "request": "UpdateUserRequest",
+          "response": "UpdateUserResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "DeleteUser",
+          "procedure": "/identity.v1.IdentityService/DeleteUser",
+          "request": "DeleteUserRequest",
+          "response": "DeleteUserResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "ListUsers",
+          "procedure": "/identity.v1.IdentityService/ListUsers",
+          "request": "ListUsersRequest",
+          "response": "ListUsersResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)",
+          "description": "Admin-only paginated user listing — supports filters and search."
+        },
+        {
+          "name": "CreateGroup",
+          "procedure": "/identity.v1.IdentityService/CreateGroup",
+          "request": "CreateGroupRequest",
+          "response": "CreateGroupResponse",
+          "group": "Groups",
+          "auth": "bearer (project admin)",
+          "description": "Groups (formerly WorkingGroup — graph DB type still WorkingGroup)"
+        },
+        {
+          "name": "UpdateGroup",
+          "procedure": "/identity.v1.IdentityService/UpdateGroup",
+          "request": "UpdateGroupRequest",
+          "response": "UpdateGroupResponse",
+          "group": "Groups",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "DeleteGroup",
+          "procedure": "/identity.v1.IdentityService/DeleteGroup",
+          "request": "DeleteGroupRequest",
+          "response": "DeleteGroupResponse",
+          "group": "Groups",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "ListGroups",
+          "procedure": "/identity.v1.IdentityService/ListGroups",
+          "request": "ListGroupsRequest",
+          "response": "ListGroupsResponse",
+          "group": "Groups",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "AddGroupMember",
+          "procedure": "/identity.v1.IdentityService/AddGroupMember",
+          "request": "AddGroupMemberRequest",
+          "response": "AddGroupMemberResponse",
+          "group": "Groups",
+          "auth": "bearer (project admin)",
+          "description": "Membership (graph edges)"
+        },
+        {
+          "name": "RemoveGroupMember",
+          "procedure": "/identity.v1.IdentityService/RemoveGroupMember",
+          "request": "RemoveGroupMemberRequest",
+          "response": "RemoveGroupMemberResponse",
+          "group": "Groups",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "ListGroupMembers",
+          "procedure": "/identity.v1.IdentityService/ListGroupMembers",
+          "request": "ListGroupMembersRequest",
+          "response": "ListGroupMembersResponse",
+          "group": "Groups",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "CreateDomain",
+          "procedure": "/identity.v1.IdentityService/CreateDomain",
+          "request": "CreateDomainRequest",
+          "response": "CreateDomainResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "Tenant domains (redesign). Authenticated, project-scoped, and gated on the caller being an owner/admin member of the target tenant — with one exception: VerifyDomain on a still-latent tenant that has no members yet is open, so the first verifier becomes its owner. Every one is PERMISSION_DENIED for a suspended tenant. CreateDomain and VerifyDomain together are RESOURCE_EXHAUSTED past the per-tenant attempt cap in its window (GATEWAY_TENANT_DOMAIN_ATTEMPTS_MAX_PER_TENANT). They also share a per-client-IP budget (GATEWAY_RATE_LIMIT_DOMAIN_PER_IP per GATEWAY_RATE_LIMIT_WINDOW_SECONDS) on the HTTP handler only: over it the call is refused before the RPC runs with HTTP status 429 and a Retry-After header of the window in seconds, which Connect clients surface as UNAVAILABLE; the native gRPC registration does not apply it. CreateDomain is ALREADY_EXISTS when the tenant already registered the name or another tenant has verified it, which tells a tenant admin that the domain is onboarded elsewhere in the project; VerifyDomain is ALREADY_EXISTS when another tenant has verified it, PERMISSION_DENIED when the TXT challenge is not published, and UNIMPLEMENTED for the email method. A failed check marks a pending claim failed; it never un-verifies a verified one. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "VerifyDomain",
+          "procedure": "/identity.v1.IdentityService/VerifyDomain",
+          "request": "VerifyDomainRequest",
+          "response": "VerifyDomainResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListTenantDomains",
+          "procedure": "/identity.v1.IdentityService/ListTenantDomains",
+          "request": "ListTenantDomainsRequest",
+          "response": "ListTenantDomainsResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer"
+        },
+        {
+          "name": "SetDomainJoin",
+          "procedure": "/identity.v1.IdentityService/SetDomainJoin",
+          "request": "SetDomainJoinRequest",
+          "response": "SetDomainJoinResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "SetDomainJoin turns joining by one of the tenant's domains on or off (Domain.allow_join): while it is on and the domain is verified, a human whose verified email is on the domain may join the tenant with JoinTenantByDomain. An owner or admin of the domain's tenant only, so PERMISSION_DENIED for anyone else and while the tenant is suspended; an unknown domain_id is NOT_FOUND. It may be set before the domain is verified. Turning it off ends no membership. A change is audited; asking for the value the domain has returns it unchanged and records nothing."
+        },
+        {
+          "name": "CreateTenantInvitation",
+          "procedure": "/identity.v1.IdentityService/CreateTenantInvitation",
+          "request": "CreateTenantInvitationRequest",
+          "response": "CreateTenantInvitationResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "Tenant membership (redesign). Project-scoped, authenticated except for GetTenantInvitation and SignUpWithTenantInvitation, and — except for those two and AcceptTenantInvitation — gated on the caller being an owner/admin member of the target tenant. AcceptTenantInvitation is the redeemer's own action: any authenticated caller may redeem a token, but only for an invitation addressed to their own account email (compared in the canonical form sign-in uses, so a \"+tag\" spelling of it matches; PERMISSION_DENIED otherwise), and only once they have verified that email (FAILED_PRECONDITION before). Every one, accepting included, is PERMISSION_DENIED for a suspended tenant, and accepting is PERMISSION_DENIED too while the caller's own membership of the tenant is suspended (SuspendTenantMember); the invitation stays pending through either. Accepting never lowers a role the caller already holds in the tenant: an owner who accepts a member invitation stays the owner. CreateTenantInvitation is RESOURCE_EXHAUSTED past the tenant's cap in the window, the inviter's cap across every tenant, the tenant's cap for the recipient address, or the per-recipient resend cooldown. It also has a per-client-IP budget (GATEWAY_RATE_LIMIT_INVITATION_PER_IP per GATEWAY_RATE_LIMIT_WINDOW_SECONDS) on the HTTP handler only: over it the call is refused before the RPC runs with HTTP status 429 and a Retry-After header of the window in seconds, which Connect clients surface as UNAVAILABLE; the native gRPC registration does not apply it. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "GetTenantInvitation",
+          "procedure": "/identity.v1.IdentityService/GetTenantInvitation",
+          "request": "GetTenantInvitationRequest",
+          "response": "GetTenantInvitationResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "none / credential in body",
+          "description": "GetTenantInvitation describes the invitation a raw token names (GetTenantInvitationResponse) to whoever holds the token, with no session. It changes nothing: an expired invitation reads \"expired\" but is not marked so, and the token is not used up. A token no invitation of the resolved project has is NOT_FOUND and a blank one INVALID_ARGUMENT, so a caller without a real token learns nothing. Send it as a POST, so this call does not put the token in a URL. The emailed link does: the page it opens should send Referrer-Policy: no-referrer, take the token out of its URL once it has read it, and load no third-party resources. Calls are limited per client IP (GATEWAY_RATE_LIMIT_VERIFY_PER_IP per GATEWAY_RATE_LIMIT_WINDOW_SECONDS, a budget of their own), one budget for the HTTP handler and the native gRPC registration: over it the call is refused before the RPC runs, over HTTP with status 429 and a Retry-After header of the window in seconds, which Connect clients surface as UNAVAILABLE, and over native gRPC with RESOURCE_EXHAUSTED and the same value in the \"retry-after\" response metadata. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "SignUpWithTenantInvitation",
+          "procedure": "/identity.v1.IdentityService/SignUpWithTenantInvitation",
+          "request": "SignUpWithTenantInvitationRequest",
+          "response": "SignUpWithTenantInvitationResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "none / credential in body",
+          "description": "SignUpWithTenantInvitation creates the account a pending tenant invitation names, from the raw token its email carries, with a name and a password, and signs it in. It needs no session and is gated as PasswordSignup is: by GATEWAY_AUTH_ALLOW_LOCAL and GATEWAY_PASSWORD_SIGNUP_ENABLED, and by the X-Assurance-Token header while GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP is on. The account holds the invited address, verified (the emailed link proves it), is active, and belongs to no tenant: it skips domain auto-formation and joins the inviting tenant only by accepting, so the invitation stays pending for AcceptTenantInvitation. FAILED_PRECONDITION with the stable `invitation_signup_unavailable` token when the project does not let an invitation create an account (access.mode invite with access.admit_tenant_invitations, and accounts.email_signup self), or the server has no mail provider, which hands an invitation's token to its inviter, and, whatever the server's mail settings now, for an invitation created while it had none, or before the server recorded where an invitation's token went (schema 67), as its token may have gone to the inviter; NOT_FOUND for a token no invitation of the project has; FAILED_PRECONDITION for an invitation that was accepted, was revoked or has expired; PERMISSION_DENIED for one that cannot create an account (its tenant was made through self-service CreateTenant or cannot take members, or its inviter is no longer an active owner or admin there who can sign in) and for an address the project's deny layer refuses; ALREADY_EXISTS when an account holds the address, as its email or as a recovery email; FAILED_PRECONDITION when the login policy governing the address requires single sign-on or two-factor authentication, and PERMISSION_DENIED when it does not allow passwords; INVALID_ARGUMENT for a blank token or password, a name that is blank, longer than 100 characters or carries control or invisible formatting characters, or a password the password rules refuse, the address's tenant's included. Once the account exists its session is refused as any sign-in's is: for a missing required date of birth, FAILED_PRECONDITION with DOBRequiredDetails. Calls share PasswordSignup's per-IP budget (GATEWAY_RATE_LIMIT_SIGNUP_PER_IP per GATEWAY_RATE_LIMIT_WINDOW_SECONDS), one budget for the HTTP handler and the native gRPC registration: over it the call is refused before the RPC runs, over HTTP with status 429 and a Retry-After header, which Connect clients surface as UNAVAILABLE, and over native gRPC with RESOURCE_EXHAUSTED and \"retry-after\" metadata. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "AcceptTenantInvitation",
+          "procedure": "/identity.v1.IdentityService/AcceptTenantInvitation",
+          "request": "AcceptTenantInvitationRequest",
+          "response": "AcceptTenantInvitationResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListTenantInvitations",
+          "procedure": "/identity.v1.IdentityService/ListTenantInvitations",
+          "request": "ListTenantInvitationsRequest",
+          "response": "ListTenantInvitationsResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer"
+        },
+        {
+          "name": "RevokeTenantInvitation",
+          "procedure": "/identity.v1.IdentityService/RevokeTenantInvitation",
+          "request": "RevokeTenantInvitationRequest",
+          "response": "RevokeTenantInvitationResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "RevokeTenantInvitation withdraws a pending invitation: it becomes \"revoked\" and its token no longer redeems (AcceptTenantInvitation is PERMISSION_DENIED). The caller must be an active owner or admin of tenant_id, a tenant that is not suspended (PERMISSION_DENIED otherwise). An invitation_id that is not one of tenant_id's invitations, unknown or another tenant's, is NOT_FOUND, and an accepted invitation is FAILED_PRECONDITION: remove the member instead. Revoking a revoked or expired invitation returns it unchanged and records nothing; a revocation is audited. A missing tenant_id or invitation_id is INVALID_ARGUMENT. A revoke never overwrites an invitation accepted before it, but an accept that had already read the invitation as pending still completes, so a successful revoke does not prove nobody joined: read ListTenantMembers. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "ListTenantMembers",
+          "procedure": "/identity.v1.IdentityService/ListTenantMembers",
+          "request": "ListTenantMembersRequest",
+          "response": "ListTenantMembersResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer"
+        },
+        {
+          "name": "RemoveTenantMember",
+          "procedure": "/identity.v1.IdentityService/RemoveTenantMember",
+          "request": "RemoveTenantMemberRequest",
+          "response": "RemoveTenantMemberResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "RemoveTenantMember removes user_id's membership of tenant_id. The caller must be an active owner or admin of a tenant that is not suspended (PERMISSION_DENIED otherwise), and may name themselves to leave. The tenant's last active owner is FAILED_PRECONDITION, and a user_id that is not a member is a no-op. A removal is audited and recorded: the human cannot join the tenant again by their email's domain (JoinTenantByDomain is PERMISSION_DENIED and ListJoinableTenants leaves it out) until a membership from another source lets them back in, such as an invitation they accept."
+        },
+        {
+          "name": "SuspendTenantMember",
+          "procedure": "/identity.v1.IdentityService/SuspendTenantMember",
+          "request": "SuspendTenantMemberRequest",
+          "response": "SuspendTenantMemberResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "SuspendTenantMember stops user_id acting in tenant_id without removing them: the membership keeps its role and source, and ListTenantMembers shows it with status \"suspended\". While it is suspended the member cannot choose the tenant for a token (RefreshToken refuses it, PERMISSION_DENIED with reason NOT_A_MEMBER, so an access token that already names the tenant works until it expires), ListMyTenants leaves it out, they cannot administer it, and they cannot come back on their own: accepting an invitation to the tenant and JoinTenantByDomain are PERMISSION_DENIED, and their email leaving the domain and coming back does not end the suspension. The caller must be an active owner or admin of a tenant that is not suspended (PERMISSION_DENIED otherwise). Naming the caller is INVALID_ARGUMENT, the tenant's last active owner is FAILED_PRECONDITION, and a user_id that is not an active or suspended member is NOT_FOUND. Suspending a suspended member returns the membership unchanged and records nothing; a suspension is audited. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "RestoreTenantMember",
+          "procedure": "/identity.v1.IdentityService/RestoreTenantMember",
+          "request": "RestoreTenantMemberRequest",
+          "response": "RestoreTenantMemberResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "RestoreTenantMember lets a suspended member act in the tenant again, with the role they had. The caller must be an active owner or admin of a tenant that is not suspended, and must still hold an active owner or admin membership when the restore is written (PERMISSION_DENIED otherwise, and nothing changes). Naming the caller is INVALID_ARGUMENT, and a user_id that is not an active or suspended member is NOT_FOUND. A membership through the email's domain whose email is not on a domain the tenant has verified when it is restored ends instead (status \"inactive\"); the human comes back as any former member does, through an invitation or, once their email is on a domain that lets people join, JoinTenantByDomain. Restoring an active member returns the membership unchanged and records nothing; a restore is audited. An operator's AdminAddTenantAdmin or AdminRecoverTenantOwnership also lifts a suspension, and audits the lift. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "TransferTenantOwnership",
+          "procedure": "/identity.v1.IdentityService/TransferTenantOwnership",
+          "request": "TransferTenantOwnershipRequest",
+          "response": "TransferTenantOwnershipResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "TransferTenantOwnership hands the caller's ownership of a tenant to another active member in one step: the member becomes an owner and the caller an admin, so the tenant is never left without an owner. Naming a co-owner leaves the caller an admin, so an owner can step down. Only an active owner may transfer (an admin is PERMISSION_DENIED, and so is anyone while the tenant is suspended). A user_id that is not an active member of the tenant is NOT_FOUND, as is a member only through their email's domain once the tenant no longer verifies it; one whose account is not an active, signed-up human's with a verified email is FAILED_PRECONDITION, as an owner sends the tenant's invitations. The transfer is audited. It is not idempotent: once it succeeds the caller is an admin, so a retry is PERMISSION_DENIED; read ListTenantMembers to see where ownership stands. Available only on the postgres control-plane driver."
+        },
+        {
+          "name": "SetTenantMemberRole",
+          "procedure": "/identity.v1.IdentityService/SetTenantMemberRole",
+          "request": "SetTenantMemberRoleRequest",
+          "response": "SetTenantMemberRoleResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "SetTenantMemberRole sets user_id's role in tenant_id to \"admin\" or \"member\", so an owner or admin promotes a member to admin or makes an admin a member. The caller must be an active owner or admin of tenant_id, a tenant that is not suspended, and must still hold an active owner or admin membership when the change is written (PERMISSION_DENIED otherwise, and nothing changes). A missing tenant_id or user_id, or a role other than \"admin\" or \"member\", is INVALID_ARGUMENT; \"owner\" is refused too, as ownership moves only by TransferTenantOwnership. A user_id that is not an active or suspended member is NOT_FOUND, as is a member only through their email's domain once the tenant no longer verifies it. FAILED_PRECONDITION for an owner, whose role changes only by a transfer; for a promotion to admin of an account that is not an active, signed-up human's with a verified email, as an admin sends the tenant's invitations; and for a change that would leave the tenant with no active owner or admin, such as the last admin of a tenant with no owner stepping down. Naming the caller is allowed, so an admin can step down. A suspended member stays \"suspended\" with the new role. A member through their email's domain made an admin becomes an \"added\" member, as a transfer makes an owner, so the role does not end when the email leaves the domain. Setting the role a member already has returns the membership unchanged and records nothing; a change is audited with the previous and the new role. The role counts at once: an access token carries no tenant role, and ListMyTenants, ListTenantMembers and every call that needs an owner or admin read the membership as it stands. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "CheckManagedAddresses",
+          "procedure": "/identity.v1.IdentityService/CheckManagedAddresses",
+          "request": "CheckManagedAddressesRequest",
+          "response": "CheckManagedAddressesResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer",
+          "description": "CheckManagedAddresses says, for each address, whether a managed account of tenant_id could be created there now (ManagedAddressStatus). It changes nothing. The caller must be an active owner or admin of tenant_id, a tenant that is not suspended (PERMISSION_DENIED otherwise). Only addresses on domains verified for tenant_id are looked up; any other reads DOMAIN_UNVERIFIED, so no tenant can probe addresses on another tenant's domain. A missing tenant_id, no addresses or more than 100 is INVALID_ARGUMENT. FAILED_PRECONDITION with ManagedAccountRefusedDetails reason POLICY when the project or the server does not admit managed accounts for the tenant. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "ResetManagedAccount",
+          "procedure": "/identity.v1.IdentityService/ResetManagedAccount",
+          "request": "ResetManagedAccountRequest",
+          "response": "ResetManagedAccountResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "bearer",
+          "description": "ResetManagedAccount takes back a managed account its tenant can no longer trust: it signs the account out everywhere, ends its outstanding reset, sign-in and verification links, clears its password, passkeys, linked providers, recovery emails, two-step methods, backup codes and phone, and sends a new set-up link to delivery_address with the member's current role. The membership is unchanged. Notices go to every address the account had. The caller must be an active owner or admin of the managing tenant, a tenant that is not suspended, with a recent sign-in (PERMISSION_DENIED otherwise); only an owner may reset an owner, an admin may reset another admin's account, and naming the caller is INVALID_ARGUMENT. Every reset is audited. As with CreateTenantInvitation for a managed account, the new link's token goes only into its email and is never returned, so the call needs a mail provider (FAILED_PRECONDITION without one). A user_id that is not a managed account of tenant_id with an active or suspended membership is NOT_FOUND. Resets are limited per delivery address (RESOURCE_EXHAUSTED). Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "CreateTenant",
+          "procedure": "/identity.v1.IdentityService/CreateTenant",
+          "request": "CreateTenantRequest",
+          "response": "CreateTenantResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "Self-service tenants. Authenticated and project-scoped. CreateTenant makes a claimed tenant with the caller as its owner, in one transaction; it is FAILED_PRECONDITION unless the project's config sets tenants.self_service, and until the caller has verified their email, PERMISSION_DENIED for an anonymous, non-human identity, merged or inactive account, INVALID_ARGUMENT for a name that is blank after trimming, longer than 100 characters, not valid UTF-8 or carrying control or format characters, and RESOURCE_EXHAUSTED once the caller has created the per-user number of tenants allowed in the window. It also has a per-client-IP budget of its own, the size of GATEWAY_RATE_LIMIT_SIGNUP_PER_IP but not shared with signup, on the HTTP handler only: over it the call gets HTTP status 429 and a Retry-After header, which Connect clients surface as UNAVAILABLE; the native gRPC registration does not apply it. It carries no idempotency key: a retry after a lost response creates a second tenant, so reconcile with ListMyTenants. ListMyTenants returns the claimed tenants the caller may act in within this project (see ListMyTenantsResponse). RefreshToken's tenant_id selects one of them for the access token when the server has tenant selection on and the tenant's login policy admits the session. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "ListMyTenants",
+          "procedure": "/identity.v1.IdentityService/ListMyTenants",
+          "request": "ListMyTenantsRequest",
+          "response": "ListMyTenantsResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer"
+        },
+        {
+          "name": "ListJoinableTenants",
+          "procedure": "/identity.v1.IdentityService/ListJoinableTenants",
+          "request": "ListJoinableTenantsRequest",
+          "response": "ListJoinableTenantsResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "Joining by domain. Authenticated and project-scoped; the caller's own action, needing no invitation. ListJoinableTenants returns the tenant the caller's verified email's domain lets them join (see ListJoinableTenantsResponse), and is empty for an account that could not join, including one removed from the tenant or suspended in it. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "JoinTenantByDomain",
+          "procedure": "/identity.v1.IdentityService/JoinTenantByDomain",
+          "request": "JoinTenantByDomainRequest",
+          "response": "JoinTenantByDomainResponse",
+          "group": "Tenants, domains \u0026 invitations",
+          "auth": "bearer",
+          "description": "JoinTenantByDomain makes the caller an active member of tenant_id with role \"member\" and source \"domain\", a membership that ends if the email leaves the domain, and audits the join. tenant_id must be the claimed tenant that has verified the caller's verified email's domain and turned joining on for it with SetDomainJoin. A caller who is already a member, as ListMyTenants counts membership, gets that membership back unchanged, whatever its role or source, and nothing is recorded. That is checked first, so a retry, even after joining was turned off, gets the same answer, and two joins racing for one account make one membership, audited once. A caller an owner or admin removed from the tenant (RemoveTenantMember) is PERMISSION_DENIED, with a message saying so, until a membership from another source, such as an invitation they accept, lets them back in. A caller suspended in the tenant (SuspendTenantMember) is PERMISSION_DENIED, with a message saying so, until an owner or admin restores them. Errors: PERMISSION_DENIED for an anonymous, non-human identity, merged or inactive account, for a caller removed from or suspended in the tenant, and for every tenant the domain does not let the caller join (one that has not verified it, has joining off, or is suspended or latent), an unknown tenant included, so the call reveals nothing about other tenants; FAILED_PRECONDITION until the caller has verified their email; INVALID_ARGUMENT for a blank tenant_id. Available only on the postgres control-plane driver; the memory and SQLite drivers return Unimplemented."
+        },
+        {
+          "name": "InviteUser",
+          "procedure": "/identity.v1.IdentityService/InviteUser",
+          "request": "InviteUserRequest",
+          "response": "InviteUserResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)",
+          "description": "Admin user management (caller must have role=admin). Enforced in the servicer via _require_admin(ctx); all admin RPCs audit-log their actions."
+        },
+        {
+          "name": "MergeUsers",
+          "procedure": "/identity.v1.IdentityService/MergeUsers",
+          "request": "MergeUsersRequest",
+          "response": "MergeUsersResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)",
+          "description": "MergeUsers is the admin form of MergeAccounts: merge other_user_id into survivor_user_id, no password asked. Admin only. Neither account may be the admin's own (FAILED_PRECONDITION): an admin merges another account into theirs with MergeAccounts. Neither account may be a non-human identity (FAILED_PRECONDITION, audited), and a non-human identity may not call it (PERMISSION_DENIED), whatever role it holds."
+        },
+        {
+          "name": "AcceptInvitation",
+          "procedure": "/identity.v1.IdentityService/AcceptInvitation",
+          "request": "AcceptInvitationRequest",
+          "response": "AcceptInvitationResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "none / credential in body"
+        },
+        {
+          "name": "DeactivateUser",
+          "procedure": "/identity.v1.IdentityService/DeactivateUser",
+          "request": "DeactivateUserRequest",
+          "response": "DeactivateUserResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "ReactivateUser",
+          "procedure": "/identity.v1.IdentityService/ReactivateUser",
+          "request": "ReactivateUserRequest",
+          "response": "ReactivateUserResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "ResetUserPassword",
+          "procedure": "/identity.v1.IdentityService/ResetUserPassword",
+          "request": "ResetUserPasswordRequest",
+          "response": "ResetUserPasswordResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "SetUserQuota",
+          "procedure": "/identity.v1.IdentityService/SetUserQuota",
+          "request": "SetUserQuotaRequest",
+          "response": "SetUserQuotaResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "bearer (project admin)"
+        },
+        {
+          "name": "AdminCreateProject",
+          "procedure": "/identity.v1.IdentityService/AdminCreateProject",
+          "request": "AdminCreateProjectRequest",
+          "response": "AdminCreateProjectResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Control-plane admin (redesign). PLATFORM-operator RPCs that provision projects/tenants/credentials out-of-band. Authenticated by the shared admin secret in the \"X-Admin-Secret\" header, or by a platform admin's access token in Authorization (see AdminGrantPlatformAdmin for the conditions); UNIMPLEMENTED when neither GATEWAY_ADMIN_API_SECRET nor GATEWAY_STAFF_PROJECT_ID is set. The tenant operations documented on AdminGetTenant also accept a tenant_operator credential in \"X-Tenant-Operator-Key\", whether or not the secret is set."
+        },
+        {
+          "name": "AdminCreateProjectCredential",
+          "procedure": "/identity.v1.IdentityService/AdminCreateProjectCredential",
+          "request": "AdminCreateProjectCredentialRequest",
+          "response": "AdminCreateProjectCredentialResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminRevokeProjectCredential",
+          "procedure": "/identity.v1.IdentityService/AdminRevokeProjectCredential",
+          "request": "AdminRevokeProjectCredentialRequest",
+          "response": "AdminRevokeProjectCredentialResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Revokes a project credential of any kind. Operator-only, like the other Admin* RPCs; NOT_FOUND when the project has no credential with that id, and idempotent on an already-revoked one. Takes effect per kind as AdminRevokeProjectCredentialRequest describes."
+        },
+        {
+          "name": "AdminAddProjectAuthDomain",
+          "procedure": "/identity.v1.IdentityService/AdminAddProjectAuthDomain",
+          "request": "AdminAddProjectAuthDomainRequest",
+          "response": "AdminAddProjectAuthDomainResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminClaimNativeProduct",
+          "procedure": "/identity.v1.IdentityService/AdminClaimNativeProduct",
+          "request": "AdminClaimNativeProductRequest",
+          "response": "AdminClaimNativeProductResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Claims a product selector for a project: a native client that sends the selector as the product of NativeOAuthLogin then signs in to that project. Operator-only; no project setting claims a selector. NOT_FOUND for an unknown project (checked first); INVALID_ARGUMENT for a selector of the wrong shape or one that is another project's id in any case; ALREADY_EXISTS when another project holds it. Idempotent for the project that already holds it, and then it changes and records nothing. PERMISSION_DENIED for a tenant_operator credential, whose authority is a tenant's."
+        },
+        {
+          "name": "AdminReleaseNativeProduct",
+          "procedure": "/identity.v1.IdentityService/AdminReleaseNativeProduct",
+          "request": "AdminReleaseNativeProductRequest",
+          "response": "AdminReleaseNativeProductResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Releases a product selector the project holds, so native clients sending it route by project id again. NOT_FOUND when the project does not hold it."
+        },
+        {
+          "name": "AdminListNativeProducts",
+          "procedure": "/identity.v1.IdentityService/AdminListNativeProducts",
+          "request": "AdminListNativeProductsRequest",
+          "response": "AdminListNativeProductsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Lists the product selectors a project holds."
+        },
+        {
+          "name": "AdminRotateProjectSAMLKey",
+          "procedure": "/identity.v1.IdentityService/AdminRotateProjectSAMLKey",
+          "request": "AdminRotateProjectSAMLKeyRequest",
+          "response": "AdminRotateProjectSAMLKeyResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Generates a project's own SAML signing key, replacing the one it has (the first call makes its first), and publishes the replaced key's certificate for the overlap the request names. Operator-only: the admin secret or a platform admin, never a tenant_operator credential. The project signs with it when saml_idp.key_source is project; the key is never returned. FAILED_PRECONDITION while an earlier rotation's overlap is running (unless drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set; INVALID_ARGUMENT for an overlap outside its bounds; NOT_FOUND for an unknown project. Audited as project_saml_key_rotated."
+        },
+        {
+          "name": "AddProjectAuthDomain",
+          "procedure": "/identity.v1.IdentityService/AddProjectAuthDomain",
+          "request": "AddProjectAuthDomainRequest",
+          "response": "AddProjectAuthDomainResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Customer-owned custom auth-domains: a project registers a serving hostname, proves ownership via a DNS TXT challenge, then it resolves. An unverified custom domain does NOT resolve requests."
+        },
+        {
+          "name": "VerifyProjectAuthDomain",
+          "procedure": "/identity.v1.IdentityService/VerifyProjectAuthDomain",
+          "request": "VerifyProjectAuthDomainRequest",
+          "response": "VerifyProjectAuthDomainResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "ListProjectAuthDomains",
+          "procedure": "/identity.v1.IdentityService/ListProjectAuthDomains",
+          "request": "ListProjectAuthDomainsRequest",
+          "response": "ListProjectAuthDomainsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "SetPrimaryAuthDomain",
+          "procedure": "/identity.v1.IdentityService/SetPrimaryAuthDomain",
+          "request": "SetPrimaryAuthDomainRequest",
+          "response": "SetPrimaryAuthDomainResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "SetPrimaryAuthDomain promotes a VERIFIED custom auth-domain to the project's primary serving host, atomically demoting the current primary in the same transaction. Only a verified domain may be promoted."
+        },
+        {
+          "name": "AdminCreateTenant",
+          "procedure": "/identity.v1.IdentityService/AdminCreateTenant",
+          "request": "AdminCreateTenantRequest",
+          "response": "AdminCreateTenantResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "AdminCreateTenant creates a tenant of project_id, claimed at once, with the name and primary_domain given, and records tenant_created with the operator's IP address and user agent. Each call creates a new tenant, so a retry after a lost response makes a second one. Operator-only, authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id. INVALID_ARGUMENT for a blank project_id."
+        },
+        {
+          "name": "AdminAddTenantAdmin",
+          "procedure": "/identity.v1.IdentityService/AdminAddTenantAdmin",
+          "request": "AdminAddTenantAdminRequest",
+          "response": "AdminAddTenantAdminResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "AdminAddTenantAdmin makes user_id an owner or admin of the tenant (role \"owner\", the default, or \"admin\"), with an active membership: one that is suspended is restored first, and the lift is audited as a restore. tenant_id and user_id must be a tenant and an account of project_id, else NOT_FOUND. Records tenant_admin_added with the operator's IP address and user agent, the role, and the role and status the membership had before, if any. Operator-only, authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id. With the admin secret it sets the role it is given on any tenant, so it can lower an owner, and judges neither the account nor who governs the tenant. A tenant_operator credential only appoints a tenant's first governor, under AdminRecoverTenantOwnership's rules: FAILED_PRECONDITION for a latent tenant, for an account that may not own a tenant (not an active, signed-up human with a verified email), and while any owner or admin who is a human can sign in and holds an active membership. When user_id already is such an owner or admin at the role asked for, it returns that membership unchanged and records nothing, so a retry is safe. INVALID_ARGUMENT for a blank id or any other role."
+        },
+        {
+          "name": "AdminAddTenantMember",
+          "procedure": "/identity.v1.IdentityService/AdminAddTenantMember",
+          "request": "AdminAddTenantMemberRequest",
+          "response": "AdminAddTenantMemberResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "AdminAddTenantMember makes user_id an active member of the tenant (role \"member\", source \"added\"), whether or not the tenant has owners and admins of its own. user_id must be an account of project_id (else NOT_FOUND), and the tenant claimed or suspended (FAILED_PRECONDITION for a latent tenant). A human who already holds an active membership of the tenant, of any role and source, keeps it unchanged: it is returned and nothing is recorded, before the account is judged, so the call never lowers a role and a retry gets the first answer; one through the email's domain stays bound to the domain. Anyone else must be an active, signed-up human with a verified email (else FAILED_PRECONDITION). A membership that has ended becomes an active member one. FAILED_PRECONDITION for a human whose membership the tenant suspended, or whom its owners or admins removed: the operator does not override them. Records tenant_member_added with the operator's IP address and user agent when it writes. Operator-only, authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id, each held to these rules. INVALID_ARGUMENT for a blank id."
+        },
+        {
+          "name": "AdminGetTenant",
+          "procedure": "/identity.v1.IdentityService/AdminGetTenant",
+          "request": "AdminGetTenantRequest",
+          "response": "AdminGetTenantResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "Returns one tenant's own record, in any status: never its members, domains or login policy. Operator-only, and one of the tenant operations (with AdminListTenants, AdminSuspendTenant, AdminRestoreTenant, AdminRecoverTenantOwnership, AdminCreateTenant, AdminAddTenantAdmin, AdminAddTenantMember and GetLoginPolicy) that also accept a tenant_operator project credential, \"\u003cpublic id\u003e.\u003csecret\u003e\", in the X-Tenant-Operator-Key header in place of the admin secret. The credential authorizes these alone, and only on its own project: project_id must name it. It is checked on every call, so a revocation holds from the next one, and works whether or not GATEWAY_ADMIN_API_SECRET is set. When X-Admin-Secret is presented it alone is checked. What a credential does is recorded with it as the actor (\"credential:\u003cid\u003e\"); a refusal of one that exists is recorded as tenant_operator_refused. Calls that present the credential share one budget per client IP, GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP per window; calls made with the admin secret alone are not counted. Over the limit the call is refused before the RPC runs: over HTTP with status 429 and a Retry-After header of the window in seconds, which Connect clients surface as UNAVAILABLE; over the native gRPC registration with RESOURCE_EXHAUSTED and the same value in the \"retry-after\" response metadata. UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset and the call presents X-Admin-Secret or no tenant_operator credential, PERMISSION_DENIED for a wrong secret or a credential refused for any reason. INVALID_ARGUMENT for a blank project_id or tenant_id, and NOT_FOUND when the project holds no such tenant."
+        },
+        {
+          "name": "AdminListTenants",
+          "procedure": "/identity.v1.IdentityService/AdminListTenants",
+          "request": "AdminListTenantsRequest",
+          "response": "AdminListTenantsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "Returns one page of a project's tenants, latent, claimed and suspended alike, newest first by creation time, then id: their own records only, never their members, domains or login policy. Pass next_cursor back as cursor for the next page. Paging never repeats or skips a tenant that existed when it began; one created meanwhile may or may not appear. Operator-only, authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id. INVALID_ARGUMENT for a blank project_id or a cursor that does not decode. A project with no tenants, or one that does not exist, is an empty page."
+        },
+        {
+          "name": "AdminSuspendTenant",
+          "procedure": "/identity.v1.IdentityService/AdminSuspendTenant",
+          "request": "AdminSuspendTenantRequest",
+          "response": "AdminSuspendTenantResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "Suspends a claimed tenant and records the operator's reason, IP address and user agent in the audit trail as tenant_suspended. Its members can no longer choose it for a token. A token that already chose it is refused by identity's HTTP chain within GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS (default 30, at most 300) as each replica's cached status expires; a host that verifies tokens itself sees the suspension only when the token expires, unless it checks the tenant's status too. Its admins can no longer administer it, and the non-human identity grants of its members, in any membership status, and of the accounts on its verified domains and its primary domain are revoked. Its domains, members and invitations are kept. Its login policy keeps governing the sign-ins through its verified domains: a suspension never loosens sign-in controls. A tenant already suspended is returned unchanged and nothing is recorded, so a retry is safe. Operator-only, authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id. INVALID_ARGUMENT for a blank id or reason, NOT_FOUND when the project holds no such tenant, FAILED_PRECONDITION for a latent tenant, which governs nothing yet, and ABORTED when its status changed between the read and the write."
+        },
+        {
+          "name": "AdminRestoreTenant",
+          "procedure": "/identity.v1.IdentityService/AdminRestoreTenant",
+          "request": "AdminRestoreTenantRequest",
+          "response": "AdminRestoreTenantResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "Moves a suspended tenant back to claimed and records the operator's reason, IP address and user agent in the audit trail as tenant_restored. Administration and a refresh that chooses the tenant work again at once; identity's HTTP chain accepts the tokens that chose it within GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS. Sign-in is as it was: its login policy governed it throughout. Like any change of a tenant's status, a restore revokes again the non-human identity grants of the same members and accounts, including any connected while it was suspended, and brings back none the suspension revoked. A tenant already claimed is returned unchanged and nothing is recorded, so a retry is safe. Operator-only, authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id. It has the same refusals as AdminSuspendTenant: FAILED_PRECONDITION for a latent tenant, and for a tenant with no creator and no owner or admin, since restoring it would make it selectable with no one answering for its domain (appoint an owner with AdminRecoverTenantOwnership, then restore it); ABORTED when its status changed between the read and the write. The one exception: a tenant_operator credential restores a tenant that a tenant_operator credential of the project created with AdminCreateTenant even when it has no owner or admin, since the credential's holder answers for the tenants it makes."
+        },
+        {
+          "name": "AdminRecoverTenantOwnership",
+          "procedure": "/identity.v1.IdentityService/AdminRecoverTenantOwnership",
+          "request": "AdminRecoverTenantOwnershipRequest",
+          "response": "AdminRecoverTenantOwnershipResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "AdminRecoverTenantOwnership appoints an owner to a tenant nobody can govern: no owner or admin of it is a human who both can sign in and holds an active membership. An account deleted, deactivated or merged away cannot sign in, and a suspended membership is not active. While such an owner or admin remains it is FAILED_PRECONDITION: an owner transfers, an admin invites a new owner, after an operator restores the tenant if it is suspended. An account pending deletion can still sign in, so it counts. When user_id is already an owner who can sign in, with an active membership, it returns that membership unchanged and records nothing, before judging the account, so a retry gets the first answer. Otherwise user_id must be an account of the project (else NOT_FOUND) that is an active, signed-up human's with a verified email (else FAILED_PRECONDITION); a membership it holds, a suspended one included, becomes an active owner one and keeps a source other than the domain's, and lifting a suspension is audited as a restore when it lands. A latent tenant has never had an owner and is FAILED_PRECONDITION. Records the operator's reason, IP and user agent in the audit trail when it appoints; a refusal is not recorded. Operator-only, authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id. INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500 characters or holds a control or invisible formatting character."
+        },
+        {
+          "name": "CreateFirstPlatformAdmin",
+          "procedure": "/identity.v1.IdentityService/CreateFirstPlatformAdmin",
+          "request": "CreateFirstPlatformAdminRequest",
+          "response": "CreateFirstPlatformAdminResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Makes the staff project's first platform admin, with the admin secret only. See CreateFirstPlatformAdminRequest."
+        },
+        {
+          "name": "AdminGrantPlatformAdmin",
+          "procedure": "/identity.v1.IdentityService/AdminGrantPlatformAdmin",
+          "request": "AdminGrantPlatformAdminRequest",
+          "response": "AdminGrantPlatformAdminResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Platform admins (ADR-0023). A platform admin is an account of the staff project (GATEWAY_STAFF_PROJECT_ID) granted the right to act as the operator: every operator RPC (every Admin* RPC, the project-config and auth-domain RPCs, the login-policy RPCs, the tenant operations) accepts its access token in Authorization as it accepts the admin secret. Its token is admitted only when, read from the store on every call: - the request resolves to the staff project (send the staff project's publishable key in X-Project-Key, or use its auth domain); - the account is an active human with a verified email, not managed by a tenant, and holds a grant; - the token's session exists, is not revoked, and was opened by a sign-in that proved a second factor (a TOTP or recovery code, or a passkey with user verification), not by a recovery email; - for any change, that sign-in is at most GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS old (FAILED_PRECONDITION \"reauthentication_required\" otherwise: sign in again). Any other failure is PERMISSION_DENIED, the same for every check, and is audited in the staff project as platform_admin_refused. Platform admins need GATEWAY_REVOCATION_MODE=session. What only the admin secret may do: CreateFirstPlatformAdmin; revoking the last platform admin; and a change to the staff project's config that would end the caller's own sign-in to it (FAILED_PRECONDITION for a platform admin: an access policy that no longer admits them, or login.allowed_methods that exclude every method their account has). AdminGrantPlatformAdmin grants user_id, an account of the staff project that is an active human with a verified email (NOT_FOUND for an account of any other project, INVALID_ARGUMENT for one that is not eligible). Idempotent: granted is false when the account already held a grant. FAILED_PRECONDITION when no staff project is configured."
+        },
+        {
+          "name": "AdminRevokePlatformAdmin",
+          "procedure": "/identity.v1.IdentityService/AdminRevokePlatformAdmin",
+          "request": "AdminRevokePlatformAdminRequest",
+          "response": "AdminRevokePlatformAdminResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminRevokePlatformAdmin removes user_id's grant; its next operator call is refused. revoked is false when it held none. FAILED_PRECONDITION when a platform admin would revoke the last grant: only the admin secret may."
+        },
+        {
+          "name": "AdminListPlatformAdmins",
+          "procedure": "/identity.v1.IdentityService/AdminListPlatformAdmins",
+          "request": "AdminListPlatformAdminsRequest",
+          "response": "AdminListPlatformAdminsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminListPlatformAdmins lists the staff project's platform admins, oldest grant first."
+        },
+        {
+          "name": "ListLinkedIdentities",
+          "procedure": "/identity.v1.IdentityService/ListLinkedIdentities",
+          "request": "ListLinkedIdentitiesRequest",
+          "response": "ListLinkedIdentitiesResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer",
+          "description": "Self-service linked identities (connected accounts). Authenticated by the caller's user JWT; each operates only on the caller's own links."
+        },
+        {
+          "name": "LinkIdentity",
+          "procedure": "/identity.v1.IdentityService/LinkIdentity",
+          "request": "LinkIdentityRequest",
+          "response": "LinkIdentityResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer"
+        },
+        {
+          "name": "UnlinkIdentity",
+          "procedure": "/identity.v1.IdentityService/UnlinkIdentity",
+          "request": "UnlinkIdentityRequest",
+          "response": "UnlinkIdentityResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer"
+        },
+        {
+          "name": "UpsertLoginPolicy",
+          "procedure": "/identity.v1.IdentityService/UpsertLoginPolicy",
+          "request": "UpsertLoginPolicyRequest",
+          "response": "UpsertLoginPolicyResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Per-tenant LoginPolicy authoring. These write the policy the login path enforces (allowed methods, SSO-required, require-2FA) for a tenant within a project — at most one policy per (project, tenant). The login path applies it while the tenant is claimed or suspended. Operator-only: authenticated by the shared admin secret, like the other Admin* RPCs, and UNIMPLEMENTED on a build with no control plane."
+        },
+        {
+          "name": "GetLoginPolicy",
+          "procedure": "/identity.v1.IdentityService/GetLoginPolicy",
+          "request": "GetLoginPolicyRequest",
+          "response": "GetLoginPolicyResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "GetLoginPolicy is authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id. Writing or deleting a policy takes the admin secret. The policy is returned whole, sso_connection_json verbatim, so that field must not hold a secret a tenant_operator credential's holder should not read."
+        },
+        {
+          "name": "DeleteLoginPolicy",
+          "procedure": "/identity.v1.IdentityService/DeleteLoginPolicy",
+          "request": "DeleteLoginPolicyRequest",
+          "response": "DeleteLoginPolicyResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "UpsertProjectConfig",
+          "procedure": "/identity.v1.IdentityService/UpsertProjectConfig",
+          "request": "UpsertProjectConfigRequest",
+          "response": "UpsertProjectConfigResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Per-project config authoring. UpsertProjectConfig replaces a project's config_json blob (the typed knobs an operator sets — e.g. CORS allowed origins); GetProjectConfig reads it back. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED on a build with no control plane. Both carry the project's config version. GetProjectConfig returns it, and UpsertProjectConfig, given it back as expected_version, writes only if no other write has landed since: ABORTED otherwise, with nothing written."
+        },
+        {
+          "name": "GetProjectConfig",
+          "procedure": "/identity.v1.IdentityService/GetProjectConfig",
+          "request": "GetProjectConfigRequest",
+          "response": "GetProjectConfigResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminDescribeProjectSettings",
+          "procedure": "/identity.v1.IdentityService/AdminDescribeProjectSettings",
+          "request": "AdminDescribeProjectSettingsRequest",
+          "response": "AdminDescribeProjectSettingsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Configuration reference. With these three RPCs and the two above, a host can build its own admin screens from the API alone: list the projects, learn what a project's config can hold, read and write it, and see the server's own settings. All three are read-only and operator-only, like the other Admin* RPCs: they take the admin secret or a platform admin's access token (AdminGrantPlatformAdmin), answer PERMISSION_DENIED for anything else, and UNIMPLEMENTED when the server accepts neither or the build has no control plane. A server that predates them refuses them and changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not know them as admin-secret calls, and through an embedder's native gRPC server UNIMPLEMENTED. AdminDescribeProjectSettings returns the catalog of everything a project's config_json can hold: its sections, and for each value its path, type, allowed values, bounds, default, format, whether it is a write-only secret and whether the project's own members may change it. The catalog is the same for every project and changes only with the server's version, so a client may fetch it once per server version. It is built from the types the server decodes config_json into, so it lists every key this server reads and no other. It describes each value on its own: a rule that ties two values together (one that is only valid beside another) is in their descriptions at most, and a write that breaks one is INVALID_ARGUMENT with a message that names the setting."
+        },
+        {
+          "name": "AdminGetServerSettings",
+          "procedure": "/identity.v1.IdentityService/AdminGetServerSettings",
+          "request": "AdminGetServerSettingsRequest",
+          "response": "AdminGetServerSettingsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminGetServerSettings returns every GATEWAY_* setting of the running server: what it is, its default, and the value in use, read from the configuration the server loaded rather than from its environment. A value that could be a secret is never returned; see ServerSetting.redacted. Server settings are fixed when the server starts, so there is no RPC to change one."
+        },
+        {
+          "name": "AdminListProjects",
+          "procedure": "/identity.v1.IdentityService/AdminListProjects",
+          "request": "AdminListProjectsRequest",
+          "response": "AdminListProjectsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminListProjects returns one page of the server's projects, of every status, in project_id order: their own records only, never their config, credentials or people. Pass next_cursor back as cursor for the next page. Paging never repeats or skips a project that existed when it began; one created meanwhile appears if its id sorts after the cursor. INVALID_ARGUMENT for a cursor that does not decode."
+        },
+        {
+          "name": "CreateProject",
+          "procedure": "/identity.v1.IdentityService/CreateProject",
+          "request": "CreateProjectRequest",
+          "response": "CreateProjectResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "Project console (ADR-0022, ADR-0023). The people who own a project manage it with these RPCs. The caller is an account of the server's developer project (GATEWAY_DEVELOPER_PROJECT_ID): the Authorization header carries its access token, the request must resolve to that project (the console page sends its publishable key in X-Project-Key), and no admin secret is involved. Served only while GATEWAY_CONSOLE_ENABLED is on, and only on the postgres control-plane driver: UNIMPLEMENTED otherwise. Every one of them answers UNAUTHENTICATED with no session, and PERMISSION_DENIED for a token of another project, for an account that is not an active human (a non-human identity, an anonymous or managed account, one that is deactivated), and for a session a recovery hold binds; FAILED_PRECONDITION (email verification required) until the caller has verified their email. What the console allows beyond that is the console section of the developer project's config, read on every call. A caller whose verified email an operator left a project for (AdminAppointProjectOwner, \"verified_email\") becomes its owner on their next call to any of them. CreateProject creates a project the caller owns, with one publishable credential, and records project_created. The project starts with no access mode, so nobody can sign up or sign in to it until its owner sets one with UpdateProjectSettings. FAILED_PRECONDITION unless console.self_service_projects is on; RESOURCE_EXHAUSTED once the caller owns console.max_projects_per_account projects, or past the per-address budget GATEWAY_RATE_LIMIT_SIGNUP_PER_IP sizes; INVALID_ARGUMENT for a blank or over-long name. There is no idempotency key: a retry after a lost response may create a second project, which the limit bounds and ListMyProjects shows."
+        },
+        {
+          "name": "ListMyProjects",
+          "procedure": "/identity.v1.IdentityService/ListMyProjects",
+          "request": "ListMyProjectsRequest",
+          "response": "ListMyProjectsResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "ListMyProjects lists the active projects the caller is a member of."
+        },
+        {
+          "name": "GetProjectSettings",
+          "procedure": "/identity.v1.IdentityService/GetProjectSettings",
+          "request": "GetProjectSettingsRequest",
+          "response": "GetProjectSettingsResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "GetProjectSettings reads the member-editable part of a project's config. PERMISSION_DENIED for a project the caller is not a member of, an unknown or suspended one included, so the call reveals nothing about projects the caller does not belong to; INVALID_ARGUMENT for a blank project_id."
+        },
+        {
+          "name": "UpdateProjectSettings",
+          "procedure": "/identity.v1.IdentityService/UpdateProjectSettings",
+          "request": "UpdateProjectSettingsRequest",
+          "response": "UpdateProjectSettingsResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "UpdateProjectSettings changes the member-editable part of a project's config and records project_settings_updated with the sections changed. Refused as GetProjectSettings is; INVALID_ARGUMENT and ABORTED as UpdateProjectSettingsRequest describes; FAILED_PRECONDITION when the write names accounts and the stored config spells that section more than one way, which the project's operator corrects."
+        },
+        {
+          "name": "ListProjectUsers",
+          "procedure": "/identity.v1.IdentityService/ListProjectUsers",
+          "request": "ListProjectUsersRequest",
+          "response": "ListProjectUsersResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "A project's members manage its users with the eight RPCs below. Each names a project and is refused as GetProjectSettings is for one the caller is not a member of. The two that read need nothing more. The six that act are each refused with FAILED_PRECONDITION unless their action is listed in the developer project's console.owner_user_actions (`owner_action_disabled`), and unless the caller signed in within console.reauthentication_max_age_seconds (`reauthentication_required`: sign in again). Each records its event in the audit log of the project acted on, with the caller as actor. NOT_FOUND for a user_id that is not an account of the project; PERMISSION_DENIED (`managed_account`) for an account a tenant manages. ListProjectUsers pages through the project's accounts, non-human identities left out."
+        },
+        {
+          "name": "GetProjectUser",
+          "procedure": "/identity.v1.IdentityService/GetProjectUser",
+          "request": "GetProjectUserRequest",
+          "response": "GetProjectUserResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "GetProjectUser reads one account of the project."
+        },
+        {
+          "name": "InviteProjectUser",
+          "procedure": "/identity.v1.IdentityService/InviteProjectUser",
+          "request": "InviteProjectUserRequest",
+          "response": "InviteProjectUserResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "InviteProjectUser creates an account waiting for its invitation and mails the link (action \"invite\"; user_invited). The link's token goes only into the email, never into the response. An address whose account still waits is sent a new link; ALREADY_EXISTS for one whose account is set up. FAILED_PRECONDITION when the server or the project sends no mail, or the project has email accounts off; PERMISSION_DENIED for an address the project's access policy refuses."
+        },
+        {
+          "name": "DeactivateProjectUser",
+          "procedure": "/identity.v1.IdentityService/DeactivateProjectUser",
+          "request": "DeactivateProjectUserRequest",
+          "response": "DeactivateProjectUserResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "DeactivateProjectUser deactivates an account and ends its sessions (action \"deactivate\"; user_deactivated)."
+        },
+        {
+          "name": "ReactivateProjectUser",
+          "procedure": "/identity.v1.IdentityService/ReactivateProjectUser",
+          "request": "ReactivateProjectUserRequest",
+          "response": "ReactivateProjectUserResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "ReactivateProjectUser sets a deactivated account back to active (action \"reactivate\"; user_reactivated). FAILED_PRECONDITION for an account waiting on parental consent, or one merged into another."
+        },
+        {
+          "name": "DeleteProjectUser",
+          "procedure": "/identity.v1.IdentityService/DeleteProjectUser",
+          "request": "DeleteProjectUserRequest",
+          "response": "DeleteProjectUserResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "DeleteProjectUser removes an account and everything it owns, for good (action \"delete\", which a server lists only by choice; user_deleted)."
+        },
+        {
+          "name": "SendProjectUserPasswordReset",
+          "procedure": "/identity.v1.IdentityService/SendProjectUserPasswordReset",
+          "request": "SendProjectUserPasswordResetRequest",
+          "response": "SendProjectUserPasswordResetResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "SendProjectUserPasswordReset has the server mail the account its password reset link, as the account's own request for one would (action \"send_password_reset\"; admin_reset_password). The caller sets no password and is handed no token. FAILED_PRECONDITION for an account with no email address or with no sign-in of its own (a non-human identity, an anonymous account), and when the server or the project sends no mail."
+        },
+        {
+          "name": "SetProjectUserRole",
+          "procedure": "/identity.v1.IdentityService/SetProjectUserRole",
+          "request": "SetProjectUserRoleRequest",
+          "response": "SetProjectUserRoleResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "SetProjectUserRole sets the role an account holds in the project (action \"set_role\"; user_role_changed). INVALID_ARGUMENT for a role that is not admin, member or guest, and for a non-human identity."
+        },
+        {
+          "name": "ListProjectNonHumanIdentities",
+          "procedure": "/identity.v1.IdentityService/ListProjectNonHumanIdentities",
+          "request": "ListProjectNonHumanIdentitiesRequest",
+          "response": "ListProjectNonHumanIdentitiesResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "A project's members manage its non-human identities with the sixteen RPCs below, through the same service methods, and the same authorization chokepoint, as the identity's owner and the operator. Each names a project and is refused as GetProjectSettings is for one the caller is not a member of; a member acts as a project admin, so an id that is not a non-human identity of that project is NOT_FOUND. The three that read need nothing more. The thirteen that act are each refused with FAILED_PRECONDITION unless their action is listed in the developer project's console.owner_non_human_identity_actions (`owner_action_disabled`), and unless the caller signed in within console.reauthentication_max_age_seconds (`reauthentication_required`). Each records its event in the audit log of the project acted on, with the console account as actor. UNIMPLEMENTED unless the identity service is wired; FAILED_PRECONDITION when non-human identities are off. ListProjectNonHumanIdentities pages through the project's non-human identities, people left out."
+        },
+        {
+          "name": "GetProjectNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/GetProjectNonHumanIdentity",
+          "request": "GetProjectNonHumanIdentityRequest",
+          "response": "GetProjectNonHumanIdentityResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "GetProjectNonHumanIdentity reads one identity of the project."
+        },
+        {
+          "name": "CreateProjectNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/CreateProjectNonHumanIdentity",
+          "request": "CreateProjectNonHumanIdentityRequest",
+          "response": "CreateProjectNonHumanIdentityResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "CreateProjectNonHumanIdentity creates an identity owned by an active human of the project (action \"create\"). request.owner_user_id is required. A retry key (client_request_id) is scoped to the project, and shared with the operator's and with every other member's: use a random one."
+        },
+        {
+          "name": "UpdateProjectNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/UpdateProjectNonHumanIdentity",
+          "request": "UpdateProjectNonHumanIdentityRequest",
+          "response": "UpdateProjectNonHumanIdentityResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "UpdateProjectNonHumanIdentity replaces an identity's name and avatar (action \"update\")."
+        },
+        {
+          "name": "DeactivateProjectNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/DeactivateProjectNonHumanIdentity",
+          "request": "DeactivateProjectNonHumanIdentityRequest",
+          "response": "DeactivateProjectNonHumanIdentityResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "DeactivateProjectNonHumanIdentity suspends an identity and ends its sessions (action \"deactivate\")."
+        },
+        {
+          "name": "ReactivateProjectNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/ReactivateProjectNonHumanIdentity",
+          "request": "ReactivateProjectNonHumanIdentityRequest",
+          "response": "ReactivateProjectNonHumanIdentityResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "ReactivateProjectNonHumanIdentity sets a suspended identity back to active (action \"reactivate\")."
+        },
+        {
+          "name": "DeleteProjectNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/DeleteProjectNonHumanIdentity",
+          "request": "DeleteProjectNonHumanIdentityRequest",
+          "response": "DeleteProjectNonHumanIdentityResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "DeleteProjectNonHumanIdentity erases an identity for good (action \"delete\", which a server lists only by choice)."
+        },
+        {
+          "name": "TransferProjectNonHumanIdentity",
+          "procedure": "/identity.v1.IdentityService/TransferProjectNonHumanIdentity",
+          "request": "TransferProjectNonHumanIdentityRequest",
+          "response": "TransferProjectNonHumanIdentityResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "TransferProjectNonHumanIdentity offers an identity to another human of the project, or gives an orphan to one at once (action \"transfer\")."
+        },
+        {
+          "name": "AddProjectNonHumanIdentityKey",
+          "procedure": "/identity.v1.IdentityService/AddProjectNonHumanIdentityKey",
+          "request": "AddProjectNonHumanIdentityKeyRequest",
+          "response": "AddProjectNonHumanIdentityKeyResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "AddProjectNonHumanIdentityKey enrolls a public key (action \"add_key\"): the one approval a human gives. On top of the checks every action has, the console session must have proved a second factor and the sign-in must be within the stricter of the console's window and the project's non_human_identities.enrollment_reauth_max_age_seconds (`reauthentication_required`, `second_factor_required`). The identity's owner is emailed that someone else added the key."
+        },
+        {
+          "name": "ListProjectNonHumanIdentityKeys",
+          "procedure": "/identity.v1.IdentityService/ListProjectNonHumanIdentityKeys",
+          "request": "ListProjectNonHumanIdentityKeysRequest",
+          "response": "ListProjectNonHumanIdentityKeysResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "ListProjectNonHumanIdentityKeys lists an identity's keys."
+        },
+        {
+          "name": "RevokeProjectNonHumanIdentityKey",
+          "procedure": "/identity.v1.IdentityService/RevokeProjectNonHumanIdentityKey",
+          "request": "RevokeProjectNonHumanIdentityKeyRequest",
+          "response": "RevokeProjectNonHumanIdentityKeyResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "RevokeProjectNonHumanIdentityKey revokes one key at once (action \"revoke_key\")."
+        },
+        {
+          "name": "ListProjectNonHumanIdentitySessions",
+          "procedure": "/identity.v1.IdentityService/ListProjectNonHumanIdentitySessions",
+          "request": "ListProjectNonHumanIdentitySessionsRequest",
+          "response": "ListProjectNonHumanIdentitySessionsResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "ListProjectNonHumanIdentitySessions lists an identity's live sessions."
+        },
+        {
+          "name": "RevokeProjectNonHumanIdentitySessions",
+          "procedure": "/identity.v1.IdentityService/RevokeProjectNonHumanIdentitySessions",
+          "request": "RevokeProjectNonHumanIdentitySessionsRequest",
+          "response": "RevokeProjectNonHumanIdentitySessionsResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "RevokeProjectNonHumanIdentitySessions ends one session, or all of an identity's when session_id is empty (action \"revoke_sessions\")."
+        },
+        {
+          "name": "SetProjectNonHumanIdentityRole",
+          "procedure": "/identity.v1.IdentityService/SetProjectNonHumanIdentityRole",
+          "request": "SetProjectNonHumanIdentityRoleRequest",
+          "response": "SetProjectNonHumanIdentityRoleResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "SetProjectNonHumanIdentityRole sets an identity's project role (action \"set_role\"). Nobody gives a role above their own: \"admin\" needs the project's non_human_identities.allow_admin_roles."
+        },
+        {
+          "name": "SetProjectNonHumanIdentityAllowedNetworks",
+          "procedure": "/identity.v1.IdentityService/SetProjectNonHumanIdentityAllowedNetworks",
+          "request": "SetProjectNonHumanIdentityAllowedNetworksRequest",
+          "response": "SetProjectNonHumanIdentityAllowedNetworksResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "SetProjectNonHumanIdentityAllowedNetworks confines the networks an identity may sign in, renew and rotate from (action \"set_allowed_networks\"); none lets it call from anywhere."
+        },
+        {
+          "name": "SuspendProjectNonHumanIdentities",
+          "procedure": "/identity.v1.IdentityService/SuspendProjectNonHumanIdentities",
+          "request": "SuspendProjectNonHumanIdentitiesRequest",
+          "response": "SuspendProjectNonHumanIdentitiesResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "SuspendProjectNonHumanIdentities is the kill switch: it suspends every identity of the project, or the ones one owner owns, and ends their sessions (action \"suspend_all\"). A tenant scope is INVALID_ARGUMENT: a tenant's memberships are not the console's to cut."
+        },
+        {
+          "name": "AdminAppointProjectOwner",
+          "procedure": "/identity.v1.IdentityService/AdminAppointProjectOwner",
+          "request": "AdminAppointProjectOwnerRequest",
+          "response": "AdminAppointProjectOwnerResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Project members. An operator decides who manages a project in the console. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED unless the console is served (GATEWAY_CONSOLE_ENABLED on postgres). NOT_FOUND for an unknown or suspended project; INVALID_ARGUMENT for the developer project itself, which has no members. AdminAppointProjectOwner makes someone the owner of a project they did not create, by a method the developer project's console.owner_admission lists; FAILED_PRECONDITION (`owner_admission_disabled`) for one it does not. - \"existing_account\" makes a developer account an owner at once (project_owner_appointed). The account must be an active human with a verified email that no tenant manages: FAILED_PRECONDITION (`ineligible_project_owner`) otherwise, NOT_FOUND for no such account. - \"invitation\" mails the address a single-use link, good for 7 days, that sets up its developer account and makes it an owner of the project (project_owner_admission_pending, then project_owner_appointed when it is accepted with AcceptInvitation). It works whether or not the developer project lets people sign up. The link's token goes only into the email. FAILED_PRECONDITION when the server or the developer project sends no mail, and (`owner_has_account`) for an address whose developer account is already set up, which \"existing_account\" appoints; PERMISSION_DENIED for an address the developer project's access policy would refuse at sign-in. - \"verified_email\" records a claim for the address (project_owner_admission_pending). The first developer account whose verified email is that address becomes the owner on its next console call (project_owner_appointed), and the claim is spent. No mail is sent. Appointing an address again by the same method replaces the appointment that was waiting."
+        },
+        {
+          "name": "AdminListProjectMembers",
+          "procedure": "/identity.v1.IdentityService/AdminListProjectMembers",
+          "request": "AdminListProjectMembersRequest",
+          "response": "AdminListProjectMembersResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminListProjectMembers lists a project's console members and the appointments still waiting on a human."
+        },
+        {
+          "name": "AdminRemoveProjectMember",
+          "procedure": "/identity.v1.IdentityService/AdminRemoveProjectMember",
+          "request": "AdminRemoveProjectMemberRequest",
+          "response": "AdminRemoveProjectMemberResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminRemoveProjectMember ends a membership, or withdraws a pending appointment, whose invitation link then stops working (project_member_removed). NOT_FOUND when the project has no such member or appointment. A project may be left with no owner: it keeps running."
+        },
+        {
+          "name": "AdminSetProjectOAuthProvider",
+          "procedure": "/identity.v1.IdentityService/AdminSetProjectOAuthProvider",
+          "request": "AdminSetProjectOAuthProviderRequest",
+          "response": "AdminSetProjectOAuthProviderResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Per-project OAuth provider authoring. AdminSetProjectOAuthProvider sets/rotates one provider (encrypting any plaintext secret server-side and merging it into config_json without disturbing other keys); AdminDeleteProjectOAuthProvider removes one provider; AdminListProjectOAuthProviders lists the configured providers and host clients with secrets redacted. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED on a build with no control plane."
+        },
+        {
+          "name": "SignInAnonymously",
+          "procedure": "/identity.v1.IdentityService/SignInAnonymously",
+          "request": "SignInAnonymouslyRequest",
+          "response": "SignInAnonymouslyResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body",
+          "description": "SignInAnonymously creates a credential-less account and returns it with a token pair. Every call mints a NEW user; the refresh token is the account's only means of return. Per-project switch, default off, and independent of the access mode."
+        },
+        {
+          "name": "UpgradeAnonymousAccount",
+          "procedure": "/identity.v1.IdentityService/UpgradeAnonymousAccount",
+          "request": "UpgradeAnonymousAccountRequest",
+          "response": "UpgradeAnonymousAccountResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "bearer",
+          "description": "UpgradeAnonymousAccount attaches a permanent credential to the CALLING anonymous account in place, preserving its id. Requires an authenticated anonymous caller; exactly one credential must be set. Gated by the project access mode with signup semantics, so it returns PERMISSION_DENIED on a closed/invite/off-list project."
+        },
+        {
+          "name": "AdminSetProjectAssurance",
+          "procedure": "/identity.v1.IdentityService/AdminSetProjectAssurance",
+          "request": "AdminSetProjectAssuranceRequest",
+          "response": "AdminSetProjectAssuranceResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Per-project client-assurance authoring. Takes the Play Integrity service-account key in plaintext and encrypts it server-side, so an operator never has to reimplement the at-rest encryption."
+        },
+        {
+          "name": "AdminGetProjectAssurance",
+          "procedure": "/identity.v1.IdentityService/AdminGetProjectAssurance",
+          "request": "AdminGetProjectAssuranceRequest",
+          "response": "AdminGetProjectAssuranceResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminDeleteProjectOAuthProvider",
+          "procedure": "/identity.v1.IdentityService/AdminDeleteProjectOAuthProvider",
+          "request": "AdminDeleteProjectOAuthProviderRequest",
+          "response": "AdminDeleteProjectOAuthProviderResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminListProjectOAuthProviders",
+          "procedure": "/identity.v1.IdentityService/AdminListProjectOAuthProviders",
+          "request": "AdminListProjectOAuthProvidersRequest",
+          "response": "AdminListProjectOAuthProvidersResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminSetProjectOAuthHostClient",
+          "procedure": "/identity.v1.IdentityService/AdminSetProjectOAuthHostClient",
+          "request": "AdminSetProjectOAuthHostClientRequest",
+          "response": "AdminSetProjectOAuthHostClientResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Per-host OAuth client authoring (ADR-0019): the client a project's provider signs in through when the flow's callback is on one host. AdminSetProjectOAuthHostClient sets/rotates one (encrypting any plaintext secret server-side); AdminDeleteProjectOAuthHostClient removes one, so its host reverts to the base client. Neither touches the base provider. A server that predates them refuses them and changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not know them as admin-secret calls, and through an embedder's native gRPC server UNIMPLEMENTED. Operator-only, like the other Admin* RPCs, and UNIMPLEMENTED on a build with no control plane."
+        },
+        {
+          "name": "AdminDeleteProjectOAuthHostClient",
+          "procedure": "/identity.v1.IdentityService/AdminDeleteProjectOAuthHostClient",
+          "request": "AdminDeleteProjectOAuthHostClientRequest",
+          "response": "AdminDeleteProjectOAuthHostClientResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "GetManagedChildAuthorization",
+          "procedure": "/identity.v1.IdentityService/GetManagedChildAuthorization",
+          "request": "GetManagedChildAuthorizationRequest",
+          "response": "GetManagedChildAuthorizationResponse",
+          "group": "Age gating, guardians \u0026 managed children",
+          "auth": "project machine credential",
+          "description": "Rechecks live guardian authorization for a service holding only a managed_child_reader project credential. Errors and false must fail closed; callers must recheck before each operation, never cache a true response."
+        },
+        {
+          "name": "ClassifyAccounts",
+          "procedure": "/identity.v1.IdentityService/ClassifyAccounts",
+          "request": "ClassifyAccountsRequest",
+          "response": "ClassifyAccountsResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "project machine credential",
+          "description": "ID-only live standing for an account_classifier project credential in X-Account-Classifier-Key. The resolved project must match the credential; native gRPC requires X-Project-Key. Recheck on admission, refresh and reconciliation; never cache an affirmative classification. This grants neither household/contact authority nor guardian/consent authorization."
+        },
+        {
+          "name": "LookupUsers",
+          "procedure": "/identity.v1.IdentityService/LookupUsers",
+          "request": "LookupUsersRequest",
+          "response": "LookupUsersResponse",
+          "group": "Users, directory \u0026 audit",
+          "auth": "project machine credential",
+          "description": "Read-only directory lookup for services. Authenticated NOT by a user JWT but by a directory_reader project credential (minted with AdminCreateProjectCredential) in the \"X-Directory-Key\" header, and scoped to that credential's project whatever the request Host. The credential authorizes this RPC and nothing else. UNAUTHENTICATED for a missing, wrong, revoked or non-directory key; INVALID_ARGUMENT for an empty batch, more than 100 addresses, or a blank or over-320-byte address. The batch is checked before the key is looked up, so a key shaped \"\u003cpublic id\u003e.\u003csecret\u003e\" that is wrong still gets INVALID_ARGUMENT for a malformed batch; only a missing or malformed key is refused first; UNIMPLEMENTED on a build with no control plane. Calls are rate-limited per client IP (GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP per GATEWAY_RATE_LIMIT_WINDOW_SECONDS), with one budget shared by the HTTP handler (Connect, gRPC and gRPC-Web) and the native gRPC registration. Over the limit the call is refused before the RPC runs: over HTTP with status 429 and a Retry-After header of the window in seconds, which Connect clients surface as UNAVAILABLE; over the native gRPC registration with RESOURCE_EXHAUSTED and the same value in the \"retry-after\" response metadata."
+        },
+        {
+          "name": "MatchTenantMemberPhones",
+          "procedure": "/identity.v1.IdentityService/MatchTenantMemberPhones",
+          "request": "MatchTenantMemberPhonesRequest",
+          "response": "MatchTenantMemberPhonesResponse",
+          "group": "Phone \u0026 identity verification",
+          "auth": "project machine credential",
+          "description": "MatchTenantMemberPhones matches a service's phone-number hashes (a human's contacts, say) against the members of one tenant and returns the members whose verified number is among them. Like LookupUsers it is called by a service, never an end user: a user's access token does not authorize it, only a directory_reader project credential in the \"X-Directory-Key\" header, scoped to that credential's project whatever the request Host. UNAUTHENTICATED for a missing, wrong, revoked or non-directory key; INVALID_ARGUMENT for a bad tenant_id, an empty batch, more than 3000 hashes or one that is not 32 bytes, checked before the key is looked up; PERMISSION_DENIED for a tenant the credential's project does not hold; UNIMPLEMENTED on a build with no control plane. Each credential has a budget per tenant of GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT calls per GATEWAY_RATE_LIMIT_WINDOW_SECONDS, counted once the key is accepted: over it the call is RESOURCE_EXHAUSTED. Calls are also limited per client IP (GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP per window, a budget of their own, refused as LookupUsers' are). Each answered call is audited as directory_phone_match with the tenant and the number of hashes asked for and matched, never the hashes."
+        },
+        {
+          "name": "BeginReauthentication",
+          "procedure": "/identity.v1.IdentityService/BeginReauthentication",
+          "request": "BeginReauthenticationRequest",
+          "response": "BeginReauthenticationResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer",
+          "description": "BeginReauthentication requires an active known adult with enrolled passkeys. The challenge requests user verification and expires after at most two minutes."
+        },
+        {
+          "name": "VerifyReauthentication",
+          "procedure": "/identity.v1.IdentityService/VerifyReauthentication",
+          "request": "VerifyReauthenticationRequest",
+          "response": "VerifyReauthenticationResponse",
+          "group": "Sessions \u0026 self-service profile",
+          "auth": "bearer",
+          "description": "VerifyReauthentication checks and consumes the exact action/resource-bound assertion for the authenticated adult. It issues no token or session."
+        },
+        {
+          "name": "BeginPasskeyEligibilityVerification",
+          "procedure": "/identity.v1.IdentityService/BeginPasskeyEligibilityVerification",
+          "request": "BeginPasskeyEligibilityVerificationRequest",
+          "response": "BeginPasskeyEligibilityVerificationResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "bearer"
+        },
+        {
+          "name": "CompletePasskeyEligibilityVerification",
+          "procedure": "/identity.v1.IdentityService/CompletePasskeyEligibilityVerification",
+          "request": "CompletePasskeyEligibilityVerificationRequest",
+          "response": "CompletePasskeyEligibilityVerificationResponse",
+          "group": "Passkey / WebAuthn",
+          "auth": "bearer"
+        },
+        {
+          "name": "GetProjectEmailDelivery",
+          "procedure": "/identity.v1.IdentityService/GetProjectEmailDelivery",
+          "request": "GetProjectEmailDeliveryRequest",
+          "response": "GetProjectEmailDeliveryResponse",
+          "group": "Authentication, passwordless \u0026 recovery",
+          "auth": "none / credential in body",
+          "description": "GetProjectEmailDelivery exposes only the resolved project's email policy. Resolve the project exactly as for authentication and recovery calls. This request requires no user session or email address."
+        },
+        {
+          "name": "GetOIDCAuthorization",
+          "procedure": "/identity.v1.IdentityService/GetOIDCAuthorization",
+          "request": "GetOIDCAuthorizationRequest",
+          "response": "GetOIDCAuthorizationResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "bearer",
+          "description": "── OpenID Connect provider (ADR-0026) ── The hosted sign-in page's calls. The caller is the human the page signed in, by their access token. Each needs a session the store still holds and a sign-in within the project's oidc_provider.sign_in_max_age_seconds and the request's max_age (FAILED_PRECONDITION `reauthentication_required` otherwise), no recovery hold, and the human's admission to the project as a sign-in would judge it. A non-human identity, an anonymous account and a delegated token are refused. NOT_FOUND for a request that is unknown, decided or expired; FAILED_PRECONDITION when the server or the project does not serve the provider. GetOIDCAuthorization is what the page shows: the application, the scopes it asks for and whether the human must consent."
+        },
+        {
+          "name": "DecideOIDCAuthorization",
+          "procedure": "/identity.v1.IdentityService/DecideOIDCAuthorization",
+          "request": "DecideOIDCAuthorizationRequest",
+          "response": "DecideOIDCAuthorizationResponse",
+          "group": "OAuth clients, OIDC \u0026 federated sign-in",
+          "auth": "bearer",
+          "description": "DecideOIDCAuthorization records the human's decision and returns the application's redirect_uri with a single-use code, or with error=access_denied, and with state and iss either way. Approval records consent to the client's current revision for those scopes. ABORTED when expected_revision is not the request's."
+        },
+        {
+          "name": "AdminCreateOIDCClient",
+          "procedure": "/identity.v1.IdentityService/AdminCreateOIDCClient",
+          "request": "AdminCreateOIDCClientRequest",
+          "response": "AdminCreateOIDCClientResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "The operator's calls on a project's OpenID Connect clients. Operator-only, like the other Admin* calls: the admin secret, or a platform admin's access token (ADR-0023), whose writes need a recent sign-in. Each names its project; NOT_FOUND for an unknown project or client; FAILED_PRECONDITION when the server does not serve the provider. A client secret is returned only by the create and rotate calls, once; the server keeps its SHA-256 digest alone."
+        },
+        {
+          "name": "AdminGetOIDCClient",
+          "procedure": "/identity.v1.IdentityService/AdminGetOIDCClient",
+          "request": "AdminGetOIDCClientRequest",
+          "response": "AdminGetOIDCClientResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminListOIDCClients",
+          "procedure": "/identity.v1.IdentityService/AdminListOIDCClients",
+          "request": "AdminListOIDCClientsRequest",
+          "response": "AdminListOIDCClientsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminUpdateOIDCClient",
+          "procedure": "/identity.v1.IdentityService/AdminUpdateOIDCClient",
+          "request": "AdminUpdateOIDCClientRequest",
+          "response": "AdminUpdateOIDCClientResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminUpdateOIDCClient replaces a client's settings when expected_revision is its revision (ABORTED otherwise). Every update asks every human for consent again and ends the access tokens issued before it."
+        },
+        {
+          "name": "AdminRotateOIDCClientSecret",
+          "procedure": "/identity.v1.IdentityService/AdminRotateOIDCClientSecret",
+          "request": "AdminRotateOIDCClientSecretRequest",
+          "response": "AdminRotateOIDCClientSecretResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminRotateOIDCClientSecret gives a confidential client a new secret and ends the old one at once. FAILED_PRECONDITION for a public client."
+        },
+        {
+          "name": "CreateProjectOIDCClient",
+          "procedure": "/identity.v1.IdentityService/CreateProjectOIDCClient",
+          "request": "CreateProjectOIDCClientRequest",
+          "response": "CreateProjectOIDCClientResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "The console's calls on a project's OpenID Connect clients, for an owner or admin of the project in the developer project's control plane (ADR-0022, ADR-0023), with the same rules as the Admin* calls above. The three that change a client need a sign-in within console.reauthentication_max_age_seconds (FAILED_PRECONDITION `reauthentication_required`). Each records its event in the audit log of the project acted on, with the console account as actor. UNIMPLEMENTED unless the console is served."
+        },
+        {
+          "name": "GetProjectOIDCClient",
+          "procedure": "/identity.v1.IdentityService/GetProjectOIDCClient",
+          "request": "GetProjectOIDCClientRequest",
+          "response": "GetProjectOIDCClientResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "ListProjectOIDCClients",
+          "procedure": "/identity.v1.IdentityService/ListProjectOIDCClients",
+          "request": "ListProjectOIDCClientsRequest",
+          "response": "ListProjectOIDCClientsResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "UpdateProjectOIDCClient",
+          "procedure": "/identity.v1.IdentityService/UpdateProjectOIDCClient",
+          "request": "UpdateProjectOIDCClientRequest",
+          "response": "UpdateProjectOIDCClientResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "RotateProjectOIDCClientSecret",
+          "procedure": "/identity.v1.IdentityService/RotateProjectOIDCClientSecret",
+          "request": "RotateProjectOIDCClientSecretRequest",
+          "response": "RotateProjectOIDCClientSecretResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "AdminSetProjectSecret",
+          "procedure": "/identity.v1.IdentityService/AdminSetProjectSecret",
+          "request": "AdminSetProjectSecretRequest",
+          "response": "AdminSetProjectSecretResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "Per-project integration secrets (ADR-0027). A project that brings its own delivery channel or provider account keeps the credential for it in its own config. The value is write-only: stored encrypted with GATEWAY_PROJECT_SECRETS_KEY, bound to its project and name, and never returned by any read of the config or of these RPCs, which report only whether a secret is set and when it last was. Each change is audited (project_secret_set, project_secret_cleared) with the project and the name, never the value. The settings catalog marks each such setting secret and names these RPCs. AdminSetProjectSecret sets the project's secret called name, or clears it when value is empty. INVALID_ARGUMENT for a name that is not a project secret, a value its setting cannot use, or a clear that would leave the project's config incomplete (a source that needs the secret); FAILED_PRECONDITION when GATEWAY_PROJECT_SECRETS_KEY is not configured; NOT_FOUND for an unknown project; PERMISSION_DENIED for a tenant_operator credential, whose authority is a tenant's."
+        },
+        {
+          "name": "AdminListProjectSecrets",
+          "procedure": "/identity.v1.IdentityService/AdminListProjectSecrets",
+          "request": "AdminListProjectSecretsRequest",
+          "response": "AdminListProjectSecretsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminListProjectSecrets reports, for every secret a project can hold, whether it is set and when it last was. It never returns a value."
+        },
+        {
+          "name": "SetProjectSecret",
+          "procedure": "/identity.v1.IdentityService/SetProjectSecret",
+          "request": "SetProjectSecretRequest",
+          "response": "SetProjectSecretResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "SetProjectSecret and ListProjectSecrets are the console's calls for an owner or admin of the project, refused as GetProjectSettings is for a project the caller is not a member of. ListProjectSecrets asks nothing more. SetProjectSecret, which sets a secret or clears it, also needs: - a session no recovery hold binds and a sign-in within console.reauthentication_max_age_seconds, else FAILED_PRECONDITION `reauthentication_required`, as every console change that stores a credential does; - the caller's own live console session, which proved a second factor, else FAILED_PRECONDITION: `reauthentication_required` for a session that is missing, revoked or another account's, and `second_factor_required` for one opened without a second factor, as enrolling a non-human identity's key does; - the secret's section of the project's config (`phone` for phone.whatsapp.access_token) among the project's console.owner_editable_settings, else PERMISSION_DENIED. The operator decides which sections owners may change, and a secret belongs to its section. An unknown secret name is INVALID_ARGUMENT. Its event lands in the audit log of the project acted on, with the console account as actor. UNIMPLEMENTED unless the console is served."
+        },
+        {
+          "name": "ListProjectSecrets",
+          "procedure": "/identity.v1.IdentityService/ListProjectSecrets",
+          "request": "ListProjectSecretsRequest",
+          "response": "ListProjectSecretsResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "AdminCreateWebhookSubscription",
+          "procedure": "/identity.v1.IdentityService/AdminCreateWebhookSubscription",
+          "request": "AdminCreateWebhookSubscriptionRequest",
+          "response": "AdminCreateWebhookSubscriptionResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "── A project's webhook subscriptions and SCIM token (ADR-0027) ── Each project has its own webhook subscriptions and its own SCIM token; nothing is shared with another project or the host. A project's events reach only its own subscriptions, each delivery signed (the X-Identity-Signature header, HMAC-SHA256 of the body) with the subscription's own secret. A SCIM token provisions only its own project. Secrets and tokens are generated by the server and returned only by the call that creates or rotates them; the server keeps a signing secret sealed with GATEWAY_PROJECT_SECRETS_KEY and a SCIM token as its SHA-256 digest. Every change is audited without the secret. The Admin* calls are operator-only, like the other Admin* calls: the admin secret, or a platform admin's access token, never a tenant_operator credential (PERMISSION_DENIED). The other calls are the console's, for an owner or admin of the project, and a change needs a sign-in within console.reauthentication_max_age_seconds in a live session of the caller's (FAILED_PRECONDITION `reauthentication_required`) that proved a second factor (FAILED_PRECONDITION `second_factor_required`), as setting a project secret does; UNIMPLEMENTED unless the console is served. NOT_FOUND for an unknown or suspended project or subscription. FAILED_PRECONDITION when the server does not deliver webhooks (GATEWAY_WEBHOOKS_ENABLED) or serve SCIM (GATEWAY_SCIM_ENABLED), or, for a subscription, when GATEWAY_PROJECT_SECRETS_KEY is not set. AdminCreateWebhookSubscription registers an endpoint. INVALID_ARGUMENT for a URL that is not https, has credentials or a fragment, or whose host does not resolve to a public address (the outbound address guard, which every delivery's connection is checked against again), and for an unknown event type; RESOURCE_EXHAUSTED past 16 subscriptions."
+        },
+        {
+          "name": "AdminListWebhookSubscriptions",
+          "procedure": "/identity.v1.IdentityService/AdminListWebhookSubscriptions",
+          "request": "AdminListWebhookSubscriptionsRequest",
+          "response": "AdminListWebhookSubscriptionsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminDeleteWebhookSubscription",
+          "procedure": "/identity.v1.IdentityService/AdminDeleteWebhookSubscription",
+          "request": "AdminDeleteWebhookSubscriptionRequest",
+          "response": "AdminDeleteWebhookSubscriptionResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminDeleteWebhookSubscription removes an endpoint; deliveries still pending for it are dropped."
+        },
+        {
+          "name": "AdminRotateWebhookSubscriptionSecret",
+          "procedure": "/identity.v1.IdentityService/AdminRotateWebhookSubscriptionSecret",
+          "request": "AdminRotateWebhookSubscriptionSecretRequest",
+          "response": "AdminRotateWebhookSubscriptionSecretResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminRotateWebhookSubscriptionSecret gives an endpoint a new signing secret; the next delivery, retries included, is signed with it."
+        },
+        {
+          "name": "CreateProjectWebhookSubscription",
+          "procedure": "/identity.v1.IdentityService/CreateProjectWebhookSubscription",
+          "request": "CreateProjectWebhookSubscriptionRequest",
+          "response": "CreateProjectWebhookSubscriptionResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "ListProjectWebhookSubscriptions",
+          "procedure": "/identity.v1.IdentityService/ListProjectWebhookSubscriptions",
+          "request": "ListProjectWebhookSubscriptionsRequest",
+          "response": "ListProjectWebhookSubscriptionsResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "DeleteProjectWebhookSubscription",
+          "procedure": "/identity.v1.IdentityService/DeleteProjectWebhookSubscription",
+          "request": "DeleteProjectWebhookSubscriptionRequest",
+          "response": "DeleteProjectWebhookSubscriptionResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "RotateProjectWebhookSubscriptionSecret",
+          "procedure": "/identity.v1.IdentityService/RotateProjectWebhookSubscriptionSecret",
+          "request": "RotateProjectWebhookSubscriptionSecretRequest",
+          "response": "RotateProjectWebhookSubscriptionSecretResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "AdminRotateProjectSCIMToken",
+          "procedure": "/identity.v1.IdentityService/AdminRotateProjectSCIMToken",
+          "request": "AdminRotateProjectSCIMTokenRequest",
+          "response": "AdminRotateProjectSCIMTokenResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminRotateProjectSCIMToken issues the project a new SCIM token and ends the one it had. Its identity provider presents it as a bearer token at /scim/v2/ on a host of the project, or at /scim/v2/projects/{project_id}/."
+        },
+        {
+          "name": "AdminRevokeProjectSCIMToken",
+          "procedure": "/identity.v1.IdentityService/AdminRevokeProjectSCIMToken",
+          "request": "AdminRevokeProjectSCIMTokenRequest",
+          "response": "AdminRevokeProjectSCIMTokenResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "AdminRevokeProjectSCIMToken removes it; NOT_FOUND when there is none."
+        },
+        {
+          "name": "AdminGetProjectSCIMToken",
+          "procedure": "/identity.v1.IdentityService/AdminGetProjectSCIMToken",
+          "request": "AdminGetProjectSCIMTokenRequest",
+          "response": "AdminGetProjectSCIMTokenResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "RotateProjectSCIMToken",
+          "procedure": "/identity.v1.IdentityService/RotateProjectSCIMToken",
+          "request": "RotateProjectSCIMTokenRequest",
+          "response": "RotateProjectSCIMTokenResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "RevokeProjectSCIMToken",
+          "procedure": "/identity.v1.IdentityService/RevokeProjectSCIMToken",
+          "request": "RevokeProjectSCIMTokenRequest",
+          "response": "RevokeProjectSCIMTokenResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "GetProjectSCIMToken",
+          "procedure": "/identity.v1.IdentityService/GetProjectSCIMToken",
+          "request": "GetProjectSCIMTokenRequest",
+          "response": "GetProjectSCIMTokenResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "AdminRegisterResourceServer",
+          "procedure": "/identity.v1.IdentityService/AdminRegisterResourceServer",
+          "request": "AdminRegisterResourceServerRequest",
+          "response": "AdminRegisterResourceServerResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer",
+          "description": "─── A project's resource servers (ADR-0025, ADR-0027) ──────────── A resource server is an API that accepts the access tokens a project's non-human identities are delegated, and authenticates to the introspection endpoint with a credential id and secret. Each one belongs to one project, under a resource (the audience its tokens name) unique in that project. The server generates the credential id and the secret and returns the secret once, from the call that registers or rotates it; it keeps only the secret's SHA-256 digest. A credential of one project never authenticates for another. Every change is audited without the secret. On a server without a control plane (SQLite, memory) these calls answer FAILED_PRECONDITION and the default project's resource servers are GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they do on a server that does not serve delegated OAuth (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off). The Admin* calls are the operator's: the admin secret or a platform admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND for an unknown project or resource server; INVALID_ARGUMENT for a resource that is not an https URL with a host and no user info or fragment, or a urn; ALREADY_EXISTS for a resource the project already has a resource server for; RESOURCE_EXHAUSTED for a project that already has 64."
+        },
+        {
+          "name": "AdminListResourceServers",
+          "procedure": "/identity.v1.IdentityService/AdminListResourceServers",
+          "request": "AdminListResourceServersRequest",
+          "response": "AdminListResourceServersResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminDeleteResourceServer",
+          "procedure": "/identity.v1.IdentityService/AdminDeleteResourceServer",
+          "request": "AdminDeleteResourceServerRequest",
+          "response": "AdminDeleteResourceServerResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "AdminRotateResourceServerSecret",
+          "procedure": "/identity.v1.IdentityService/AdminRotateResourceServerSecret",
+          "request": "AdminRotateResourceServerSecretRequest",
+          "response": "AdminRotateResourceServerSecretResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret or platform admin bearer"
+        },
+        {
+          "name": "RegisterProjectResourceServer",
+          "procedure": "/identity.v1.IdentityService/RegisterProjectResourceServer",
+          "request": "RegisterProjectResourceServerRequest",
+          "response": "RegisterProjectResourceServerResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)",
+          "description": "The console's calls are an owner's or admin's of the project, refused as GetProjectSettings is for a project the caller is not a member of. Listing asks nothing more. A change also needs a sign-in within console.reauthentication_max_age_seconds in the caller's own live session, which proved a second factor (FAILED_PRECONDITION `reauthentication_required` or `second_factor_required`, as SetProjectSecret), and `manage_resource_servers` among the developer project's console.owner_non_human_identity_actions (FAILED_PRECONDITION `owner_action_disabled`). The errors are otherwise the Admin* calls'."
+        },
+        {
+          "name": "ListProjectResourceServers",
+          "procedure": "/identity.v1.IdentityService/ListProjectResourceServers",
+          "request": "ListProjectResourceServersRequest",
+          "response": "ListProjectResourceServersResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "DeleteProjectResourceServer",
+          "procedure": "/identity.v1.IdentityService/DeleteProjectResourceServer",
+          "request": "DeleteProjectResourceServerRequest",
+          "response": "DeleteProjectResourceServerResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        },
+        {
+          "name": "RotateProjectResourceServerSecret",
+          "procedure": "/identity.v1.IdentityService/RotateProjectResourceServerSecret",
+          "request": "RotateProjectResourceServerSecretRequest",
+          "response": "RotateProjectResourceServerSecretResponse",
+          "group": "Project console",
+          "auth": "bearer (project console + recent 2FA)"
+        }
+      ]
+    }
+  ],
+  "httpRoutes": [
+    {
+      "path": "/.well-known/jwks.json",
+      "auth": "OIDC client / browser",
+      "surface": "OIDC \u0026 JWKS",
+      "description": "OIDCJWKSPath"
+    },
+    {
+      "path": "/.well-known/oauth-authorization-server",
+      "auth": "OAuth client / browser",
+      "surface": "Delegated OAuth",
+      "description": "nonHumanIdentityDelegationMetadataPath"
+    },
+    {
+      "path": "/auth/*",
+      "auth": "browser",
+      "surface": "Auth UI",
+      "description": "Hosted auth UI \u0026 magic-link landing"
+    },
+    {
+      "path": "/auth/non-human-identity-consent",
+      "auth": "OAuth client / browser",
+      "surface": "Delegated OAuth",
+      "description": "nonHumanIdentityDelegationConsentPath"
+    },
+    {
+      "path": "/auth/oidc",
+      "auth": "OIDC client / browser",
+      "surface": "OIDC \u0026 JWKS",
+      "description": "OIDCSignInPagePath"
+    },
+    {
+      "path": "/auth/oidc/signed-out",
+      "auth": "OIDC client / browser",
+      "surface": "OIDC \u0026 JWKS",
+      "description": "OIDCSignedOutPagePath"
+    },
+    {
+      "path": "/console/*",
+      "auth": "browser (session in page RPCs)",
+      "surface": "Project console",
+      "description": "Hosted project console UI"
+    },
+    {
+      "path": "/health",
+      "auth": "none",
+      "surface": "health",
+      "description": "Liveness/readiness HTTP probe"
+    },
+    {
+      "path": "/healthz",
+      "auth": "none",
+      "surface": "health",
+      "description": "Liveness/readiness HTTP probe"
+    },
+    {
+      "path": "/livez",
+      "auth": "none",
+      "surface": "health",
+      "description": "Liveness/readiness HTTP probe"
+    },
+    {
+      "path": "/metrics",
+      "auth": "none",
+      "surface": "metrics port",
+      "description": "Prometheus metrics endpoint"
+    },
+    {
+      "path": "/oauth/authorize",
+      "auth": "OAuth client / browser",
+      "surface": "Delegated OAuth",
+      "description": "nonHumanIdentityDelegationAuthorizePath"
+    },
+    {
+      "path": "/oauth/callback/{provider}",
+      "auth": "browser",
+      "surface": "Hosted OAuth",
+      "description": "Complete hosted OAuth callback"
+    },
+    {
+      "path": "/oauth/introspect",
+      "auth": "OAuth client / browser",
+      "surface": "Delegated OAuth",
+      "description": "nonHumanIdentityDelegationIntrospectPath"
+    },
+    {
+      "path": "/oauth/revoke",
+      "auth": "OAuth client / browser",
+      "surface": "Delegated OAuth",
+      "description": "nonHumanIdentityDelegationRevokePath"
+    },
+    {
+      "path": "/oauth/start/{provider}",
+      "auth": "browser",
+      "surface": "Hosted OAuth",
+      "description": "Start hosted OAuth sign-in"
+    },
+    {
+      "path": "/oauth/token",
+      "auth": "OAuth client / browser",
+      "surface": "Delegated OAuth",
+      "description": "nonHumanIdentityDelegationTokenPath"
+    },
+    {
+      "path": "/oidc/.well-known/openid-configuration",
+      "auth": "OIDC client / browser",
+      "surface": "OIDC \u0026 JWKS",
+      "description": "OIDCDiscoveryPath"
+    },
+    {
+      "path": "/oidc/authorize",
+      "auth": "OIDC client / browser",
+      "surface": "OIDC \u0026 JWKS",
+      "description": "OIDCAuthorizePath"
+    },
+    {
+      "path": "/oidc/end-session",
+      "auth": "OIDC client / browser",
+      "surface": "OIDC \u0026 JWKS",
+      "description": "OIDCEndSessionPath"
+    },
+    {
+      "path": "/oidc/token",
+      "auth": "OIDC client / browser",
+      "surface": "OIDC \u0026 JWKS",
+      "description": "OIDCTokenPath"
+    },
+    {
+      "path": "/oidc/userinfo",
+      "auth": "OIDC client / browser",
+      "surface": "OIDC \u0026 JWKS",
+      "description": "OIDCUserInfoPath"
+    },
+    {
+      "path": "/readyz",
+      "auth": "none",
+      "surface": "health",
+      "description": "Liveness/readiness HTTP probe"
+    },
+    {
+      "path": "/saml/metadata",
+      "auth": "none",
+      "surface": "SAML IdP",
+      "description": "IdP EntityDescriptor XML"
+    },
+    {
+      "path": "/scim/v2/*",
+      "auth": "SCIM bearer token",
+      "surface": "SCIM 2.0",
+      "description": "Inbound SCIM 2.0 user provisioning"
+    }
+  ]
+}
