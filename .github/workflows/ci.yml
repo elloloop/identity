@@ -25,41 +25,18 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. Lint — golangci-lint with the standard linter set.
+  # 1. Static, arch, docs-drift, review-gate, govulncheck, and lint checks
+  #    combined onto one runner so they share warm Go cache and fit under
+  #    GitHub Free's 20-runner concurrency limit.
   # ---------------------------------------------------------------------------
   lint:
-    name: Lint
+    name: Lint, static & vuln checks
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
-        with:
-          version: ${{ env.GOLANGCI_LINT_VERSION }}
-          # only-new-issues blocks lint regressions on PR diffs while
-          # tolerating pre-existing debt on main (tracked separately).
-          only-new-issues: true
-          args: --config=.golangci.yml
-
-  # ---------------------------------------------------------------------------
-  # 1b. Fast static, architecture, docs-drift, and review-gate checks combined
-  #     to free runner slots and avoid 20-runner queue stalls.
-  # ---------------------------------------------------------------------------
-  checks:
-    name: Static, arch & docs checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -85,27 +62,18 @@ jobs:
         run: go test -count=1 -timeout=120s ./tests/docs/... ./tests/arch/... ./tests/policy/...
       - name: node .claude/workflows/review-gate.test.mjs
         run: node .claude/workflows/review-gate.test.mjs
-
-  # ---------------------------------------------------------------------------
-  # 2. Vulnerability scan — Go's official CVE checker.
-  # ---------------------------------------------------------------------------
-  vuln:
-    name: Vulnerability scan
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }}
-
       - name: govulncheck
         run: govulncheck ./...
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          # only-new-issues blocks lint regressions on PR diffs while
+          # tolerating pre-existing debt on main (tracked separately).
+          only-new-issues: true
+          args: --config=.golangci.yml
 
   # ---------------------------------------------------------------------------
   # 3. Build + unit tests + coverage gate.
@@ -121,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['unit:1/2', 'unit:2/2', 'app:1/3', 'app:2/3', 'app:3/3', 'service:1/3', 'service:2/3', 'service:3/3', 'sqlite:1/2', 'sqlite:2/2', 'e2e:1/4', 'e2e:2/4', 'e2e:3/4', 'e2e:4/4', integration]
+        part: ['unit:1/2', 'unit:2/2', 'app:1/3', 'app:2/3', 'app:3/3', 'service:1/2', 'service:2/2', 'sqlite:conformance', 'sqlite:rest:1/2', 'sqlite:rest:2/2', 'e2e:1/2', 'e2e:2/2', integration]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -135,6 +103,15 @@ jobs:
           COVERAGE_PART: ${{ matrix.part }}
           RUN_INTEGRATION_COVERAGE: "1"
         run: bash scripts/run-coverage.sh
+
+      - name: Integration (sqlite)
+        if: matrix.part == 'integration'
+        run: |
+          if compgen -G "tests/integration/*.go" > /dev/null; then
+            go test -tags="integration sqlite" -race -timeout=180s ./tests/integration/...
+          else
+            echo "no integration tests under tests/integration — skipping"
+          fi
 
       - name: Name the profile artifact
         id: artifact
@@ -156,7 +133,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['postgres:1/2', 'postgres:2/2', 'realpostgres:1/2', 'realpostgres:2/2']
+        part: ['postgres:conformance', 'postgres:rest', 'realpostgres:1/3', 'realpostgres:2/3', 'realpostgres:3/3']
     services:
       postgres:
         image: postgres:16.13-alpine3.23
@@ -196,7 +173,7 @@ jobs:
         run: bash scripts/run-coverage.sh
 
       - name: Account classification full-stack PostgreSQL journeys
-        if: matrix.part == 'realpostgres:1/2'
+        if: matrix.part == 'postgres:rest'
         env:
           GATEWAY_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
         run: >-
@@ -268,13 +245,13 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # 4 & 6. Boot smoke + fuzz seed corpus replay combined (warm Go build cache,
-  #        frees a runner slot to avoid 20-runner queue stalls).
+  # 4. Boot smoke + fuzz seed corpus replay + memory/sqlite e2e smoke combined
+  #    on one runner to reuse warm build cache and avoid runner queue stalls.
   # ---------------------------------------------------------------------------
   smoke:
-    name: Boot & fuzz smoke
+    name: Boot, fuzz & E2E smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -309,77 +286,6 @@ jobs:
           fi
           go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
 
-
-  # ---------------------------------------------------------------------------
-  # 5a-sqlite. Integration tests on the pure-Go SQLite driver. In-process
-  # (modernc.org/sqlite, no cgo) so it needs no service container — a fast,
-  # always-on non-postgres backend leg alongside the memory integration job.
-  # ---------------------------------------------------------------------------
-  integration-sqlite:
-    name: Integration (sqlite)
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: go test -tags="integration sqlite"
-        run: |
-          if compgen -G "tests/integration/*.go" > /dev/null; then
-            go test -tags="integration sqlite" -race -timeout=180s ./tests/integration/...
-          else
-            echo "no integration tests under tests/integration — skipping"
-          fi
-
-
-  # ---------------------------------------------------------------------------
-  # 5d. End-to-end black-box suite — HTTP/JSON over a real server. This is the
-  # authoritative e2e gate: it runs on the POSTGRES backend (a throwaway
-  # postgres:16.13-alpine3.23 testcontainer the harness boots via Docker on the
-  # ubuntu runner), so the graph-DB read path (service.DB QueryNodes/GetNode)
-  # is exercised — admin user CRUD/invite, groups, help, audit querying, and
-  # session listing RUN here, not just the Repository-backed flows (password
-  # signup/login/lockout, passwordless OTP + magic-link, TOTP/2FA, QR login,
-  # refresh/revoke, email verify/reset/change, profile, canonicalization +
-  # hardening, JWKS/CORS/health).
-  # ---------------------------------------------------------------------------
-  e2e:
-    name: E2E (black-box HTTP, postgres)
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: go test -tags=e2e (postgres testcontainer)
-        env:
-          GATEWAY_E2E_BACKEND: postgres
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
-
-  # ---------------------------------------------------------------------------
-  # 5e. E2E smoke — run the black-box suite sequentially across memory and sqlite
-  #     in one job to reuse the compiled test binary/Go build cache and free a slot.
-  # ---------------------------------------------------------------------------
-  e2e-smoke:
-    name: E2E smoke (memory + sqlite)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
       - name: go test -tags=e2e (memory)
         env:
           GATEWAY_E2E_BACKEND: memory
@@ -391,14 +297,20 @@ jobs:
         run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
   # ---------------------------------------------------------------------------
-  # 7. Container build smoke — multi-arch base reachable, Dockerfile builds.
+  # 5d & 7. Container build/run smoke + black-box HTTP e2e over Postgres
+  #         testcontainer combined on one Docker-capable runner.
   # ---------------------------------------------------------------------------
   docker:
-    name: Container build smoke
+    name: Container & black-box E2E (postgres)
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -437,16 +349,23 @@ jobs:
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18080/health > /tmp/identity-health.json; then
               grep -q '"status":"ok"' /tmp/identity-health.json
-              exit 0
+              break
             fi
             if [[ "$(docker inspect -f '{{.State.Running}}' "$cid")" != "true" ]]; then
               docker logs "$cid"
               exit 1
             fi
             sleep 1
+            if [[ $i -eq 30 ]]; then
+              docker logs "$cid"
+              exit 1
+            fi
           done
-          docker logs "$cid"
-          exit 1
+
+      - name: go test -tags=e2e (postgres testcontainer)
+        env:
+          GATEWAY_E2E_BACKEND: postgres
+        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
   non-human-identity-consent-browser:
     name: Delegated consent build and browser
@@ -489,7 +408,7 @@ jobs:
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [lint, checks, vuln, test-part-fast, test-part-postgres, test, smoke, integration-sqlite, e2e, e2e-smoke, docker, non-human-identity-consent-browser]
+    needs: [lint, test-part-fast, test-part-postgres, test, smoke, docker, non-human-identity-consent-browser]
     if: always()
     steps:
       - name: All required jobs succeeded

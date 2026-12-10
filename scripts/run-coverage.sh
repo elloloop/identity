@@ -101,7 +101,47 @@ if [[ "$part" == service:* ]]; then
   profiles+=("cover.service-$index.out")
 fi
 
-if [[ "$part" == sqlite:* ]]; then
+if [[ "$part" == sqlite:conformance ]]; then
+  go test -count=1 -race -timeout=600s -run '^TestConformance$' \
+    -coverprofile=cover.sqlite-conformance.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-conformance.out)
+elif [[ "$part" == sqlite:rest:* ]]; then
+  shard="${part#sqlite:rest:}"
+  index="${shard%/*}"
+  count="${shard#*/}"
+  all_rest="$(grep -hoE '^func Test[A-Za-z0-9_]+' internal/repo/sqlite/*_test.go | sed 's/^func //' | sort -u | grep -vxF TestConformance)"
+  names="$({
+    printf '%s\n' \
+      TestConcurrencyConformance_FileWAL \
+      TestNewRefusesASchemaItCannotMigrateFrom \
+      TestNonHumanIdentityRenameMigration \
+      TestNonHumanIdentityStatesBackfillMigration \
+      TestNonHumanIdentityKindIndexMigration \
+      TestNonHumanIdentitySuspendedAuthorityMigration \
+      TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules
+    printf '%s\n' "$all_rest" | grep -vxF \
+      -e TestConcurrencyConformance_FileWAL \
+      -e TestNewRefusesASchemaItCannotMigrateFrom \
+      -e TestNonHumanIdentityRenameMigration \
+      -e TestNonHumanIdentityStatesBackfillMigration \
+      -e TestNonHumanIdentityKindIndexMigration \
+      -e TestNonHumanIdentitySuspendedAuthorityMigration \
+      -e TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules || true
+  } | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1' | paste -sd '|' -)"
+  go test -count=1 -race -timeout=600s -run "^(${names})\$" \
+    -coverprofile="cover.sqlite-rest-$index.out" \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=("cover.sqlite-rest-$index.out")
+elif [[ "$part" == sqlite:rest ]]; then
+  go test -count=1 -race -timeout=600s -skip '^TestConformance$' \
+    -coverprofile=cover.sqlite-rest.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-rest.out)
+elif [[ "$part" == sqlite:* ]]; then
   shard="${part#sqlite:}"
   index="${shard%/*}"
   count="${shard#*/}"
@@ -161,7 +201,13 @@ fi
 if [[ -n "${GATEWAY_TEST_POSTGRES_DSN:-}" ]] && { runs postgres || [[ "$part" == postgres:* ]]; }; then
   pg_run=()
   pg_profile=cover.postgres.out
-  if [[ "$part" == postgres:* ]]; then
+  if [[ "$part" == postgres:conformance ]]; then
+    pg_run=(-run '^TestConformance$')
+    pg_profile=cover.postgres-conformance.out
+  elif [[ "$part" == postgres:rest ]]; then
+    pg_run=(-skip '^TestConformance$')
+    pg_profile=cover.postgres-rest.out
+  elif [[ "$part" == postgres:* ]]; then
     shard="${part#postgres:}"
     index="${shard%/*}"
     count="${shard#*/}"
