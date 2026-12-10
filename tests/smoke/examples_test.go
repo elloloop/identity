@@ -38,7 +38,11 @@
 package smoke
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,6 +75,12 @@ var dockerEnvRe = regexp.MustCompile(`-e\s+(GATEWAY_[A-Z0-9_]+)=(\S+)`)
 // composeEnvRe matches a docker-compose environment entry, e.g.
 // `GATEWAY_POSTGRES_AUTO_MIGRATE: "true"`.
 var composeEnvRe = regexp.MustCompile(`(?m)^\s*(GATEWAY_[A-Z0-9_]+):\s*(.+?)\s*$`)
+
+var (
+	qsCurlSplitRe  = regexp.MustCompile(`(?m)\bcurl\b`)
+	qsRPCProcRe    = regexp.MustCompile(`(/identity\.v1\.IdentityService/[A-Za-z0-9_]+)`)
+	qsDataSingleRe = regexp.MustCompile(`(?s)-d\s+'([^']*)'`)
+)
 
 // gatewayTokenInExampleRe finds any GATEWAY_ token used in an example body.
 var gatewayTokenInExampleRe = regexp.MustCompile(`GATEWAY_[A-Z0-9_]+`)
@@ -335,5 +345,155 @@ func TestDocsQuickstartMinimalBoots(t *testing.T) {
 
 	if captured := out.String(); strings.Contains(captured, "panic:") || strings.Contains(captured, "fatal error:") {
 		t.Fatalf("binary printed panic/fatal during minimal-example boot\n--- captured output ---\n%s", captured)
+	}
+}
+
+type quickstartCall struct {
+	procedure string
+	body      string
+}
+
+func extractQuickstartRequests(t *testing.T, root string) (envPairs map[string]string, rpcCalls []quickstartCall) {
+	t.Helper()
+	quickstartPath := filepath.Join(root, "docs-site", "src", "pages", "docs", "quickstart.astro")
+	b, err := os.ReadFile(quickstartPath)
+	if err != nil {
+		t.Fatalf("read quickstart.astro: %v", err)
+	}
+	for _, m := range docCodeRe.FindAllStringSubmatch(string(b), -1) {
+		body, attrs := unescapeDocCode(m[1]), m[2]
+		if tm := docTitleRe.FindStringSubmatch(attrs); tm != nil && tm[1] == "docker run (sqlite)" {
+			envPairs = extractEnvPairs(body)
+		}
+		locs := qsCurlSplitRe.FindAllStringIndex(body, -1)
+		for i, loc := range locs {
+			end := len(body)
+			if i+1 < len(locs) {
+				end = locs[i+1][0]
+			}
+			cmd := body[loc[0]:end]
+			pm := qsRPCProcRe.FindStringSubmatch(cmd)
+			dm := qsDataSingleRe.FindStringSubmatch(cmd)
+			if pm != nil && dm != nil {
+				rpcCalls = append(rpcCalls, quickstartCall{procedure: pm[1], body: dm[1]})
+			}
+		}
+	}
+	if len(envPairs) == 0 {
+		t.Fatal("missing docker run (sqlite) example in quickstart.astro")
+	}
+	if len(rpcCalls) < 3 {
+		t.Fatalf("expected >= 3 curl RPC calls in quickstart.astro, got %d", len(rpcCalls))
+	}
+	return envPairs, rpcCalls
+}
+
+func unescapeDocCode(s string) string {
+	s = strings.ReplaceAll(s, `\\`, `\`)
+	s = strings.ReplaceAll(s, "\\`", "`")
+	return strings.ReplaceAll(s, `\$`, `$`)
+}
+
+// TestDocsQuickstartWalkthroughExecutes boots cmd/identity with the exact
+// quickstart.astro sqlite configuration and executes the documented
+// PasswordSignup -> PasswordLogin -> GetCurrentUser -> JWKS -> /metrics flow.
+func TestDocsQuickstartWalkthroughExecutes(t *testing.T) {
+	root := repoRoot(t)
+	envPairs, rpcCalls := extractQuickstartRequests(t, root)
+
+	overrides := map[string]string{}
+	for k, v := range envPairs {
+		overrides[k] = v
+	}
+	overrides["GATEWAY_SQLITE_PATH"] = filepath.Join(t.TempDir(), "identity-quickstart.db")
+	metricsPort := freePort(t)
+	overrides["GATEWAY_METRICS_PORT"] = strconv.Itoa(metricsPort)
+
+	env, connectPort := cfgEnv(t, overrides)
+	out, exited, waitErr, cmd := cfgStart(t, env)
+	baseURL := "http://127.0.0.1:" + strconv.Itoa(connectPort)
+	metricsURL := "http://127.0.0.1:" + strconv.Itoa(metricsPort)
+
+	if err := waitReady(t, baseURL+"/health", cmd.Process, exited, 20*time.Second); err != nil {
+		captured := out.String()
+		if strings.Contains(strings.ToLower(captured), "cgo") {
+			t.Skipf("sqlite driver unavailable without CGO: %v", err)
+		}
+		t.Fatalf("quickstart binary failed to become ready: %v\n--- captured ---\n%s", err, captured)
+	}
+
+	var token string
+	for i, c := range rpcCalls {
+		req, err := http.NewRequest(http.MethodPost, baseURL+c.procedure, bytes.NewBufferString(c.body))
+		if err != nil {
+			t.Fatalf("call %d NewRequest: %v", i, err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if c.procedure == "/identity.v1.IdentityService/GetCurrentUser" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		if err != nil {
+			t.Fatalf("call %d %s: %v", i, c.procedure, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("call %d %s status = %d, want 200 (body=%s)\n--- server ---\n%s", i, c.procedure, resp.StatusCode, body, out.String())
+		}
+		switch c.procedure {
+		case "/identity.v1.IdentityService/PasswordSignup":
+			var res struct {
+				User struct {
+					ID    string `json:"id"`
+					Email string `json:"email"`
+				} `json:"user"`
+				AccessToken string `json:"accessToken"`
+			}
+			if err := json.Unmarshal(body, &res); err != nil || res.User.ID == "" || res.User.Email != "alice@example.com" {
+				t.Fatalf("unexpected PasswordSignup response: %s (%v)", body, err)
+			}
+		case "/identity.v1.IdentityService/PasswordLogin":
+			var res struct {
+				AccessToken string `json:"accessToken"`
+			}
+			if err := json.Unmarshal(body, &res); err != nil || res.AccessToken == "" {
+				t.Fatalf("PasswordLogin returned empty accessToken: %s (%v)", body, err)
+			}
+			token = res.AccessToken
+		case "/identity.v1.IdentityService/GetCurrentUser":
+			var res struct {
+				User struct {
+					Email string `json:"email"`
+				} `json:"user"`
+			}
+			if err := json.Unmarshal(body, &res); err != nil || res.User.Email != "alice@example.com" {
+				t.Fatalf("GetCurrentUser unexpected body: %s (%v)", body, err)
+			}
+		}
+	}
+
+	// Verify documented JWKS and metrics endpoints.
+	resp, err := http.Get(baseURL + "/.well-known/jwks.json")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /.well-known/jwks.json failed: err=%v resp=%v", err, resp)
+	}
+	_ = resp.Body.Close()
+
+	resp, err = http.Get(metricsURL + "/metrics")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /metrics failed: err=%v resp=%v", err, resp)
+	}
+	_ = resp.Body.Close()
+
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-exited:
+		var ee *exec.ExitError
+		if errors.As(*waitErr, &ee) && ee.ExitCode() != 0 {
+			t.Fatalf("non-zero exit after SIGTERM: %v\n--- captured ---\n%s", *waitErr, out.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("process did not exit within 5s of SIGTERM\n--- captured ---\n%s", out.String())
 	}
 }

@@ -112,6 +112,10 @@ import { Code } from "astro-expressive-code/components";
     with the feature off. <code>RemoveRecoveryEmail</code> removes one address
     and returns what is left; it too works with the feature off.
   </p>
+  <Code lang="bash" code={`curl -sX POST http://localhost/identity.v1.IdentityService/ListRecoveryEmails \\
+  -H "Authorization: Bearer $TOKEN" \\
+  -H 'Content-Type: application/json' \\
+  -d '{}'`} />
   <Code lang="json" code={`{
   "recoveryEmails": [
     { "email": "alice.spare@example.net", "verifiedAt": "1730000000000",
