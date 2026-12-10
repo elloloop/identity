@@ -204,6 +204,23 @@ if [[ -n "${GATEWAY_TEST_POSTGRES_DSN:-}" ]] && { runs postgres || [[ "$part" ==
   if [[ "$part" == postgres:conformance ]]; then
     pg_run=(-run '^TestConformance$')
     pg_profile=cover.postgres-conformance.out
+  elif [[ "$part" == postgres:rest:* ]]; then
+    shard="${part#postgres:rest:}"
+    index="${shard%/*}"
+    count="${shard#*/}"
+    all_pg_rest="$(grep -hoE '^func Test[A-Za-z0-9_]+' internal/repo/postgres/*_test.go | sed 's/^func //' | sort -u | grep -vxF TestConformance)"
+    names="$({
+      printf '%s\n' \
+        TestPostgres_Container \
+        TestPostgres_RLS_Container \
+        TestPostgres_AuditScopedToRequestProject_Container
+      printf '%s\n' "$all_pg_rest" | grep -vxF \
+        -e TestPostgres_Container \
+        -e TestPostgres_RLS_Container \
+        -e TestPostgres_AuditScopedToRequestProject_Container || true
+    } | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1' | paste -sd '|' -)"
+    pg_run=(-run "^(${names})\$")
+    pg_profile="cover.postgres-rest-$index.out"
   elif [[ "$part" == postgres:rest ]]; then
     pg_run=(-skip '^TestConformance$')
     pg_profile=cover.postgres-rest.out
