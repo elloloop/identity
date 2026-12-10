@@ -18,28 +18,54 @@ env:
   GOLANGCI_LINT_VERSION: 'v2.15.0'
   GOVULNCHECK_VERSION: 'v1.9.0'
   NODE_VERSION: '22.23.4'
+  DOCKER_BUILDKIT: '1'
 
 permissions:
   contents: read
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. Lint — golangci-lint with the standard linter set.
+  # 1. Static, arch, docs-drift, review-gate, govulncheck, and lint checks
+  #    combined onto one runner so they share warm Go cache and fit under
+  #    GitHub Free's 20-runner concurrency limit.
   # ---------------------------------------------------------------------------
   lint:
-    name: Lint
+    name: Lint, static & vuln checks
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: go mod tidy
+        run: go mod tidy
+      - name: Fail if go.mod or go.sum changed
+        run: |
+          if ! git diff --exit-code -- go.mod go.sum; then
+            echo "go.mod / go.sum out of sync — run 'go mod tidy' locally and commit the result." >&2
+            exit 1
+          fi
+      - name: Generated reference data is up to date
+        run: |
+          if ! make docs-gen-check; then
+            echo "::error::Generated reference data is stale. Run 'make docs-gen' and commit the result." >&2
+            exit 1
+          fi
+      - name: go test ./tests/docs ./tests/arch ./tests/policy
+        run: go test -count=1 -timeout=120s ./tests/docs/... ./tests/arch/... ./tests/policy/...
+      - name: node .claude/workflows/review-gate.test.mjs
+        run: node .claude/workflows/review-gate.test.mjs
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }}
+      - name: govulncheck
+        run: govulncheck ./...
       - name: golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
@@ -50,63 +76,64 @@ jobs:
           args: --config=.golangci.yml
 
   # ---------------------------------------------------------------------------
-  # 1b. go.mod / go.sum cleanliness — prevents drifted module graph.
-  # ---------------------------------------------------------------------------
-  tidy:
-    name: go mod tidy
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-      - name: go mod tidy
-        run: go mod tidy
-      - name: Fail if go.mod or go.sum changed
-        run: |
-          if ! git diff --exit-code -- go.mod go.sum; then
-            echo "go.mod / go.sum out of sync — run 'go mod tidy' locally and commit the result." >&2
-            exit 1
-          fi
-
-  # ---------------------------------------------------------------------------
-  # 2. Vulnerability scan — Go's official CVE checker.
-  # ---------------------------------------------------------------------------
-  vuln:
-    name: Vulnerability scan
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }}
-
-      - name: govulncheck
-        run: govulncheck ./...
-
-  # ---------------------------------------------------------------------------
   # 3. Build + unit tests + coverage gate.
-  #    The race + coverage suite runs as parallel parts (four unit shards,
-  #    three e2e shards and the three other tagged suites), each on its own
-  #    runner with its own Postgres;
-  #    `test` merges their profiles and applies the coverage gates.
+  #    Split into non-Postgres shards (test-part-fast) and Postgres shards
+  #    (test-part-postgres) so fast shards never spin up or wait for Postgres,
+  #    and heavy packages (app, service, sqlite, postgres, realpostgres, e2e)
+  #    run sharded across parallel runners under ~2.5m each.
   # ---------------------------------------------------------------------------
-  test-part:
+  test-part-fast:
     name: Test (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        part: ['unit:1/4', 'unit:2/4', 'unit:3/4', 'unit:4/4', 'e2e:1/3', 'e2e:2/3', 'e2e:3/3', integration, realpostgres, postgres]
+        part: ['unit:1/2', 'unit:2/2', 'app:1/3', 'app:2/3', 'app:3/3', 'service:1/2', 'service:2/2', 'sqlite:conformance', 'sqlite:rest:1/2', 'sqlite:rest:2/2', 'e2e:1/2', 'e2e:2/2', integration]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go test (race + coverage, ${{ matrix.part }})
+        env:
+          COVERAGE_PART: ${{ matrix.part }}
+          RUN_INTEGRATION_COVERAGE: "1"
+        run: bash scripts/run-coverage.sh
+
+      - name: Integration (sqlite)
+        if: matrix.part == 'integration'
+        run: |
+          if compgen -G "tests/integration/*.go" > /dev/null; then
+            go test -tags="integration sqlite" -race -timeout=180s ./tests/integration/...
+          else
+            echo "no integration tests under tests/integration — skipping"
+          fi
+
+      - name: Name the profile artifact
+        id: artifact
+        run: echo "name=cover-${COVERAGE_PART//[:\/]/-}" >> "$GITHUB_OUTPUT"
+        env:
+          COVERAGE_PART: ${{ matrix.part }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: cover.*.out
+          if-no-files-found: error
+          retention-days: 1
+
+  test-part-postgres:
+    name: Test (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['postgres:conformance', 'postgres:rest:1/2', 'postgres:rest:2/2', 'realpostgres:1/3', 'realpostgres:2/3', 'realpostgres:3/3']
     services:
       postgres:
         image: postgres:16.13-alpine3.23
@@ -146,7 +173,7 @@ jobs:
         run: bash scripts/run-coverage.sh
 
       - name: Account classification full-stack PostgreSQL journeys
-        if: matrix.part == 'realpostgres'
+        if: matrix.part == 'postgres:conformance'
         env:
           GATEWAY_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
         run: >-
@@ -173,7 +200,7 @@ jobs:
     name: Build + Test + Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [test-part]
+    needs: [test-part-fast, test-part-postgres]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -218,12 +245,13 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # 4. Boot smoke — would have caught the proto descriptor panic.
+  # 4. Boot smoke + fuzz seed corpus replay + memory/sqlite e2e smoke combined
+  #    on one runner to reuse warm build cache and avoid runner queue stalls.
   # ---------------------------------------------------------------------------
   smoke:
-    name: Boot smoke
+    name: Boot, fuzz & E2E smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -240,46 +268,40 @@ jobs:
             echo "no smoke tests under tests/smoke — skipping"
           fi
 
-
-  # ---------------------------------------------------------------------------
-  # 5a-sqlite. Integration tests on the pure-Go SQLite driver. In-process
-  # (modernc.org/sqlite, no cgo) so it needs no service container — a fast,
-  # always-on non-postgres backend leg alongside the memory integration job.
-  # ---------------------------------------------------------------------------
-  integration-sqlite:
-    name: Integration (sqlite)
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: go test -tags="integration sqlite"
+      - name: Replay fuzz seed corpus
+        shell: bash
         run: |
-          if compgen -G "tests/integration/*.go" > /dev/null; then
-            go test -tags="integration sqlite" -race -timeout=180s ./tests/integration/...
-          else
-            echo "no integration tests under tests/integration — skipping"
+          set -euo pipefail
+          pkgs=()
+          while IFS= read -r pkg; do
+            [[ -n "$pkg" ]] && pkgs+=("$pkg")
+          done < <(
+            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
+              | sed -E 's|/[^/]+$||' \
+              | sort -u
+          )
+          if [[ ${#pkgs[@]} -eq 0 ]]; then
+            echo "no fuzz targets — skipping"
+            exit 0
           fi
+          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
 
+      - name: go test -tags=e2e (memory)
+        env:
+          GATEWAY_E2E_BACKEND: memory
+        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+
+      - name: go test -tags=e2e (sqlite)
+        env:
+          GATEWAY_E2E_BACKEND: sqlite
+        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
   # ---------------------------------------------------------------------------
-  # 5d. End-to-end black-box suite — HTTP/JSON over a real server. This is the
-  # authoritative e2e gate: it runs on the POSTGRES backend (a throwaway
-  # postgres:16.13-alpine3.23 testcontainer the harness boots via Docker on the
-  # ubuntu runner), so the graph-DB read path (service.DB QueryNodes/GetNode)
-  # is exercised — admin user CRUD/invite, groups, help, audit querying, and
-  # session listing RUN here, not just the Repository-backed flows (password
-  # signup/login/lockout, passwordless OTP + magic-link, TOTP/2FA, QR login,
-  # refresh/revoke, email verify/reset/change, profile, canonicalization +
-  # hardening, JWKS/CORS/health).
+  # 5d & 7. Container build/run smoke + black-box HTTP e2e over Postgres
+  #         testcontainer combined on one Docker-capable runner.
   # ---------------------------------------------------------------------------
-  e2e:
-    name: E2E (black-box HTTP, postgres)
+  docker:
+    name: Container & black-box E2E (postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -289,177 +311,6 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-
-      - name: go test -tags=e2e (postgres testcontainer)
-        env:
-          GATEWAY_E2E_BACKEND: postgres
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
-
-  # ---------------------------------------------------------------------------
-  # 5e. E2E smoke — the same black-box suite on the in-memory backend. No Docker,
-  # no external services, so it gives fast signal on every PR. The graph-DB-only
-  # paths self-skip on memory (the postgres e2e gate above covers them); this
-  # job is supplementary signal, the postgres gate is authoritative.
-  # ---------------------------------------------------------------------------
-  e2e-smoke:
-    name: E2E smoke (black-box HTTP, memory)
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: go test -tags=e2e (memory)
-        env:
-          GATEWAY_E2E_BACKEND: memory
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
-
-  # ---------------------------------------------------------------------------
-  # 5f. E2E smoke on the pure-Go SQLite backend — durable SQL, no Docker. Like
-  # the memory smoke this is supplementary (graph-DB-only paths self-skip on
-  # sqlite); the postgres e2e gate stays authoritative.
-  # ---------------------------------------------------------------------------
-  e2e-smoke-sqlite:
-    name: E2E smoke (black-box HTTP, sqlite)
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: go test -tags=e2e (sqlite)
-        env:
-          GATEWAY_E2E_BACKEND: sqlite
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
-
-  # ---------------------------------------------------------------------------
-  # 6. Fuzz smoke — replay the seed corpus on every PR.
-  # ---------------------------------------------------------------------------
-  # Per-PR fuzzing replays the committed seed corpus deterministically: every
-  # fuzz target runs as an ordinary subtest (no `-fuzz`), so a regression of any
-  # known crash fails the PR reproducibly. Live fuzzing (`-fuzz`) is left to the
-  # nightly job, which has a generous per-target budget. Time-boxed live fuzzing
-  # on a shared PR runner fails non-deterministically with "context deadline
-  # exceeded" when a worker is mid-execution as the budget expires — a flake that
-  # depends on runner load, not on any input, and blocks unrelated PRs.
-  fuzz:
-    name: Fuzz smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: Replay fuzz seed corpus
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t pkgs < <(
-            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
-              | sed -E 's|/[^/]+$||' \
-              | sort -u
-          )
-          if [[ ${#pkgs[@]} -eq 0 ]]; then
-            echo "no fuzz targets — skipping"
-            exit 0
-          fi
-          # -run '^Fuzz' replays the fuzz targets alone. Without it every unit
-          # test in a package holding a fuzz target ran here as well, which the
-          # unit shards already cover, and a package with a large suite pushed
-          # the job past its timeout.
-          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
-
-  # ---------------------------------------------------------------------------
-  # 6b. Docs drift — prose may not reference a code identifier that does not
-  # exist. Guards GATEWAY_* env vars (internal/config/config.go), audit event
-  # types (pkg/audit/logger.go), and RPC names (proto) against docs-site/ +
-  # docs/. Plain `go test`, no services needed.
-  # ---------------------------------------------------------------------------
-  docs-drift:
-    name: Docs drift
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      # The Makefile target names every file cmd/docsgen writes, so the files
-      # checked here are the ones a contributor's own run checks.
-      - name: Generated reference data is up to date
-        run: |
-          if ! make docs-gen-check; then
-            echo "::error::Generated reference data is stale. Run 'make docs-gen' and commit the result." >&2
-            exit 1
-          fi
-
-      - name: go test ./tests/docs/...
-        run: go test -count=1 -timeout=120s ./tests/docs/...
-
-  # ---------------------------------------------------------------------------
-  # 6c. Architecture invariants — the config boundary: every env read must live
-  # in internal/config (deeper layers receive typed config by injection). Fails
-  # on os.Getenv/os.LookupEnv/os.Environ or a bare GATEWAY_* env-key literal in
-  # any shipped package outside internal/config. Plain `go test`, no services.
-  # ---------------------------------------------------------------------------
-  arch:
-    name: Architecture invariants
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: go test ./tests/arch/...
-        run: go test -count=1 -timeout=120s ./tests/arch/...
-
-  # ---------------------------------------------------------------------------
-  # 6d. Review gate — the gate's decision logic (fail-closed handling, the
-  # two stages, PR vs issue mode, what each reviewer is told) against a
-  # stubbed harness. Plain node, no services.
-  # ---------------------------------------------------------------------------
-  review-gate:
-    name: Review gate tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: node .claude/workflows/review-gate.test.mjs
-        run: node .claude/workflows/review-gate.test.mjs
-
-  # ---------------------------------------------------------------------------
-  # 7. Container build smoke — multi-arch base reachable, Dockerfile builds.
-  # ---------------------------------------------------------------------------
-  docker:
-    name: Container build smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -498,16 +349,23 @@ jobs:
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18080/health > /tmp/identity-health.json; then
               grep -q '"status":"ok"' /tmp/identity-health.json
-              exit 0
+              break
             fi
             if [[ "$(docker inspect -f '{{.State.Running}}' "$cid")" != "true" ]]; then
               docker logs "$cid"
               exit 1
             fi
             sleep 1
+            if [[ $i -eq 30 ]]; then
+              docker logs "$cid"
+              exit 1
+            fi
           done
-          docker logs "$cid"
-          exit 1
+
+      - name: go test -tags=e2e (postgres testcontainer)
+        env:
+          GATEWAY_E2E_BACKEND: postgres
+        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
   non-human-identity-consent-browser:
     name: Delegated consent build and browser
@@ -550,7 +408,7 @@ jobs:
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [lint, tidy, vuln, test-part, test, smoke, integration-sqlite, e2e, e2e-smoke, e2e-smoke-sqlite, fuzz, docs-drift, review-gate, arch, docker, non-human-identity-consent-browser]
+    needs: [lint, test-part-fast, test-part-postgres, test, smoke, docker, non-human-identity-consent-browser]
     if: always()
     steps:
       - name: All required jobs succeeded

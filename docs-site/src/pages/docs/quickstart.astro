@@ -21,12 +21,17 @@ import { Code } from "astro-expressive-code/components";
   -e GATEWAY_REPO_DRIVER=sqlite \\
   -e GATEWAY_SQLITE_PATH=/data/identity.db \\
   -e GATEWAY_DEFAULT_PROJECT_ID=proj_local \\
+  -e GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=open \\
   -e GATEWAY_PASSKEY_RP_ID=localhost \\
   -e GATEWAY_PASSKEY_ORIGIN=http://localhost \\
   -e GATEWAY_AUTH_ALLOW_LOCAL=true \\
+  -e GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL=false \\
   ghcr.io/elloloop/identity:1.2.0`} lang="bash" title="docker run (sqlite)" />
   <p>
-    With no JWT key file configured, Identity auto-generates a
+    <code>GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=open</code> opens self-signup on
+    the default project (which defaults to <code>closed</code>), and
+    <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL=false</code> lets step 4 log in
+    without an SMTP server. With no JWT key file configured, Identity auto-generates a
     throwaway RSA key (kid <code>dev</code>) on startup and logs
     <code>jwt_signer_dev_key_generated</code>.
     See <a href="/identity/docs/installation/jwt-keys">JWT Keys</a> for production setup.
@@ -44,6 +49,7 @@ import { Code } from "astro-expressive-code/components";
   -e GATEWAY_POSTGRES_DSN=postgres://identity:secret@postgres:5432/identity \\
   -e GATEWAY_POSTGRES_AUTO_MIGRATE=true \\
   -e GATEWAY_DEFAULT_PROJECT_ID=proj_local \\
+  -e GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=open \\
   -e GATEWAY_PROJECT_SECRETS_KEY="$(openssl rand -base64 32)" \\
   -e GATEWAY_PASSKEY_RP_ID=localhost \\
   -e GATEWAY_PASSKEY_ORIGIN=http://localhost \\
@@ -65,7 +71,7 @@ import { Code } from "astro-expressive-code/components";
   </p>
   <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/PasswordSignup \\
   -H 'Content-Type: application/json' \\
-  -d '{"email":"alice@example.com","password":"correct horse battery"}'`} lang="bash" />
+  -d '{"email":"alice@example.com","password":"Correct-Horse-Battery-7"}'`} lang="bash" />
   <p>Response (truncated):</p>
   <Code code={`{
   "user": {
@@ -82,7 +88,7 @@ import { Code } from "astro-expressive-code/components";
   <h2>4. Call an authenticated RPC</h2>
   <Code code={`TOKEN=$(curl -sX POST http://localhost/identity.v1.IdentityService/PasswordLogin \\
   -H 'Content-Type: application/json' \\
-  -d '{"email":"alice@example.com","password":"correct horse battery"}' \\
+  -d '{"email":"alice@example.com","password":"Correct-Horse-Battery-7"}' \\
   | jq -r .accessToken)
 
 curl -sX POST http://localhost/identity.v1.IdentityService/GetCurrentUser \\

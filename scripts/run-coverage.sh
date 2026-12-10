@@ -4,8 +4,14 @@ set -euo pipefail
 
 # COVERAGE_PART runs one part of the suite, so CI can run the parts in
 # parallel and merge their profiles (scripts/merge-coverage.sh):
-#   unit:<i>/<n>  the i-th of n round-robin shards of the unit packages
-#   e2e:<i>/<n>   the i-th of n round-robin shards of the e2e tests
+#   unit:<i>/<n>         round-robin shard of remaining unit packages (less
+#                        app, service, sqlite, postgres, and non-coverage tests/*)
+#   app:<i>/<n>          shard of ./internal/app split by test name
+#   service:<i>/<n>      shard of ./internal/service split by test name
+#   sqlite:<i>/<n>       shard of ./internal/repo/sqlite split by test name
+#   postgres:<i>/<n>     shard of ./internal/repo/postgres split by test name
+#   realpostgres:<i>/<n> shard of ./tests/integration (realpostgres) by test name
+#   e2e:<i>/<n>          shard of ./tests/e2e split by test name
 #   integration | e2e | realpostgres | postgres
 # Unset, it runs every part in turn and writes the merged cover.out.
 part="${COVERAGE_PART:-all}"
@@ -17,6 +23,24 @@ profiles=()
 unit_coverpkg=./internal/...,./pkg/...,./cmd/...
 tagged_coverpkg=./internal/...,./pkg/...
 
+shard_test_names() {
+  local glob="$1" index="$2" count="$3"
+  shift 3
+  local heavy=("$@")
+  {
+    if [[ ${#heavy[@]} -gt 0 ]]; then
+      printf '%s\n' "${heavy[@]}"
+    fi
+    local all_names
+    all_names="$(grep -hoE '^func Test[A-Za-z0-9_]+' $glob | sed 's/^func //' | sort -u)"
+    if [[ ${#heavy[@]} -gt 0 ]]; then
+      printf '%s\n' "$all_names" | grep -vxF "${heavy[@]/#/-e}" || true
+    else
+      printf '%s\n' "$all_names"
+    fi
+  } | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1' | paste -sd '|' -
+}
+
 if [[ "$part" == all || "$part" == unit:* ]]; then
   unit_pkgs=(./...)
   unit_profile=cover.unit.out
@@ -24,7 +48,24 @@ if [[ "$part" == all || "$part" == unit:* ]]; then
     shard="${part#unit:}"
     index="${shard%/*}"
     count="${shard#*/}"
-    mapfile -t unit_pkgs < <(go list ./... | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1')
+    module="$(go list -m)"
+    heavy_unit=("$module/identityserver" "$module/internal/connect")
+    unit_pkgs=()
+    while IFS= read -r pkg; do
+      [[ -n "$pkg" ]] && unit_pkgs+=("$pkg")
+    done < <({
+      printf '%s\n' "${heavy_unit[@]}"
+      go list ./... | grep -vxF \
+        -e "$module/internal/app" \
+        -e "$module/internal/service" \
+        -e "$module/internal/repo/sqlite" \
+        -e "$module/internal/repo/postgres" \
+        -e "$module/tests/arch" \
+        -e "$module/tests/docs" \
+        -e "$module/tests/policy" \
+        -e "$module/identityserver" \
+        -e "$module/internal/connect"
+    } | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1')
     unit_profile="cover.unit-$index.out"
   fi
   if [[ ${#unit_pkgs[@]} -gt 0 ]]; then
@@ -36,6 +77,83 @@ if [[ "$part" == all || "$part" == unit:* ]]; then
   fi
 fi
 
+if [[ "$part" == app:* ]]; then
+  shard="${part#app:}"
+  index="${shard%/*}"
+  count="${shard#*/}"
+  names="$(shard_test_names "internal/app/*_test.go" "$index" "$count")"
+  go test -count=1 -race -timeout=600s -run "^(${names})\$" \
+    -coverprofile="cover.app-$index.out" \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/app
+  profiles+=("cover.app-$index.out")
+fi
+
+if [[ "$part" == service:* ]]; then
+  shard="${part#service:}"
+  index="${shard%/*}"
+  count="${shard#*/}"
+  names="$(shard_test_names "internal/service/*_test.go" "$index" "$count")"
+  go test -count=1 -race -timeout=600s -run "^(${names})\$" \
+    -coverprofile="cover.service-$index.out" \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/service
+  profiles+=("cover.service-$index.out")
+fi
+
+if [[ "$part" == sqlite:conformance ]]; then
+  go test -count=1 -race -timeout=600s -run '^TestConformance$' \
+    -coverprofile=cover.sqlite-conformance.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-conformance.out)
+elif [[ "$part" == sqlite:rest:* ]]; then
+  shard="${part#sqlite:rest:}"
+  index="${shard%/*}"
+  count="${shard#*/}"
+  all_rest="$(grep -hoE '^func Test[A-Za-z0-9_]+' internal/repo/sqlite/*_test.go | sed 's/^func //' | sort -u | grep -vxF TestConformance)"
+  names="$({
+    printf '%s\n' \
+      TestConcurrencyConformance_FileWAL \
+      TestNewRefusesASchemaItCannotMigrateFrom \
+      TestNonHumanIdentityRenameMigration \
+      TestNonHumanIdentityStatesBackfillMigration \
+      TestNonHumanIdentityKindIndexMigration \
+      TestNonHumanIdentitySuspendedAuthorityMigration \
+      TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules
+    printf '%s\n' "$all_rest" | grep -vxF \
+      -e TestConcurrencyConformance_FileWAL \
+      -e TestNewRefusesASchemaItCannotMigrateFrom \
+      -e TestNonHumanIdentityRenameMigration \
+      -e TestNonHumanIdentityStatesBackfillMigration \
+      -e TestNonHumanIdentityKindIndexMigration \
+      -e TestNonHumanIdentitySuspendedAuthorityMigration \
+      -e TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules || true
+  } | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1' | paste -sd '|' -)"
+  go test -count=1 -race -timeout=600s -run "^(${names})\$" \
+    -coverprofile="cover.sqlite-rest-$index.out" \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=("cover.sqlite-rest-$index.out")
+elif [[ "$part" == sqlite:rest ]]; then
+  go test -count=1 -race -timeout=600s -skip '^TestConformance$' \
+    -coverprofile=cover.sqlite-rest.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-rest.out)
+elif [[ "$part" == sqlite:* ]]; then
+  shard="${part#sqlite:}"
+  index="${shard%/*}"
+  count="${shard#*/}"
+  names="$(shard_test_names "internal/repo/sqlite/*_test.go" "$index" "$count" \
+    TestConformance TestConcurrencyConformance_FileWAL TestNewRefusesASchemaItCannotMigrateFrom)"
+  go test -count=1 -race -timeout=600s -run "^(${names})\$" \
+    -coverprofile="cover.sqlite-$index.out" \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=("cover.sqlite-$index.out")
+fi
+
 if [[ "${RUN_INTEGRATION_COVERAGE:-}" == "1" ]] && runs integration; then
   go test -count=1 -tags=integration -race -timeout=180s \
     -coverprofile=cover.integration.out \
@@ -44,17 +162,6 @@ if [[ "${RUN_INTEGRATION_COVERAGE:-}" == "1" ]] && runs integration; then
   profiles+=(cover.integration.out)
 fi
 
-# E2E suite — drives the public HTTP/JSON wire format (no Connect-Go
-# codegen import). Exercises the same handler chain as the container,
-# in-process via httptest. Contributes coverage of internal/connect,
-# internal/middleware, internal/app, internal/service, and
-# internal/repo/memory.
-#
-# Timeout is 600s (not 180s): every test boots a full app.New and dials
-# its own datastore connection, and the suite runs under -race. On a 2-core
-# CI runner the whole-suite wall-clock is ~230s, so the old 180s budget
-# timed out there even though the suite passes (~37s on a dev box). 600s
-# matches the headroom the realpostgres suite already uses.
 if [[ "${RUN_INTEGRATION_COVERAGE:-}" == "1" ]] && { runs e2e || [[ "$part" == e2e:* ]]; }; then
   e2e_run=()
   e2e_profile=cover.e2e.out
@@ -62,8 +169,7 @@ if [[ "${RUN_INTEGRATION_COVERAGE:-}" == "1" ]] && { runs e2e || [[ "$part" == e
     shard="${part#e2e:}"
     index="${shard%/*}"
     count="${shard#*/}"
-    names="$(grep -rhoE '^func Test[A-Za-z0-9_]+' tests/e2e | sed 's/^func //' | sort \
-      | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1' | paste -sd '|' -)"
+    names="$(shard_test_names "tests/e2e/*_test.go" "$index" "$count")"
     e2e_run=(-run "^(${names})\$")
     e2e_profile="cover.e2e-$index.out"
   fi
@@ -74,29 +180,63 @@ if [[ "${RUN_INTEGRATION_COVERAGE:-}" == "1" ]] && { runs e2e || [[ "$part" == e
   profiles+=("$e2e_profile")
 fi
 
-# The real-Postgres suite is the files tagged both integration and realpostgres
-# (tests/integration/*_realpostgres_test.go) plus the realpostgres-only ones. A
-# run with -tags=realpostgres alone compiles none of the first group, which is
-# most of the suite, so both tags are named. The budget is the nightly's
-# order, not the short one of the suites that are quicker.
-if [[ -n "${GATEWAY_POSTGRES_DSN:-}" ]] && runs realpostgres; then
-  go test -count=1 -tags="integration realpostgres" -race -timeout=900s \
-    -coverprofile=cover.realpostgres.out \
+if [[ -n "${GATEWAY_POSTGRES_DSN:-}" ]] && { runs realpostgres || [[ "$part" == realpostgres:* ]]; }; then
+  rp_run=()
+  rp_profile=cover.realpostgres.out
+  if [[ "$part" == realpostgres:* ]]; then
+    shard="${part#realpostgres:}"
+    index="${shard%/*}"
+    count="${shard#*/}"
+    names="$(shard_test_names "tests/integration/*_test.go" "$index" "$count")"
+    rp_run=(-run "^(${names})\$")
+    rp_profile="cover.realpostgres-$index.out"
+  fi
+  go test -count=1 -tags="integration realpostgres" -race -timeout=900s ${rp_run[@]+"${rp_run[@]}"} \
+    -coverprofile="$rp_profile" \
     -coverpkg="$tagged_coverpkg" \
     ./tests/integration/...
-  profiles+=(cover.realpostgres.out)
+  profiles+=("$rp_profile")
 fi
 
-# The postgres package migrates a fresh database for each of its migration
-# tests, so its run grows with every migration: on a shared runner under -race
-# and coverage it has taken from two minutes to past five. Its budget is the
-# real-Postgres suite's order rather than a quick suite's.
-if [[ -n "${GATEWAY_TEST_POSTGRES_DSN:-}" ]] && runs postgres; then
-  go test -count=1 -race -timeout=600s \
-    -coverprofile=cover.postgres.out \
+if [[ -n "${GATEWAY_TEST_POSTGRES_DSN:-}" ]] && { runs postgres || [[ "$part" == postgres:* ]]; }; then
+  pg_run=()
+  pg_profile=cover.postgres.out
+  if [[ "$part" == postgres:conformance ]]; then
+    pg_run=(-run '^TestConformance$')
+    pg_profile=cover.postgres-conformance.out
+  elif [[ "$part" == postgres:rest:* ]]; then
+    shard="${part#postgres:rest:}"
+    index="${shard%/*}"
+    count="${shard#*/}"
+    all_pg_rest="$(grep -hoE '^func Test[A-Za-z0-9_]+' internal/repo/postgres/*_test.go | sed 's/^func //' | sort -u | grep -vxF TestConformance)"
+    names="$({
+      printf '%s\n' \
+        TestPostgres_Container \
+        TestPostgres_RLS_Container \
+        TestPostgres_AuditScopedToRequestProject_Container
+      printf '%s\n' "$all_pg_rest" | grep -vxF \
+        -e TestPostgres_Container \
+        -e TestPostgres_RLS_Container \
+        -e TestPostgres_AuditScopedToRequestProject_Container || true
+    } | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1' | paste -sd '|' -)"
+    pg_run=(-run "^(${names})\$")
+    pg_profile="cover.postgres-rest-$index.out"
+  elif [[ "$part" == postgres:rest ]]; then
+    pg_run=(-skip '^TestConformance$')
+    pg_profile=cover.postgres-rest.out
+  elif [[ "$part" == postgres:* ]]; then
+    shard="${part#postgres:}"
+    index="${shard%/*}"
+    count="${shard#*/}"
+    names="$(shard_test_names "internal/repo/postgres/*_test.go" "$index" "$count" TestConformance)"
+    pg_run=(-run "^(${names})\$")
+    pg_profile="cover.postgres-$index.out"
+  fi
+  go test -count=1 -race -timeout=600s ${pg_run[@]+"${pg_run[@]}"} \
+    -coverprofile="$pg_profile" \
     -coverpkg="$tagged_coverpkg" \
     ./internal/repo/postgres/...
-  profiles+=(cover.postgres.out)
+  profiles+=("$pg_profile")
 fi
 
 if [[ "$part" == all ]]; then

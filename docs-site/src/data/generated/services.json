@@ -2496,6 +2496,12 @@
       "description": "Hosted auth UI \u0026 magic-link landing"
     },
     {
+      "path": "/auth/code",
+      "auth": "browser",
+      "surface": "Hosted OAuth",
+      "description": "Hosted OAuth code-display page"
+    },
+    {
       "path": "/auth/non-human-identity-consent",
       "auth": "OAuth client / browser",
       "surface": "Delegated OAuth",

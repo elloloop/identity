@@ -548,9 +548,18 @@ func extractIdentityHTTPRoutes(root string) ([]httpRouteDoc, error) {
 	if consolePrefix == "" {
 		return nil, fmt.Errorf("missing ConsolePagePath const")
 	}
+	codePageConsts, err := extractStringConsts(filepath.Join(root, "internal", "app", "ui", "code_page.go"))
+	if err != nil {
+		return nil, err
+	}
+	codePagePath := codePageConsts["CodePagePath"]
+	if codePagePath == "" {
+		return nil, fmt.Errorf("missing CodePagePath const")
+	}
 	routes = append(routes,
 		httpRouteDoc{Path: hostedPrefix + "start/{provider}", Auth: "browser", Surface: "Hosted OAuth", Description: "Start hosted OAuth sign-in"},
 		httpRouteDoc{Path: hostedPrefix + "callback/{provider}", Auth: "browser", Surface: "Hosted OAuth", Description: "Complete hosted OAuth callback"},
+		httpRouteDoc{Path: codePagePath, Auth: "browser", Surface: "Hosted OAuth", Description: "Hosted OAuth code-display page"},
 		httpRouteDoc{Path: scimPrefix + "*", Auth: "SCIM bearer token", Surface: "SCIM 2.0", Description: "Inbound SCIM 2.0 user provisioning"},
 		httpRouteDoc{Path: consolePrefix + "*", Auth: "browser (session in page RPCs)", Surface: "Project console", Description: "Hosted project console UI"},
 		httpRouteDoc{Path: authPrefix + "*", Auth: "browser", Surface: "Auth UI", Description: "Hosted auth UI & magic-link landing"},

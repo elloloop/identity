@@ -84,7 +84,7 @@ openssl rand -base64 32`} lang="bash" />
   <Code code={`# 1. Password check returns a challenge instead of tokens.
 LOGIN=$(curl -sX POST http://localhost/identity.v1.IdentityService/PasswordLogin \\
   -H 'Content-Type: application/json' \\
-  -d '{"email":"alice@example.com","password":"correct horse battery"}')
+  -d '{"email":"alice@example.com","password":"Correct-Horse-Battery-7"}')
 
 CHALLENGE=$(echo "$LOGIN" | jq -r .loginChallengeId)
 
