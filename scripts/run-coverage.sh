@@ -325,14 +325,15 @@ if [[ -n "${GATEWAY_POSTGRES_DSN:-}" ]] && { runs realpostgres || [[ "$part" == 
     count="${shard#*/}"
     names="$(shard_test_names "tests/integration/*_test.go" "$index" "$count" \
       TestAccountClassificationRealPostgres \
-      TestRealBackend_ConcurrentRefreshRotationAcrossReplicas \
+      TestRealPostgres_RepositorySmoke \
       TestRealBackend_ConcurrentSignupSameEmailCreatesOneUser \
       TestRealBackend_RefreshReplayAcrossReplicasRevokesSessions \
       TestNonHumanIdentityEnrollment_StaleSignInIsRefused \
       TestNonHumanIdentityOperator_HappyPathsAndARevokedGrant \
       TestNonHumanIdentityRotation_LimitsAndReplay \
       TestRedesign_ProjectConsole_OwnerManagesUsers \
-      TestNonHumanIdentitySessions_RevocationReachesACachingReplica)"
+      TestNonHumanIdentitySessions_RevocationReachesACachingReplica \
+      TestRealBackend_ConcurrentRefreshRotationAcrossReplicas)"
     rp_run=(-run "^(${names})\$")
     rp_profile="cover.realpostgres-$index.out"
   fi

@@ -103,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['unit', 'app', 'service:1/2', 'service:2/2', 'sqlite:p1', 'sqlite:p2', 'sqlite:p3', integration, e2e]
+        part: ['service:1/2', 'service:2/2', integration, e2e, 'app', 'unit', 'sqlite:p1', 'sqlite:p2', 'sqlite:p3']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -301,7 +301,7 @@ jobs:
     # 2026-11-08). Move this with the Playwright pin in
     # examples/non-human-identity-delegation/consent/package.json.
     runs-on: ubuntu-24.04
-    needs: [preflight]
+    needs: [lint]
     timeout-minutes: 10
     defaults:
       run:
@@ -336,7 +336,7 @@ jobs:
   docker:
     name: Container & black-box smoke
     runs-on: ubuntu-latest
-    needs: [preflight]
+    needs: [lint]
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
