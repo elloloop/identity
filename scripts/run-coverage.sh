@@ -328,7 +328,7 @@ if [[ -n "${GATEWAY_POSTGRES_DSN:-}" ]] && { runs realpostgres || [[ "$part" == 
       TestRealBackend_ConcurrentRefreshRotationAcrossReplicas \
       TestRealBackend_ConcurrentSignupSameEmailCreatesOneUser \
       TestRealBackend_RefreshReplayAcrossReplicasRevokesSessions \
-      TestRealPostgres_RepositorySmoke \
+      TestNonHumanIdentityEnrollment_StaleSignInIsRefused \
       TestNonHumanIdentityOperator_HappyPathsAndARevokedGrant \
       TestNonHumanIdentityRotation_LimitsAndReplay \
       TestRedesign_ProjectConsole_OwnerManagesUsers \

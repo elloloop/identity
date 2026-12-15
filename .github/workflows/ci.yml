@@ -60,13 +60,12 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # 1. Static, arch, docs-drift, govulncheck, and lint checks
-  #    combined onto one runner; runs right after preflight so heavy Wave 1
-  #    shards start without queue delay under the 20-runner cap.
+  #    combined onto one runner; starts right away alongside Wave 1 so it does
+  #    not finish near the 5m mark behind runner contention.
   # ---------------------------------------------------------------------------
   lint:
     name: Lint, static & vuln checks
     runs-on: ubuntu-latest
-    needs: [preflight]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,6 +143,25 @@ jobs:
           GATEWAY_E2E_BACKEND=memory go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
           GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
+      - name: Replay fuzz seed corpus
+        if: matrix.part == 'sqlite:p2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=()
+          while IFS= read -r pkg; do
+            [[ -n "$pkg" ]] && pkgs+=("$pkg")
+          done < <(
+            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
+              | sed -E 's|/[^/]+$||' \
+              | sort -u
+          )
+          if [[ ${#pkgs[@]} -eq 0 ]]; then
+            echo "no fuzz targets — skipping"
+            exit 0
+          fi
+          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
+
       - name: Name the profile artifact
         id: artifact
         run: echo "name=cover-${COVERAGE_PART//[:\/]/-}" >> "$GITHUB_OUTPUT"
@@ -213,25 +231,6 @@ jobs:
           -coverprofile=cover.account-classification.out
           -coverpkg=./internal/app,./internal/config,./internal/connect,./internal/middleware,./internal/repo/postgres,./internal/service,./pkg/audit
           ./tests/integration/...
-
-      - name: Replay fuzz seed corpus (warm build cache)
-        if: matrix.part == 'postgres:conformance'
-        shell: bash
-        run: |
-          set -euo pipefail
-          pkgs=()
-          while IFS= read -r pkg; do
-            [[ -n "$pkg" ]] && pkgs+=("$pkg")
-          done < <(
-            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
-              | sed -E 's|/[^/]+$||' \
-              | sort -u
-          )
-          if [[ ${#pkgs[@]} -eq 0 ]]; then
-            echo "no fuzz targets — skipping"
-            exit 0
-          fi
-          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
 
       - name: Name the profile artifact
         id: artifact
