@@ -152,7 +152,7 @@ if [[ "$part" == sqlite:p1 ]]; then
   profiles+=(cover.sqlite-p1-conf.out)
   all_rest="$(grep -hoE '^func Test[A-Za-z0-9_]+' internal/repo/sqlite/*_test.go | sed 's/^func //' | sort -u | grep -vxF TestConformance)"
   even_light="$({
-    printf '%s\n' "$all_rest" | grep -vxF \
+    printf '%s\n' "$all_rest" | grep -vE 'RemovalMigration$' | grep -vxF \
       -e TestConcurrencyConformance_FileWAL \
       -e TestNewRefusesASchemaItCannotMigrateFrom \
       -e TestNonHumanIdentityStatesBackfillMigration \
@@ -161,13 +161,12 @@ if [[ "$part" == sqlite:p1 ]]; then
       -e TestNonHumanIdentityKindIndexMigration \
       -e TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules \
       -e TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5 \
-      -e TestAgentMachineRemovalMigration \
       -e TestRetiredKeysTableIsKeyedByProjectAndOutlivesTheAccounts \
       -e TestNonHumanIdentitySignInDownRevokesItsSessions \
       -e TestRedTeamUpgradeKeepsAnOlderIdentityAndItsGrants \
       -e TestRetiredKeysTableComesAndGoesWith0038 || true
   } | awk '(NR - 1) % 2 == 0')"
-  p1_names="$({ printf '%s\n' TestConcurrencyConformance_FileWAL; printf '%s\n' "$even_light"; } | grep -v '^$' | paste -sd '|' -)"
+  p1_names="$({ printf '%s\n' "$even_light"; } | grep -v '^$' | paste -sd '|' -)"
   go test -count=1 -race -timeout=600s -run "^(${p1_names})\$" \
     -coverprofile=cover.sqlite-p1-rest.out \
     -coverpkg="$unit_coverpkg" \
@@ -181,7 +180,7 @@ elif [[ "$part" == sqlite:p2 ]]; then
   profiles+=(cover.sqlite-p2-conf.out)
   all_rest="$(grep -hoE '^func Test[A-Za-z0-9_]+' internal/repo/sqlite/*_test.go | sed 's/^func //' | sort -u | grep -vxF TestConformance)"
   odd_light="$({
-    printf '%s\n' "$all_rest" | grep -vxF \
+    printf '%s\n' "$all_rest" | grep -vE 'RemovalMigration$' | grep -vxF \
       -e TestConcurrencyConformance_FileWAL \
       -e TestNewRefusesASchemaItCannotMigrateFrom \
       -e TestNonHumanIdentityStatesBackfillMigration \
@@ -190,15 +189,14 @@ elif [[ "$part" == sqlite:p2 ]]; then
       -e TestNonHumanIdentityKindIndexMigration \
       -e TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules \
       -e TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5 \
-      -e TestAgentMachineRemovalMigration \
       -e TestRetiredKeysTableIsKeyedByProjectAndOutlivesTheAccounts \
       -e TestNonHumanIdentitySignInDownRevokesItsSessions \
       -e TestRedTeamUpgradeKeepsAnOlderIdentityAndItsGrants \
       -e TestRetiredKeysTableComesAndGoesWith0038 || true
   } | awk '(NR - 1) % 2 == 1')"
   p2_names="$({
+    printf '%s\n' "$all_rest" | grep -E 'RemovalMigration$'
     printf '%s\n' \
-      TestAgentMachineRemovalMigration \
       TestRetiredKeysTableIsKeyedByProjectAndOutlivesTheAccounts \
       TestNonHumanIdentitySignInDownRevokesItsSessions \
       TestRedTeamUpgradeKeepsAnOlderIdentityAndItsGrants \
@@ -211,7 +209,7 @@ elif [[ "$part" == sqlite:p2 ]]; then
     ./internal/repo/sqlite
   profiles+=(cover.sqlite-p2-rest.out)
 elif [[ "$part" == sqlite:p3 ]]; then
-  p3_names="TestNewRefusesASchemaItCannotMigrateFrom|TestNonHumanIdentityStatesBackfillMigration|TestNonHumanIdentitySuspendedAuthorityMigration|TestNonHumanIdentityRenameMigration|TestNonHumanIdentityKindIndexMigration|TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules|TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5"
+  p3_names="TestConcurrencyConformance_FileWAL|TestNewRefusesASchemaItCannotMigrateFrom|TestNonHumanIdentityStatesBackfillMigration|TestNonHumanIdentitySuspendedAuthorityMigration|TestNonHumanIdentityRenameMigration|TestNonHumanIdentityKindIndexMigration|TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules|TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5"
   go test -count=1 -race -timeout=600s -run "^(${p3_names})\$" \
     -coverprofile=cover.sqlite-p3.out \
     -coverpkg="$unit_coverpkg" \
