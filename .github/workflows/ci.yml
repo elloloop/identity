@@ -25,15 +25,18 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 0. Fast preflight (~25s): keeps Wave 2 jobs (lint, consent, fast shards)
-  #    from competing with long Wave 1 shards for GitHub Free's 20-runner cap.
+  # 1. Static, arch, docs-drift, mod-tidy, govulncheck, and lint checks
+  #    combined onto one runner (~2m10s); runs alongside Wave 1 and unblocks
+  #    short consent & docker jobs after Wave 1 test slots are allocated.
   # ---------------------------------------------------------------------------
-  preflight:
-    name: Preflight checks
+  lint:
+    name: Lint, static & vuln checks
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -57,24 +60,6 @@ jobs:
           fi
       - name: node .claude/workflows/review-gate.test.mjs
         run: node .claude/workflows/review-gate.test.mjs
-
-  # ---------------------------------------------------------------------------
-  # 1. Static, arch, docs-drift, govulncheck, and lint checks
-  #    combined onto one runner; starts right away alongside Wave 1 so it does
-  #    not finish near the 5m mark behind runner contention.
-  # ---------------------------------------------------------------------------
-  lint:
-    name: Lint, static & vuln checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
       - name: go test ./tests/docs ./tests/arch ./tests/policy
         run: go test -count=1 -timeout=120s ./tests/docs/... ./tests/arch/... ./tests/policy/...
       - name: Install govulncheck
@@ -103,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['service:1/3', 'service:2/3', 'service:3/3', integration, e2e, 'app', 'unit', 'sqlite:p1', 'sqlite:p2', 'sqlite:p3']
+        part: ['sqlite:p1', e2e, 'sqlite:p2', 'sqlite:p3', 'app', 'service:1/3', 'service:2/3', 'service:3/3', integration, 'unit']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -396,7 +381,7 @@ jobs:
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [preflight, lint, test-part-fast, test-part-postgres, test, docker, non-human-identity-consent-browser]
+    needs: [lint, test-part-fast, test-part-postgres, test, docker, non-human-identity-consent-browser]
     if: always()
     steps:
       - name: All required jobs succeeded
