@@ -4,14 +4,15 @@ set -euo pipefail
 
 # COVERAGE_PART runs one part of the suite, so CI can run the parts in
 # parallel and merge their profiles (scripts/merge-coverage.sh):
-#   unit:<i>/<n>         round-robin shard of remaining unit packages (less
-#                        app, service, sqlite, postgres, and non-coverage tests/*)
-#   app:<i>/<n>          shard of ./internal/app split by test name
+#   unit | unit:<i>/<n>  remaining unit packages (less app, service, sqlite,
+#                        postgres, and non-coverage tests/*)
+#   app | app:<i>/<n>    ./internal/app (or sharded by test name)
 #   service:<i>/<n>      shard of ./internal/service split by test name
-#   sqlite:<i>/<n>       shard of ./internal/repo/sqlite split by test name
-#   postgres:<i>/<n>     shard of ./internal/repo/postgres split by test name
+#   sqlite:conformance-nhi | sqlite:conformance-core | sqlite:conformance
+#   sqlite:rest:<i>/<n>  remaining ./internal/repo/sqlite tests split by test name
+#   postgres:conformance | postgres:rest:<i>/<n>
 #   realpostgres:<i>/<n> shard of ./tests/integration (realpostgres) by test name
-#   e2e:<i>/<n>          shard of ./tests/e2e split by test name
+#   e2e | e2e:<i>/<n>    shard of ./tests/e2e split by test name
 #   integration | e2e | realpostgres | postgres
 # Unset, it runs every part in turn and writes the merged cover.out.
 part="${COVERAGE_PART:-all}"
@@ -41,10 +42,25 @@ shard_test_names() {
   } | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1' | paste -sd '|' -
 }
 
-if [[ "$part" == all || "$part" == unit:* ]]; then
+if [[ "$part" == all || "$part" == unit || "$part" == unit:* ]]; then
   unit_pkgs=(./...)
   unit_profile=cover.unit.out
-  if [[ "$part" == unit:* ]]; then
+  if [[ "$part" == unit ]]; then
+    module="$(go list -m)"
+    unit_pkgs=()
+    while IFS= read -r pkg; do
+      [[ -n "$pkg" ]] && unit_pkgs+=("$pkg")
+    done < <(
+      go list ./... | grep -vxF \
+        -e "$module/internal/app" \
+        -e "$module/internal/service" \
+        -e "$module/internal/repo/sqlite" \
+        -e "$module/internal/repo/postgres" \
+        -e "$module/tests/arch" \
+        -e "$module/tests/docs" \
+        -e "$module/tests/policy"
+    )
+  elif [[ "$part" == unit:* ]]; then
     shard="${part#unit:}"
     index="${shard%/*}"
     count="${shard#*/}"
@@ -77,7 +93,13 @@ if [[ "$part" == all || "$part" == unit:* ]]; then
   fi
 fi
 
-if [[ "$part" == app:* ]]; then
+if [[ "$part" == app ]]; then
+  go test -count=1 -race -timeout=600s \
+    -coverprofile=cover.app.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/app
+  profiles+=(cover.app.out)
+elif [[ "$part" == app:* ]]; then
   shard="${part#app:}"
   index="${shard%/*}"
   count="${shard#*/}"
@@ -93,7 +115,22 @@ if [[ "$part" == service:* ]]; then
   shard="${part#service:}"
   index="${shard%/*}"
   count="${shard#*/}"
-  names="$(shard_test_names "internal/service/*_test.go" "$index" "$count")"
+  names="$(shard_test_names "internal/service/*_test.go" "$index" "$count" \
+    TestProductAgeGate_EveryIssuingPath \
+    TestRefreshToken_SelectionHeldToTheTenantsLoginPolicy \
+    TestRefreshToken_SelectionNeedsTheVerifiedPhoneTheTenantRequires \
+    TestRefreshToken_RefusalsDoNotConsumeTheToken \
+    TestRefreshToken_RefusalsAreLoggedWithTheirReason \
+    TestPasswordSignup_RecoveryEmailAnswersLikeAFreeOrTakenAddress \
+    TestGuardianManagement_RequiresEdgeAndStepUp \
+    TestPolicy_RequireVerifiedEmailIsEachProjectsOwn \
+    TestRefreshToken_TenantSelectionRefusalsAreLogged \
+    TestNonHumanIdentityReactivation_NeedsAtLeastTheSuspendersAuthority \
+    TestRedTeamDelegation_GrantNeverOutlivesNorRevives \
+    TestOAuth_TransportFailuresAreGenericToTheCaller \
+    TestDomainJoinSignup_RefusesWhatTheRuleDoesNotAdmit \
+    TestProductAgeGate_IndependentOfJurisdiction \
+    TestProductAgeGate_PasswordSignup)"
   go test -count=1 -race -timeout=600s -run "^(${names})\$" \
     -coverprofile="cover.service-$index.out" \
     -coverpkg="$unit_coverpkg" \
@@ -101,7 +138,19 @@ if [[ "$part" == service:* ]]; then
   profiles+=("cover.service-$index.out")
 fi
 
-if [[ "$part" == sqlite:conformance ]]; then
+if [[ "$part" == sqlite:conformance-nhi ]]; then
+  go test -count=1 -race -timeout=600s -run '^TestConformance/sqlite/NonHumanIdentity' \
+    -coverprofile=cover.sqlite-conformance-nhi.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-conformance-nhi.out)
+elif [[ "$part" == sqlite:conformance-core ]]; then
+  go test -count=1 -race -timeout=600s -run '^TestConformance$' -skip '^TestConformance/sqlite/NonHumanIdentity' \
+    -coverprofile=cover.sqlite-conformance-core.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-conformance-core.out)
+elif [[ "$part" == sqlite:conformance ]]; then
   go test -count=1 -race -timeout=600s -run '^TestConformance$' \
     -coverprofile=cover.sqlite-conformance.out \
     -coverpkg="$unit_coverpkg" \
@@ -116,19 +165,29 @@ elif [[ "$part" == sqlite:rest:* ]]; then
     printf '%s\n' \
       TestConcurrencyConformance_FileWAL \
       TestNewRefusesASchemaItCannotMigrateFrom \
+      TestNonHumanIdentitySuspendedAuthorityMigration \
       TestNonHumanIdentityRenameMigration \
+      TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules \
       TestNonHumanIdentityStatesBackfillMigration \
       TestNonHumanIdentityKindIndexMigration \
-      TestNonHumanIdentitySuspendedAuthorityMigration \
-      TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules
+      TestRetiredKeysTableIsKeyedByProjectAndOutlivesTheAccounts \
+      TestRedTeamUpgradeKeepsAnOlderIdentityAndItsGrants \
+      TestNonHumanIdentitySignInDownRevokesItsSessions \
+      TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5 \
+      TestRetiredKeysTableComesAndGoesWith0038
     printf '%s\n' "$all_rest" | grep -vxF \
       -e TestConcurrencyConformance_FileWAL \
       -e TestNewRefusesASchemaItCannotMigrateFrom \
+      -e TestNonHumanIdentitySuspendedAuthorityMigration \
       -e TestNonHumanIdentityRenameMigration \
+      -e TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules \
       -e TestNonHumanIdentityStatesBackfillMigration \
       -e TestNonHumanIdentityKindIndexMigration \
-      -e TestNonHumanIdentitySuspendedAuthorityMigration \
-      -e TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules || true
+      -e TestRetiredKeysTableIsKeyedByProjectAndOutlivesTheAccounts \
+      -e TestRedTeamUpgradeKeepsAnOlderIdentityAndItsGrants \
+      -e TestNonHumanIdentitySignInDownRevokesItsSessions \
+      -e TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5 \
+      -e TestRetiredKeysTableComesAndGoesWith0038 || true
   } | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1' | paste -sd '|' -)"
   go test -count=1 -race -timeout=600s -run "^(${names})\$" \
     -coverprofile="cover.sqlite-rest-$index.out" \

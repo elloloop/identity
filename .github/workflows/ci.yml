@@ -25,18 +25,15 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. Static, arch, docs-drift, review-gate, govulncheck, and lint checks
-  #    combined onto one runner so they share warm Go cache and fit under
-  #    GitHub Free's 20-runner concurrency limit.
+  # 0. Fast preflight (~25s): keeps Wave 2 jobs (lint, consent, fast shards)
+  #    from competing with long Wave 1 shards for GitHub Free's 20-runner cap.
   # ---------------------------------------------------------------------------
-  lint:
-    name: Lint, static & vuln checks
+  preflight:
+    name: Preflight checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -58,10 +55,29 @@ jobs:
             echo "::error::Generated reference data is stale. Run 'make docs-gen' and commit the result." >&2
             exit 1
           fi
-      - name: go test ./tests/docs ./tests/arch ./tests/policy
-        run: go test -count=1 -timeout=120s ./tests/docs/... ./tests/arch/... ./tests/policy/...
       - name: node .claude/workflows/review-gate.test.mjs
         run: node .claude/workflows/review-gate.test.mjs
+
+  # ---------------------------------------------------------------------------
+  # 1. Static, arch, docs-drift, govulncheck, and lint checks
+  #    combined onto one runner; runs right after preflight so heavy Wave 1
+  #    shards start without queue delay under the 20-runner cap.
+  # ---------------------------------------------------------------------------
+  lint:
+    name: Lint, static & vuln checks
+    runs-on: ubuntu-latest
+    needs: [preflight]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: go test ./tests/docs ./tests/arch ./tests/policy
+        run: go test -count=1 -timeout=120s ./tests/docs/... ./tests/arch/... ./tests/policy/...
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }}
       - name: govulncheck
@@ -77,10 +93,9 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # 3. Build + unit tests + coverage gate.
-  #    Split into non-Postgres shards (test-part-fast) and Postgres shards
-  #    (test-part-postgres) so fast shards never spin up or wait for Postgres,
-  #    and heavy packages (app, service, sqlite, postgres, realpostgres, e2e)
-  #    run sharded across parallel runners under ~2.5m each.
+  #    Wave 1 runs the longer non-Postgres and Postgres shards (max ~3.5m);
+  #    Wave 2 (after preflight) runs short <=2.3m jobs as CodeQL/Conformance
+  #    slots open, keeping total wall-clock under 5m on a 20-runner cap.
   # ---------------------------------------------------------------------------
   test-part-fast:
     name: Test (${{ matrix.part }})
@@ -89,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['unit:1/2', 'unit:2/2', 'app:1/3', 'app:2/3', 'app:3/3', 'service:1/2', 'service:2/2', 'sqlite:conformance', 'sqlite:rest:1/2', 'sqlite:rest:2/2', 'e2e:1/2', 'e2e:2/2', integration]
+        part: ['unit', 'app', 'service:1/3', 'service:2/3', 'service:3/3', 'sqlite:conformance-core', 'sqlite:rest:1/2', 'sqlite:rest:2/2', integration]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -113,6 +128,72 @@ jobs:
             echo "no integration tests under tests/integration — skipping"
           fi
 
+      - name: Replay fuzz seed corpus (warm unit -race cache)
+        if: matrix.part == 'unit'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=()
+          while IFS= read -r pkg; do
+            [[ -n "$pkg" ]] && pkgs+=("$pkg")
+          done < <(
+            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
+              | sed -E 's|/[^/]+$||' \
+              | sort -u
+          )
+          if [[ ${#pkgs[@]} -eq 0 ]]; then
+            echo "no fuzz targets — skipping"
+            exit 0
+          fi
+          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
+
+      - name: Smoke + E2E (memory, sqlite)
+        if: matrix.part == 'app'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if compgen -G "tests/smoke/*.go" > /dev/null; then
+            go test -tags=smoke -timeout=120s ./tests/smoke/...
+          fi
+          GATEWAY_E2E_BACKEND=memory go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+          GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+
+      - name: Name the profile artifact
+        id: artifact
+        run: echo "name=cover-${COVERAGE_PART//[:\/]/-}" >> "$GITHUB_OUTPUT"
+        env:
+          COVERAGE_PART: ${{ matrix.part }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: cover.*.out
+          if-no-files-found: error
+          retention-days: 1
+
+  test-part-fast-wave2:
+    name: Test (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    needs: [preflight]
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['sqlite:conformance-nhi']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go test (race + coverage, ${{ matrix.part }})
+        env:
+          COVERAGE_PART: ${{ matrix.part }}
+          RUN_INTEGRATION_COVERAGE: "1"
+        run: bash scripts/run-coverage.sh
+
       - name: Name the profile artifact
         id: artifact
         run: echo "name=cover-${COVERAGE_PART//[:\/]/-}" >> "$GITHUB_OUTPUT"
@@ -133,7 +214,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['postgres:conformance', 'postgres:rest:1/2', 'postgres:rest:2/2', 'realpostgres:1/3', 'realpostgres:2/3', 'realpostgres:3/3']
+        part: ['postgres:conformance', 'postgres:rest:2/2', 'realpostgres:1/3', 'realpostgres:2/3', 'realpostgres:3/3']
     services:
       postgres:
         image: postgres:16.13-alpine3.23
@@ -196,11 +277,61 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  test-part-postgres-wave2:
+    name: Test (postgres:rest:1/2)
+    runs-on: ubuntu-latest
+    needs: [preflight]
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16.13-alpine3.23
+        env:
+          POSTGRES_USER: identity
+          POSTGRES_PASSWORD: identity
+          POSTGRES_DB: identity
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U identity"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Wait for coverage backends
+        run: |
+          for i in $(seq 1 30); do
+            if (echo > /dev/tcp/localhost/5432) >/dev/null 2>&1; then echo "postgres up"; break; fi
+            sleep 1
+            if [[ $i -eq 30 ]]; then echo "postgres did not come up"; exit 1; fi
+          done
+
+      - name: go test (race + coverage, postgres:rest:1/2)
+        env:
+          COVERAGE_PART: postgres:rest:1/2
+          RUN_INTEGRATION_COVERAGE: "1"
+          GATEWAY_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
+          GATEWAY_TEST_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
+        run: bash scripts/run-coverage.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cover-postgres-rest-1-2
+          path: cover.*.out
+          if-no-files-found: error
+          retention-days: 1
+
   test:
     name: Build + Test + Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [test-part-fast, test-part-postgres]
+    needs: [test-part-fast, test-part-fast-wave2, test-part-postgres, test-part-postgres-wave2, docker]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -244,57 +375,41 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # ---------------------------------------------------------------------------
-  # 4. Boot smoke + fuzz seed corpus replay + memory/sqlite e2e smoke combined
-  #    on one runner to reuse warm build cache and avoid runner queue stalls.
-  # ---------------------------------------------------------------------------
-  smoke:
-    name: Boot, fuzz & E2E smoke
-    runs-on: ubuntu-latest
+  non-human-identity-consent-browser:
+    name: Delegated consent build and browser
+    # Pinned, not latest: `playwright install --with-deps` only knows the
+    # Ubuntu releases its version was built for, and GitHub moves
+    # ubuntu-latest ahead of them (26.04 broke Playwright 1.56.1 on
+    # 2026-11-08). Move this with the Playwright pin in
+    # examples/non-human-identity-delegation/consent/package.json.
+    runs-on: ubuntu-24.04
+    needs: [preflight]
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: examples/non-human-identity-delegation/consent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-
-      - name: go test -tags=smoke
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: '9.15.4'
+      - name: Install pinned consent build and test packages
+        run: pnpm install --frozen-lockfile
+      - name: Verify embedded consent asset is reproducible
         run: |
-          if compgen -G "tests/smoke/*.go" > /dev/null; then
-            go test -tags=smoke -timeout=120s ./tests/smoke/...
-          else
-            echo "no smoke tests under tests/smoke — skipping"
-          fi
-
-      - name: Replay fuzz seed corpus
-        shell: bash
-        run: |
-          set -euo pipefail
-          pkgs=()
-          while IFS= read -r pkg; do
-            [[ -n "$pkg" ]] && pkgs+=("$pkg")
-          done < <(
-            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
-              | sed -E 's|/[^/]+$||' \
-              | sort -u
-          )
-          if [[ ${#pkgs[@]} -eq 0 ]]; then
-            echo "no fuzz targets — skipping"
-            exit 0
-          fi
-          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
-
-      - name: go test -tags=e2e (memory)
-        env:
-          GATEWAY_E2E_BACKEND: memory
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
-
-      - name: go test -tags=e2e (sqlite)
-        env:
-          GATEWAY_E2E_BACKEND: sqlite
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+          pnpm build
+          git diff --exit-code -- ../../../internal/app/ui/non_human_identity_assets
+      - name: Install pinned headless browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Exercise actual sign-in, explicit consent and native callback
+        run: pnpm test
 
   # ---------------------------------------------------------------------------
   # 5d & 7. Container build/run smoke + black-box HTTP e2e over Postgres
@@ -362,45 +477,19 @@ jobs:
             fi
           done
 
-      - name: go test -tags=e2e (postgres testcontainer)
+      - name: go test -tags=e2e (postgres testcontainer + coverage)
         env:
+          COVERAGE_PART: e2e
+          RUN_INTEGRATION_COVERAGE: "1"
           GATEWAY_E2E_BACKEND: postgres
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+        run: bash scripts/run-coverage.sh
 
-  non-human-identity-consent-browser:
-    name: Delegated consent build and browser
-    # Pinned, not latest: `playwright install --with-deps` only knows the
-    # Ubuntu releases its version was built for, and GitHub moves
-    # ubuntu-latest ahead of them (26.04 broke Playwright 1.56.1 on
-    # 2026-11-08). Move this with the Playwright pin in
-    # examples/non-human-identity-delegation/consent/package.json.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: examples/non-human-identity-delegation/consent
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-        with:
-          version: '9.15.4'
-      - name: Install pinned consent build and test packages
-        run: pnpm install --frozen-lockfile
-      - name: Verify embedded consent asset is reproducible
-        run: |
-          pnpm build
-          git diff --exit-code -- ../../../internal/app/ui/non_human_identity_assets
-      - name: Install pinned headless browser
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Exercise actual sign-in, explicit consent and native callback
-        run: pnpm test
+          name: cover-e2e
+          path: cover.*.out
+          if-no-files-found: error
+          retention-days: 1
 
   # ---------------------------------------------------------------------------
   # Aggregate gate — easy single required check on `main`.
@@ -408,7 +497,7 @@ jobs:
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [lint, test-part-fast, test-part-postgres, test, smoke, docker, non-human-identity-consent-browser]
+    needs: [preflight, lint, test-part-fast, test-part-fast-wave2, test-part-postgres, test-part-postgres-wave2, test, docker, non-human-identity-consent-browser]
     if: always()
     steps:
       - name: All required jobs succeeded

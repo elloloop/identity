@@ -10,12 +10,14 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/testcontainers/testcontainers-go"
 	tcpg "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/elloloop/identity/internal/repo"
+	"github.com/elloloop/identity/pkg/passwords"
 )
 
 // Postgres testcontainer fixture constants, pinned to match the rest of the
@@ -37,6 +39,7 @@ const (
 // project partition (unique DefaultProjectID via WithProject), which is how the
 // postgres driver scopes data-plane storage.
 func TestMain(m *testing.M) {
+	passwords.SetCostForTests(bcrypt.MinCost)
 	if e2eBackend() != backendPostgres {
 		os.Exit(m.Run())
 	}

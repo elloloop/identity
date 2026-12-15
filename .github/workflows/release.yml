@@ -149,13 +149,12 @@ jobs:
 
       - name: Sign published image (keyless OIDC)
         env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           DIGEST: ${{ steps.build.outputs.digest }}
-          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          # Sign each tag's specific digest. cosign records the signature in the same registry.
-          for tag in $TAGS; do
-            cosign sign --yes "${tag}@${DIGEST}"
-          done
+          # Every tag resolves to DIGEST in the same repository; signing the
+          # digest once attaches the signature without repeating OIDC roundtrips.
+          cosign sign --yes "${IMAGE}@${DIGEST}"
 
   # ---------------------------------------------------------------------------
   # Post-publish vulnerability scan. Tag is already published; this fails the
