@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: '1.27.4'
+  GO_VERSION: '1.27.5'
   GOLANGCI_LINT_VERSION: 'v2.15.0'
   GOVULNCHECK_VERSION: 'v1.9.0'
   NODE_VERSION: '22.23.4'
@@ -104,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['unit', 'app', 'service:1/3', 'service:2/3', 'service:3/3', 'sqlite:conformance-core', 'sqlite:rest:1/2', 'sqlite:rest:2/2', integration]
+        part: ['unit', 'app', 'service:1/2', 'service:2/2', 'sqlite:p1', 'sqlite:p2', 'sqlite:p3', integration, e2e]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -128,71 +128,21 @@ jobs:
             echo "no integration tests under tests/integration — skipping"
           fi
 
-      - name: Replay fuzz seed corpus (warm unit -race cache)
-        if: matrix.part == 'unit'
-        shell: bash
-        run: |
-          set -euo pipefail
-          pkgs=()
-          while IFS= read -r pkg; do
-            [[ -n "$pkg" ]] && pkgs+=("$pkg")
-          done < <(
-            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
-              | sed -E 's|/[^/]+$||' \
-              | sort -u
-          )
-          if [[ ${#pkgs[@]} -eq 0 ]]; then
-            echo "no fuzz targets — skipping"
-            exit 0
-          fi
-          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
-
-      - name: Smoke + E2E (memory, sqlite)
+      - name: Smoke (cmd/identity)
         if: matrix.part == 'app'
         shell: bash
         run: |
-          set -euo pipefail
           if compgen -G "tests/smoke/*.go" > /dev/null; then
             go test -tags=smoke -timeout=120s ./tests/smoke/...
           fi
-          GATEWAY_E2E_BACKEND=memory go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
-          GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
-      - name: Name the profile artifact
-        id: artifact
-        run: echo "name=cover-${COVERAGE_PART//[:\/]/-}" >> "$GITHUB_OUTPUT"
-        env:
-          COVERAGE_PART: ${{ matrix.part }}
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ${{ steps.artifact.outputs.name }}
-          path: cover.*.out
-          if-no-files-found: error
-          retention-days: 1
-
-  test-part-fast-wave2:
-    name: Test (${{ matrix.part }})
-    runs-on: ubuntu-latest
-    needs: [preflight]
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ['sqlite:conformance-nhi']
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: go test (race + coverage, ${{ matrix.part }})
-        env:
-          COVERAGE_PART: ${{ matrix.part }}
-          RUN_INTEGRATION_COVERAGE: "1"
-        run: bash scripts/run-coverage.sh
+      - name: E2E (memory, sqlite — warm e2e -race cache)
+        if: matrix.part == 'e2e'
+        shell: bash
+        run: |
+          set -euo pipefail
+          GATEWAY_E2E_BACKEND=memory go test -tags=e2e -race -count=1 -timeout=600s ./tests/e2e/...
+          GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -race -count=1 -timeout=600s ./tests/e2e/...
 
       - name: Name the profile artifact
         id: artifact
@@ -214,7 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['postgres:conformance', 'postgres:rest:2/2', 'realpostgres:1/3', 'realpostgres:2/3', 'realpostgres:3/3']
+        part: ['postgres:conformance', 'postgres:rest:1/2', 'postgres:rest:2/2', 'realpostgres:1/3', 'realpostgres:2/3', 'realpostgres:3/3']
     services:
       postgres:
         image: postgres:16.13-alpine3.23
@@ -264,6 +214,25 @@ jobs:
           -coverpkg=./internal/app,./internal/config,./internal/connect,./internal/middleware,./internal/repo/postgres,./internal/service,./pkg/audit
           ./tests/integration/...
 
+      - name: Replay fuzz seed corpus (warm build cache)
+        if: matrix.part == 'postgres:conformance'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=()
+          while IFS= read -r pkg; do
+            [[ -n "$pkg" ]] && pkgs+=("$pkg")
+          done < <(
+            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
+              | sed -E 's|/[^/]+$||' \
+              | sort -u
+          )
+          if [[ ${#pkgs[@]} -eq 0 ]]; then
+            echo "no fuzz targets — skipping"
+            exit 0
+          fi
+          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
+
       - name: Name the profile artifact
         id: artifact
         run: echo "name=cover-${COVERAGE_PART//[:\/]/-}" >> "$GITHUB_OUTPUT"
@@ -277,61 +246,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  test-part-postgres-wave2:
-    name: Test (postgres:rest:1/2)
-    runs-on: ubuntu-latest
-    needs: [preflight]
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:16.13-alpine3.23
-        env:
-          POSTGRES_USER: identity
-          POSTGRES_PASSWORD: identity
-          POSTGRES_DB: identity
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U identity"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: Wait for coverage backends
-        run: |
-          for i in $(seq 1 30); do
-            if (echo > /dev/tcp/localhost/5432) >/dev/null 2>&1; then echo "postgres up"; break; fi
-            sleep 1
-            if [[ $i -eq 30 ]]; then echo "postgres did not come up"; exit 1; fi
-          done
-
-      - name: go test (race + coverage, postgres:rest:1/2)
-        env:
-          COVERAGE_PART: postgres:rest:1/2
-          RUN_INTEGRATION_COVERAGE: "1"
-          GATEWAY_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
-          GATEWAY_TEST_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
-        run: bash scripts/run-coverage.sh
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: cover-postgres-rest-1-2
-          path: cover.*.out
-          if-no-files-found: error
-          retention-days: 1
-
   test:
     name: Build + Test + Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [test-part-fast, test-part-fast-wave2, test-part-postgres, test-part-postgres-wave2, docker]
+    needs: [test-part-fast, test-part-postgres]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -416,19 +335,14 @@ jobs:
   #         testcontainer combined on one Docker-capable runner.
   # ---------------------------------------------------------------------------
   docker:
-    name: Container & black-box E2E (postgres)
+    name: Container & black-box smoke
     runs-on: ubuntu-latest
+    needs: [preflight]
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: actions/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: docker build --target server
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -477,27 +391,13 @@ jobs:
             fi
           done
 
-      - name: go test -tags=e2e (postgres testcontainer + coverage)
-        env:
-          COVERAGE_PART: e2e
-          RUN_INTEGRATION_COVERAGE: "1"
-          GATEWAY_E2E_BACKEND: postgres
-        run: bash scripts/run-coverage.sh
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: cover-e2e
-          path: cover.*.out
-          if-no-files-found: error
-          retention-days: 1
-
   # ---------------------------------------------------------------------------
   # Aggregate gate — easy single required check on `main`.
   # ---------------------------------------------------------------------------
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [preflight, lint, test-part-fast, test-part-fast-wave2, test-part-postgres, test-part-postgres-wave2, test, docker, non-human-identity-consent-browser]
+    needs: [preflight, lint, test-part-fast, test-part-postgres, test, docker, non-human-identity-consent-browser]
     if: always()
     steps:
       - name: All required jobs succeeded

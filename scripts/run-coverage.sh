@@ -8,6 +8,7 @@ set -euo pipefail
 #                        postgres, and non-coverage tests/*)
 #   app | app:<i>/<n>    ./internal/app (or sharded by test name)
 #   service:<i>/<n>      shard of ./internal/service split by test name
+#   sqlite:p1 | sqlite:p2 | sqlite:p3  3 balanced sqlite shards covering all conformance + rest tests
 #   sqlite:conformance-nhi | sqlite:conformance-core | sqlite:conformance
 #   sqlite:rest:<i>/<n>  remaining ./internal/repo/sqlite tests split by test name
 #   postgres:conformance | postgres:rest:<i>/<n>
@@ -130,7 +131,12 @@ if [[ "$part" == service:* ]]; then
     TestOAuth_TransportFailuresAreGenericToTheCaller \
     TestDomainJoinSignup_RefusesWhatTheRuleDoesNotAdmit \
     TestProductAgeGate_IndependentOfJurisdiction \
-    TestProductAgeGate_PasswordSignup)"
+    TestProductAgeGate_PasswordSignup \
+    TestTransferNonHumanIdentity_EveryUnusableRecipientIsRefusedAlike \
+    TestEmails_LinkOnTheProjectsOwnBase \
+    TestEmails_BrandedByNamedProduct \
+    TestRefreshToken_PhoneRuleRefusalWarnsWhereNoPhoneCanBeVerified \
+    TestProjectNonHumanIdentities_ActionsFollowTheSetting)"
   go test -count=1 -race -timeout=600s -run "^(${names})\$" \
     -coverprofile="cover.service-$index.out" \
     -coverpkg="$unit_coverpkg" \
@@ -138,7 +144,80 @@ if [[ "$part" == service:* ]]; then
   profiles+=("cover.service-$index.out")
 fi
 
-if [[ "$part" == sqlite:conformance-nhi ]]; then
+if [[ "$part" == sqlite:p1 ]]; then
+  go test -count=1 -race -timeout=600s -run '^TestConformance/sqlite/NonHumanIdentity' \
+    -coverprofile=cover.sqlite-p1-conf.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-p1-conf.out)
+  all_rest="$(grep -hoE '^func Test[A-Za-z0-9_]+' internal/repo/sqlite/*_test.go | sed 's/^func //' | sort -u | grep -vxF TestConformance)"
+  even_light="$({
+    printf '%s\n' "$all_rest" | grep -vxF \
+      -e TestConcurrencyConformance_FileWAL \
+      -e TestNewRefusesASchemaItCannotMigrateFrom \
+      -e TestNonHumanIdentityStatesBackfillMigration \
+      -e TestNonHumanIdentitySuspendedAuthorityMigration \
+      -e TestNonHumanIdentityRenameMigration \
+      -e TestNonHumanIdentityKindIndexMigration \
+      -e TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules \
+      -e TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5 \
+      -e TestAgentMachineRemovalMigration \
+      -e TestRetiredKeysTableIsKeyedByProjectAndOutlivesTheAccounts \
+      -e TestNonHumanIdentitySignInDownRevokesItsSessions \
+      -e TestRedTeamUpgradeKeepsAnOlderIdentityAndItsGrants \
+      -e TestRetiredKeysTableComesAndGoesWith0038 || true
+  } | awk '(NR - 1) % 2 == 0')"
+  p1_names="$({ printf '%s\n' TestConcurrencyConformance_FileWAL; printf '%s\n' "$even_light"; } | grep -v '^$' | paste -sd '|' -)"
+  go test -count=1 -race -timeout=600s -run "^(${p1_names})\$" \
+    -coverprofile=cover.sqlite-p1-rest.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-p1-rest.out)
+elif [[ "$part" == sqlite:p2 ]]; then
+  go test -count=1 -race -timeout=600s -run '^TestConformance$' -skip '^TestConformance/sqlite/NonHumanIdentity' \
+    -coverprofile=cover.sqlite-p2-conf.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-p2-conf.out)
+  all_rest="$(grep -hoE '^func Test[A-Za-z0-9_]+' internal/repo/sqlite/*_test.go | sed 's/^func //' | sort -u | grep -vxF TestConformance)"
+  odd_light="$({
+    printf '%s\n' "$all_rest" | grep -vxF \
+      -e TestConcurrencyConformance_FileWAL \
+      -e TestNewRefusesASchemaItCannotMigrateFrom \
+      -e TestNonHumanIdentityStatesBackfillMigration \
+      -e TestNonHumanIdentitySuspendedAuthorityMigration \
+      -e TestNonHumanIdentityRenameMigration \
+      -e TestNonHumanIdentityKindIndexMigration \
+      -e TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules \
+      -e TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5 \
+      -e TestAgentMachineRemovalMigration \
+      -e TestRetiredKeysTableIsKeyedByProjectAndOutlivesTheAccounts \
+      -e TestNonHumanIdentitySignInDownRevokesItsSessions \
+      -e TestRedTeamUpgradeKeepsAnOlderIdentityAndItsGrants \
+      -e TestRetiredKeysTableComesAndGoesWith0038 || true
+  } | awk '(NR - 1) % 2 == 1')"
+  p2_names="$({
+    printf '%s\n' \
+      TestAgentMachineRemovalMigration \
+      TestRetiredKeysTableIsKeyedByProjectAndOutlivesTheAccounts \
+      TestNonHumanIdentitySignInDownRevokesItsSessions \
+      TestRedTeamUpgradeKeepsAnOlderIdentityAndItsGrants \
+      TestRetiredKeysTableComesAndGoesWith0038
+    printf '%s\n' "$odd_light"
+  } | grep -v '^$' | paste -sd '|' -)"
+  go test -count=1 -race -timeout=600s -run "^(${p2_names})\$" \
+    -coverprofile=cover.sqlite-p2-rest.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-p2-rest.out)
+elif [[ "$part" == sqlite:p3 ]]; then
+  p3_names="TestNewRefusesASchemaItCannotMigrateFrom|TestNonHumanIdentityStatesBackfillMigration|TestNonHumanIdentitySuspendedAuthorityMigration|TestNonHumanIdentityRenameMigration|TestNonHumanIdentityKindIndexMigration|TestNonHumanIdentityRenameRefusesRowsOutsideTheV5Rules|TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5"
+  go test -count=1 -race -timeout=600s -run "^(${p3_names})\$" \
+    -coverprofile=cover.sqlite-p3.out \
+    -coverpkg="$unit_coverpkg" \
+    ./internal/repo/sqlite
+  profiles+=(cover.sqlite-p3.out)
+elif [[ "$part" == sqlite:conformance-nhi ]]; then
   go test -count=1 -race -timeout=600s -run '^TestConformance/sqlite/NonHumanIdentity' \
     -coverprofile=cover.sqlite-conformance-nhi.out \
     -coverpkg="$unit_coverpkg" \
@@ -246,7 +325,16 @@ if [[ -n "${GATEWAY_POSTGRES_DSN:-}" ]] && { runs realpostgres || [[ "$part" == 
     shard="${part#realpostgres:}"
     index="${shard%/*}"
     count="${shard#*/}"
-    names="$(shard_test_names "tests/integration/*_test.go" "$index" "$count")"
+    names="$(shard_test_names "tests/integration/*_test.go" "$index" "$count" \
+      TestAccountClassificationRealPostgres \
+      TestRealBackend_ConcurrentRefreshRotationAcrossReplicas \
+      TestRealBackend_ConcurrentSignupSameEmailCreatesOneUser \
+      TestRealBackend_RefreshReplayAcrossReplicasRevokesSessions \
+      TestRealPostgres_RepositorySmoke \
+      TestNonHumanIdentityOperator_HappyPathsAndARevokedGrant \
+      TestNonHumanIdentityRotation_LimitsAndReplay \
+      TestRedesign_ProjectConsole_OwnerManagesUsers \
+      TestNonHumanIdentitySessions_RevocationReachesACachingReplica)"
     rp_run=(-run "^(${names})\$")
     rp_profile="cover.realpostgres-$index.out"
   fi
@@ -268,15 +356,31 @@ if [[ -n "${GATEWAY_TEST_POSTGRES_DSN:-}" ]] && { runs postgres || [[ "$part" ==
     index="${shard%/*}"
     count="${shard#*/}"
     all_pg_rest="$(grep -hoE '^func Test[A-Za-z0-9_]+' internal/repo/postgres/*_test.go | sed 's/^func //' | sort -u | grep -vxF TestConformance)"
+    pg_heavy=(
+      TestPostgres_Container
+      TestAutoFormStore_Container
+      TestControlPlaneAdminStore_Container
+      TestCustomAuthDomainStore_Container
+      TestLoginPolicyStore_Container
+      TestMembershipStore_Container
+      TestPlatformAdminStore_Container
+      TestPostgres_AuditScopedToRequestProject_Container
+      TestPostgres_RLS_Container
+      TestPrimaryAuthDomainPolicy_Container
+      TestProjectConfigCAS_Container
+      TestProjectConfig_Container
+      TestProjectResolver_Container
+      TestProjectStore_Container
+      TestProjectStore_EnsureAuthDomain_Container
+      TestProjectStore_EnsureDefaultProject_Container
+      TestProjectStore_ListProjects_Container
+      TestSelfServiceTenants_Container
+      TestSetPrimaryAuthDomainStore_Container
+      TestTenantDomainStore_Container
+    )
     names="$({
-      printf '%s\n' \
-        TestPostgres_Container \
-        TestPostgres_RLS_Container \
-        TestPostgres_AuditScopedToRequestProject_Container
-      printf '%s\n' "$all_pg_rest" | grep -vxF \
-        -e TestPostgres_Container \
-        -e TestPostgres_RLS_Container \
-        -e TestPostgres_AuditScopedToRequestProject_Container || true
+      printf '%s\n' "${pg_heavy[@]}"
+      printf '%s\n' "$all_pg_rest" | grep -vxF "${pg_heavy[@]/#/-e}" || true
     } | awk -v i="$index" -v n="$count" '(NR - 1) % n == i - 1' | paste -sd '|' -)"
     pg_run=(-run "^(${names})\$")
     pg_profile="cover.postgres-rest-$index.out"
