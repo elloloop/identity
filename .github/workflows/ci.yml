@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: '1.27.4'
+  GO_VERSION: '1.27.5'
   GOLANGCI_LINT_VERSION: 'v2.15.0'
   GOVULNCHECK_VERSION: 'v1.9.0'
   NODE_VERSION: '22.23.4'
@@ -25,9 +25,9 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. Static, arch, docs-drift, review-gate, govulncheck, and lint checks
-  #    combined onto one runner so they share warm Go cache and fit under
-  #    GitHub Free's 20-runner concurrency limit.
+  # 1. Static, arch, docs-drift, mod-tidy, govulncheck, and lint checks
+  #    combined onto one runner (~2m10s); runs alongside Wave 1 and unblocks
+  #    short consent & docker jobs after Wave 1 test slots are allocated.
   # ---------------------------------------------------------------------------
   lint:
     name: Lint, static & vuln checks
@@ -58,10 +58,10 @@ jobs:
             echo "::error::Generated reference data is stale. Run 'make docs-gen' and commit the result." >&2
             exit 1
           fi
-      - name: go test ./tests/docs ./tests/arch ./tests/policy
-        run: go test -count=1 -timeout=120s ./tests/docs/... ./tests/arch/... ./tests/policy/...
       - name: node .claude/workflows/review-gate.test.mjs
         run: node .claude/workflows/review-gate.test.mjs
+      - name: go test ./tests/docs ./tests/arch ./tests/policy
+        run: go test -count=1 -timeout=120s ./tests/docs/... ./tests/arch/... ./tests/policy/...
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }}
       - name: govulncheck
@@ -77,10 +77,9 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # 3. Build + unit tests + coverage gate.
-  #    Split into non-Postgres shards (test-part-fast) and Postgres shards
-  #    (test-part-postgres) so fast shards never spin up or wait for Postgres,
-  #    and heavy packages (app, service, sqlite, postgres, realpostgres, e2e)
-  #    run sharded across parallel runners under ~2.5m each.
+  #    Wave 1 runs the longer non-Postgres and Postgres shards (max ~3.5m);
+  #    Wave 2 (after preflight) runs short <=2.3m jobs as CodeQL/Conformance
+  #    slots open, keeping total wall-clock under 5m on a 20-runner cap.
   # ---------------------------------------------------------------------------
   test-part-fast:
     name: Test (${{ matrix.part }})
@@ -89,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['unit:1/2', 'unit:2/2', 'app:1/3', 'app:2/3', 'app:3/3', 'service:1/2', 'service:2/2', 'sqlite:conformance', 'sqlite:rest:1/2', 'sqlite:rest:2/2', 'e2e:1/2', 'e2e:2/2', integration]
+        part: ['sqlite:p1', e2e, 'sqlite:p2', 'sqlite:p3', 'app', 'service:1/3', 'service:2/3', 'service:3/3', integration, 'unit']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -112,6 +111,41 @@ jobs:
           else
             echo "no integration tests under tests/integration — skipping"
           fi
+
+      - name: Smoke (cmd/identity)
+        if: matrix.part == 'app'
+        shell: bash
+        run: |
+          if compgen -G "tests/smoke/*.go" > /dev/null; then
+            go test -tags=smoke -timeout=120s ./tests/smoke/...
+          fi
+
+      - name: E2E (memory, sqlite)
+        if: matrix.part == 'e2e'
+        shell: bash
+        run: |
+          set -euo pipefail
+          GATEWAY_E2E_BACKEND=memory go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+          GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+
+      - name: Replay fuzz seed corpus
+        if: matrix.part == 'sqlite:p2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkgs=()
+          while IFS= read -r pkg; do
+            [[ -n "$pkg" ]] && pkgs+=("$pkg")
+          done < <(
+            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
+              | sed -E 's|/[^/]+$||' \
+              | sort -u
+          )
+          if [[ ${#pkgs[@]} -eq 0 ]]; then
+            echo "no fuzz targets — skipping"
+            exit 0
+          fi
+          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
 
       - name: Name the profile artifact
         id: artifact
@@ -244,76 +278,55 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # ---------------------------------------------------------------------------
-  # 4. Boot smoke + fuzz seed corpus replay + memory/sqlite e2e smoke combined
-  #    on one runner to reuse warm build cache and avoid runner queue stalls.
-  # ---------------------------------------------------------------------------
-  smoke:
-    name: Boot, fuzz & E2E smoke
-    runs-on: ubuntu-latest
+  non-human-identity-consent-browser:
+    name: Delegated consent build and browser
+    # Pinned, not latest: `playwright install --with-deps` only knows the
+    # Ubuntu releases its version was built for, and GitHub moves
+    # ubuntu-latest ahead of them (26.04 broke Playwright 1.56.1 on
+    # 2026-11-08). Move this with the Playwright pin in
+    # examples/non-human-identity-delegation/consent/package.json.
+    runs-on: ubuntu-24.04
+    needs: [lint]
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: examples/non-human-identity-delegation/consent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-
-      - name: go test -tags=smoke
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: '9.15.4'
+      - name: Install pinned consent build and test packages
+        run: pnpm install --frozen-lockfile
+      - name: Verify embedded consent asset is reproducible
         run: |
-          if compgen -G "tests/smoke/*.go" > /dev/null; then
-            go test -tags=smoke -timeout=120s ./tests/smoke/...
-          else
-            echo "no smoke tests under tests/smoke — skipping"
-          fi
-
-      - name: Replay fuzz seed corpus
-        shell: bash
-        run: |
-          set -euo pipefail
-          pkgs=()
-          while IFS= read -r pkg; do
-            [[ -n "$pkg" ]] && pkgs+=("$pkg")
-          done < <(
-            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
-              | sed -E 's|/[^/]+$||' \
-              | sort -u
-          )
-          if [[ ${#pkgs[@]} -eq 0 ]]; then
-            echo "no fuzz targets — skipping"
-            exit 0
-          fi
-          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
-
-      - name: go test -tags=e2e (memory)
-        env:
-          GATEWAY_E2E_BACKEND: memory
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
-
-      - name: go test -tags=e2e (sqlite)
-        env:
-          GATEWAY_E2E_BACKEND: sqlite
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+          pnpm build
+          git diff --exit-code -- ../../../internal/app/ui/non_human_identity_assets
+      - name: Install pinned headless browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Exercise actual sign-in, explicit consent and native callback
+        run: pnpm test
 
   # ---------------------------------------------------------------------------
   # 5d & 7. Container build/run smoke + black-box HTTP e2e over Postgres
   #         testcontainer combined on one Docker-capable runner.
   # ---------------------------------------------------------------------------
   docker:
-    name: Container & black-box E2E (postgres)
+    name: Container & black-box smoke
     runs-on: ubuntu-latest
+    needs: [lint]
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: docker build --target server
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -362,53 +375,13 @@ jobs:
             fi
           done
 
-      - name: go test -tags=e2e (postgres testcontainer)
-        env:
-          GATEWAY_E2E_BACKEND: postgres
-        run: go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
-
-  non-human-identity-consent-browser:
-    name: Delegated consent build and browser
-    # Pinned, not latest: `playwright install --with-deps` only knows the
-    # Ubuntu releases its version was built for, and GitHub moves
-    # ubuntu-latest ahead of them (26.04 broke Playwright 1.56.1 on
-    # 2026-11-08). Move this with the Playwright pin in
-    # examples/non-human-identity-delegation/consent/package.json.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: examples/non-human-identity-delegation/consent
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-        with:
-          version: '9.15.4'
-      - name: Install pinned consent build and test packages
-        run: pnpm install --frozen-lockfile
-      - name: Verify embedded consent asset is reproducible
-        run: |
-          pnpm build
-          git diff --exit-code -- ../../../internal/app/ui/non_human_identity_assets
-      - name: Install pinned headless browser
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Exercise actual sign-in, explicit consent and native callback
-        run: pnpm test
-
   # ---------------------------------------------------------------------------
   # Aggregate gate — easy single required check on `main`.
   # ---------------------------------------------------------------------------
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [lint, test-part-fast, test-part-postgres, test, smoke, docker, non-human-identity-consent-browser]
+    needs: [lint, test-part-fast, test-part-postgres, test, docker, non-human-identity-consent-browser]
     if: always()
     steps:
       - name: All required jobs succeeded
