@@ -103,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['service:1/2', 'service:2/2', integration, e2e, 'app', 'unit', 'sqlite:p1', 'sqlite:p2', 'sqlite:p3']
+        part: ['service:1/3', 'service:2/3', 'service:3/3', integration, e2e, 'app', 'unit', 'sqlite:p1', 'sqlite:p2', 'sqlite:p3']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

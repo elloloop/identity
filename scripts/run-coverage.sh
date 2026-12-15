@@ -331,8 +331,8 @@ if [[ -n "${GATEWAY_POSTGRES_DSN:-}" ]] && { runs realpostgres || [[ "$part" == 
       TestNonHumanIdentityEnrollment_StaleSignInIsRefused \
       TestNonHumanIdentityOperator_HappyPathsAndARevokedGrant \
       TestNonHumanIdentityRotation_LimitsAndReplay \
-      TestRedesign_ProjectConsole_OwnerManagesUsers \
       TestNonHumanIdentitySessions_RevocationReachesACachingReplica \
+      TestRedesign_ProjectConsole_OwnerManagesUsers \
       TestRealBackend_ConcurrentRefreshRotationAcrossReplicas)"
     rp_run=(-run "^(${names})\$")
     rp_profile="cover.realpostgres-$index.out"
