@@ -1,6 +1,8 @@
 package identityserver
 
 import (
+	"time"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
@@ -156,6 +158,9 @@ type Options struct {
 	// triggers, so its response time tells a caller whether the address has an
 	// account (or, for a code, whether the project would mail it).
 	SynchronousEmailSend bool
+
+	// Clock overrides wall-clock time in AuthService when non-nil (for tests).
+	Clock func() time.Time
 }
 
 // OptionsFromEnv loads Options from the environment exactly as the

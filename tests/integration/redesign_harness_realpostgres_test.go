@@ -145,7 +145,12 @@ func startRedesignHarness(t *testing.T) *RedesignHarness {
 // session revocation mode).
 func startRedesignHarnessWith(t *testing.T, mutate func(*config.Config)) *RedesignHarness {
 	t.Helper()
-	return bootRedesignHarness(t, mutate, NewRecordingMailer())
+	return bootRedesignHarness(t, mutate, NewRecordingMailer(), nil)
+}
+
+func startRedesignHarnessClocked(t *testing.T, now func() time.Time, mutate func(*config.Config)) *RedesignHarness {
+	t.Helper()
+	return bootRedesignHarness(t, mutate, NewRecordingMailer(), now)
 }
 
 // startRedesignHarnessWithoutMail is startRedesignHarness with no mail
@@ -153,18 +158,18 @@ func startRedesignHarnessWith(t *testing.T, mutate func(*config.Config)) *Redesi
 // fallback, which delivers nothing. Its Mailer is nil.
 func startRedesignHarnessWithoutMail(t *testing.T) *RedesignHarness {
 	t.Helper()
-	return bootRedesignHarness(t, func(*config.Config) {}, nil)
+	return bootRedesignHarness(t, func(*config.Config) {}, nil, nil)
 }
 
 // bootRedesignHarness boots the harness, mailing through mailer, or through
 // the server's own transport when mailer is nil.
-func bootRedesignHarness(t *testing.T, mutate func(*config.Config), mailer *RecordingMailer) *RedesignHarness {
+func bootRedesignHarness(t *testing.T, mutate func(*config.Config), mailer *RecordingMailer, clock func() time.Time) *RedesignHarness {
 	t.Helper()
 	// Post-inversion (ADR-0002) the Project is the data-plane shard, so a
 	// unique project (and its storage scope) per test run keeps users/sessions
 	// isolated even though every run shares one control-plane database.
 	uniq := fmt.Sprintf("it-redesign-%d", time.Now().UnixNano())
-	return bootRedesignHarnessOn(t, uniq, uniq, uniq+brandedAuthDomainSuffix, mutate, mailer)
+	return bootRedesignHarnessOnClocked(t, uniq, uniq, uniq+brandedAuthDomainSuffix, mutate, mailer, clock)
 }
 
 // startRedesignHarnessBeside boots a second server on h's project, default
@@ -181,6 +186,11 @@ func startRedesignHarnessBeside(t *testing.T, h *RedesignHarness) *RedesignHarne
 // tenantID and its branded host brandedAuthDomain.
 func bootRedesignHarnessOn(t *testing.T, projectID, tenantID, brandedAuthDomain string, mutate func(*config.Config), mailer *RecordingMailer) *RedesignHarness {
 	t.Helper()
+	return bootRedesignHarnessOnClocked(t, projectID, tenantID, brandedAuthDomain, mutate, mailer, nil)
+}
+
+func bootRedesignHarnessOnClocked(t *testing.T, projectID, tenantID, brandedAuthDomain string, mutate func(*config.Config), mailer *RecordingMailer, clock func() time.Time) *RedesignHarness {
+	t.Helper()
 
 	dsn := os.Getenv("GATEWAY_POSTGRES_DSN")
 	if dsn == "" {
@@ -196,7 +206,8 @@ func bootRedesignHarnessOn(t *testing.T, projectID, tenantID, brandedAuthDomain 
 		Config:          cfg,
 		Logger:          logger,
 		MetricsRegistry: prometheus.NewRegistry(), // isolated: avoid cross-harness collisions
-		DNSResolver:     dns,
+		DNSResolver:          dns,
+		Clock:                clock,
 		// Send synchronously so the recording mailer is readable right after a
 		// request in these full-stack governance tests.
 		SynchronousEmailSend: true,

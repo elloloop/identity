@@ -16,23 +16,16 @@ Highlights for quick recall:
   Conformance suites get extended, not bypassed.
 - **Clean commit messages.** Imperative mood, no AI attribution, no
   references to inaccessible context.
-- **PR review gate on every PR — always, never asked.** Dependabot's,
-  docs-only and release-prep PRs included; an agent runs it before merge
-  without asking whether to. A two-stage gate via
-  `Workflow({name: 'review-gate', args: <pr-number>})`: Stage 1, Security
-  & Auth (high effort), also owns disclosure and reads the PR text,
-  commit messages, linked issues, edit history and force-pushed commits;
-  Stage 2, one General reviewer (medium effort: correctness, data and
-  migrations, wire compatibility, config, tests, performance, docs,
-  neutrality), runs once, only after Stage 1 is clean. Neither can be
-  skipped; each stays on the diff and what it touches. Only Stage 1
-  repeats (`args: 'security:<n>'` once Stage 2 has run); Stage 2's
-  blocking findings are fixed and recorded on the PR, never re-run.
-  `args: 'issue:<n>'` checks an issue. It fails closed on a dropped or
-  self-contradictory reviewer. A maintainer step that runs inside the
-  Claude Code harness; advisory (posts a comment, never blocks merge),
-  runs alongside CI. Clear its blocking findings before merging, or
-  record on the PR why one is being dismissed.
+- **PR review gate is optional (single review when requested).** Never run
+  `.claude/workflows/review-gate.js` blindly or automatically on every
+  PR (Dependabot, docs, release prep, etc.); run it only when the user
+  or maintainer explicitly asks for a review. When run,
+  `Workflow({name: 'review-gate', args: <pr-number>})` (or
+  `'issue:<n>'`) executes a **single reviewer agent** (not multiple
+  agents or stages) covering security, disclosure, correctness,
+  compatibility, tests, and neutrality in one pass, fails closed on
+  missing/contradictory output, and posts one advisory `--comment`
+  review alongside required CI checks.
 - **Keep the repo general and public-safe (AGENTS.md §13).** General
   capabilities, not one client's features; neutral examples (`acme`,
   `example.com`, `example.test`); nothing private in code, docs, commits,

@@ -1,10 +1,10 @@
 export const meta = {
   name: 'identity-redesign',
-  description: 'Identity redesign pipeline: write feature docs + diagrams → agent-panel approval gate (loops) → ADRs (supersede conflicts) → finalized DB schema → sequenced implementation plan',
-  whenToUse: 'Run to produce/refresh the identity-service redesign docs, ADRs, schema, and implementation plan for the Project/Tenant/Domain model.',
+  description: 'Optional identity redesign pipeline: write feature docs + diagrams → optional single-reviewer approval check (loops) → ADRs (supersede conflicts) → finalized DB schema → sequenced implementation plan',
+  whenToUse: 'Optional — run only when explicitly asked to produce/refresh the identity-service redesign docs, ADRs, schema, and implementation plan.',
   phases: [
     { title: 'Document', detail: 'fan-out: one author per feature area, mermaid + ascii diagrams, written to docs/identity/' },
-    { title: 'Approve', detail: 'panel of reviewers gate the docs; revise + re-review until zero blockers (max 3 rounds)' },
+    { title: 'Approve', detail: 'single reviewer gates the docs; revise + re-review until zero blockers (max 3 rounds)' },
     { title: 'ADR', detail: 'write new ADRs; supersede conflicting decision-log entries' },
     { title: 'Schema', detail: 'finalized DB schema spec (proto sketch + migration), fixes folded in' },
     { title: 'Plan', detail: 'sequenced, PR-by-PR implementation plan (code lands later as gated slices)' },
@@ -216,25 +216,23 @@ let round = 0
 const maxRounds = 3
 while (!approved && round < maxRounds) {
   round++
-  log(`Approval round ${round}: panel reviewing docs/identity/`)
-  const reviews = (await parallel(REVIEWERS.map((r) => () =>
-    agent(
-      `You are the "${r.key}" reviewer in the approval gate for the identity docs in ${DOCS}/ (read every *.md there).
-Your lens: ${r.lens}
+  log(`Approval round ${round}: single reviewer checking docs/identity/`)
+  const review = await agent(
+    `You are the single reviewer for the identity docs in ${DOCS}/ (read every *.md there).
+Check all lenses in one pass: ${REVIEWERS.map((r) => `${r.key} (${r.lens})`).join('; ')}
 
 GROUND TRUTH the docs must satisfy:
 ${SPEC}
 
-Return your dimension verdict. approve=true ONLY if you found zero blocking issues on your lens. For each blocking
+Return your consolidated verdict (dimension="all"). approve=true ONLY if you found zero blocking issues. For each blocking
 issue give the exact file, the problem, and the concrete fix.`,
-      { label: `review:${r.key}#${round}`, phase: 'Approve', schema: REVIEW_SCHEMA },
-    ),
-  ))).filter(Boolean)
+    { label: `review#${round}`, phase: 'Approve', schema: REVIEW_SCHEMA },
+  )
 
-  const blockers = reviews.flatMap((r) => (r.approve ? [] : r.blocking_findings))
+  const blockers = !review || review.approve ? [] : review.blocking_findings
   if (blockers.length === 0) {
     approved = true
-    log(`Docs APPROVED by the panel in round ${round}`)
+    log(`Docs APPROVED by the single reviewer in round ${round}`)
     break
   }
   log(`Round ${round}: ${blockers.length} blocking findings → revising`)
@@ -298,7 +296,7 @@ phase('Plan')
 const planSummary = await agent(
   `Write a sequenced, PR-by-PR implementation plan to ${DOCS}/10-implementation-plan.md for building the model in the
 approved docs + schema. Each step = one feature-bounded PR with: goal, files touched, the proto/migration/driver work
-(memory+postgres+conformance), tests, and the AGENTS.md review-gate as the merge gate. Order it so each PR is shippable
+(memory+postgres+conformance), tests, and optional single-agent AGENTS.md review-gate when requested. Order it so each PR is shippable
 and the risky storage-model inversion (B1: RepositoryForTenant→RepositoryForProject, project-then-tenant resolution,
 remove mode=multi) is staged safely with a migration step. Start from the current state (InstanceSignup + single-mode
 global pool already landed). Explicitly note that CODE is implemented later as these gated slices, not in this docs run.

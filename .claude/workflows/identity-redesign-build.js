@@ -121,7 +121,7 @@ phase('Plan')
 const plan = await agent(
   `Write the EXHAUSTIVE PR-by-PR implementation plan to ${REPO}/docs/redesign/implementation-plan.md to take the
 redesign to done. Each step = one feature-bounded, shippable PR with: goal, files touched, the proto/migration/driver
-work (memory + postgres + conformance), tests (unit + e2e), and the AGENTS.md review-gate as the merge gate. Order so
+work (memory + postgres + conformance), tests (unit + e2e), and optional single-agent review-gate when requested. Order so
 each PR is shippable and the storage-model inversion (B1: RepositoryForTenant -> RepositoryForProject, project-then-
 tenant resolution, remove mode=multi) is staged with expand-backfill-contract migrations and a data-migration for
 existing single-mode data -> default project. Note what is already shipped (PR #195 the migrate subcommand) and what

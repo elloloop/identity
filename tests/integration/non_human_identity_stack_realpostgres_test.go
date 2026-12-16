@@ -52,7 +52,12 @@ var nonHumanIdentityStackSeq atomic.Int64
 
 func startNonHumanIdentityStack(t *testing.T, mutate ...func(*config.Config)) *nonHumanIdentityStack {
 	t.Helper()
-	h := startRedesignHarnessWith(t, func(c *config.Config) {
+	return startNonHumanIdentityStackClocked(t, nil, mutate...)
+}
+
+func startNonHumanIdentityStackClocked(t *testing.T, now func() time.Time, mutate ...func(*config.Config)) *nonHumanIdentityStack {
+	t.Helper()
+	h := startRedesignHarnessClocked(t, now, func(c *config.Config) {
 		enableNonHumanIdentities(c)
 		// A session in a tenant, a human's or an identity's, needs tenant
 		// selection: without it no token may name a tenant.
