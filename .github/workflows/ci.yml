@@ -120,15 +120,21 @@ jobs:
             go test -tags=smoke -timeout=120s ./tests/smoke/...
           fi
 
-      - name: E2E (memory)
-        if: matrix.part == 'e2e'
+      - name: E2E (sqlite, 1/2)
+        if: matrix.part == 'service:2/3'
         shell: bash
-        run: GATEWAY_E2E_BACKEND=memory go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+        run: |
+          set -euo pipefail
+          names="$(grep -hoE '^func Test[A-Za-z0-9_]+' tests/e2e/*_test.go | sed 's/^func //' | sort -u | awk '(NR - 1) % 2 == 0' | paste -sd '|' -)"
+          GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s -run "^(${names})\$" ./tests/e2e/...
 
-      - name: E2E (sqlite)
-        if: matrix.part == 'sqlite:p3'
+      - name: E2E (sqlite, 2/2)
+        if: matrix.part == 'service:3/3'
         shell: bash
-        run: GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+        run: |
+          set -euo pipefail
+          names="$(grep -hoE '^func Test[A-Za-z0-9_]+' tests/e2e/*_test.go | sed 's/^func //' | sort -u | awk '(NR - 1) % 2 == 1' | paste -sd '|' -)"
+          GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s -run "^(${names})\$" ./tests/e2e/...
 
       - name: Replay fuzz seed corpus
         if: matrix.part == 'sqlite:p2'
@@ -314,6 +320,10 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Exercise actual sign-in, explicit consent and native callback
         run: pnpm test
+      - name: E2E (memory)
+        working-directory: .
+        shell: bash
+        run: GATEWAY_E2E_BACKEND=memory go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
   # ---------------------------------------------------------------------------
   # 5d & 7. Container build/run smoke + black-box HTTP e2e over Postgres
