@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -73,14 +74,14 @@ func TestNonHumanIdentityEnrollment_RequiresAuthorityAndAFreshSecondFactorSessio
 }
 
 func TestNonHumanIdentityEnrollment_StaleSignInIsRefused(t *testing.T) {
-	if testing.Short() {
-		t.Skip("waits out the shortest enrollment window (60 s)")
-	}
-	s := startNonHumanIdentityStack(t)
+	var offset atomic.Int64
+	s := startNonHumanIdentityStackClocked(t, func() time.Time {
+		return time.Now().Add(time.Duration(offset.Load()))
+	})
 	s.settings(t, map[string]any{"enrollment_reauth_max_age_seconds": 60})
 	owner := s.human(t, "owner", "member", true)
 	identity := s.identity(t, owner)
-	time.Sleep(61 * time.Second)
+	offset.Store(int64(61 * time.Second))
 	requireRefusedAs(t, "a sign-in older than the window", addKey(owner, addKeyRequest(identity, newKey(t))), connect.CodeFailedPrecondition)
 }
 
@@ -461,18 +462,22 @@ func TestNonHumanIdentityControls_KillSwitchScopes(t *testing.T) {
 		require.NoError(t, err, "a kill switch reached a human")
 	}
 
-	// One record per invocation, the empty one included.
-	events, err := admin.client.ListAuditEvents(ctx, connect.NewRequest(&identitypb.ListAuditEventsRequest{ActorUserId: admin.id, Limit: 100}))
-	require.NoError(t, err)
-	invocations := 0
-	for _, e := range events.Msg.GetEvents() {
-		var details map[string]any
-		_ = json.Unmarshal([]byte(e.GetDetails()), &details)
-		if _, counted := details["suspended"]; counted && e.GetEventType() == "non_human_identity_kill_switch" && e.GetSuccess() {
-			invocations++
+	// Audit writes flush asynchronously; poll briefly rather than racing a single read.
+	require.Eventually(t, func() bool {
+		events, err := admin.client.ListAuditEvents(ctx, connect.NewRequest(&identitypb.ListAuditEventsRequest{ActorUserId: admin.id, Limit: 100}))
+		if err != nil {
+			return false
 		}
-	}
-	assert.Equal(t, 2, invocations, "each kill switch run writes one record of its own, with its count")
+		invocations := 0
+		for _, e := range events.Msg.GetEvents() {
+			var details map[string]any
+			_ = json.Unmarshal([]byte(e.GetDetails()), &details)
+			if _, counted := details["suspended"]; counted && e.GetEventType() == "non_human_identity_kill_switch" && e.GetSuccess() {
+				invocations++
+			}
+		}
+		return invocations == 2
+	}, 5*time.Second, 50*time.Millisecond, "each kill switch run writes one record of its own, with its count")
 }
 
 // ── Recovery-hold sessions ────────────────────────────────────────────

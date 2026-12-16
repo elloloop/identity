@@ -265,6 +265,9 @@ type Deps struct {
 	// inline, the response time follows the account lookup and the SMTP send,
 	// and so tells a caller whether the address has an account.
 	SynchronousEmailSend bool
+
+	// Clock overrides wall-clock time for AuthService when non-nil (for tests).
+	Clock func() time.Time
 }
 
 // Built is the result of New: the assembled identity service, ready to
@@ -981,6 +984,9 @@ func New(deps Deps) (*Built, error) {
 		WithNonHumanIdentityLimiter(nonHumanIdentityLimiter(deps.Config))
 	if authSvc, err = withAuthDispatch(authSvc, deps); err != nil {
 		return nil, err
+	}
+	if deps.Clock != nil {
+		authSvc = authSvc.WithClock(deps.Clock)
 	}
 	adminSvc := service.NewAdminService(repo, deps.DB, deps.Config.DefaultProjectID, auditLog, deps.Config, mailer, logger).
 		WithEventPublisher(eventPublisher).

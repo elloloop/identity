@@ -120,13 +120,15 @@ jobs:
             go test -tags=smoke -timeout=120s ./tests/smoke/...
           fi
 
-      - name: E2E (memory, sqlite)
+      - name: E2E (memory)
         if: matrix.part == 'e2e'
         shell: bash
-        run: |
-          set -euo pipefail
-          GATEWAY_E2E_BACKEND=memory go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
-          GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+        run: GATEWAY_E2E_BACKEND=memory go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
+
+      - name: E2E (sqlite)
+        if: matrix.part == 'sqlite:p3'
+        shell: bash
+        run: GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
       - name: Replay fuzz seed corpus
         if: matrix.part == 'sqlite:p2'
@@ -286,7 +288,6 @@ jobs:
     # 2026-11-08). Move this with the Playwright pin in
     # examples/non-human-identity-delegation/consent/package.json.
     runs-on: ubuntu-24.04
-    needs: [lint]
     timeout-minutes: 10
     defaults:
       run:
@@ -321,7 +322,6 @@ jobs:
   docker:
     name: Container & black-box smoke
     runs-on: ubuntu-latest
-    needs: [lint]
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

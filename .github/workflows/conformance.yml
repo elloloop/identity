@@ -99,4 +99,5 @@ jobs:
           if [[ -n "${{ matrix.build_tag }}" ]]; then
             tag_flag="-tags=${{ matrix.build_tag }}"
           fi
-          go test ${tag_flag} -race -count=1 -timeout=600s -run='^TestConformance$' -v ${{ matrix.package }}
+          # ci.yml already runs the full conformance suite under -race with coverage.
+          go test ${tag_flag} -count=1 -timeout=600s -run='^TestConformance$' -v ${{ matrix.package }}

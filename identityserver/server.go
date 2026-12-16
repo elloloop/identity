@@ -292,6 +292,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		LoginGovernance:       loginGovernance,
 		DNSResolver:           opts.DNSResolver,
 		SynchronousEmailSend:  opts.SynchronousEmailSend,
+		Clock:                 opts.Clock,
 	})
 	if err != nil {
 		s.cleanupOnError(ctx)
