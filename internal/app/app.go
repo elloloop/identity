@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,9 @@ import (
 	"connectrpc.com/connect"
 	"connectrpc.com/otelconnect"
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	identityconnectgen "github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
@@ -268,6 +272,12 @@ type Deps struct {
 
 	// Clock overrides wall-clock time for AuthService when non-nil (for tests).
 	Clock func() time.Time
+
+	// TracerProvider overrides the global OpenTelemetry TracerProvider when non-nil.
+	TracerProvider trace.TracerProvider
+
+	// MeterProvider overrides the global OpenTelemetry MeterProvider when non-nil.
+	MeterProvider metric.MeterProvider
 }
 
 // Built is the result of New: the assembled identity service, ready to
@@ -1426,24 +1436,32 @@ func (b *Built) DrainEvents(ctx context.Context) (int, error) {
 	return b.drainEvents(ctx)
 }
 
-// buildConnectHandlerOptions returns the otelconnect interceptor
-// (when OTel is enabled) plus any future Connect-level options. When
-// OTel is disabled the function returns an empty slice — no
-// interceptor is added, so the Connect server's hot path has zero
-// overhead beyond the no-op tracer/meter calls inside the runtime.
-//
-// Prometheus RED metrics live in MetricsMiddleware (one mechanism,
-// not two). We disable otelconnect's metric emitter so the two
-// pipelines don't double-count.
-func buildConnectHandlerOptions(cfg *config.Config) ([]connect.HandlerOption, error) {
-	if cfg == nil || !cfg.OTelEnabled {
+// buildConnectHandlerOptions returns the otelconnect interceptor when tracing
+// is active plus any Connect-level options. When tracing uses a no-op provider
+// no interceptor is added, avoiding per-request allocation overhead.
+func buildConnectHandlerOptions(tp trace.TracerProvider) ([]connect.HandlerOption, error) {
+	if tp == nil {
+		tp = otel.GetTracerProvider()
+	}
+	if !isTracerActive(tp) {
 		return nil, nil
 	}
-	interceptor, err := otelconnect.NewInterceptor(otelconnect.WithoutMetrics())
+	interceptor, err := otelconnect.NewInterceptor(
+		otelconnect.WithTracerProvider(tp),
+		otelconnect.WithoutMetrics(),
+	)
 	if err != nil {
 		return nil, err
 	}
 	return []connect.HandlerOption{connect.WithInterceptors(interceptor)}, nil
+}
+
+func isTracerActive(tp trace.TracerProvider) bool {
+	if tp == nil {
+		return false
+	}
+	typeName := reflect.TypeOf(tp).String()
+	return !strings.Contains(typeName, "noop") && !strings.Contains(typeName, "global.tracerProvider")
 }
 
 // buildEventing wires user-lifecycle eventing (#261). Webhooks disabled returns

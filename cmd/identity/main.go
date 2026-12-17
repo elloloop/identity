@@ -34,12 +34,13 @@ import (
 
 func main() {
 	opts := identityserver.OptionsFromEnv()
-	logger, closeLogger, err := newLogger(context.Background(), &opts.Config)
+	logger, localLogger, closeLogger, err := newLogger(context.Background())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "identity: build the logger: %v\n", err)
 		os.Exit(1)
 	}
 	opts.Logger = logger
+	opts.LocalLogger = localLogger
 
 	// `identity migrate` runs pending Postgres migrations and exits,
 	// without starting the server (the deploy-step path); `identity migrate

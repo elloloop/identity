@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -50,6 +52,18 @@ type Options struct {
 	// Logger receives identity's structured logs. nil installs a no-op
 	// logger; the container passes a zap production logger.
 	Logger *zap.Logger
+
+	// LocalLogger receives local-only background OpenTelemetry export error
+	// diagnostics without re-entering an OTLP log bridge. nil uses Logger.
+	LocalLogger *zap.Logger
+
+	// TracerProvider optionally overrides the OpenTelemetry TracerProvider
+	// built from standard OTEL_* environment variables.
+	TracerProvider trace.TracerProvider
+
+	// MeterProvider optionally overrides the OpenTelemetry MeterProvider built
+	// from standard OTEL_* environment variables.
+	MeterProvider metric.MeterProvider
 
 	// GRPCTrustAuthTime lets the native-gRPC bridge pass
 	// x-authenticated-auth-time through to the handlers. Set it only when

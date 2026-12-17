@@ -206,8 +206,8 @@ func bootRedesignHarnessOnClocked(t *testing.T, projectID, tenantID, brandedAuth
 		Config:          cfg,
 		Logger:          logger,
 		MetricsRegistry: prometheus.NewRegistry(), // isolated: avoid cross-harness collisions
-		DNSResolver:          dns,
-		Clock:                clock,
+		DNSResolver:     dns,
+		Clock:           clock,
 		// Send synchronously so the recording mailer is readable right after a
 		// request in these full-stack governance tests.
 		SynchronousEmailSend: true,

@@ -16,17 +16,14 @@ import (
 )
 
 // BenchmarkRPC_OTelDisabled measures the per-RPC overhead when
-// GATEWAY_OTEL_ENABLED is false. The DoD says < 100 ns; in practice
-// the disabled path is dominated by the in-memory repo work, but
-// keeping the benchmark in the suite guards against accidentally
-// adding allocation-heavy code on the off path.
+// OTel is disabled. Keeping the benchmark guards against adding
+// allocation-heavy code on the disabled path.
 func BenchmarkRPC_OTelDisabled(b *testing.B) {
 	prevTP := otel.GetTracerProvider()
 	otel.SetTracerProvider(tracenoop.NewTracerProvider())
 	b.Cleanup(func() { otel.SetTracerProvider(prevTP) })
 
 	cfg := newTestConfig()
-	cfg.OTelEnabled = false
 
 	handler, _, stop := buildTestApp(b, cfg)
 	defer stop()
@@ -49,7 +46,7 @@ func BenchmarkRPC_OTelDisabled(b *testing.B) {
 
 // BenchmarkObservability_StartClient_NoOp measures the per-call cost
 // of the observability.StartClient helper when the global no-op tracer
-// is in effect (i.e. GATEWAY_OTEL_ENABLED=false). This is the
+// is in effect. This is the
 // hot-path cost every outbound DB / mailer / IDV span pays on the off
 // path; it must stay deep sub-100ns.
 func BenchmarkObservability_StartClient_NoOp(b *testing.B) {
@@ -78,8 +75,6 @@ func BenchmarkRPC_OTelEnabled(b *testing.B) {
 	b.Cleanup(func() { otel.SetTracerProvider(prevTP) })
 
 	cfg := newTestConfig()
-	cfg.OTelEnabled = true
-	cfg.OTelExporterEndpoint = "ignored"
 
 	handler, _, stop := buildTestApp(b, cfg)
 	defer stop()

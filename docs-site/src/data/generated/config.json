@@ -1458,78 +1458,6 @@
     "anchor": "openid-connect-provider"
   },
   {
-    "name": "GATEWAY_OTEL_DEPLOYMENT_ENV",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "sets the deployment.environment.name resource attribute.",
-    "category": "OpenTelemetry",
-    "anchor": "opentelemetry"
-  },
-  {
-    "name": "GATEWAY_OTEL_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "turns on OTLP trace export.",
-    "category": "OpenTelemetry",
-    "anchor": "opentelemetry"
-  },
-  {
-    "name": "GATEWAY_OTEL_EXPORTER_ENDPOINT",
-    "type": "string",
-    "default": "",
-    "required": true,
-    "description": "is the OTLP collector host:port; required when OTelEnabled.",
-    "category": "OpenTelemetry",
-    "anchor": "opentelemetry"
-  },
-  {
-    "name": "GATEWAY_OTEL_EXPORTER_PROTOCOL",
-    "type": "string",
-    "default": "grpc",
-    "required": false,
-    "description": "is the OTLP transport — \"grpc\" or \"http\".",
-    "category": "OpenTelemetry",
-    "anchor": "opentelemetry"
-  },
-  {
-    "name": "GATEWAY_OTEL_LOGS_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "turns on the identity command's OTLP/HTTP log export.",
-    "category": "OpenTelemetry",
-    "anchor": "opentelemetry"
-  },
-  {
-    "name": "GATEWAY_OTEL_LOGS_ENDPOINT",
-    "type": "string",
-    "default": "",
-    "required": true,
-    "description": "is the OTLP/HTTP collector base URL logs are posted under (at /v1/logs); required when OTelLogsEnabled.",
-    "category": "OpenTelemetry",
-    "anchor": "opentelemetry"
-  },
-  {
-    "name": "GATEWAY_OTEL_SAMPLE_RATIO",
-    "type": "number",
-    "default": "0.1",
-    "required": false,
-    "description": "is the trace head-sampling ratio in [0.0, 1.0].",
-    "category": "OpenTelemetry",
-    "anchor": "opentelemetry"
-  },
-  {
-    "name": "GATEWAY_OTEL_SERVICE_VERSION",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "overrides the build version baked into the binary on emitted traces.",
-    "category": "OpenTelemetry",
-    "anchor": "opentelemetry"
-  },
-  {
     "name": "GATEWAY_OUTBOUND_ALLOW_CIDRS",
     "type": "string",
     "default": "",
@@ -2590,6 +2518,24 @@
     "description": "Pepper used as the HMAC-SHA-256 key for recovery-code hashing.",
     "category": "TOTP / 2FA",
     "anchor": "totp-2fa"
+  },
+  {
+    "name": "GATEWAY_TRACE_TRUSTED_CALLERS",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "lists comma-separated verified service credential names or IDs allowed to join traces directly; empty by default.",
+    "category": "OpenTelemetry",
+    "anchor": "opentelemetry"
+  },
+  {
+    "name": "GATEWAY_TRACE_TRUST_ALL_CALLERS",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "joins incoming valid traceparent headers from every caller when true (intended only for isolated private networks); false by default.",
+    "category": "OpenTelemetry",
+    "anchor": "opentelemetry"
   },
   {
     "name": "GATEWAY_TRUSTED_PROXIES",

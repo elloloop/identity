@@ -4,52 +4,57 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/refusal"
 )
 
-// samplingTick is the window zap's production sampler counts entries in.
 const samplingTick = time.Second
 
-// newLogger builds the production logger. When cfg turns the log export on
-// (GATEWAY_OTEL_LOGS_ENABLED), every entry the logger keeps is written both to
-// the process output and to the export, through one sampler so the two carry
-// the same lines. The returned close flushes both and must run before the
-// process exits; a Fatal entry runs it too.
-func newLogger(ctx context.Context, cfg *config.Config) (*zap.Logger, func(), error) {
+// newLogger builds the production JSON logger on stdout. When standard OTEL_*
+// environment variables configure log export, entries kept after sampling are
+// mirrored over OTLP while export errors go only to the stdout local logger
+// (at most once per minute) so failures never loop back into the exporter.
+func newLogger(ctx context.Context) (logger *zap.Logger, local *zap.Logger, closeFn func(), err error) {
+	otelCfg, err := observability.LoadConfig()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
 	zcfg := zap.NewProductionConfig()
+	zcfg.OutputPaths = []string{"stdout"}
 	sampling := zcfg.Sampling
 	zcfg.Sampling = nil
-	output, err := zcfg.Build(zap.WrapCore(func(c zapcore.Core) zapcore.Core {
-		return sampleExceptRefusals(c, sampling.Initial, sampling.Thereafter)
-	}))
+
+	wrapLocal := func(c zapcore.Core) zapcore.Core {
+		return sampleExceptImportant(stripContextCore{c}, sampling.Initial, sampling.Thereafter)
+	}
+	output, err := zcfg.Build(zap.WrapCore(wrapLocal))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	if !cfg.OTelLogsEnabled {
-		return output, func() { syncLogger(output) }, nil
+	if !otelCfg.LogsEnabled() {
+		return output, output, func() { syncLogger(output) }, nil
 	}
-	if err := cfg.ValidateLogExport(); err != nil {
-		return nil, nil, err
-	}
-	export, err := observability.NewLogExport(ctx, observability.LogExportFromAppConfig(cfg), output)
+
+	export, err := observability.NewLogExport(ctx, otelCfg, output)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	exportCore, err := export.Core(zcfg.Level)
 	if err != nil {
-		return nil, nil, errors.Join(err, export.Shutdown(ctx))
+		return nil, nil, nil, errors.Join(err, export.Shutdown(ctx))
 	}
 
-	var logger *zap.Logger
-	closeLogger := func() {
-		syncLogger(logger)
+	closeFn = func() {
+		if logger != nil {
+			syncLogger(logger)
+		}
 		if err := export.Shutdown(context.WithoutCancel(ctx)); err != nil {
 			output.Warn("log_export_shutdown_failed", zap.Error(err))
 			syncLogger(output)
@@ -57,57 +62,109 @@ func newLogger(ctx context.Context, cfg *config.Config) (*zap.Logger, func(), er
 	}
 	logger, err = zcfg.Build(
 		zap.WrapCore(func(c zapcore.Core) zapcore.Core {
-			return sampleExceptRefusals(zapcore.NewTee(c, exportCore), sampling.Initial, sampling.Thereafter)
+			teed := zapcore.NewTee(stripContextCore{c}, exportCore)
+			return sampleExceptImportant(teed, sampling.Initial, sampling.Thereafter)
 		}),
-		zap.WithFatalHook(flushThenExit{flush: closeLogger, exit: os.Exit}),
+		zap.WithFatalHook(flushThenExit{flush: closeFn, exit: os.Exit}),
 	)
 	if err != nil {
-		return nil, nil, errors.Join(err, export.Shutdown(ctx))
+		return nil, nil, nil, errors.Join(err, export.Shutdown(ctx))
 	}
 	logger.Info("log_export_enabled", zap.String("collector", export.Destination()))
-	return logger, closeLogger, nil
+	return logger, output, closeFn, nil
 }
 
-// sampleExceptRefusals is zap's production sampler over core, which counts
-// per message, except that the lines a refusal is logged under bypass it: a
-// flood of cheap refused requests would otherwise spend the budget of every
-// refusal and drop the line of a replayed refresh token or a token issued for
-// another project. refusal.Log samples the refusals that a caller with no
-// credential can cause at will, per reason, so a flood still cannot fill the
-// disk.
-func sampleExceptRefusals(core zapcore.Core, initial, thereafter int) zapcore.Core {
-	return refusalExemptSampler{
+// sampleExceptImportant exempts refusals, request errors, and error/fatal lines
+// from zap's per-message burst sampler so critical diagnostic lines are never thinned.
+func sampleExceptImportant(core zapcore.Core, initial, thereafter int) zapcore.Core {
+	return importantExemptSampler{
 		unsampled: core,
 		sampled:   zapcore.NewSamplerWithOptions(core, samplingTick, initial, thereafter),
 	}
 }
 
-type refusalExemptSampler struct {
+type importantExemptSampler struct {
 	unsampled zapcore.Core
 	sampled   zapcore.Core
 }
 
-func (s refusalExemptSampler) Enabled(level zapcore.Level) bool { return s.unsampled.Enabled(level) }
-
-func (s refusalExemptSampler) With(fields []zapcore.Field) zapcore.Core {
-	return refusalExemptSampler{unsampled: s.unsampled.With(fields), sampled: s.sampled.With(fields)}
+func (s importantExemptSampler) Enabled(level zapcore.Level) bool {
+	return s.unsampled.Enabled(level)
 }
 
-func (s refusalExemptSampler) Check(ent zapcore.Entry, ce *zapcore.CheckedEntry) *zapcore.CheckedEntry {
-	if refusal.IsRefusalMessage(ent.Message) {
+func (s importantExemptSampler) With(fields []zapcore.Field) zapcore.Core {
+	return importantExemptSampler{
+		unsampled: s.unsampled.With(fields),
+		sampled:   s.sampled.With(fields),
+	}
+}
+
+func (s importantExemptSampler) Check(ent zapcore.Entry, ce *zapcore.CheckedEntry) *zapcore.CheckedEntry {
+	if ent.Level >= zapcore.ErrorLevel ||
+		refusal.IsRefusalMessage(ent.Message) ||
+		ent.Message == "refusal" ||
+		ent.Message == "request_error" {
 		return s.unsampled.Check(ent, ce)
 	}
 	return s.sampled.Check(ent, ce)
 }
 
-func (s refusalExemptSampler) Write(ent zapcore.Entry, fields []zapcore.Field) error {
+func (s importantExemptSampler) Write(ent zapcore.Entry, fields []zapcore.Field) error {
 	return s.unsampled.Write(ent, fields)
 }
 
-func (s refusalExemptSampler) Sync() error { return s.unsampled.Sync() }
+func (s importantExemptSampler) Sync() error { return s.unsampled.Sync() }
 
-// flushThenExit is the Fatal hook while the log export is on: os.Exit skips
-// deferred calls, so the export is flushed before the process exits.
+// stripContextCore drops context.Context fields before writing to stdout JSON so
+// otelzap can extract trace/span IDs from zap.Any("context", ctx) without
+// rendering empty context objects in local logs.
+type stripContextCore struct {
+	zapcore.Core
+}
+
+func (s stripContextCore) With(fields []zapcore.Field) zapcore.Core {
+	return stripContextCore{s.Core.With(filterContextFields(fields))}
+}
+
+func (s stripContextCore) Check(ent zapcore.Entry, ce *zapcore.CheckedEntry) *zapcore.CheckedEntry {
+	if s.Enabled(ent.Level) {
+		return ce.AddCore(ent, s)
+	}
+	return ce
+}
+
+func (s stripContextCore) Write(ent zapcore.Entry, fields []zapcore.Field) error {
+	return s.Core.Write(ent, filterContextFields(fields))
+}
+
+func filterContextFields(fields []zapcore.Field) []zapcore.Field {
+	hasCtx := false
+	for _, f := range fields {
+		if f.Key == "context" && f.Type == zapcore.ReflectType {
+			if _, ok := f.Interface.(context.Context); ok {
+				hasCtx = true
+				break
+			}
+		}
+	}
+	if !hasCtx {
+		return fields
+	}
+	out := make([]zapcore.Field, 0, len(fields)-1)
+	for _, f := range fields {
+		if f.Key == "context" && f.Type == zapcore.ReflectType {
+			if _, ok := f.Interface.(context.Context); ok {
+				continue
+			}
+		}
+		if strings.TrimSpace(f.Key) == "" && f.Type == zapcore.SkipType {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
 type flushThenExit struct {
 	flush func()
 	exit  func(int)

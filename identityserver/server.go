@@ -74,15 +74,30 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		authTime: opts.GRPCTrustAuthTime, amr: opts.GRPCTrustAMR, sessionID: opts.GRPCTrustSessionID,
 	}}
 
-	otelShutdown, err := observability.Setup(ctx, observability.FromAppConfig(&cfg))
-	if err != nil {
-		return nil, fmt.Errorf("otel setup: %w", err)
+	localLogger := opts.LocalLogger
+	if localLogger == nil {
+		localLogger = logger
 	}
-	s.shutdownFns = append(s.shutdownFns, otelShutdown)
+	tp := opts.TracerProvider
+	mp := opts.MeterProvider
+	if tp == nil || mp == nil {
+		tel, err := observability.Setup(ctx, localLogger)
+		if err != nil {
+			return nil, fmt.Errorf("otel setup: %w", err)
+		}
+		s.shutdownFns = append(s.shutdownFns, tel.Shutdown)
+		if tp == nil {
+			tp = tel.TracerProvider
+		}
+		if mp == nil {
+			mp = tel.MeterProvider
+		}
+	}
 
 	signer := opts.Signer
 	if signer == nil {
 		var stopSigner func()
+		var err error
 		signer, stopSigner, err = buildSigner(ctx, &cfg, logger)
 		if err != nil {
 			s.cleanupOnError(ctx)
@@ -293,6 +308,8 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		DNSResolver:           opts.DNSResolver,
 		SynchronousEmailSend:  opts.SynchronousEmailSend,
 		Clock:                 opts.Clock,
+		TracerProvider:        tp,
+		MeterProvider:         mp,
 	})
 	if err != nil {
 		s.cleanupOnError(ctx)

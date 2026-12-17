@@ -1814,26 +1814,17 @@ type Config struct {
 	// SQLiteMaxConns is the connection-pool size for a file database.
 	SQLiteMaxConns int
 
-	// OpenTelemetry tracing to a deployer-supplied OTLP collector. Default off
-	// (no-op tracer, interceptor omitted) so a deployer with no collector pays
-	// zero cost.
+	// OpenTelemetry caller-trace trust settings. By default incoming traceparent
+	// headers start a new linked root trace instead of joining the caller's
+	// trace, preventing untrusted external callers from injecting trace/sampling
+	// decisions.
 
-	// OTelEnabled turns on OTLP trace export.
-	OTelEnabled bool
-	// OTelExporterEndpoint is the OTLP collector host:port; required when OTelEnabled.
-	OTelExporterEndpoint string
-	// OTelExporterProtocol is the OTLP transport — "grpc" or "http".
-	OTelExporterProtocol string
-	// OTelSampleRatio is the trace head-sampling ratio in [0.0, 1.0].
-	OTelSampleRatio float64
-	// OTelDeploymentEnv sets the deployment.environment.name resource attribute.
-	OTelDeploymentEnv string
-	// OTelServiceVersion overrides the build version baked into the binary on emitted traces.
-	OTelServiceVersion string
-	// OTelLogsEnabled turns on the identity command's OTLP/HTTP log export.
-	OTelLogsEnabled bool
-	// OTelLogsEndpoint is the OTLP/HTTP collector base URL logs are posted under (at /v1/logs); required when OTelLogsEnabled.
-	OTelLogsEndpoint string
+	// TraceTrustedCallers lists comma-separated verified service credential
+	// names or IDs allowed to join traces directly; empty by default.
+	TraceTrustedCallers string
+	// TraceTrustAllCallers joins incoming valid traceparent headers from every
+	// caller when true (intended only for isolated private networks); false by default.
+	TraceTrustAllCallers bool
 
 	// Sweeper (#94) — a background goroutine that periodically deletes
 	// expired-but-uncollected rows from the ephemeral tables (WebAuthn
@@ -2457,14 +2448,8 @@ func loadFromEnv() *Config {
 		SQLitePath:     envStr("GATEWAY_SQLITE_PATH", ""),
 		SQLiteMaxConns: envInt("GATEWAY_SQLITE_MAX_CONNS", 4),
 
-		OTelEnabled:          envBool("GATEWAY_OTEL_ENABLED", false),
-		OTelExporterEndpoint: envStr("GATEWAY_OTEL_EXPORTER_ENDPOINT", ""),
-		OTelExporterProtocol: envStr("GATEWAY_OTEL_EXPORTER_PROTOCOL", "grpc"),
-		OTelSampleRatio:      envFloat("GATEWAY_OTEL_SAMPLE_RATIO", 0.1),
-		OTelDeploymentEnv:    envStr("GATEWAY_OTEL_DEPLOYMENT_ENV", ""),
-		OTelServiceVersion:   envStr("GATEWAY_OTEL_SERVICE_VERSION", ""),
-		OTelLogsEnabled:      envBool("GATEWAY_OTEL_LOGS_ENABLED", false),
-		OTelLogsEndpoint:     envStr("GATEWAY_OTEL_LOGS_ENDPOINT", ""),
+		TraceTrustedCallers:  envStr("GATEWAY_TRACE_TRUSTED_CALLERS", ""),
+		TraceTrustAllCallers: envBool("GATEWAY_TRACE_TRUST_ALL_CALLERS", false),
 
 		SweeperIntervalSeconds: envInt("GATEWAY_SWEEPER_INTERVAL_SECONDS", 300),
 		SweeperBatchSize:       envInt("GATEWAY_SWEEPER_BATCH_SIZE", 500),
@@ -2636,6 +2621,12 @@ func (c *Config) DefaultProjectBlockedEmailDomainList() []string {
 // project's deny layer (comma-separated), trimmed with blanks dropped.
 func (c *Config) DefaultProjectExemptEmailList() []string {
 	return splitNonEmptyCSV(c.DefaultProjectExemptEmails)
+}
+
+// TraceTrustedCallerList returns the configured trusted trace-caller
+// credential names/IDs, trimmed with blank entries dropped.
+func (c *Config) TraceTrustedCallerList() []string {
+	return splitNonEmptyCSV(c.TraceTrustedCallers)
 }
 
 // splitNonEmptyCSV drops blank entries and yields nil (not an empty slice) for
@@ -3042,6 +3033,7 @@ const (
 	releaseV5  = "v5.0.0"
 	releaseV6  = "v6.0.0"
 	releaseV62 = "v6.2.0"
+	releaseV7  = "v7.0.0"
 )
 
 // envNonHumanIdentitiesEnabled is the switch of the accounts that are not a
@@ -3102,6 +3094,14 @@ var removedEnvVars = map[string]removedEnvVar{
 	"GATEWAY_SAML_ENTITY_ID":                        {samlIdentityReplacement, releaseV62},
 	"GATEWAY_SAML_SSO_URL":                          {samlIdentityReplacement, releaseV62},
 	"GATEWAY_SAML_SLO_URL":                          {samlIdentityReplacement, releaseV62},
+	"GATEWAY_OTEL_ENABLED":                          {"OTEL_EXPORTER_OTLP_ENDPOINT", releaseV7},
+	"GATEWAY_OTEL_EXPORTER_ENDPOINT":                {"OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", releaseV7},
+	"GATEWAY_OTEL_EXPORTER_PROTOCOL":                {"OTEL_EXPORTER_OTLP_PROTOCOL or OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", releaseV7},
+	"GATEWAY_OTEL_SAMPLE_RATIO":                     {"OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG", releaseV7},
+	"GATEWAY_OTEL_DEPLOYMENT_ENV":                   {"OTEL_RESOURCE_ATTRIBUTES", releaseV7},
+	"GATEWAY_OTEL_SERVICE_VERSION":                  {"OTEL_RESOURCE_ATTRIBUTES", releaseV7},
+	"GATEWAY_OTEL_LOGS_ENABLED":                     {"OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", releaseV7},
+	"GATEWAY_OTEL_LOGS_ENDPOINT":                    {"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", releaseV7},
 }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still
@@ -3140,9 +3140,6 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.ValidateOIDCProvider(); err != nil {
-		return err
-	}
-	if err := c.ValidateLogExport(); err != nil {
 		return err
 	}
 	if err := c.ValidatePasskeyRPID(); err != nil {

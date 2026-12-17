@@ -100,8 +100,6 @@ func TestOTel_EnabledProducesSpans_ForRPC(t *testing.T) {
 	t.Cleanup(func() { otel.SetTracerProvider(prevTP) })
 
 	cfg := newTestConfig()
-	cfg.OTelEnabled = true
-	cfg.OTelExporterEndpoint = "ignored"
 
 	handler, _, stop := buildTestApp(t, cfg)
 	defer stop()
@@ -153,16 +151,14 @@ func spanNames(spans tracetest.SpanStubs) []string {
 }
 
 // TestOTel_DisabledNoSpansButMetricsRecord asserts the zero-cost
-// contract: GATEWAY_OTEL_ENABLED=false records no spans (the global
-// no-op tracer is in effect) but the Prometheus RED metrics still
-// observe duration / code labels.
+// contract: when tracing is disabled, no spans are recorded while
+// Prometheus RED metrics still observe duration / code labels.
 func TestOTel_DisabledNoSpansButMetricsRecord(t *testing.T) {
 	prevTP := otel.GetTracerProvider()
 	otel.SetTracerProvider(tracenoop.NewTracerProvider())
 	t.Cleanup(func() { otel.SetTracerProvider(prevTP) })
 
 	cfg := newTestConfig()
-	cfg.OTelEnabled = false
 
 	handler, reg, stop := buildTestApp(t, cfg)
 	defer stop()

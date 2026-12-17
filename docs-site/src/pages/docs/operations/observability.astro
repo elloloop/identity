@@ -26,17 +26,25 @@ import { Code } from "astro-expressive-code/components";
     surface in logs).
   </p>
   <p>
-    Tracing is configured with the <code>GATEWAY_OTEL_*</code> variables —
-    enable/disable, OTLP exporter endpoint and protocol, sample ratio, and
-    resource attributes. See the
-    <a href="/identity/docs/installation/configuration#opentelemetry">OpenTelemetry
-    section of the configuration reference</a> for the full list with current
-    defaults.
+    OpenTelemetry export is opt-in and off by default. It is configured with the
+    standard <code>OTEL_*</code> variables — <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>
+    (or per-signal <code>OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</code>,
+    <code>OTEL_EXPORTER_OTLP_METRICS_ENDPOINT</code>,
+    <code>OTEL_EXPORTER_OTLP_LOGS_ENDPOINT</code>), <code>OTEL_EXPORTER_OTLP_PROTOCOL</code>
+    (<code>http/protobuf</code> by default, or <code>grpc</code>),
+    <code>OTEL_TRACES_SAMPLER</code> / <code>OTEL_TRACES_SAMPLER_ARG</code>,
+    <code>OTEL_SERVICE_NAME</code>, and <code>OTEL_RESOURCE_ATTRIBUTES</code>.
+    <code>GATEWAY_TRACE_TRUSTED_CALLERS</code> and
+    <code>GATEWAY_TRACE_TRUST_ALL_CALLERS</code> control whether incoming
+    <code>traceparent</code> headers join a caller trace or start a linked root
+    trace (see the <a href="/identity/docs/installation/configuration#opentelemetry">OpenTelemetry
+    section of the configuration reference</a>).
   </p>
   <p>
-    When <code>GATEWAY_OTEL_ENABLED</code> is <code>true</code> but
-    <code>GATEWAY_OTEL_EXPORTER_ENDPOINT</code> is empty the server fails
-    fast at boot rather than silently dropping traces.
+    Any configured OTLP endpoint must begin with <code>http://</code> or
+    <code>https://</code> (a valid URL with a host and no query, fragment, or
+    userinfo); any malformed <code>OTEL_*</code> setting stops startup cleanly
+    with an error naming the variable.
   </p>
 
   <h2>Logs</h2>
@@ -72,51 +80,51 @@ import { Code } from "astro-expressive-code/components";
 
   <h3>Log export</h3>
   <p>
-    Set <code>GATEWAY_OTEL_LOGS_ENABLED=true</code> and
-    <code>GATEWAY_OTEL_LOGS_ENDPOINT</code> to a collector's OTLP/HTTP base URL
-    (for example <code>https://collector.example.test:4318</code>) and the
-    <code>identity</code> command also sends every log line it keeps to
-    <code>&lt;endpoint&gt;/v1/logs</code>, beside the JSON on its own output.
-    The two carry the same lines: the same level and the same sampling. It is
-    off by default, and the SDK's own <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>
-    does not turn it on. A <code>log_export_enabled</code> line at start names
-    the collector's scheme and host.
+    Logs write as production JSON to <code>stdout</code>. Set
+    <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> (or
+    <code>OTEL_EXPORTER_OTLP_LOGS_ENDPOINT</code>) to an <code>http://</code>
+    or <code>https://</code> collector URL (for example
+    <code>https://collector.example.test:4318</code>) and the
+    <code>identity</code> command also sends every log line it keeps over OTLP
+    (<code>http/protobuf</code> or <code>grpc</code> via
+    <code>OTEL_EXPORTER_OTLP_PROTOCOL</code> /
+    <code>OTEL_EXPORTER_OTLP_LOGS_PROTOCOL</code>) beside the JSON on
+    <code>stdout</code>. The two carry the same lines and level (refusals and
+    error/fault lines bypass burst sampling). Export is off by default; a
+    <code>log_export_enabled</code> line at start names the collector's scheme
+    and host.
   </p>
   <ul>
     <li>
-      Records carry the same identity as traces: <code>service.name</code>
-      <code>identity</code>, <code>service.version</code> (the build's, or
-      <code>GATEWAY_OTEL_SERVICE_VERSION</code>) and
-      <code>deployment.environment.name</code> from
-      <code>GATEWAY_OTEL_DEPLOYMENT_ENV</code>. The standard
-      <code>OTEL_SERVICE_NAME</code> and <code>OTEL_RESOURCE_ATTRIBUTES</code>
-      override or add to them on log records only.
+      Records share standard resource attributes: <code>service.name</code>
+      defaults to <code>identity</code> and can be overridden with
+      <code>OTEL_SERVICE_NAME</code> and <code>OTEL_RESOURCE_ATTRIBUTES</code>.
     </li>
     <li>
-      The endpoint must be an OTLP/HTTP port (typically 4318), not gRPC. The
-      SDK's <code>OTEL_EXPORTER_OTLP_HEADERS</code>, timeout, compression and
-      certificate settings apply; its endpoint and protocol variables do not.
+      Both <code>http/protobuf</code> (default) and <code>grpc</code> transports
+      are supported, along with the SDK's <code>OTEL_EXPORTER_OTLP_HEADERS</code>,
+      <code>OTEL_SDK_DISABLED</code>, timeout, compression, and certificate
+      settings.
     </li>
     <li>
-      Exported lines carry what identity logs: client IP addresses, user IDs
-      and redacted email addresses. Size the collector's access control and
-      retention for that, and prefer <code>https</code> to any collector that
-      is not on the same host or private network.
+      Exported lines carry what identity logs. Size the collector's access control
+      and retention accordingly, and prefer <code>https://</code> to any
+      collector not on localhost or a private network.
     </li>
     <li>
       Logging never waits on the collector. Records queue in a bounded buffer
-      and the oldest are dropped when it is full. A failing export is reported
-      as <code>otel_export_failed</code> on the process's own output at most
-      once a minute, and so is a failing trace export while the log export is on.
+      and the oldest are dropped when it is full. Export failures are reported
+      as <code>otel_export_failed</code> on <code>stdout</code> at most once a
+      minute.
     </li>
     <li>
-      Queued records are flushed on every exit, including <code>identity
-      migrate</code> and a failed start, for at most 5 seconds.
+      Queued records, spans, and metrics flush on shutdown (including
+      <code>identity migrate</code> and a failed start) for at most 5 seconds.
     </li>
     <li>
-      With the export enabled, an endpoint that is empty or not an absolute
-      <code>http</code> or <code>https</code> URL (with a host and no query or
-      fragment) stops the process at start with an error naming the variable.
+      A configured endpoint that is not a valid <code>http://</code> or
+      <code>https://</code> URL (or carries userinfo, query, or fragment) stops
+      startup cleanly with an error naming the setting.
     </li>
   </ul>
   <p>
