@@ -1,4 +1,4 @@
-# Local mirror of .github/workflows/ci.yml and conformance.yml.
+# Local mirror of .github/workflows/ci.yml.
 #
 # `make ci` runs the subset of jobs that don't need external services and
 # should match the gating PR check most contributors care about (lint, tidy,
@@ -160,7 +160,7 @@ realpostgres: ## Integration tests against a real postgres (expects GATEWAY_POST
 
 # ---------------------------------------------------------------------------
 # Conformance — runs internal/repo/conformance against each driver. Maps
-# 1:1 to .github/workflows/conformance.yml. Skips a driver if its
+# 1:1 to CI's `Conformance / <driver>` jobs. Skips a driver if its
 # backing-service env-var is unset so a developer running this without
 # `make services-up` still gets a useful local signal from the memory
 # entry.

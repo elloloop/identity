@@ -25,12 +25,76 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. Static, arch, docs-drift, mod-tidy, govulncheck, and lint checks
-  #    combined onto one runner (~2m10s); runs alongside Wave 1 and unblocks
-  #    short consent & docker jobs after Wave 1 test slots are allocated.
+  # 0. Preflight — skip the heavy test/race matrix on docs-only changes and on
+  #    push-to-main commits whose exact SHA already passed in merge_group.
+  # ---------------------------------------------------------------------------
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      already_verified: ${{ steps.dedup.outputs.already_verified }}
+    steps:
+      - name: Check prior merge_group verification
+        id: dedup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" == "push" ]]; then
+            passed="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=merge_group&status=completed&per_page=20" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success")] | length' 2>/dev/null || echo 0)"
+            if [[ "$passed" -gt 0 ]]; then
+              echo "merge_group CI already passed on $SHA"
+              echo "already_verified=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "already_verified=false" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          predicate-quantifier: 'some-with-excludes'
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!docs-site/**'
+              - '!README.md'
+              - '!CLA.md'
+              - '!LICENSE'
+              - '!.github/labeler.yml'
+              - '!.github/workflows/docs.yml'
+              - '!.github/workflows/stale.yml'
+              - '!.github/workflows/labeler.yml'
+              - '!.github/workflows/pr-compliance.yml'
+              - '!.github/workflows/cla.yml'
+              - '!.github/workflows/cache-cleanup.yml'
+              - '!.github/workflows/disclosure*.yml'
+              - '!.github/workflows/load.yml'
+              - '!.github/workflows/nightly.yml'
+              - '!.github/workflows/buf*.yml'
+
+  # ---------------------------------------------------------------------------
+  # 1. Static, arch, docs-drift, mod-tidy, govulncheck, and lint checks.
+  #    Runs on docs PRs too so docs-gen-check and tests/docs still validate edits.
   # ---------------------------------------------------------------------------
   lint:
     name: Lint, static & vuln checks
+    needs: [changes]
+    if: needs.changes.outputs.already_verified != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -70,25 +134,24 @@ jobs:
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
-          # only-new-issues blocks lint regressions on PR diffs while
-          # tolerating pre-existing debt on main (tracked separately).
           only-new-issues: true
           args: --config=.golangci.yml
 
   # ---------------------------------------------------------------------------
-  # 3. Build + unit tests + coverage gate.
-  #    Wave 1 runs the longer non-Postgres and Postgres shards (max ~3.5m);
-  #    Wave 2 (after preflight) runs short <=2.3m jobs as CodeQL/Conformance
-  #    slots open, keeping total wall-clock under 5m on a 20-runner cap.
+  # 2. Driver conformance — unified here so TestConformance runs once per
+  #    driver (emitting both the required branch-protection checks and atomic
+  #    coverage profiles for the coverage gate).
   # ---------------------------------------------------------------------------
-  test-part-fast:
-    name: Test (${{ matrix.part }})
+  conformance:
+    name: Conformance / ${{ matrix.driver }}
+    needs: [changes]
+    if: needs.changes.outputs.already_verified != 'true' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        part: ['sqlite:p1', e2e, 'sqlite:p2', 'sqlite:p3', 'app', 'service:1/3', 'service:2/3', 'service:3/3', integration, 'unit']
+        driver: [memory, sqlite]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -97,63 +160,110 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: go test (race + coverage, ${{ matrix.part }})
+      - name: Run conformance suite (${{ matrix.driver }})
+        env:
+          COVERAGE_PART: conformance:${{ matrix.driver }}
+        run: bash scripts/run-coverage.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cover-conformance-${{ matrix.driver }}
+          path: cover.conformance-${{ matrix.driver }}.out
+          if-no-files-found: error
+          retention-days: 1
+
+  conformance-postgres:
+    name: Conformance / postgres
+    needs: [changes]
+    if: needs.changes.outputs.already_verified != 'true' && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16.13-alpine3.23
+        env:
+          POSTGRES_USER: identity
+          POSTGRES_PASSWORD: identity
+          POSTGRES_DB: identity
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U identity"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Wait for postgres
+        run: |
+          for i in $(seq 1 30); do
+            if (echo > /dev/tcp/localhost/5432) >/dev/null 2>&1; then
+              echo "postgres up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "postgres did not come up" >&2
+          exit 1
+
+      - name: Run conformance suite (postgres)
+        env:
+          COVERAGE_PART: conformance:postgres
+          GATEWAY_TEST_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
+        run: bash scripts/run-coverage.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cover-conformance-postgres
+          path: cover.conformance-postgres.out
+          if-no-files-found: error
+          retention-days: 1
+
+  # ---------------------------------------------------------------------------
+  # 3. Atomic coverage shards (decoupled from -race) + targeted fast -race.
+  # ---------------------------------------------------------------------------
+  cover-fast:
+    name: Cover (${{ matrix.part }})
+    needs: [changes]
+    if: needs.changes.outputs.already_verified != 'true' && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['fast-core', 'service:1/2', 'service:2/2', 'e2e']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go test (atomic coverage, ${{ matrix.part }})
         env:
           COVERAGE_PART: ${{ matrix.part }}
           RUN_INTEGRATION_COVERAGE: "1"
         run: bash scripts/run-coverage.sh
 
-      - name: Integration (sqlite)
-        if: matrix.part == 'integration'
-        run: |
-          if compgen -G "tests/integration/*.go" > /dev/null; then
-            go test -tags="integration sqlite" -race -timeout=180s ./tests/integration/...
-          else
-            echo "no integration tests under tests/integration — skipping"
-          fi
-
       - name: Smoke (cmd/identity)
-        if: matrix.part == 'app'
+        if: matrix.part == 'fast-core'
         shell: bash
         run: |
           if compgen -G "tests/smoke/*.go" > /dev/null; then
             go test -tags=smoke -timeout=120s ./tests/smoke/...
           fi
 
-      - name: E2E (sqlite, 1/2)
-        if: matrix.part == 'service:2/3'
+      - name: E2E (sqlite)
+        if: matrix.part == 'e2e'
         shell: bash
-        run: |
-          set -euo pipefail
-          names="$(grep -hoE '^func Test[A-Za-z0-9_]+' tests/e2e/*_test.go | sed 's/^func //' | sort -u | awk '(NR - 1) % 2 == 0' | paste -sd '|' -)"
-          GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s -run "^(${names})\$" ./tests/e2e/...
-
-      - name: E2E (sqlite, 2/2)
-        if: matrix.part == 'service:3/3'
-        shell: bash
-        run: |
-          set -euo pipefail
-          names="$(grep -hoE '^func Test[A-Za-z0-9_]+' tests/e2e/*_test.go | sed 's/^func //' | sort -u | awk '(NR - 1) % 2 == 1' | paste -sd '|' -)"
-          GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s -run "^(${names})\$" ./tests/e2e/...
-
-      - name: Replay fuzz seed corpus
-        if: matrix.part == 'sqlite:p2'
-        shell: bash
-        run: |
-          set -euo pipefail
-          pkgs=()
-          while IFS= read -r pkg; do
-            [[ -n "$pkg" ]] && pkgs+=("$pkg")
-          done < <(
-            grep -rEl --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+\(' . \
-              | sed -E 's|/[^/]+$||' \
-              | sort -u
-          )
-          if [[ ${#pkgs[@]} -eq 0 ]]; then
-            echo "no fuzz targets — skipping"
-            exit 0
-          fi
-          go test -race -run '^Fuzz' -timeout=120s "${pkgs[@]}"
+        run: GATEWAY_E2E_BACKEND=sqlite go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
       - name: Name the profile artifact
         id: artifact
@@ -168,14 +278,16 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  test-part-postgres:
-    name: Test (${{ matrix.part }})
+  cover-postgres:
+    name: Cover (${{ matrix.part }})
+    needs: [changes]
+    if: needs.changes.outputs.already_verified != 'true' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        part: ['postgres:conformance', 'postgres:rest:1/2', 'postgres:rest:2/2', 'realpostgres:1/3', 'realpostgres:2/3', 'realpostgres:3/3']
+        part: ['postgres:rest', 'realpostgres:1/2', 'realpostgres:2/2']
     services:
       postgres:
         image: postgres:16.13-alpine3.23
@@ -206,24 +318,13 @@ jobs:
             if [[ $i -eq 30 ]]; then echo "postgres did not come up"; exit 1; fi
           done
 
-      - name: go test (race + coverage, ${{ matrix.part }})
+      - name: go test (atomic coverage, ${{ matrix.part }})
         env:
           COVERAGE_PART: ${{ matrix.part }}
           RUN_INTEGRATION_COVERAGE: "1"
           GATEWAY_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
           GATEWAY_TEST_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
         run: bash scripts/run-coverage.sh
-
-      - name: Account classification full-stack PostgreSQL journeys
-        if: matrix.part == 'postgres:conformance'
-        env:
-          GATEWAY_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
-        run: >-
-          go test -count=1 -tags="integration realpostgres" -race -timeout=180s
-          -run '^TestAccountClassificationRealPostgres$'
-          -coverprofile=cover.account-classification.out
-          -coverpkg=./internal/app,./internal/config,./internal/connect,./internal/middleware,./internal/repo/postgres,./internal/service,./pkg/audit
-          ./tests/integration/...
 
       - name: Name the profile artifact
         id: artifact
@@ -238,11 +339,35 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  race:
+    name: Race (${{ matrix.part }})
+    needs: [changes]
+    if: needs.changes.outputs.already_verified != 'true' && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['core', 'service:1/2', 'service:2/2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go test -race (${{ matrix.part }})
+        env:
+          RACE_PART: ${{ matrix.part }}
+        run: bash scripts/run-race.sh
+
   test:
     name: Build + Test + Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [test-part-fast, test-part-postgres]
+    needs: [changes, conformance, conformance-postgres, cover-fast, cover-postgres]
+    if: needs.changes.outputs.already_verified != 'true' && needs.changes.outputs.code == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -262,12 +387,6 @@ jobs:
       - name: Coverage summary
         run: go tool cover -func=cover.out | tail -n 30
 
-      # internal/ coverage is genuinely ~85% but the -race run is
-      # nondeterministic about which driver/error branches execute, so
-      # the merged statement count jitters ~±4 (8965–8969 / 10548) run
-      # to run. An 85% line sat dead-centre of that jitter and failed
-      # unrelated PRs at random; 84% keeps a real floor without the
-      # coin-flip. Per-package gates in .coverage-gates.yml stay strict.
       - name: Coverage gate (internal/ >= 84%)
         run: bash scripts/coverage-gate.sh cover.out 84 internal/
 
@@ -293,6 +412,8 @@ jobs:
     # ubuntu-latest ahead of them (26.04 broke Playwright 1.56.1 on
     # 2026-11-08). Move this with the Playwright pin in
     # examples/non-human-identity-delegation/consent/package.json.
+    needs: [changes]
+    if: needs.changes.outputs.already_verified != 'true' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -326,11 +447,14 @@ jobs:
         run: GATEWAY_E2E_BACKEND=memory go test -tags=e2e -count=1 -timeout=600s ./tests/e2e/...
 
   # ---------------------------------------------------------------------------
-  # 5d & 7. Container build/run smoke + black-box HTTP e2e over Postgres
-  #         testcontainer combined on one Docker-capable runner.
+  # 5. Container build/run smoke. Keeps `refs/heads/main` Docker layer cache
+  #    warm on push to main (for PRs and releases) even when merge_group already
+  #    verified the tests on this commit SHA.
   # ---------------------------------------------------------------------------
   docker:
     name: Container & black-box smoke
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -386,24 +510,51 @@ jobs:
           done
 
   # ---------------------------------------------------------------------------
-  # Aggregate gate — easy single required check on `main`.
+  # Aggregate gate — single required check on `main`.
   # ---------------------------------------------------------------------------
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [lint, test-part-fast, test-part-postgres, test, docker, non-human-identity-consent-browser]
+    needs: [changes, lint, conformance, conformance-postgres, cover-fast, cover-postgres, race, test, docker, non-human-identity-consent-browser]
     if: always()
     steps:
       - name: All required jobs succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          ALREADY_VERIFIED: ${{ needs.changes.outputs.already_verified }}
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
         run: |
-          results='${{ toJSON(needs) }}'
-          echo "$results"
-          echo "$results" | python3 -c '
-          import json, sys
-          data = json.load(sys.stdin)
-          failed = [k for k, v in data.items() if v.get("result") != "success"]
+          python3 - <<'PY'
+          import json, os, sys
+          data = json.loads(os.environ["RESULTS"])
+          print(json.dumps(data, indent=2))
+          already = os.environ.get("ALREADY_VERIFIED") == "true"
+          code = os.environ.get("CODE_CHANGED") == "true"
+
+          if data["changes"]["result"] != "success":
+            print("failed: changes")
+            sys.exit(1)
+
+          if already:
+            allowed_skip = {"lint", "conformance", "conformance-postgres", "cover-fast", "cover-postgres", "race", "test", "non-human-identity-consent-browser"}
+            if not code:
+              allowed_skip.add("docker")
+          elif not code:
+            allowed_skip = {"conformance", "conformance-postgres", "cover-fast", "cover-postgres", "race", "test", "docker", "non-human-identity-consent-browser"}
+          else:
+            allowed_skip = set()
+
+          failed = []
+          for name, info in data.items():
+            res = info.get("result")
+            if res == "success":
+              continue
+            if res == "skipped" and name in allowed_skip:
+              continue
+            failed.append(f"{name}={res}")
+
           if failed:
             print("failed:", ", ".join(failed))
             sys.exit(1)
           print("all green")
-          '
+          PY
