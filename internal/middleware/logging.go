@@ -17,11 +17,6 @@ const (
 	maxUserAgentProductLen = 64
 )
 
-// LoggingMiddleware logs one "request" line per request: method, path,
-// response status code, duration and remote address, plus whatever the
-// caller sent to correlate the call with its own logs: the trace id of its
-// W3C traceparent, its X-Request-ID, and the first product token of its
-// User-Agent.
 func LoggingMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
