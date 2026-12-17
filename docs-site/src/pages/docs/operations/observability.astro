@@ -52,6 +52,24 @@ import { Code } from "astro-expressive-code/components";
     <tr><td><code>caller</code></td><td><code>file:line</code></td></tr>
   </table>
 
+  <h3>Request line</h3>
+  <p>
+    Every HTTP request ends with one <code>request</code> line. Its fields
+    after <code>method</code>, <code>path</code>, <code>status</code>,
+    <code>duration</code> and <code>remote_addr</code> come from the caller, so
+    a service calling identity can find its own call here:
+  </p>
+  <table>
+    <tr><th>Field</th><th>Meaning</th></tr>
+    <tr><td><code>trace_id</code></td><td>The trace of the caller's W3C <code>traceparent</code> header, whether or not tracing is on; left out when the header is missing or malformed.</td></tr>
+    <tr><td><code>request_id</code></td><td>The caller's <code>X-Request-ID</code>, when it is at most 128 letters, digits and <code>- . _ : /</code>.</td></tr>
+    <tr><td><code>user_agent_product</code></td><td>The first product token of the <code>User-Agent</code> (for example <code>connect-go/1.19.1</code>), at most 64 of the same characters. A browser's full string is never logged.</td></tr>
+  </table>
+  <p>
+    A header value outside those limits is left out rather than shortened, so
+    the line never carries free text a caller put in a header.
+  </p>
+
   <h3>Log export</h3>
   <p>
     Set <code>GATEWAY_OTEL_LOGS_ENABLED=true</code> and

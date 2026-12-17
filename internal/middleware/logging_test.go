@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -135,6 +136,116 @@ func TestLoggingMiddleware_OmitsTraceIDWithoutSpan(t *testing.T) {
 	require.Equal(t, 1, logs.Len())
 	_, present := logs.All()[0].ContextMap()[observability.TraceIDLogField]
 	assert.False(t, present, "trace_id must not be set when no span is recording")
+}
+
+func logRequest(t *testing.T, header http.Header) map[string]any {
+	t.Helper()
+	core, logs := observer.New(zapcore.InfoLevel)
+	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	r := httptest.NewRequest(http.MethodPost, "/identity.v1.TenantService/ListMyTenants", nil)
+	r.Header = header
+	LoggingMiddleware(zap.New(core))(inner).ServeHTTP(httptest.NewRecorder(), r)
+	require.Equal(t, 1, logs.Len())
+	return logs.All()[0].ContextMap()
+}
+
+// The RPC's server span starts inside this middleware, so a caller's trace
+// reaches the request line only through its traceparent header.
+func TestLoggingMiddleware_TraceIDFromTraceparentWithoutSpan(t *testing.T) {
+	t.Parallel()
+
+	fields := logRequest(t, http.Header{
+		"Traceparent": {"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"},
+	})
+	assert.Equal(t, "4bf92f3577b34da6a3ce929d0e0e4736", fields[observability.TraceIDLogField])
+}
+
+func TestLoggingMiddleware_OmitsTraceIDForInvalidTraceparent(t *testing.T) {
+	t.Parallel()
+
+	for name, traceparent := range map[string]string{
+		"all-zero trace id":  "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
+		"all-zero parent id": "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01",
+		"forbidden version":  "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+		"not hex":            "00-4bf92f3577b34da6a3ce929d0e0e47zz-00f067aa0ba902b7-01",
+		"short trace id":     "00-4bf92f3577b34da6a3ce929d0e0e47-00f067aa0ba902b7-01",
+		"free text":          "user@example.com",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fields := logRequest(t, http.Header{"Traceparent": {traceparent}})
+			assert.NotContains(t, fields, observability.TraceIDLogField)
+		})
+	}
+}
+
+func TestLoggingMiddleware_RequestID(t *testing.T) {
+	t.Parallel()
+
+	longest := strings.Repeat("a", maxRequestIDLen)
+	for name, tc := range map[string]struct {
+		header string
+		want   string
+	}{
+		"uuid":                {header: "0f8fad5b-d9cb-469f-a165-70867728950e", want: "0f8fad5b-d9cb-469f-a165-70867728950e"},
+		"hex":                 {header: "9a3c1e0b7d2f4a6e", want: "9a3c1e0b7d2f4a6e"},
+		"at the length cap":   {header: longest, want: longest},
+		"over the length cap": {header: longest + "a"},
+		"an email address":    {header: "someone@example.com"},
+		"free text":           {header: "Jane Doe"},
+		"a control byte":      {header: "abc\x00def"},
+		"absent":              {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			header := http.Header{}
+			if tc.header != "" {
+				header.Set("X-Request-ID", tc.header)
+			}
+			fields := logRequest(t, header)
+			if tc.want == "" {
+				assert.NotContains(t, fields, "request_id")
+				return
+			}
+			assert.Equal(t, tc.want, fields["request_id"])
+		})
+	}
+}
+
+func TestLoggingMiddleware_UserAgentProduct(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		userAgent string
+		want      string
+	}{
+		"connect client": {userAgent: "connect-go/1.19.1 (go1.27.5)", want: "connect-go/1.19.1"},
+		"go client":      {userAgent: "Go-http-client/2.0", want: "Go-http-client/2.0"},
+		"browser": {
+			userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+			want:      "Mozilla/5.0",
+		},
+		"first token not a product": {userAgent: "someone@example.com/1.0 acme/2"},
+		"over the length cap":       {userAgent: strings.Repeat("a", maxUserAgentProductLen+1)},
+		"leading space":             {userAgent: " connect-go/1.19.1"},
+		"absent":                    {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			header := http.Header{}
+			if tc.userAgent != "" {
+				header.Set("User-Agent", tc.userAgent)
+			}
+			fields := logRequest(t, header)
+			if tc.want == "" {
+				assert.NotContains(t, fields, "user_agent_product")
+				return
+			}
+			assert.Equal(t, tc.want, fields["user_agent_product"])
+		})
+	}
 }
 
 func TestResponseWriter_WriteHeader_DelegatesAndCaptures(t *testing.T) {

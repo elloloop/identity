@@ -1,5 +1,25 @@
 # Upgrade guide
 
+## Next — v6.3.0: the request line carries the caller's trace id, request id and User-Agent product (no migration; no configuration; additive log fields)
+
+The `request` line identity writes for every HTTP request carried a
+`trace_id` only when a span was already on the request's context, which the
+stock server never has: the RPC's span starts inside the logging middleware.
+Calls could not be matched to the caller's own logs. The line now adds, each
+left out when the caller sent nothing usable:
+
+- `trace_id`: the trace of the caller's W3C `traceparent` header, whether or
+  not tracing is on.
+- `request_id`: the caller's `X-Request-ID`, when it is at most 128 letters,
+  digits and `- . _ : /`.
+- `user_agent_product`: the first product token of the `User-Agent` (for
+  example `connect-go/1.19.1`), at most 64 of the same characters; never a
+  browser's full string.
+
+A value outside those limits is dropped, not shortened. A log query or
+dashboard that parses the line sees three new optional fields and nothing
+else changes.
+
 ## Next — v6.2.0: adding a scope to an OAuth client no longer revokes its delegated grants (migration `0098_add_oauth_client_consent_revision`, schema 98; SQLite `0049`; additive; additive field `consent_revision` on `OAuthClient`; **behaviour change for `UpdateOAuthClient`**; `service.OAuthClient` gains `ConsentRevision` and drivers of `service.Repository` must store it (Go API))
 
 Every `UpdateOAuthClient` used to revoke every delegated grant of the
