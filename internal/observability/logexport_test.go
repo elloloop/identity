@@ -14,26 +14,27 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/observability/otlplogtest"
 )
 
-// keepErrorHandler restores the process-wide OpenTelemetry error handler
-// NewLogExport replaces, so one test cannot report into another's logger.
 func keepErrorHandler(t *testing.T) {
 	t.Helper()
 	prev := otel.GetErrorHandler()
 	t.Cleanup(func() { otel.SetErrorHandler(prev) })
 }
 
-// newExportLogger builds the export from cfg and a logger writing to it at
-// info and above.
-func newExportLogger(t *testing.T, cfg LogExportConfig, report *zap.Logger) (*LogExport, *zap.Logger) {
+func newExportLogger(t *testing.T, url string, report *zap.Logger) (*LogExport, *zap.Logger) {
 	t.Helper()
+	clearOTELEnv(t)
+	t.Setenv(EnvEndpoint, url)
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig(%q): %v", url, err)
+	}
 	keepErrorHandler(t)
 	export, err := NewLogExport(context.Background(), cfg, report)
 	if err != nil {
-		t.Fatalf("NewLogExport(%+v): %v", cfg, err)
+		t.Fatalf("NewLogExport: %v", err)
 	}
 	core, err := export.Core(zapcore.InfoLevel)
 	if err != nil {
@@ -42,55 +43,27 @@ func newExportLogger(t *testing.T, cfg LogExportConfig, report *zap.Logger) (*Lo
 	return export, zap.New(core)
 }
 
-func TestLogExportFromAppConfig(t *testing.T) {
-	got := LogExportFromAppConfig(&config.Config{
-		OTelLogsEndpoint:   "http://collector.example.test:4318",
-		OTelServiceVersion: "1.2.3",
-		OTelDeploymentEnv:  "staging",
-	})
-	want := LogExportConfig{Endpoint: "http://collector.example.test:4318", ServiceVersion: "1.2.3", DeploymentEnv: "staging"}
-	if got != want {
-		t.Fatalf("LogExportFromAppConfig = %+v, want %+v", got, want)
-	}
-}
-
-func TestLogExport_RecordsCarryTheTraceResourceSettings(t *testing.T) {
-	collector := otlplogtest.New(t)
-	t.Setenv("OTEL_SERVICE_NAME", "")
-	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
-
-	export, logger := newExportLogger(t, LogExportConfig{Endpoint: collector.URL, ServiceVersion: "1.2.3", DeploymentEnv: "staging"}, zap.NewNop())
-	logger.Debug("below_the_level")
-	logger.Info("exported_line", zap.String("k", "v"))
-	if err := export.Shutdown(context.Background()); err != nil {
-		t.Fatalf("Shutdown: %v", err)
-	}
-
-	got := collector.Records()
-	if len(got) != 1 {
-		t.Fatalf("collector received %d records (%+v), want only the info line", len(got), got)
-	}
-	rec := got[0]
-	if rec.Body != "exported_line" || rec.Severity != "info" {
-		t.Errorf("record = %q at %q, want %q at %q", rec.Body, rec.Severity, "exported_line", "info")
-	}
-	for key, want := range map[string]string{
-		"service.name":                ServiceName,
-		"service.version":             "1.2.3",
-		"deployment.environment.name": "staging",
-	} {
-		if rec.Resource[key] != want {
-			t.Errorf("%s = %q, want %q (the trace resource's value)", key, rec.Resource[key], want)
-		}
-	}
-}
-
 func TestLogExport_TheStandardResourceVariablesOverrideAndAdd(t *testing.T) {
 	collector := otlplogtest.New(t)
-	t.Setenv("OTEL_SERVICE_NAME", "identity-under-test")
+	clearOTELEnv(t)
+	t.Setenv(EnvLogsEndpoint, collector.URL+"/v1/logs")
+	t.Setenv(EnvServiceName, "identity-under-test")
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment=test")
-
-	export, logger := newExportLogger(t, LogExportConfig{Endpoint: collector.URL}, zap.NewNop())
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	keepErrorHandler(t)
+	export, err := NewLogExport(context.Background(), cfg, zap.NewNop())
+	if err != nil {
+		t.Fatalf("NewLogExport: %v", err)
+	}
+	core, err := export.Core(zapcore.InfoLevel)
+	if err != nil {
+		t.Fatalf("Core: %v", err)
+	}
+	logger := zap.New(core)
+	logger.Debug("below_the_level")
 	logger.Info("line")
 	if err := export.Shutdown(context.Background()); err != nil {
 		t.Fatalf("Shutdown: %v", err)
@@ -115,7 +88,7 @@ func TestLogExport_PostsUnderTheEndpointsPath(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	export, logger := newExportLogger(t, LogExportConfig{Endpoint: srv.URL + "/otlp/"}, zap.NewNop())
+	export, logger := newExportLogger(t, srv.URL+"/otlp/", zap.NewNop())
 	logger.Info("line")
 	if err := export.Shutdown(context.Background()); err != nil {
 		t.Fatalf("Shutdown: %v", err)
@@ -123,28 +96,37 @@ func TestLogExport_PostsUnderTheEndpointsPath(t *testing.T) {
 	if gotPath != "/otlp/v1/logs" {
 		t.Fatalf("posted to %q, want /otlp/v1/logs", gotPath)
 	}
-}
 
-func TestLogExport_DestinationIsSchemeAndHostOnly(t *testing.T) {
-	export, _ := newExportLogger(t, LogExportConfig{Endpoint: "https://user:pw@collector.example.test:4318/otlp"}, zap.NewNop())
-	t.Cleanup(func() { _ = export.Shutdown(context.Background()) })
-	if got := export.Destination(); got != "https://collector.example.test:4318" {
-		t.Fatalf("Destination() = %q, want scheme and host only", got)
+	clearOTELEnv(t)
+	t.Setenv(EnvLogsEndpoint, srv.URL+"/custom/logs")
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
 	}
-}
-
-func TestNewLogExport_RefusesAnEndpointThatDoesNotParse(t *testing.T) {
 	keepErrorHandler(t)
-	export, err := NewLogExport(context.Background(), LogExportConfig{Endpoint: "http://[::1"}, zap.NewNop())
-	if err == nil || export != nil {
-		t.Fatalf("NewLogExport = %v, %v; want an error and no export", export, err)
+	sigExport, err := NewLogExport(context.Background(), cfg, zap.NewNop())
+	if err != nil {
+		t.Fatalf("NewLogExport(signal): %v", err)
 	}
-	if _, ok := otel.GetErrorHandler().(*exportErrorReporter); ok {
-		t.Error("a refused endpoint installed the export's error reporter")
+	core, err := sigExport.Core(zapcore.InfoLevel)
+	if err != nil {
+		t.Fatalf("Core(signal): %v", err)
+	}
+	zap.New(core).Info("line")
+	if err := sigExport.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown(signal): %v", err)
+	}
+	if gotPath != "/custom/logs" {
+		t.Fatalf("signal endpoint posted to %q, want /custom/logs", gotPath)
 	}
 }
 
-// closedEndpoint returns the base URL of a port nothing listens on.
+func TestEndpointDestination_IsSchemeAndHostOnly(t *testing.T) {
+	if got := EndpointDestination("https://user:pw@collector.example.test:4318/otlp"); got != "https://collector.example.test:4318" {
+		t.Fatalf("EndpointDestination() = %q, want scheme and host only", got)
+	}
+}
+
 func closedEndpoint(t *testing.T) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -160,9 +142,9 @@ func closedEndpoint(t *testing.T) string {
 
 func TestLogExport_AnUnreachableCollectorNeverBlocksLogging(t *testing.T) {
 	reportCore, reports := observer.New(zapcore.DebugLevel)
-	export, logger := newExportLogger(t, LogExportConfig{Endpoint: closedEndpoint(t)}, zap.New(reportCore))
+	export, logger := newExportLogger(t, closedEndpoint(t), zap.New(reportCore))
 
-	const lines = 20000 // well past the batch queue, so records are dropped, not waited on
+	const lines = 20000
 	start := time.Now()
 	for range lines {
 		logger.Info("line_to_nowhere")
@@ -173,10 +155,8 @@ func TestLogExport_AnUnreachableCollectorNeverBlocksLogging(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	_ = export.Shutdown(ctx) // the collector is down; the flush may fail
+	_ = export.Shutdown(ctx)
 
-	// Failed exports reach the process-wide handler, which is now the
-	// export's reporter: however many failures there were, one line a minute.
 	otel.Handle(errors.New("another failure"))
 	if n := reports.FilterMessage("otel_export_failed").Len(); n != 1 {
 		t.Fatalf("export failure reported %d times within a minute, want exactly once", n)
@@ -189,7 +169,7 @@ func TestLogExport_ShutdownGivesUpOnAHungCollector(t *testing.T) {
 	t.Cleanup(hung.Close)
 	t.Cleanup(func() { close(release) })
 
-	export, logger := newExportLogger(t, LogExportConfig{Endpoint: hung.URL}, zap.NewNop())
+	export, logger := newExportLogger(t, hung.URL, zap.NewNop())
 	logger.Info("never_delivered")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -205,7 +185,7 @@ func TestLogExport_ShutdownGivesUpOnAHungCollector(t *testing.T) {
 
 func TestExportErrorReporter_ReportsAtMostOncePerInterval(t *testing.T) {
 	core, logs := observer.New(zapcore.DebugLevel)
-	r := &exportErrorReporter{logger: zap.New(core)}
+	r := &exportErrorReporter{logger: zap.New(core), now: time.Now}
 
 	r.Handle(errors.New("first"))
 	r.Handle(errors.New("second"))

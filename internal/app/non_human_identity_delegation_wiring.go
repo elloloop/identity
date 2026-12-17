@@ -25,7 +25,7 @@ func mountIdentityService(
 	mux *http.ServeMux, deps Deps, authSvc *service.AuthService, handler *identityconnect.IdentityHandler,
 	resourceServers service.ResourceServers,
 ) error {
-	connectOpts, err := buildConnectHandlerOptions(deps.Config)
+	connectOpts, err := buildConnectHandlerOptions(deps.TracerProvider)
 	if err != nil {
 		return fmt.Errorf("otelconnect interceptor: %w", err)
 	}

@@ -130,6 +130,17 @@ var allowedGatewayTokens = map[string]string{
 	"GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED": "never released; ADR-0022's first decision, now console.self_service_projects (ADR-0023)",
 	"GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT":      "never released; ADR-0022's first decision, now console.max_projects_per_account (ADR-0023)",
 
+	// Removed in favor of standard OTEL_* environment variables: older
+	// historical sections in docs/UPGRADE.md still name them.
+	"GATEWAY_OTEL_ENABLED":           "removed; use OTEL_EXPORTER_OTLP_ENDPOINT (docs/UPGRADE.md)",
+	"GATEWAY_OTEL_EXPORTER_ENDPOINT": "removed; use OTEL_EXPORTER_OTLP_ENDPOINT / OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+	"GATEWAY_OTEL_EXPORTER_PROTOCOL": "removed; use OTEL_EXPORTER_OTLP_PROTOCOL / OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
+	"GATEWAY_OTEL_SAMPLE_RATIO":      "removed; use OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG",
+	"GATEWAY_OTEL_DEPLOYMENT_ENV":    "removed; use OTEL_RESOURCE_ATTRIBUTES (docs/UPGRADE.md)",
+	"GATEWAY_OTEL_SERVICE_VERSION":   "removed; use OTEL_RESOURCE_ATTRIBUTES (docs/UPGRADE.md)",
+	"GATEWAY_OTEL_LOGS_ENABLED":      "removed; use OTEL_EXPORTER_OTLP_ENDPOINT / OTEL_EXPORTER_OTLP_LOGS_ENDPOINT (docs/UPGRADE.md)",
+	"GATEWAY_OTEL_LOGS_ENDPOINT":     "removed; use OTEL_EXPORTER_OTLP_LOGS_ENDPOINT (docs/UPGRADE.md)",
+
 	// (2) Test-harness only: read by internal/repo/postgres/*_test.go and the
 	// CI postgres legs, referenced in ops/testing docs (postgres-rls, redesign).
 	"GATEWAY_TEST_POSTGRES_DSN": "test-harness env var (read by *_test.go and CI), not a runtime config key",

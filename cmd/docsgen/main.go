@@ -672,7 +672,7 @@ var categoryRules = []categoryRule{
 	{"GATEWAY_TENANT_MEMBERS_PAGE_URL", "Email & branding"},
 	{"GATEWAY_SIGNUP_EMAIL_", "Email & branding"},
 	{"GATEWAY_RATE_LIMIT_", "Rate limiting"},
-	{"GATEWAY_OTEL_", "OpenTelemetry"},
+	{"GATEWAY_TRACE_", "OpenTelemetry"},
 	{"GATEWAY_SWEEPER_", "Sweeper (GC)"},
 	{"GATEWAY_AUDIT_", "Audit"},
 	{"GATEWAY_WEBHOOKS_", "Webhooks / eventing"},
@@ -741,7 +741,7 @@ func slugify(s string) string {
 // GATEWAY_* tokens themselves are removed) that mark a boot-time validation
 // message as declaring a variable required. Covers both the "requires"/"is
 // required" wording and the "is empty"/"must be set" family so a conditionally
-// required var like GATEWAY_OTEL_EXPORTER_ENDPOINT (boot fails when empty) is
+// required var like GATEWAY_JWT_KMS_KEYS (boot fails when empty) is
 // not a false negative.
 var requirementPhrases = []string{
 	"requir", "is empty", "must be set", "must not be empty",

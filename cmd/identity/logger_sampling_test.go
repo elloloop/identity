@@ -16,7 +16,7 @@ import (
 func TestSampleExceptRefusals_AFloodNeverDropsARefusalLine(t *testing.T) {
 	const initial, thereafter, flood = 3, 1000, 500
 	core, logs := observer.New(zapcore.InfoLevel)
-	logger := zap.New(sampleExceptRefusals(core, initial, thereafter)).With(zap.String("scoped", "yes"))
+	logger := zap.New(sampleExceptImportant(core, initial, thereafter)).With(zap.String("scoped", "yes"))
 
 	for range flood {
 		logger.Info("request")
@@ -24,9 +24,17 @@ func TestSampleExceptRefusals_AFloodNeverDropsARefusalLine(t *testing.T) {
 	}
 	logger.Warn(refusal.MsgRPC, zap.String("reason", string(refusal.RefreshTokenReplay)))
 	logger.Warn(refusal.MsgAuth, zap.String("reason", string(refusal.TokenProjectMismatch)))
+	logger.Warn("refusal", zap.String("reason_code", "missing_bearer"))
+	logger.Error("request_error", zap.String("cause", "boom"))
 
 	if got := logs.FilterMessage("request").Len(); got != initial {
 		t.Fatalf("request lines written = %d, want %d (sampled)", got, initial)
+	}
+	if got := logs.FilterMessage("refusal").Len(); got != 1 {
+		t.Fatalf("refusal lines written = %d, want 1", got)
+	}
+	if got := logs.FilterMessage("request_error").Len(); got != 1 {
+		t.Fatalf("request_error lines written = %d, want 1", got)
 	}
 	if got := logs.FilterMessage(refusal.MsgAuth).Len(); got != flood+1 {
 		t.Fatalf("auth_refused lines written = %d, want all %d", got, flood+1)

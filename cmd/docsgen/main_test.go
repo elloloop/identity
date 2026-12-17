@@ -46,8 +46,8 @@ func TestIsConditionalAntecedent(t *testing.T) {
 		},
 		{
 			"is-empty without when is a genuine requirement, not an antecedent",
-			"observability: GATEWAY_OTEL_ENABLED=true but GATEWAY_OTEL_EXPORTER_ENDPOINT is empty",
-			"GATEWAY_OTEL_EXPORTER_ENDPOINT", false,
+			"config: GATEWAY_JWT_KMS_KEYS is empty",
+			"GATEWAY_JWT_KMS_KEYS", false,
 		},
 		{
 			"when-is-empty antecedent is skipped",
@@ -232,7 +232,7 @@ func TestCategoryFor(t *testing.T) {
 		{"GATEWAY_JWT_SIGNER", "JWT & tokens"},
 		{"GATEWAY_METRICS_PORT", "Server & ports"},
 		{"GATEWAY_SMS_TWILIO_FROM", "Phone / SMS verification"},
-		{"GATEWAY_OTEL_SAMPLE_RATIO", "OpenTelemetry"},
+		{"GATEWAY_TRACE_TRUST_ALL_CALLERS", "OpenTelemetry"},
 		{"GATEWAY_SWEEPER_BATCH_SIZE", "Sweeper (GC)"},
 		{"GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", "HTTP, CORS & cookies"},
 		{"GATEWAY_WAT_UNKNOWN", "Other"},

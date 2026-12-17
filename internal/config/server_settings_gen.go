@@ -1264,68 +1264,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "OpenID Connect provider",
 	},
 	{
-		Name:        "GATEWAY_OTEL_DEPLOYMENT_ENV",
-		Value:       func(c *Config) any { return c.OTelDeploymentEnv },
-		Type:        SettingTypeString,
-		Description: "sets the deployment.environment.name resource attribute.",
-		Category:    "OpenTelemetry",
-	},
-	{
-		Name:        "GATEWAY_OTEL_ENABLED",
-		Value:       func(c *Config) any { return c.OTelEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "turns on OTLP trace export.",
-		Category:    "OpenTelemetry",
-	},
-	{
-		Name:        "GATEWAY_OTEL_EXPORTER_ENDPOINT",
-		Value:       func(c *Config) any { return c.OTelExporterEndpoint },
-		Type:        SettingTypeString,
-		Required:    true,
-		Description: "is the OTLP collector host:port; required when OTelEnabled.",
-		Category:    "OpenTelemetry",
-	},
-	{
-		Name:        "GATEWAY_OTEL_EXPORTER_PROTOCOL",
-		Value:       func(c *Config) any { return c.OTelExporterProtocol },
-		Type:        SettingTypeString,
-		Default:     "grpc",
-		Description: "is the OTLP transport — \"grpc\" or \"http\".",
-		Category:    "OpenTelemetry",
-	},
-	{
-		Name:        "GATEWAY_OTEL_LOGS_ENABLED",
-		Value:       func(c *Config) any { return c.OTelLogsEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "turns on the identity command's OTLP/HTTP log export.",
-		Category:    "OpenTelemetry",
-	},
-	{
-		Name:        "GATEWAY_OTEL_LOGS_ENDPOINT",
-		Value:       func(c *Config) any { return c.OTelLogsEndpoint },
-		Type:        SettingTypeString,
-		Required:    true,
-		Description: "is the OTLP/HTTP collector base URL logs are posted under (at /v1/logs); required when OTelLogsEnabled.",
-		Category:    "OpenTelemetry",
-	},
-	{
-		Name:        "GATEWAY_OTEL_SAMPLE_RATIO",
-		Value:       func(c *Config) any { return c.OTelSampleRatio },
-		Type:        SettingTypeNumber,
-		Default:     "0.1",
-		Description: "is the trace head-sampling ratio in [0.0, 1.0].",
-		Category:    "OpenTelemetry",
-	},
-	{
-		Name:        "GATEWAY_OTEL_SERVICE_VERSION",
-		Value:       func(c *Config) any { return c.OTelServiceVersion },
-		Type:        SettingTypeString,
-		Description: "overrides the build version baked into the binary on emitted traces.",
-		Category:    "OpenTelemetry",
-	},
-	{
 		Name:        "GATEWAY_OUTBOUND_ALLOW_CIDRS",
 		Value:       func(c *Config) any { return c.OutboundAllowCIDRs },
 		Type:        SettingTypeString,
@@ -2252,6 +2190,21 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "TOTP / 2FA",
 	},
 	{
+		Name:        "GATEWAY_TRACE_TRUSTED_CALLERS",
+		Value:       func(c *Config) any { return c.TraceTrustedCallers },
+		Type:        SettingTypeString,
+		Description: "lists comma-separated verified service credential names or IDs allowed to join traces directly; empty by default.",
+		Category:    "OpenTelemetry",
+	},
+	{
+		Name:        "GATEWAY_TRACE_TRUST_ALL_CALLERS",
+		Value:       func(c *Config) any { return c.TraceTrustAllCallers },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "joins incoming valid traceparent headers from every caller when true (intended only for isolated private networks); false by default.",
+		Category:    "OpenTelemetry",
+	},
+	{
 		Name:        "GATEWAY_TRUSTED_PROXIES",
 		Value:       func(c *Config) any { return c.TrustedProxies },
 		Type:        SettingTypeString,
@@ -2482,14 +2435,6 @@ const (
 	EnvOidcProviderEnabled                               = "GATEWAY_OIDC_PROVIDER_ENABLED"
 	EnvOidcProviderPerIp                                 = "GATEWAY_OIDC_PROVIDER_PER_IP"
 	EnvOidcProviderTokenPerIp                            = "GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP"
-	EnvOtelDeploymentEnv                                 = "GATEWAY_OTEL_DEPLOYMENT_ENV"
-	EnvOtelEnabled                                       = "GATEWAY_OTEL_ENABLED"
-	EnvOtelExporterEndpoint                              = "GATEWAY_OTEL_EXPORTER_ENDPOINT"
-	EnvOtelExporterProtocol                              = "GATEWAY_OTEL_EXPORTER_PROTOCOL"
-	EnvOtelLogsEnabled                                   = "GATEWAY_OTEL_LOGS_ENABLED"
-	EnvOtelLogsEndpoint                                  = "GATEWAY_OTEL_LOGS_ENDPOINT"
-	EnvOtelSampleRatio                                   = "GATEWAY_OTEL_SAMPLE_RATIO"
-	EnvOtelServiceVersion                                = "GATEWAY_OTEL_SERVICE_VERSION"
 	EnvOutboundAllowCidrs                                = "GATEWAY_OUTBOUND_ALLOW_CIDRS"
 	EnvOutboundNat64Prefixes                             = "GATEWAY_OUTBOUND_NAT64_PREFIXES"
 	EnvPasskeyChallengeExpirySeconds                     = "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS"
@@ -2608,6 +2553,8 @@ const (
 	EnvTotpEncryptionKey                                 = "GATEWAY_TOTP_ENCRYPTION_KEY"
 	EnvTotpIssuer                                        = "GATEWAY_TOTP_ISSUER"
 	EnvTotpRecoveryPepper                                = "GATEWAY_TOTP_RECOVERY_PEPPER"
+	EnvTraceTrustedCallers                               = "GATEWAY_TRACE_TRUSTED_CALLERS"
+	EnvTraceTrustAllCallers                              = "GATEWAY_TRACE_TRUST_ALL_CALLERS"
 	EnvTrustedProxies                                    = "GATEWAY_TRUSTED_PROXIES"
 	EnvWebhooksBackoffBaseSeconds                        = "GATEWAY_WEBHOOKS_BACKOFF_BASE_SECONDS"
 	EnvWebhooksBackoffMaxSeconds                         = "GATEWAY_WEBHOOKS_BACKOFF_MAX_SECONDS"
