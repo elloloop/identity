@@ -28,11 +28,17 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: go test -count=20 -race ./...
+      - name: go test -count=20 -race (runtime + storage packages)
         run: |
+          mapfile -t pkgs < <(
+            go list ./... | grep -vxF \
+              -e github.com/elloloop/identity/tests/arch \
+              -e github.com/elloloop/identity/tests/docs \
+              -e github.com/elloloop/identity/tests/policy
+          )
           GO_TEST_REPORT_DIR=nightly-reports \
             bash scripts/go-test-json.sh "Nightly race flake loop" -- \
-              -count=20 -race -shuffle=on -timeout=7200s ./...
+              -count=20 -race -shuffle=on -timeout=7200s "${pkgs[@]}"
 
       - name: Upload nightly report
         if: always()
@@ -103,6 +109,41 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  e2e_race:
+    name: E2E race stress
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go test -tags=e2e -race (postgres)
+        run: |
+          GO_TEST_REPORT_DIR=nightly-reports \
+            bash scripts/go-test-json.sh "Nightly E2E race (postgres)" -- \
+              -tags=e2e -race -count=3 -shuffle=on -timeout=1800s ./tests/e2e/...
+
+      - name: go test -tags=e2e -race (sqlite)
+        env:
+          GATEWAY_E2E_BACKEND: sqlite
+        run: |
+          GO_TEST_REPORT_DIR=nightly-reports \
+            bash scripts/go-test-json.sh "Nightly E2E race (sqlite)" -- \
+              -tags=e2e -race -count=3 -shuffle=on -timeout=1800s ./tests/e2e/...
+
+      - name: Upload nightly report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nightly-reports-e2e-race
+          path: nightly-reports
+          if-no-files-found: ignore
+          retention-days: 30
+
   fuzz:
     name: Fuzz targets
     runs-on: ubuntu-24.04
@@ -132,8 +173,8 @@ jobs:
   report:
     name: Report nightly failure
     runs-on: ubuntu-24.04
-    needs: [race_flake_loop, realpostgres_integration, fuzz]
-    if: ${{ always() && (needs.race_flake_loop.result == 'failure' || needs.realpostgres_integration.result == 'failure' || needs.fuzz.result == 'failure') }}
+    needs: [race_flake_loop, realpostgres_integration, e2e_race, fuzz]
+    if: ${{ always() && (needs.race_flake_loop.result == 'failure' || needs.realpostgres_integration.result == 'failure' || needs.e2e_race.result == 'failure' || needs.fuzz.result == 'failure') }}
     permissions:
       actions: read
       contents: read
