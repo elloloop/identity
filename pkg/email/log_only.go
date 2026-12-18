@@ -3,6 +3,8 @@ package email
 import (
 	"context"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -27,7 +29,7 @@ func (l *logOnlyTransport) Send(ctx context.Context, m Message) error {
 	if err := m.Validate(); err != nil {
 		return err
 	}
-	l.logger.With(logFieldsFrom(ctx)...).Warn(
+	observability.LoggerFor(ctx, l.logger).With(logFieldsFrom(ctx)...).Warn(
 		"email_disabled_no_transport",
 		zap.String("to", Redact(m.To)),
 		zap.String("subject", m.Subject),

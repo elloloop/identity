@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -158,7 +160,7 @@ func (w *Worker) Run(ctx context.Context) error {
 			return ctx.Err()
 		case <-t.C:
 			if err := w.ProcessOnce(ctx); err != nil {
-				w.logger.Warn("events_worker_tick_error", zap.Error(err))
+				observability.LoggerFor(ctx, w.logger).Warn("events_worker_tick_error", zap.Error(err))
 			}
 		}
 	}
@@ -192,15 +194,15 @@ func (w *Worker) attempt(ctx context.Context, d *Delivery) {
 	}
 	if err == nil {
 		if mErr := w.store.MarkDelivered(ctx, d.ID, w.now()); mErr != nil {
-			w.logger.Warn("events_mark_delivered_error", zap.String("delivery_id", d.ID), zap.Error(mErr))
+			observability.LoggerFor(ctx, w.logger).Warn("events_mark_delivered_error", zap.String("delivery_id", d.ID), zap.Error(mErr))
 		}
 		return
 	}
 	if attempt >= w.policy.MaxAttempts {
 		if mErr := w.store.MarkFailed(ctx, d.ID, attempt, err.Error()); mErr != nil {
-			w.logger.Warn("events_mark_failed_error", zap.String("delivery_id", d.ID), zap.Error(mErr))
+			observability.LoggerFor(ctx, w.logger).Warn("events_mark_failed_error", zap.String("delivery_id", d.ID), zap.Error(mErr))
 		}
-		w.logger.Error(
+		observability.LoggerFor(ctx, w.logger).Error(
 			"events_delivery_abandoned",
 			zap.String("delivery_id", d.ID),
 			zap.String("event_id", d.EventID),
@@ -219,7 +221,7 @@ func (w *Worker) attempt(ctx context.Context, d *Delivery) {
 	}
 	next := w.now().Add(w.policy.backoff(attempt))
 	if rErr := w.store.Reschedule(ctx, d.ID, attempt, err.Error(), next); rErr != nil {
-		w.logger.Warn("events_reschedule_error", zap.String("delivery_id", d.ID), zap.Error(rErr))
+		observability.LoggerFor(ctx, w.logger).Warn("events_reschedule_error", zap.String("delivery_id", d.ID), zap.Error(rErr))
 	}
 }
 
@@ -227,9 +229,9 @@ func (w *Worker) attempt(ctx context.Context, d *Delivery) {
 // Nothing was attempted, so it is neither retried nor reported as abandoned.
 func (w *Worker) drop(ctx context.Context, d *Delivery) {
 	if err := w.store.MarkFailed(ctx, d.ID, d.Attempts, errSubscriptionDeleted.Error()); err != nil {
-		w.logger.Warn("events_mark_failed_error", zap.String("delivery_id", d.ID), zap.Error(err))
+		observability.LoggerFor(ctx, w.logger).Warn("events_mark_failed_error", zap.String("delivery_id", d.ID), zap.Error(err))
 	}
-	w.logger.Info("events_delivery_dropped",
+	observability.LoggerFor(ctx, w.logger).Info("events_delivery_dropped",
 		zap.String("delivery_id", d.ID),
 		zap.String("project_id", d.ProjectID),
 		zap.String("subscription_id", d.SubscriptionID))

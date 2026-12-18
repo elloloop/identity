@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -73,7 +75,7 @@ func refuseManagedProvider(ctx context.Context, logger *zap.Logger, projectID st
 func (s *AuthService) managedAccountWaiting(ctx context.Context, address string) bool {
 	u, err := s.repo(ctx).FindUserByEmail(ctx, address)
 	if err != nil {
-		s.logger.Warn("managed_account_lookup_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("managed_account_lookup_failed", zap.Error(err))
 		return false
 	}
 	if u == nil || u.ManagedByTenantID == "" || u.Status != StatusInvited {

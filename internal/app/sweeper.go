@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
@@ -227,7 +229,7 @@ func (s *sweeper) runOnce(ctx context.Context) {
 	s.sweepAnonymousRetention(ctx, now)
 	if s.nonHumanIdentitySweep != nil {
 		if err := s.nonHumanIdentitySweep(ctx); err != nil {
-			s.logger.Warn("non_human_identity_sweep_failed", zap.Error(err))
+			observability.LoggerFor(ctx, s.logger).Warn("non_human_identity_sweep_failed", zap.Error(err))
 		}
 	}
 }
@@ -253,7 +255,7 @@ func (s *sweeper) sweepAnonymousRetention(ctx context.Context, now time.Time) {
 	projects, err := s.anonymousProjects(ctx)
 	if err != nil {
 		sweeperErrors.WithLabelValues(anonymousRetentionLabel).Inc()
-		s.logger.Warn("sweeper_anonymous_retention_projects_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("sweeper_anonymous_retention_projects_failed", zap.Error(err))
 	}
 	for _, project := range projects {
 		s.sweepAnonymousRetentionOf(ctx, now, project)
@@ -268,7 +270,7 @@ func (s *sweeper) sweepAnonymousRetentionOf(ctx context.Context, now time.Time, 
 			return
 		}
 		sweeperErrors.WithLabelValues(anonymousRetentionLabel).Inc()
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"sweeper_anonymous_retention_failed",
 			zap.String("project_id", project.id),
 			zap.Int64("cutoff_ms", cutoffMs),
@@ -307,7 +309,7 @@ func (s *sweeper) sweepDeviceRetention(ctx context.Context, now time.Time) {
 			return
 		}
 		sweeperErrors.WithLabelValues(deviceRetentionLabel).Inc()
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"sweeper_device_retention_failed",
 			zap.Int64("cutoff_ms", cutoffMs),
 			zap.Int("retention_days", s.deviceRetentionDays),
@@ -330,7 +332,7 @@ func (s *sweeper) sweepAuditRetention(ctx context.Context, now time.Time) {
 	cutoffMs := now.Add(-time.Duration(s.auditRetentionDays) * auditRetentionDay).UnixMilli()
 	if _, err := s.repo.DeleteAuditEventsBefore(ctx, cutoffMs); err != nil {
 		sweeperErrors.WithLabelValues(auditRetentionLabel).Inc()
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"sweeper_audit_retention_failed",
 			zap.Int64("cutoff_ms", cutoffMs),
 			zap.Int("retention_days", s.auditRetentionDays),
@@ -352,7 +354,7 @@ func (s *sweeper) purgeExpiredAccountDeletions(ctx context.Context, cutoffMs int
 	}
 	if _, err := s.purger.PurgeExpiredPendingDeletions(ctx, cutoffMs, s.batch); err != nil {
 		sweeperErrors.WithLabelValues(accountDeletionLabel).Inc()
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"sweeper_account_deletion_failed",
 			zap.Int64("cutoff_ms", cutoffMs),
 			zap.Int("batch", s.batch),
@@ -399,7 +401,7 @@ func (s *sweeper) sweepType(ctx context.Context, t nodeTypeSweeper, beforeMs int
 			return
 		}
 		sweeperErrors.WithLabelValues(t.name).Inc()
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"sweeper_delete_failed",
 			zap.String("node_type", t.name),
 			zap.Int64("before_ms", beforeMs),
@@ -409,7 +411,7 @@ func (s *sweeper) sweepType(ctx context.Context, t nodeTypeSweeper, beforeMs int
 		return
 	}
 	sweeperRuns.WithLabelValues(t.name).Inc()
-	s.logger.Debug(
+	observability.LoggerFor(ctx, s.logger).Debug(
 		"sweeper_ran",
 		zap.String("node_type", t.name),
 		zap.Int64("before_ms", beforeMs),

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/middleware"
@@ -148,7 +150,7 @@ func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: projectID})
 	reason, err := h.bearerRefusal(ctx, projectID, r.Header.Get("Authorization"))
 	if err != nil {
-		h.logger.Error("scim_token_unavailable", zap.String("project_id", projectID), zap.Error(err))
+		observability.LoggerFor(r.Context(), h.logger).Error("scim_token_unavailable", zap.String("project_id", projectID), zap.Error(err))
 		http.Error(w, "project token unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -158,7 +160,7 @@ func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	accounts, active, err := h.projectAccounts(ctx, projectID)
 	if err != nil {
-		h.logger.Error("scim_project_policy_unavailable", zap.String("project_id", projectID), zap.Error(err))
+		observability.LoggerFor(r.Context(), h.logger).Error("scim_project_policy_unavailable", zap.String("project_id", projectID), zap.Error(err))
 		http.Error(w, "project policy unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -299,7 +301,7 @@ func (h *scimHandler) bearerRefusal(ctx context.Context, projectID, authorizatio
 // request's own path, which is the caller's to write.
 func (h *scimHandler) refuse(ctx context.Context, w http.ResponseWriter, r *http.Request, projectID, base, reason string) {
 	clientIP := r.Header.Get(middleware.ClientIPHeader)
-	h.logger.Warn("scim_auth_failed",
+	observability.LoggerFor(ctx, h.logger).Warn("scim_auth_failed",
 		zap.String("project_id", projectID),
 		zap.String("reason", reason),
 		zap.String("base_path", base),

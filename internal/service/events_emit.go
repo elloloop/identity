@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/events"
@@ -78,7 +80,7 @@ func EmitUserEvent(
 		User:      toEventUser(u),
 	}
 	if err := pub.Emit(ctx, e); err != nil && logger != nil {
-		logger.Warn(
+		observability.LoggerFor(ctx, logger).Warn(
 			"user_lifecycle_event_emit_failed",
 			zap.String("event_type", string(t)),
 			zap.String("user_id", e.User.ID),

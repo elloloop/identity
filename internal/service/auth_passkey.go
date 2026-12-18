@@ -7,6 +7,8 @@ import (
 	"math"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/origin"
@@ -92,7 +94,7 @@ func (s *AuthService) BeginPasskeyRegistration(ctx context.Context, userID strin
 		return "", "", fmt.Errorf("storing challenge: %w", err)
 	}
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"passkey_registration_begin",
 		zap.String("user_id", userID),
 		zap.String("challenge_id", nodeID),
@@ -206,7 +208,7 @@ func (s *AuthService) CompletePasskeyRegistration(ctx context.Context, userID st
 	}
 	result, err := relyingParty.CompleteRegistration(credentialJSON, challenge.Challenge)
 	if err != nil {
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"passkey_registration_verify_failed",
 			zap.String("user_id", userID), zap.Error(err),
 		)
@@ -249,7 +251,7 @@ func (s *AuthService) CompletePasskeyRegistration(ctx context.Context, userID st
 		}
 	}
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"passkey_registered",
 		zap.String("user_id", userID),
 		zap.String("credential_id", result.CredentialID),
@@ -359,7 +361,7 @@ func (s *AuthService) BeginPasskeyLogin(ctx context.Context, email string) (stri
 		return "", "", fmt.Errorf("storing challenge: %w", err)
 	}
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"passkey_login_begin",
 		zap.String("challenge_id", nodeID),
 		zap.Int("allowed_credentials", len(allowedIDs)),
@@ -432,7 +434,7 @@ func (s *AuthService) CompletePasskeyLogin(ctx context.Context, challengeID, cre
 		cred.BackupState,
 	)
 	if err != nil {
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"passkey_login_verify_failed",
 			zap.String("user_id", cred.UserID),
 			zap.String("credential_id", credID),
@@ -492,7 +494,7 @@ func (s *AuthService) CompletePasskeyLogin(ctx context.Context, challengeID, cre
 		return nil, err
 	}
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"passkey_login_success",
 		zap.String("user_id", user.ID),
 		zap.String("credential_id", credID),

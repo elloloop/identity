@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"runtime/debug"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -22,7 +24,7 @@ func RecoverMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if rec := recover(); rec != nil {
-					logger.Error(
+					observability.LoggerFor(r.Context(), logger).Error(
 						"http_handler_panic",
 						zap.Any("panic", rec),
 						zap.String("method", r.Method),

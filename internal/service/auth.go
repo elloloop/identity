@@ -26,6 +26,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
@@ -1916,7 +1918,7 @@ func (s *AuthService) WithLoginGovernance(g *LoginGovernance) *AuthService {
 // WithProjectOAuthSecrets wires the per-project OAuth secret-decryption key and
 // the Exchanger observability wrapper into the OAuth resolver, and returns the
 // service for chaining. app.New calls it once at construction with the decoded
-// GATEWAY_PROJECT_SECRETS_KEY and observability.WrapOAuthExchanger. Without it,
+// GATEWAY_PROJECT_SECRETS_KEY and app.wrapOAuthExchanger. Without it,
 // a project that stores encrypted provider secrets cannot be built (only the
 // default project's env providers work).
 func (s *AuthService) WithProjectOAuthSecrets(secretsKey []byte, wrap func(provider string, e oauth.Exchanger) oauth.Exchanger) *AuthService {
@@ -2128,14 +2130,14 @@ func (s *AuthService) dispatchEmailSendOr(ctx context.Context, op string, send, 
 	run := func() {
 		defer func() {
 			if r := recover(); r != nil {
-				s.logger.Error("email_send_panic", zap.String("op", op), zap.Any("panic", r))
+				observability.LoggerFor(ctx, s.logger).Error("email_send_panic", zap.String("op", op), zap.Any("panic", r))
 			}
 		}()
 		sendCtx, cancel := context.WithTimeout(detached, asyncEmailSendTimeout)
 		defer cancel()
 		if err := requireProjectEmailDelivery(sendCtx, s.cfg, s.cfg.DefaultProjectID, s.activeProjects); err != nil {
 			if !errors.Is(err, ErrEmailDeliveryDisabled) {
-				s.logger.Warn("email_dispatch_refused", zap.String("op", op), zap.Error(err))
+				observability.LoggerFor(ctx, s.logger).Warn("email_dispatch_refused", zap.String("op", op), zap.Error(err))
 			}
 			if dropped != nil {
 				dropped(sendCtx)
@@ -2157,7 +2159,7 @@ func (s *AuthService) dispatchEmailSendOr(ctx context.Context, op string, send, 
 	default:
 		s.emailSendsDropped.WithLabelValues(op).Inc()
 		if n := s.emailDropReports.add(op, s.nowMs()); n > 0 {
-			s.logger.Warn("email_send_dropped_at_capacity",
+			observability.LoggerFor(ctx, s.logger).Warn("email_send_dropped_at_capacity",
 				zap.String("op", op), zap.Int("dropped", n), zap.Int("in_flight", maxInFlightEmailSends))
 		}
 		if dropped != nil {
@@ -2302,7 +2304,7 @@ func (s *AuthService) maybeAutoFormTenant(ctx context.Context, user *User) {
 		return
 	}
 	if _, err := s.autoFormer.EnsureTenantForDomain(ctx, projectID, domain, user.ID); err != nil {
-		s.logger.Warn("tenant_autoform_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("tenant_autoform_failed",
 			zap.String("project_id", projectID),
 			zap.String("user_id", user.ID),
 			zap.Error(err))
@@ -2480,7 +2482,7 @@ func (s *AuthService) enforceVerifiedEmail(ctx context.Context, user *User, ipAd
 		recipient := *user
 		s.dispatchEmailSend(ctx, "email_verification", func(ctx context.Context) {
 			if err := s.mailEmailVerification(ctx, &recipient, emailLink{}); err != nil {
-				s.logger.Warn("login_verification_resend_failed",
+				observability.LoggerFor(ctx, s.logger).Warn("login_verification_resend_failed",
 					zap.String("user_id", user.ID), zap.Error(err))
 			}
 		})
@@ -2639,7 +2641,7 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 	})
 	if recoveryEmailID != "" && errors.Is(err, ErrNotFound) {
 		s.revokeSessionIfModeSession(ctx, sid, user.ID, "recovery_email_removed")
-		s.logger.Info("recovery_session_refused_address_removed",
+		observability.LoggerFor(ctx, s.logger).Info("recovery_session_refused_address_removed",
 			zap.String("user_id", user.ID), zap.String("recovery_email_id", recoveryEmailID))
 		return "", "", errRecoveryEmailGone
 	}
@@ -2658,7 +2660,7 @@ func (s *AuthService) issueTokensWithSessionStart(ctx context.Context, user *Use
 func (s *AuthService) recordFailedLogin(ctx context.Context, user *User) (newCount int32, lockedNow bool, err error) {
 	newCount, err = s.repo(ctx).IncrementFailedLoginCount(ctx, user.ID)
 	if err != nil {
-		s.logger.Warn("failed_login_increment_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("failed_login_increment_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 		return 0, false, err
 	}
@@ -2667,11 +2669,11 @@ func (s *AuthService) recordFailedLogin(ctx context.Context, user *User) (newCou
 		policy := s.authPolicy(ctx)
 		lockedUntil := now + policy.LoginLockout().Milliseconds()
 		if lockErr := s.repo(ctx).SetUserLockedUntil(ctx, user.ID, lockedUntil); lockErr != nil {
-			s.logger.Warn("set_locked_until_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("set_locked_until_failed",
 				zap.String("user_id", user.ID), zap.Error(lockErr))
 			return newCount, false, lockErr
 		}
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"account_locked",
 			zap.String("user_id", user.ID),
 			zap.Int("lockout_seconds", int(policy.LoginLockout().Seconds())),
@@ -2690,7 +2692,7 @@ func (s *AuthService) resetFailedLogin(ctx context.Context, user *User) {
 		return
 	}
 	if err := s.repo(ctx).ResetFailedLoginCount(ctx, user.ID); err != nil {
-		s.logger.Warn("failed_login_reset_failed", zap.String("user_id", user.ID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("failed_login_reset_failed", zap.String("user_id", user.ID), zap.Error(err))
 	}
 }
 
@@ -2707,7 +2709,7 @@ func (s *AuthService) revokeUserSessionsIfModeSession(ctx context.Context, userI
 		return
 	}
 	if err := s.repo(ctx).RevokeSessionsForUser(ctx, userID, s.nowMs()); err != nil {
-		s.logger.Warn("session_revoke_for_user_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("session_revoke_for_user_failed",
 			zap.String("user_id", userID), zap.String("reason", reason), zap.Error(err))
 	}
 }
@@ -2735,7 +2737,7 @@ func (s *AuthService) revokeSessionIfModeSession(ctx context.Context, sid, userI
 		return
 	}
 	if err := s.repo(ctx).RevokeSession(ctx, sid, s.nowMs()); err != nil {
-		s.logger.Warn("session_revoke_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("session_revoke_failed",
 			zap.String("user_id", userID), zap.String("reason", reason), zap.Error(err))
 	}
 }
@@ -2746,7 +2748,7 @@ func (s *AuthService) updateLastLogin(ctx context.Context, userID string) {
 	if err := s.repo(ctx).UpdateUser(ctx, userID, map[string]any{
 		"last_login_at": now, "updated_at": now,
 	}); err != nil {
-		s.logger.Warn("last_login_update_failed", zap.String("user_id", userID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("last_login_update_failed", zap.String("user_id", userID), zap.Error(err))
 	}
 }
 
@@ -2783,7 +2785,7 @@ func (s *AuthService) consumeLoginChallenge(ctx context.Context, challengeID str
 	}
 	// Single-use: delete before returning success.
 	if err := s.repo(ctx).DeleteLoginChallenge(ctx, record.NodeID); err != nil {
-		s.logger.Warn("login_challenge_delete_failed", zap.String("challenge_id", challengeID))
+		observability.LoggerFor(ctx, s.logger).Warn("login_challenge_delete_failed", zap.String("challenge_id", challengeID))
 	}
 	return record, nil
 }
@@ -2970,7 +2972,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, rawRefreshToken, tenantI
 		// user will be forced to re-authenticate.
 		userID := record.UserID
 		if delErr := s.repo(ctx).DeleteRefreshTokensForUser(ctx, userID); delErr != nil {
-			s.logger.Warn("refresh_token_replay_revoke_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("refresh_token_replay_revoke_failed",
 				zap.String("user_id", userID), zap.Error(delErr))
 		}
 		// In mode=session the existing replay-detection path also

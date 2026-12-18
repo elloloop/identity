@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 
@@ -92,7 +94,7 @@ func (s *ProfileService) ChangePassword(ctx context.Context, userID string, sign
 	// the RPC after a successful password change.
 	revoked, err := s.revokeAllUserSessions(ctx, userID)
 	if err != nil {
-		s.logger.Warn("change_password_session_revoke_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("change_password_session_revoke_failed",
 			zap.String("user_id", userID), zap.Error(err))
 	}
 

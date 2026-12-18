@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -136,7 +138,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 	if key != "" && pr.resolver != nil {
 		rp, err := pr.resolver.ResolveByCredential(ctx, key)
 		if err != nil {
-			pr.logger.Error("project_resolve_by_key_failed", zap.Error(err))
+			observability.LoggerFor(r.Context(), pr.logger).Error("project_resolve_by_key_failed", zap.Error(err))
 			writeConnectError(w, http.StatusServiceUnavailable, "unavailable", "project resolution failed")
 			return nil, false
 		}
@@ -155,7 +157,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 		if host := requestHost(r); host != "" {
 			rp, err := pr.resolver.ResolveByHostname(ctx, host)
 			if err != nil {
-				pr.logger.Error("project_resolve_by_host_failed", zap.Error(err))
+				observability.LoggerFor(r.Context(), pr.logger).Error("project_resolve_by_host_failed", zap.Error(err))
 				writeConnectError(w, http.StatusServiceUnavailable, "unavailable", "project resolution failed")
 				return nil, false
 			}

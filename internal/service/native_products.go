@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -239,7 +241,7 @@ func (i *NativeProductImport) Run(ctx context.Context) (int, error) {
 		case errors.Is(err, ErrNativeProductIsProjectID), errors.Is(err, ErrAlreadyExists):
 			conflicts = append(conflicts, fmt.Errorf("selector %q (mapped to project %q): %w", raw, projectID, err))
 		case errors.Is(err, ErrInvalidArgument), errors.Is(err, ErrNotFound):
-			i.logger.Warn("native_product_import_skipped",
+			observability.LoggerFor(ctx, i.logger).Warn("native_product_import_skipped",
 				zap.String("product", raw), zap.String("project_id", projectID), zap.Error(err))
 		default:
 			return claimed, fmt.Errorf("native product import: product %q: %w", raw, err)

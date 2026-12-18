@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/passwords"
@@ -26,11 +28,11 @@ func (s *AuthService) enforceSessionTimeout(ctx context.Context, email string, n
 	}
 	switch breachedSessionTimeout(policy, nowMs, sessionStartedAtMs, lastUsedAtMs) {
 	case absoluteTimeoutBreached:
-		s.logger.Info("session_absolute_timeout_exceeded",
+		observability.LoggerFor(ctx, s.logger).Info("session_absolute_timeout_exceeded",
 			zap.String("email_domain", emailDomain(email)))
 		return fmt.Errorf("%w: session exceeded its maximum lifetime", ErrSessionExpired)
 	case idleTimeoutBreached:
-		s.logger.Info("session_idle_timeout_exceeded",
+		observability.LoggerFor(ctx, s.logger).Info("session_idle_timeout_exceeded",
 			zap.String("email_domain", emailDomain(email)))
 		return fmt.Errorf("%w: session timed out due to inactivity", ErrSessionExpired)
 	default:
@@ -119,10 +121,10 @@ func (s *AuthService) logPhoneRuleRefusal(ctx context.Context, projectID, tenant
 	fields := []zap.Field{zap.String("project_id", projectID), zap.String("tenant_id", tenantID)}
 	reason := s.phoneUnverifiableReason(s.phoneConfig(ctx))
 	if reason == "" {
-		s.logger.Info("tenant_selection_refused_phone_required", fields...)
+		observability.LoggerFor(ctx, s.logger).Info("tenant_selection_refused_phone_required", fields...)
 		return
 	}
-	s.logger.Warn("tenant_selection_refused_phone_required", append(fields, zap.String("phone_unverifiable", reason))...)
+	observability.LoggerFor(ctx, s.logger).Warn("tenant_selection_refused_phone_required", append(fields, zap.String("phone_unverifiable", reason))...)
 }
 
 // restrictsSignIn reports whether a policy limits how its users sign in, as
@@ -251,7 +253,7 @@ func (s *AuthService) enforceLoginPolicy(ctx context.Context, email, method stri
 	// business letting any local method through, even one the allow-list
 	// happens to name.
 	if eff.SSORequired && method != LoginMethodSSO {
-		s.logger.Info("login_method_blocked_sso_required",
+		observability.LoggerFor(ctx, s.logger).Info("login_method_blocked_sso_required",
 			zap.String("project_id", projectID),
 			zap.String("tenant_id", tenantID),
 			zap.String("method", method))
@@ -262,7 +264,7 @@ func (s *AuthService) enforceLoginPolicy(ctx context.Context, email, method stri
 	// allow-list must never lock a user out of their own login.
 	if strings.TrimSpace(eff.AllowedMethods) != "" &&
 		!allowedMethodsContains(eff.AllowedMethods, method) {
-		s.logger.Info("login_method_denied_by_policy",
+		observability.LoggerFor(ctx, s.logger).Info("login_method_denied_by_policy",
 			zap.String("project_id", projectID),
 			zap.String("tenant_id", tenantID),
 			zap.String("method", method))
@@ -273,7 +275,7 @@ func (s *AuthService) enforceLoginPolicy(ctx context.Context, email, method stri
 	// oauth) must be followed by a second factor; a method that is already
 	// strong (passkey/sso) satisfies the requirement on its own.
 	if eff.Require2FA && !isSecondFactorSatisfyingMethod(method) {
-		s.logger.Info("login_requires_second_factor_by_policy",
+		observability.LoggerFor(ctx, s.logger).Info("login_requires_second_factor_by_policy",
 			zap.String("project_id", projectID),
 			zap.String("tenant_id", tenantID),
 			zap.String("method", method))
@@ -315,7 +317,7 @@ func (g *LoginGovernance) resolvePolicy(ctx context.Context, projectID string, l
 	// costs one index probe however many claims the name has.
 	domain, err := g.Domains.GetVerifiedDomain(ctx, projectID, domainName)
 	if err != nil {
-		logger.Warn("login_policy_domain_lookup_failed",
+		observability.LoggerFor(ctx, logger).Warn("login_policy_domain_lookup_failed",
 			zap.String("project_id", projectID), zap.Error(err))
 		return nil, nil, err
 	}
@@ -325,7 +327,7 @@ func (g *LoginGovernance) resolvePolicy(ctx context.Context, projectID string, l
 
 	tenant, err := g.Tenants.GetTenant(ctx, projectID, domain.TenantID)
 	if err != nil {
-		logger.Warn("login_policy_tenant_lookup_failed",
+		observability.LoggerFor(ctx, logger).Warn("login_policy_tenant_lookup_failed",
 			zap.String("project_id", projectID), zap.String("tenant_id", domain.TenantID), zap.Error(err))
 		return nil, nil, err
 	}
@@ -335,7 +337,7 @@ func (g *LoginGovernance) resolvePolicy(ctx context.Context, projectID string, l
 
 	policy, err := g.Policies.GetLoginPolicy(ctx, projectID, tenant.ID)
 	if err != nil {
-		logger.Warn("login_policy_lookup_failed",
+		observability.LoggerFor(ctx, logger).Warn("login_policy_lookup_failed",
 			zap.String("project_id", projectID), zap.String("tenant_id", tenant.ID), zap.Error(err))
 		return nil, nil, err
 	}
@@ -488,7 +490,7 @@ func (s *AuthService) ensureSecondFactorEnrolled(ctx context.Context, user *User
 		return err
 	}
 	if cred == nil || !cred.Verified {
-		s.logger.Info("login_policy_2fa_required_no_factor_enrolled",
+		observability.LoggerFor(ctx, s.logger).Info("login_policy_2fa_required_no_factor_enrolled",
 			zap.String("user_id", user.ID))
 		return fmt.Errorf("%w: your organization requires two-factor authentication; enroll a second factor", ErrTotpRequired)
 	}

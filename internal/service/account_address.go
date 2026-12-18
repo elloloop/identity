@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 	"golang.org/x/net/idna"
 
@@ -232,16 +234,16 @@ func ensureAccountAddress(ctx context.Context, repo Repository, logger *zap.Logg
 		if err == nil {
 			u.AccountAddress = held
 			if held == candidate+"@"+scope.Accounts.Domain {
-				logger.Info("account_address_assigned", zap.String("project_id", scope.ProjectID), zap.String("user_id", u.ID))
+				observability.LoggerFor(ctx, logger).Info("account_address_assigned", zap.String("project_id", scope.ProjectID), zap.String("user_id", u.ID))
 			}
 			return
 		}
 		if !errors.Is(err, ErrAlreadyExists) {
-			logger.Warn("account_address_assign_failed", zap.String("project_id", scope.ProjectID), zap.String("user_id", u.ID), zap.Error(err))
+			observability.LoggerFor(ctx, logger).Warn("account_address_assign_failed", zap.String("project_id", scope.ProjectID), zap.String("user_id", u.ID), zap.Error(err))
 			return
 		}
 	}
-	logger.Warn("account_address_exhausted", zap.String("project_id", scope.ProjectID), zap.String("user_id", u.ID))
+	observability.LoggerFor(ctx, logger).Warn("account_address_exhausted", zap.String("project_id", scope.ProjectID), zap.String("user_id", u.ID))
 }
 
 // addressableLocalPart returns the local part u's address would take in
@@ -355,7 +357,7 @@ func reissueAccountAddress(ctx context.Context, repo Repository, logger *zap.Log
 		return
 	}
 	if err := repo.UpdateUser(ctx, u.ID, map[string]any{"account_address": ""}); err != nil {
-		logger.Warn("account_address_release_failed", zap.String("user_id", u.ID), zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("account_address_release_failed", zap.String("user_id", u.ID), zap.Error(err))
 		return
 	}
 	u.AccountAddress = ""

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -60,7 +62,7 @@ func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID st
 		zap.String("user_id", targetUserID), zap.String("caller_id", callerID),
 	}
 	refuse := func(reason string, err error) (*TenantMembership, error) {
-		s.logger.Info("tenant_member_role_change_refused", append(fields, zap.String("reason", reason), zap.Error(err))...)
+		observability.LoggerFor(ctx, s.logger).Info("tenant_member_role_change_refused", append(fields, zap.String("reason", reason), zap.Error(err))...)
 		return nil, err
 	}
 	if err != nil {
@@ -132,10 +134,10 @@ func (s *MembershipService) SetTenantMemberRole(ctx context.Context, callerID st
 	case err != nil:
 		return refuse("store_error", err)
 	case from == m.Role:
-		s.logger.Info("tenant_member_role_unchanged", append(fields, zap.String("status", m.Status))...)
+		observability.LoggerFor(ctx, s.logger).Info("tenant_member_role_unchanged", append(fields, zap.String("status", m.Status))...)
 		return m, nil
 	}
-	s.logger.Info("tenant_member_role_changed", append(fields, zap.String("from_role", from), zap.String("status", m.Status))...)
+	observability.LoggerFor(ctx, s.logger).Info("tenant_member_role_changed", append(fields, zap.String("from_role", from), zap.String("status", m.Status))...)
 	if s.audit != nil {
 		details := memberChangeDetails(m)
 		details["previous_role"] = from

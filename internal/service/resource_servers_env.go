@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -126,7 +128,7 @@ func (im ResourceServerImport) Run(ctx context.Context, cfg *config.Config) (int
 	}
 	if done {
 		if strings.TrimSpace(cfg.NonHumanIdentityDelegationResourceCredentialsJSON) != "" {
-			im.Logger.Warn("resource_servers_environment_ignored",
+			observability.LoggerFor(ctx, im.Logger).Warn("resource_servers_environment_ignored",
 				zap.String("setting", config.EnvNonHumanIdentityDelegationResourceCredentialsJson),
 				zap.String("hint", "the resource servers were imported into their projects at an earlier boot and are managed with the resource server RPCs; this value is not read, so remove it"))
 		}
@@ -190,7 +192,7 @@ func (im ResourceServerImport) auditImport(ctx context.Context, recs []*Resource
 		byProject[rec.ProjectID] = append(byProject[rec.ProjectID], rec.ID)
 	}
 	for _, projectID := range order {
-		im.Logger.Info("resource_servers_imported", zap.String("project_id", projectID),
+		observability.LoggerFor(ctx, im.Logger).Info("resource_servers_imported", zap.String("project_id", projectID),
 			zap.Int("resource_servers", len(byProject[projectID])), zap.Strings("resource_server_ids", byProject[projectID]))
 		if im.Audit == nil {
 			continue

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -117,7 +119,7 @@ func (s *AuthService) BeginPasskeySignup(ctx context.Context, email, deviceName 
 	// reaching here means the send is permitted.
 	s.sendEmailLoginCode(ctx, email)
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"passkey_signup_begin",
 		zap.String("email", redactEmail(email)),
 		zap.String("challenge_id", challengeID),
@@ -208,7 +210,7 @@ func (s *AuthService) CompletePasskeySignup(
 	}
 	result, err := relyingParty.CompleteRegistration(credentialJSON, challenge.Challenge)
 	if err != nil {
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"passkey_signup_verify_failed",
 			zap.String("email", redactEmail(boundEmailStr)), zap.Error(err),
 		)
@@ -232,7 +234,7 @@ func (s *AuthService) CompletePasskeySignup(
 	// a fresh BeginPasskeySignup + a second navigator.credentials.create ceremony
 	// (orphaning the first credential) on the most error-prone step.
 	if err := s.verifyAndConsumeEmailLoginCode(ctx, boundEmailStr, otpCode, "passkey_signup", ipAddr, userAgent); err != nil {
-		s.logger.Warn("passkey_signup_otp_failed", zap.String("email", redactEmail(boundEmailStr)))
+		observability.LoggerFor(ctx, s.logger).Warn("passkey_signup_otp_failed", zap.String("email", redactEmail(boundEmailStr)))
 		return nil, err
 	}
 
@@ -312,7 +314,7 @@ func (s *AuthService) CompletePasskeySignup(
 		return nil, fmt.Errorf("storing credential: %w", err)
 	}
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"passkey_signup_success",
 		zap.String("email", redactEmail(boundEmailStr)),
 		zap.String("user_id", userID),

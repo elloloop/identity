@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -147,7 +149,7 @@ func (s *AuthService) RequestEmailChange(ctx context.Context, userID string, sig
 		"Link":      link,
 		"ExpiresIn": expiresStr,
 	})); rerr != nil {
-		s.logger.Warn("email_change_verify_render_failed", zap.Error(rerr))
+		observability.LoggerFor(ctx, s.logger).Warn("email_change_verify_render_failed", zap.Error(rerr))
 	} else {
 		msg := email.Message{
 			To:      newEmail,
@@ -158,7 +160,7 @@ func (s *AuthService) RequestEmailChange(ctx context.Context, userID string, sig
 		}
 		brand.applyTo(&msg)
 		if err := s.mailer.Send(ctx, msg); err != nil {
-			s.logger.Warn("email_change_verify_send_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("email_change_verify_send_failed",
 				zap.String("user_id", user.ID), zap.Error(err))
 		}
 	}
@@ -171,7 +173,7 @@ func (s *AuthService) RequestEmailChange(ctx context.Context, userID string, sig
 			"NewEmail":  newEmail,
 			"ExpiresIn": expiresStr,
 		})); rerr != nil {
-			s.logger.Warn("email_change_notice_render_failed", zap.Error(rerr))
+			observability.LoggerFor(ctx, s.logger).Warn("email_change_notice_render_failed", zap.Error(rerr))
 		} else {
 			msg := email.Message{
 				To:      user.Email,
@@ -182,7 +184,7 @@ func (s *AuthService) RequestEmailChange(ctx context.Context, userID string, sig
 			}
 			brand.applyTo(&msg)
 			if err := s.mailer.Send(ctx, msg); err != nil {
-				s.logger.Warn("email_change_notice_send_failed",
+				observability.LoggerFor(ctx, s.logger).Warn("email_change_notice_send_failed",
 					zap.String("user_id", user.ID), zap.Error(err))
 			}
 		}
@@ -283,7 +285,7 @@ func (s *AuthService) ConfirmEmailChange(ctx context.Context, token string) (*Us
 	ReissueAddressAfterEmailChange(ctx, s.repo(ctx), s.logger, user)
 
 	if err := s.repo(ctx).MarkEmailChangeTokenConsumed(ctx, rec.NodeID, now); err != nil {
-		s.logger.Warn("email_change_consume_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("email_change_consume_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 	}
 
@@ -292,7 +294,7 @@ func (s *AuthService) ConfirmEmailChange(ctx context.Context, token string) (*Us
 	// revoke the Session rows so the in-flight access tokens stop
 	// working immediately.
 	if err := s.repo(ctx).DeleteRefreshTokensForUser(ctx, user.ID); err != nil {
-		s.logger.Warn("email_change_session_revoke_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("email_change_session_revoke_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 	}
 	s.revokeUserSessionsIfModeSession(ctx, user.ID, "email_change")

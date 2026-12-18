@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -71,7 +73,7 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, emailAddr string
 		return err
 	}
 	if !s.authPolicy(ctx).PasswordResetEnabled() {
-		s.logger.Info("password_reset_requested_while_disabled")
+		observability.LoggerFor(ctx, s.logger).Info("password_reset_requested_while_disabled")
 		return nil
 	}
 	// Canonicalize to the key accounts are stored under (gmail dot/+ stripping,
@@ -82,7 +84,7 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, emailAddr string
 		// Even the trivial "missing email" case is silent; the proto
 		// guarantees no enumeration. We still log so operators can
 		// notice obvious client bugs.
-		s.logger.Info("password_reset_requested_unusable_email")
+		observability.LoggerFor(ctx, s.logger).Info("password_reset_requested_unusable_email")
 		return nil
 	}
 	// Everything that depends on the account runs off the request, so the
@@ -99,7 +101,7 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, emailAddr string
 func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string, link emailLink) {
 	user, err := s.repo(ctx).FindUserByEmail(ctx, emailAddr)
 	if err != nil {
-		s.logger.Warn("password_reset_lookup_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("password_reset_lookup_failed",
 			zap.String("email", redactEmail(emailAddr)), zap.Error(err))
 		return
 	}
@@ -113,19 +115,19 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 	// RPC into an enumeration oracle, which the proto guarantees it is not.
 	if scope := ProjectScopeFromContext(ctx); scope != nil && user != nil &&
 		!accessPermits(s.cfg, scope.Access, canonicalize(emailAddr), false) {
-		s.logger.Info("password_reset_send_suppressed_by_access",
+		observability.LoggerFor(ctx, s.logger).Info("password_reset_send_suppressed_by_access",
 			zap.String("email", redactEmail(emailAddr)))
 		return
 	}
 
 	if user == nil {
-		s.logger.Info("password_reset_unknown_email", zap.String("email", redactEmail(emailAddr)))
+		observability.LoggerFor(ctx, s.logger).Info("password_reset_unknown_email", zap.String("email", redactEmail(emailAddr)))
 		return
 	}
 	// A non-human identity holds no password (ADR-0025); a row that carries
 	// an address anyway is answered as an unknown one.
 	if user.IsNonHumanIdentity() {
-		s.logger.Info("password_reset_refused_non_human_identity", zap.String("user_id", user.ID))
+		observability.LoggerFor(ctx, s.logger).Info("password_reset_refused_non_human_identity", zap.String("user_id", user.ID))
 		return
 	}
 	if user.ManagedByTenantID != "" && user.Status == StatusInvited {
@@ -133,12 +135,12 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 		return
 	}
 	if !s.managedPasswordResettable(ctx, user) {
-		s.logger.Info("password_reset_refused_managed_not_active", zap.String("user_id", user.ID))
+		observability.LoggerFor(ctx, s.logger).Info("password_reset_refused_managed_not_active", zap.String("user_id", user.ID))
 		return
 	}
 
 	if !s.admitEmail(ctx, emailAddr) {
-		s.logger.Info("password_reset_throttled", zap.String("email", redactEmail(emailAddr)))
+		observability.LoggerFor(ctx, s.logger).Info("password_reset_throttled", zap.String("email", redactEmail(emailAddr)))
 		return
 	}
 
@@ -153,7 +155,7 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 	brand := resolveBranding(ctx, s.cfg, link.product)
 	resetLink, err := s.emailLinkURL(ctx, emailLinkPageResetPassword, rawToken, link)
 	if err != nil {
-		s.logger.Warn("password_reset_link_failed", zap.String("user_id", user.ID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("password_reset_link_failed", zap.String("user_id", user.ID), zap.Error(err))
 		return
 	}
 	if err := s.repo(ctx).CreatePasswordResetToken(ctx, &PasswordResetToken{
@@ -163,7 +165,7 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 		ExpiresAt: now + int64(expiry/time.Millisecond),
 		CreatedAt: now,
 	}); err != nil {
-		s.logger.Warn("password_reset_token_create_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("password_reset_token_create_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 		return
 	}
@@ -173,7 +175,7 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 		"ExpiresIn": formatExpiresIn(expiry),
 	}))
 	if err != nil {
-		s.logger.Warn("password_reset_render_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("password_reset_render_failed", zap.Error(err))
 		return
 	}
 	msg := email.Message{
@@ -185,7 +187,7 @@ func (s *AuthService) sendPasswordResetNow(ctx context.Context, emailAddr string
 	}
 	brand.applyTo(&msg)
 	if err := s.mailer.Send(ctx, msg); err != nil {
-		s.logger.Warn("password_reset_email_send_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("password_reset_email_send_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 	}
 
@@ -290,10 +292,10 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 	}
 	if refusal := s.resetTokenRefusal(ctx, rec, user); refusal != "" {
 		if err := s.repo(ctx).MarkPasswordResetTokenConsumed(ctx, rec.NodeID, s.nowMs()); err != nil {
-			s.logger.Warn("password_reset_consume_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("password_reset_consume_failed",
 				zap.String("user_id", user.ID), zap.Error(err))
 		}
-		s.logger.Info(refusal, zap.String("user_id", user.ID))
+		observability.LoggerFor(ctx, s.logger).Info(refusal, zap.String("user_id", user.ID))
 		return fmt.Errorf("%w: invalid reset token", ErrUnauthenticated)
 	}
 
@@ -319,7 +321,7 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 		return fmt.Errorf("updating password: %w", err)
 	}
 	if err := s.repo(ctx).MarkPasswordResetTokenConsumed(ctx, rec.NodeID, now); err != nil {
-		s.logger.Warn("password_reset_consume_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("password_reset_consume_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 	}
 	// Revoke all active sessions — credential change must force
@@ -327,7 +329,7 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 	// the Session rows so the in-flight access tokens stop working
 	// immediately.
 	if err := s.repo(ctx).DeleteRefreshTokensForUser(ctx, user.ID); err != nil {
-		s.logger.Warn("password_reset_session_revoke_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("password_reset_session_revoke_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 	}
 	s.revokeUserSessionsIfModeSession(ctx, user.ID, "password_reset")
@@ -382,7 +384,7 @@ func (s *AuthService) sendEmailVerification(ctx context.Context, userID string, 
 	}
 
 	if !s.admitEmail(ctx, strings.ToLower(user.Email)) {
-		s.logger.Info("email_verification_throttled", zap.String("user_id", user.ID))
+		observability.LoggerFor(ctx, s.logger).Info("email_verification_throttled", zap.String("user_id", user.ID))
 		return nil
 	}
 	return s.mailEmailVerification(ctx, user, link)
@@ -418,7 +420,7 @@ func (s *AuthService) mailEmailVerification(ctx context.Context, user *User, lin
 		"ExpiresIn": formatExpiresIn(expiry),
 	}))
 	if err != nil {
-		s.logger.Warn("email_verification_render_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("email_verification_render_failed", zap.Error(err))
 		return nil // token is created; rendering failure shouldn't fail RPC
 	}
 	msg := email.Message{
@@ -430,7 +432,7 @@ func (s *AuthService) mailEmailVerification(ctx context.Context, user *User, lin
 	}
 	brand.applyTo(&msg)
 	if err := s.mailer.Send(ctx, msg); err != nil {
-		s.logger.Warn("email_verification_send_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("email_verification_send_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 	}
 	return nil
@@ -479,11 +481,11 @@ func (s *AuthService) VerifyEmail(ctx context.Context, token string) (*User, err
 		return nil, err
 	}
 	if err := s.repo(ctx).MarkEmailVerificationTokenConsumed(ctx, rec.NodeID, now); err != nil {
-		s.logger.Warn("email_verification_consume_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("email_verification_consume_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 	}
 	if !proven {
-		s.logger.Info("email_verification_address_changed", zap.String("user_id", user.ID))
+		observability.LoggerFor(ctx, s.logger).Info("email_verification_address_changed", zap.String("user_id", user.ID))
 		return nil, fmt.Errorf("%w: verification token was sent to another address", ErrUnauthenticated)
 	}
 	return user, nil

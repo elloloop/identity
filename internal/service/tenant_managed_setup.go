@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -60,7 +62,7 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	tenantID := strings.TrimSpace(req.TenantID)
 	fields := []zap.Field{zap.String("project_id", projectID), zap.String("tenant_id", tenantID), zap.String("inviter_id", callerID)}
 	refuse := func(reason string, err error) (*CreatedInvitation, error) {
-		s.logger.Info("managed_account_create_refused", append(fields, zap.String("reason", reason))...)
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_create_refused", append(fields, zap.String("reason", reason))...)
 		return nil, err
 	}
 	if err != nil {
@@ -146,10 +148,10 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 		"invitation_id": issued.Invitation.ID,
 	}
 	if issued.Created {
-		s.logger.Info("managed_account_created", fields...)
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_created", fields...)
 	} else {
 		deliveryChanged := issued.PreviousDeliveryEmail != "" && !emailaddr.SameMailbox(issued.PreviousDeliveryEmail, delivery)
-		s.logger.Info("managed_account_setup_resent", append(fields, zap.Bool("delivery_changed", deliveryChanged))...)
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_setup_resent", append(fields, zap.Bool("delivery_changed", deliveryChanged))...)
 		event = audit.EventManagedAccountSetupResent
 		details["delivery_changed"] = deliveryChanged
 	}
@@ -219,7 +221,7 @@ func (s *MembershipService) revokeManagedSetup(ctx context.Context, projectID, t
 		return nil, false, true, err
 	}
 	if deleted := revoked.DeletedUser; deleted != nil {
-		s.logger.Info("managed_account_deleted",
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_deleted",
 			zap.String("project_id", projectID), zap.String("tenant_id", tenantID),
 			zap.String("invitation_id", invitationID), zap.String("user_id", deleted.ID),
 			zap.String("by", callerID))
@@ -263,7 +265,7 @@ func (s *MembershipService) markManagedMembers(ctx context.Context, projectID, t
 // issued to be delivered at, and returns why it was not sent.
 func (s *MembershipService) sendManagedSetupEmail(ctx context.Context, issued *ManagedSetupIssued, link string) error {
 	inv := issued.Invitation
-	fields := invitationLogFields(ctx, inv.ID)
+	fields := []zap.Field{zap.String("invitation_id", inv.ID)}
 	ctx = email.ContextWithLogFields(ctx, fields...)
 	logger := s.logger.With(fields...)
 	var brand resolvedBranding
@@ -272,7 +274,7 @@ func (s *MembershipService) sendManagedSetupEmail(ctx context.Context, issued *M
 	}
 	t, err := s.tenants.GetTenant(ctx, inv.ProjectID, inv.TenantID)
 	if err != nil {
-		logger.Warn("managed_account_setup_tenant_lookup_failed", zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("managed_account_setup_tenant_lookup_failed", zap.Error(err))
 		t = nil
 	}
 	greeting, tenantName := managedAccountGreeting(t, issued.User)
@@ -285,7 +287,7 @@ func (s *MembershipService) sendManagedSetupEmail(ctx context.Context, issued *M
 		"Link":           link,
 	}))
 	if err != nil {
-		logger.Warn("managed_account_setup_render_failed", zap.String("to", redactEmail(inv.DeliveryEmail)), zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("managed_account_setup_render_failed", zap.String("to", redactEmail(inv.DeliveryEmail)), zap.Error(err))
 		return err
 	}
 	msg := email.Message{
@@ -297,7 +299,7 @@ func (s *MembershipService) sendManagedSetupEmail(ctx context.Context, issued *M
 	}
 	brand.applyTo(&msg)
 	if err := s.mailer.Send(ctx, msg); err != nil {
-		logger.Warn("managed_account_setup_send_failed", zap.String("to", redactEmail(inv.DeliveryEmail)), zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("managed_account_setup_send_failed", zap.String("to", redactEmail(inv.DeliveryEmail)), zap.Error(err))
 		return err
 	}
 	return nil

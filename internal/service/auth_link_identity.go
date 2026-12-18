@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -135,7 +137,7 @@ func (s *AuthService) LinkIdentity(
 			"source":             "self_service",
 		}),
 	)
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"identity_linked",
 		zap.String("user_id", userID),
 		zap.String("provider", identity.Provider),
@@ -169,11 +171,11 @@ func (s *AuthService) withdrawIfAddressProven(ctx context.Context, userID string
 	}
 	fields := append([]zap.Field{zap.String("user_id", userID)}, c.fields...)
 	if delErr := c.withdraw(ctx); delErr != nil && !errors.Is(delErr, ErrNotFound) {
-		s.logger.Error(c.kind+"_withdraw_failed", append(fields, zap.Error(delErr))...)
+		observability.LoggerFor(ctx, s.logger).Error(c.kind+"_withdraw_failed", append(fields, zap.Error(delErr))...)
 		return false, fmt.Errorf("%w: %s", ErrUnavailable, c.refusal)
 	}
 	if err != nil {
-		s.logger.Error(c.kind+"_recheck_failed", append(fields, zap.Error(err))...)
+		observability.LoggerFor(ctx, s.logger).Error(c.kind+"_recheck_failed", append(fields, zap.Error(err))...)
 		return false, fmt.Errorf("%w: %s", ErrUnavailable, c.refusal)
 	}
 	if account == nil {

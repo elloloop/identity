@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"go.uber.org/zap"
@@ -102,7 +104,7 @@ func buildKMSAWSSigner(ctx context.Context, cfg *config.Config, logger *zap.Logg
 	for _, r := range refs {
 		kids = append(kids, r.KID)
 	}
-	logger.Info("jwt_signer_kms_aws", zap.Strings("kids", kids), zap.String("active_kid", s.ActiveKID()))
+	observability.LoggerFor(ctx, logger).Info("jwt_signer_kms_aws", zap.Strings("kids", kids), zap.String("active_kid", s.ActiveKID()))
 	return s, func() {}, nil
 }
 

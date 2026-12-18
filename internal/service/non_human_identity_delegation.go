@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -134,7 +136,7 @@ func (s *NonHumanIdentityDelegationService) resourceConfigured(ctx context.Conte
 	projectID := s.auth.projectID(ctx)
 	rec, err := s.resources.ResourceServerFor(ctx, projectID, resource)
 	if err != nil {
-		s.logger.Error("resource_server_lookup_failed", zap.String("project_id", projectID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Error("resource_server_lookup_failed", zap.String("project_id", projectID), zap.Error(err))
 		return false
 	}
 	return rec != nil
@@ -148,7 +150,7 @@ func (s *NonHumanIdentityDelegationService) AuthenticateResource(ctx context.Con
 	projectID := s.auth.projectID(ctx)
 	rec, err := s.resources.ResourceServer(ctx, projectID, id)
 	if err != nil {
-		s.logger.Error("resource_server_lookup_failed", zap.String("project_id", projectID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Error("resource_server_lookup_failed", zap.String("project_id", projectID), zap.Error(err))
 		return "", err
 	}
 	if !authenticateResourceServer(rec, secret) {

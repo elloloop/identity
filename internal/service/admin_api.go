@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -674,7 +676,7 @@ func (s *ControlPlaneAdminService) checkAuthDomainTXT(ctx context.Context, proje
 	_, want := authDomainTXTChallenge(projectID, hostname)
 	records, err := s.resolver.LookupTXT(ctx, hostname)
 	if err != nil {
-		s.logger.Info("auth_domain_verify_lookup_failed", zap.String("hostname", hostname), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Info("auth_domain_verify_lookup_failed", zap.String("hostname", hostname), zap.Error(err))
 		return fmt.Errorf("%w: DNS TXT challenge not found for %s", ErrPermissionDenied, hostname)
 	}
 	for _, rec := range records {
@@ -947,7 +949,7 @@ func (s *ControlPlaneAdminService) CreateFirstPlatformAdmin(ctx context.Context,
 	s.audit.Log(staffCtx, audit.EventPlatformAdminGranted,
 		audit.WithTarget(userID), audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"bootstrap": true}))
-	s.logger.Info("platform_admin_bootstrapped", zap.String("user_id", userID), zap.String("staff_project_id", s.staff.ProjectID))
+	observability.LoggerFor(ctx, s.logger).Info("platform_admin_bootstrapped", zap.String("user_id", userID), zap.String("staff_project_id", s.staff.ProjectID))
 	return &BootstrappedAdmin{
 		ID:                userID,
 		Email:             canonicalEmail,

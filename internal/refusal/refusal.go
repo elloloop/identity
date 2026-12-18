@@ -117,7 +117,7 @@ func Log(ctx context.Context, logger *zap.Logger, msg string, reason Reason, fie
 	if logger == nil || !admit(msg, reason) {
 		return
 	}
-	line := make([]zap.Field, 0, len(fields)+2)
+	line := make([]zap.Field, 0, len(fields)+1)
 	line = append(line, zap.String(fieldReason, string(reason)))
 	for _, f := range fields {
 		if f.Type == zapcore.StringType && f.String == "" {
@@ -125,8 +125,5 @@ func Log(ctx context.Context, logger *zap.Logger, msg string, reason Reason, fie
 		}
 		line = append(line, f)
 	}
-	if traceID := observability.TraceIDFromContext(ctx); traceID != "" {
-		line = append(line, zap.String(observability.TraceIDLogField, traceID))
-	}
-	logger.Warn(msg, line...)
+	observability.LoggerFor(ctx, logger).Warn(msg, line...)
 }

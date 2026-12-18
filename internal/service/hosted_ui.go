@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -97,7 +99,7 @@ func (s *AuthService) HostedUIOptions(ctx context.Context, pageOrigin string) Ho
 	if allow, err := s.ReturnAllowlist(ctx); err == nil {
 		opts.ReturnAllowlist = allow
 	} else {
-		s.logger.Warn("hosted_ui_return_urls_unavailable", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("hosted_ui_return_urls_unavailable", zap.Error(err))
 	}
 	signupOn := opts.PasswordLoginEnabled && policy.PasswordSignupEnabled()
 	accounts := accountsFor(scope)

@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/agegate"
@@ -294,7 +296,7 @@ func (s *AuthService) CreateManagedChildAccount(
 	// choosing the other door.
 	avatarURL := strings.TrimSpace(req.AvatarURL)
 	if avatarURL != "" && s.minorData.BlocksChildFor(ctx, &User{DateOfBirthMs: req.DateOfBirthMs, Market: market}) {
-		s.logger.Info("managed_child_avatar_dropped_minor", zap.String("username", username))
+		observability.LoggerFor(ctx, s.logger).Info("managed_child_avatar_dropped_minor", zap.String("username", username))
 		avatarURL = ""
 	}
 	child := &User{

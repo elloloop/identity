@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -161,10 +163,10 @@ func (s *AuthService) ensureCanonicalEmail(ctx context.Context, u *User, signInA
 	case errors.Is(err, errCanonicalEmailNotRewritable):
 	case errors.Is(err, errCanonicalEmailHeld):
 		if signInAtMs > 0 {
-			s.logger.Warn("email_canonical_form_held", zap.String("project_id", s.projectID(ctx)), zap.String("user_id", u.ID))
+			observability.LoggerFor(ctx, s.logger).Warn("email_canonical_form_held", zap.String("project_id", s.projectID(ctx)), zap.String("user_id", u.ID))
 		}
 	case err != nil:
-		s.logger.Warn("email_canonicalize_failed", zap.String("project_id", s.projectID(ctx)), zap.String("user_id", u.ID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("email_canonicalize_failed", zap.String("project_id", s.projectID(ctx)), zap.String("user_id", u.ID), zap.Error(err))
 	case rw.Rewritten:
 		source := canonicalSourceSignIn
 		if signInAtMs <= 0 {

@@ -27,16 +27,10 @@ func LoggingMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 				zap.Duration("duration", time.Since(start)),
 				zap.String("remote_addr", r.RemoteAddr),
 			}
-			if traceID := observability.TraceIDFromContext(r.Context()); traceID != "" {
-				fields = append(fields, zap.String(observability.TraceIDLogField, traceID))
-			}
-			if requestID := observability.RequestIDFromContext(r.Context()); requestID != "" {
-				fields = append(fields, zap.String(observability.RequestIDLogField, requestID))
-			}
 			if product := userAgentProduct(r.UserAgent()); product != "" {
 				fields = append(fields, zap.String("user_agent_product", product))
 			}
-			logger.Info("request", fields...)
+			observability.LoggerFor(r.Context(), logger).Info("request", fields...)
 		})
 	}
 }

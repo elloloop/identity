@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -201,7 +203,7 @@ func (im SCIMTokenImport) Run(ctx context.Context, cfg *config.Config) (bool, er
 	}
 	if done {
 		if cfg.SCIMBearerToken != "" || cfg.SCIMProjectID != "" {
-			im.Logger.Warn("scim_token_environment_ignored",
+			observability.LoggerFor(ctx, im.Logger).Warn("scim_token_environment_ignored",
 				zap.Strings("settings", []string{config.EnvScimBearerToken, config.EnvScimProjectId}),
 				zap.String("hint", "the token was imported into its project at an earlier boot and is managed with the SCIM token RPCs; these values are not read, so remove them"))
 		}
@@ -234,7 +236,7 @@ func (im SCIMTokenImport) Run(ctx context.Context, cfg *config.Config) (bool, er
 		return false, nil
 	}
 	// The token has no id of its own: the project it provisions names it.
-	im.Logger.Info("scim_token_imported", zap.String("project_id", projectID), zap.String("source", config.EnvScimBearerToken))
+	observability.LoggerFor(ctx, im.Logger).Info("scim_token_imported", zap.String("project_id", projectID), zap.String("source", config.EnvScimBearerToken))
 	if im.Audit != nil {
 		scoped := WithProjectScope(ctx, &ProjectScope{ProjectID: projectID})
 		im.Audit.Log(scoped, audit.EventSCIMTokenImported, audit.WithActor(upgradeAuditActor), audit.WithSuccess(true),

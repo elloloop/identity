@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -91,7 +93,7 @@ func (out *projectRegistrations) buildWebhooks(ctx context.Context, deps Deps, a
 			return err
 		}
 		if len(configured) == 0 {
-			logger.Warn("webhooks_enabled_without_subscriptions",
+			observability.LoggerFor(ctx, logger).Warn("webhooks_enabled_without_subscriptions",
 				zap.String("hint", "GATEWAY_WEBHOOKS_ENABLED=true but GATEWAY_WEBHOOK_SUBSCRIPTIONS is empty; no events will be delivered"))
 		}
 		out.subscriptions = subs
@@ -112,7 +114,7 @@ func (out *projectRegistrations) buildWebhooks(ctx context.Context, deps Deps, a
 		return err
 	}
 	if imported > 0 {
-		logger.Info("webhook_subscriptions_import_done", zap.Int("subscriptions", imported))
+		observability.LoggerFor(ctx, logger).Info("webhook_subscriptions_import_done", zap.Int("subscriptions", imported))
 	}
 	out.subscriptions = service.NewStoredWebhookSubscriptions(deps.WebhookSubscriptions, vault)
 	out.webhooks = service.NewProjectWebhooks(deps.WebhookSubscriptions, vault, dialer, auditLog, logger)

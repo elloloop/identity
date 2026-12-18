@@ -1,4 +1,4 @@
-package observability
+package app
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"github.com/elloloop/identity/pkg/oauth"
 )
 
-// fakeIDV is a minimal idv.Provider used to assert WrapIDVProvider
+// fakeIDV is a minimal idv.Provider used to assert wrapIDVProvider
 // passes through both Name() and the two methods plus surfaces errors.
 type fakeIDV struct {
 	begin func(context.Context, idv.Request) (*idv.Session, error)
@@ -35,13 +35,13 @@ func (f *fakeIDV) GetVerification(ctx context.Context, id string) (*idv.StatusRe
 func TestWrapIDVProvider_PassesThrough(t *testing.T) {
 	t.Parallel()
 
-	if got := WrapIDVProvider(nil); got != nil {
-		t.Errorf("WrapIDVProvider(nil) = %v, want nil", got)
+	if got := wrapIDVProvider(nil); got != nil {
+		t.Errorf("wrapIDVProvider(nil) = %v, want nil", got)
 	}
 
 	want := &idv.Session{ProviderSessionID: "sess"}
 	errBoom := errors.New("boom")
-	wrapped := WrapIDVProvider(&fakeIDV{
+	wrapped := wrapIDVProvider(&fakeIDV{
 		begin: func(_ context.Context, r idv.Request) (*idv.Session, error) {
 			if r.UserID != "u" {
 				t.Errorf("begin: r.UserID = %q, want u", r.UserID)
@@ -68,7 +68,7 @@ func TestWrapIDVProvider_PassesThrough(t *testing.T) {
 }
 
 // fakeExchanger implements oauth.Exchanger only. Asserts the
-// non-Authorizer branch of WrapOAuthExchanger.
+// non-Authorizer branch of wrapOAuthExchanger.
 type fakeExchanger struct {
 	id *oauth.Identity
 }
@@ -91,12 +91,12 @@ func (f *fakeExchAuth) AuthorizationURL(context.Context, string, string, string)
 func TestWrapOAuthExchanger(t *testing.T) {
 	t.Parallel()
 
-	if got := WrapOAuthExchanger("p", nil); got != nil {
-		t.Errorf("WrapOAuthExchanger(nil) = %v, want nil", got)
+	if got := wrapOAuthExchanger("p", nil); got != nil {
+		t.Errorf("wrapOAuthExchanger(nil) = %v, want nil", got)
 	}
 
 	plain := &fakeExchanger{id: &oauth.Identity{Email: "x@y"}}
-	wrapped := WrapOAuthExchanger("google", plain)
+	wrapped := wrapOAuthExchanger("google", plain)
 	if _, ok := wrapped.(oauth.Authorizer); ok {
 		t.Errorf("plain exchanger wrapper should not satisfy Authorizer")
 	}
@@ -106,7 +106,7 @@ func TestWrapOAuthExchanger(t *testing.T) {
 	}
 
 	full := &fakeExchAuth{fakeExchanger: &fakeExchanger{id: &oauth.Identity{Email: "z"}}, url: "https://auth"}
-	wrapped2 := WrapOAuthExchanger("google", full)
+	wrapped2 := wrapOAuthExchanger("google", full)
 	a, ok := wrapped2.(oauth.Authorizer)
 	if !ok {
 		t.Fatalf("full exchanger wrapper should satisfy Authorizer")
@@ -130,12 +130,12 @@ func (f *fakeMailer) Send(_ context.Context, m email.Message) error {
 func TestWrapMailer(t *testing.T) {
 	t.Parallel()
 
-	if got := WrapMailer(nil); got != nil {
-		t.Errorf("WrapMailer(nil) = %v, want nil", got)
+	if got := wrapMailer(nil); got != nil {
+		t.Errorf("wrapMailer(nil) = %v, want nil", got)
 	}
 
 	f := &fakeMailer{}
-	wrapped := WrapMailer(f)
+	wrapped := wrapMailer(f)
 	msg := email.Message{To: "user@example.com", Subject: "subj", Text: "b"}
 	if err := wrapped.Send(context.Background(), msg); err != nil {
 		t.Errorf("Send: %v", err)
@@ -170,7 +170,7 @@ func TestWrapMailer_SpanErrorCarriesNoAddress(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			exporter.Reset()
-			err := WrapMailer(&fakeMailer{err: tc.err}).Send(context.Background(), email.Message{To: address, Subject: "s", Text: "t"})
+			err := wrapMailer(&fakeMailer{err: tc.err}).Send(context.Background(), email.Message{To: address, Subject: "s", Text: "t"})
 			if !errors.Is(err, tc.err) {
 				t.Fatalf("Send = %v, want the inner error", err)
 			}

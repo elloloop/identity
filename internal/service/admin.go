@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 
@@ -769,7 +771,7 @@ func (s *AdminService) sendInvitationEmail(ctx context.Context, mail invitationM
 		"Link":        mail.Link,
 	}))
 	if err != nil {
-		s.logger.Warn("invitation_email_render_failed", zap.String("to", redactEmail(mail.To)), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("invitation_email_render_failed", zap.String("to", redactEmail(mail.To)), zap.Error(err))
 		return err
 	}
 	msg := email.Message{
@@ -781,7 +783,7 @@ func (s *AdminService) sendInvitationEmail(ctx context.Context, mail invitationM
 	}
 	brand.applyTo(&msg)
 	if err := s.mailer.Send(ctx, msg); err != nil {
-		s.logger.Warn("invitation_email_send_failed", zap.String("to", redactEmail(mail.To)), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("invitation_email_send_failed", zap.String("to", redactEmail(mail.To)), zap.Error(err))
 		return err
 	}
 	return nil

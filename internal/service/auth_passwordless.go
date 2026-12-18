@@ -8,6 +8,8 @@ import (
 	"math/big"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -54,14 +56,14 @@ func (s *AuthService) RequestEmailLoginCode(ctx context.Context, emailAddr strin
 	if !ok {
 		// Silent: the proto guarantees no enumeration even for malformed
 		// input. Log so operators can spot obvious client bugs.
-		s.logger.Info("email_login_code_requested_invalid_email")
+		observability.LoggerFor(ctx, s.logger).Info("email_login_code_requested_invalid_email")
 		return nil
 	}
 	// A closed or off-list project must not emit an OTP to an arbitrary address.
 	// The response is unchanged (nil) whether or not we send, preserving
 	// anti-enumeration; the authoritative deny is at VerifyEmailLoginCode.
 	if !s.loginCodeSendAllowed(ctx, cemail) {
-		s.logger.Info("email_login_code_send_suppressed_by_access",
+		observability.LoggerFor(ctx, s.logger).Info("email_login_code_send_suppressed_by_access",
 			zap.String("email", redactEmail(string(cemail))))
 		return nil
 	}
@@ -94,7 +96,7 @@ func (s *AuthService) sendEmailLoginCodeNow(ctx context.Context, emailAddr strin
 	// the shared transactional-email throttle. A throttled request is
 	// silent (same response as success) so the cooldown can't be probed.
 	if !s.admitEmail(ctx, emailAddr) {
-		s.logger.Info("email_login_code_throttled", zap.String("email", redactEmail(emailAddr)))
+		observability.LoggerFor(ctx, s.logger).Info("email_login_code_throttled", zap.String("email", redactEmail(emailAddr)))
 		return
 	}
 
@@ -108,7 +110,7 @@ func (s *AuthService) sendEmailLoginCodeNow(ctx context.Context, emailAddr strin
 		CreatedAt:   now,
 		MaxAttempts: s.authPolicy(ctx).MaxEmailCodeAttempts(),
 	}); err != nil {
-		s.logger.Warn("email_login_code_create_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("email_login_code_create_failed",
 			zap.String("email", redactEmail(emailAddr)), zap.Error(err))
 		return
 	}
@@ -119,7 +121,7 @@ func (s *AuthService) sendEmailLoginCodeNow(ctx context.Context, emailAddr strin
 		"ExpiresIn": formatExpiresIn(ttl),
 	}))
 	if err != nil {
-		s.logger.Warn("email_login_code_render_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("email_login_code_render_failed", zap.Error(err))
 		return
 	}
 	msg := email.Message{
@@ -131,10 +133,10 @@ func (s *AuthService) sendEmailLoginCodeNow(ctx context.Context, emailAddr strin
 	}
 	brand.applyTo(&msg)
 	if err := s.mailer.Send(ctx, msg); err != nil {
-		s.logger.Warn("email_login_code_send_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("email_login_code_send_failed",
 			zap.String("email", redactEmail(emailAddr)), zap.Error(err))
 	}
-	s.logger.Info("email_login_code_requested", zap.String("email", redactEmail(emailAddr)))
+	observability.LoggerFor(ctx, s.logger).Info("email_login_code_requested", zap.String("email", redactEmail(emailAddr)))
 }
 
 // ── VerifyEmailLoginCode ───────────────────────────────────────────────
@@ -236,7 +238,7 @@ func (s *AuthService) RequestMagicLink(ctx context.Context, emailAddr, returnTo 
 		return err
 	}
 	if !allow.Allows(returnTo) {
-		s.logger.Info("magic_link_return_to_rejected")
+		observability.LoggerFor(ctx, s.logger).Info("magic_link_return_to_rejected")
 		return fmt.Errorf("%w: return_to is not allowed", ErrInvalidArgument)
 	}
 
@@ -245,7 +247,7 @@ func (s *AuthService) RequestMagicLink(ctx context.Context, emailAddr, returnTo 
 	// under the same canonical key.
 	cemail, ok := canonicalMailbox(emailAddr)
 	if !ok {
-		s.logger.Info("magic_link_requested_invalid_email")
+		observability.LoggerFor(ctx, s.logger).Info("magic_link_requested_invalid_email")
 		return nil
 	}
 
@@ -253,7 +255,7 @@ func (s *AuthService) RequestMagicLink(ctx context.Context, emailAddr, returnTo 
 	// address. Response is unchanged (nil) either way, preserving
 	// anti-enumeration; the authoritative deny is at RedeemMagicLink.
 	if !s.loginCodeSendAllowed(ctx, cemail) {
-		s.logger.Info("magic_link_send_suppressed_by_access",
+		observability.LoggerFor(ctx, s.logger).Info("magic_link_send_suppressed_by_access",
 			zap.String("email", redactEmail(string(cemail))))
 		return nil
 	}
@@ -278,11 +280,11 @@ func (s *AuthService) sendMagicLinkNow(ctx context.Context, emailAddr, returnTo 
 	}
 	base, err := appBaseURL(ctx, s.cfg)
 	if err != nil {
-		s.logger.Warn("magic_link_link_base_unavailable", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("magic_link_link_base_unavailable", zap.Error(err))
 		return
 	}
 	if !s.admitEmail(ctx, emailAddr) {
-		s.logger.Info("magic_link_throttled", zap.String("email", redactEmail(emailAddr)))
+		observability.LoggerFor(ctx, s.logger).Info("magic_link_throttled", zap.String("email", redactEmail(emailAddr)))
 		return
 	}
 
@@ -296,7 +298,7 @@ func (s *AuthService) sendMagicLinkNow(ctx context.Context, emailAddr, returnTo 
 		ExpiresAt: now + ttl.Milliseconds(),
 		CreatedAt: now,
 	}); err != nil {
-		s.logger.Warn("magic_link_create_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("magic_link_create_failed",
 			zap.String("email", redactEmail(emailAddr)), zap.Error(err))
 		return
 	}
@@ -308,7 +310,7 @@ func (s *AuthService) sendMagicLinkNow(ctx context.Context, emailAddr, returnTo 
 		"ExpiresIn": formatExpiresIn(ttl),
 	}))
 	if err != nil {
-		s.logger.Warn("magic_link_render_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("magic_link_render_failed", zap.Error(err))
 		return
 	}
 	msg := email.Message{
@@ -320,10 +322,10 @@ func (s *AuthService) sendMagicLinkNow(ctx context.Context, emailAddr, returnTo 
 	}
 	brand.applyTo(&msg)
 	if err := s.mailer.Send(ctx, msg); err != nil {
-		s.logger.Warn("magic_link_send_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("magic_link_send_failed",
 			zap.String("email", redactEmail(emailAddr)), zap.Error(err))
 	}
-	s.logger.Info("magic_link_requested", zap.String("email", redactEmail(emailAddr)))
+	observability.LoggerFor(ctx, s.logger).Info("magic_link_requested", zap.String("email", redactEmail(emailAddr)))
 }
 
 // ── RedeemMagicLink ────────────────────────────────────────────────────
@@ -409,7 +411,7 @@ func (s *AuthService) completePasswordlessLogin(ctx context.Context, emailAddr c
 			return nil, err
 		}
 		if existing == nil {
-			s.logger.Info("passwordless_signup_disabled_unknown_email",
+			observability.LoggerFor(ctx, s.logger).Info("passwordless_signup_disabled_unknown_email",
 				zap.String("email", redactEmail(emailStr)), zap.String("method", method))
 			return nil, invalidErr
 		}
@@ -457,7 +459,7 @@ func (s *AuthService) completePasswordlessLogin(ctx context.Context, emailAddr c
 	if err != nil {
 		return nil, err
 	}
-	s.logger.Info("passwordless_login_success",
+	observability.LoggerFor(ctx, s.logger).Info("passwordless_login_success",
 		zap.String("email", redactEmail(emailStr)),
 		zap.String("user_id", user.ID),
 		zap.String("method", method),

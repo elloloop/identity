@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -139,7 +141,7 @@ func (s *AuthService) SignInAnonymously(ctx context.Context, ipAddr, userAgent s
 		audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"project_id": s.projectID(ctx)}),
 	)
-	s.logger.Info("anonymous_signin",
+	observability.LoggerFor(ctx, s.logger).Info("anonymous_signin",
 		zap.String("user_id", id),
 		zap.String("project_id", s.projectID(ctx)))
 
@@ -204,7 +206,7 @@ func (s *AuthService) UpgradeAnonymousUser(ctx context.Context, userID string, f
 	promoted, err := s.repo(ctx).GetUser(ctx, userID)
 	if err != nil || promoted == nil {
 		// The write succeeded; a failed re-read must not fail the upgrade.
-		s.logger.Warn("anonymous_upgrade_postwrite_read_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("anonymous_upgrade_postwrite_read_failed",
 			zap.String("user_id", userID), zap.Error(err))
 	} else {
 		// Both are best-effort and self-guarding: maybeAutoFormTenant no-ops
@@ -220,7 +222,7 @@ func (s *AuthService) UpgradeAnonymousUser(ctx context.Context, userID string, f
 		audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"project_id": s.projectID(ctx)}),
 	)
-	s.logger.Info("anonymous_upgraded",
+	observability.LoggerFor(ctx, s.logger).Info("anonymous_upgraded",
 		zap.String("user_id", userID),
 		zap.String("project_id", s.projectID(ctx)))
 	return nil
@@ -246,7 +248,7 @@ func (s *AuthService) touchAnonymousActivity(ctx context.Context, u *User) {
 	// the one column the sweep index covers is what confines the non-HOT
 	// cost to anonymous refreshes.
 	if err := s.repo(ctx).UpdateUser(ctx, u.ID, map[string]any{"anonymous_last_seen_ms": s.nowMs()}); err != nil {
-		s.logger.Warn("anonymous_activity_stamp_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("anonymous_activity_stamp_failed",
 			zap.String("user_id", u.ID), zap.Error(err))
 	}
 }

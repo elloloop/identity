@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -72,7 +74,7 @@ func (s *MembershipService) GetTenantInvitation(ctx context.Context, rawToken st
 		return nil, err
 	}
 	if inv == nil {
-		s.logger.Info("tenant_invitation_read_refused",
+		observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_read_refused",
 			zap.String("project_id", projectID), zap.String("reason", "not_found"))
 		return nil, fmt.Errorf("%w: invitation", ErrNotFound)
 	}
@@ -104,12 +106,12 @@ func (s *MembershipService) GetTenantInvitation(ctx context.Context, rawToken st
 			view.InviterName, view.InviterEmail = inviter.Name, inviter.Email
 		}
 	}
-	fields := append(invitationDecisionLogFields(ctx, projectID, inv), zap.String("status", view.Status))
+	fields := append(invitationDecisionLogFields(projectID, inv), zap.String("status", view.Status))
 	if inv.IsManagedSetup() {
 		if err := s.describeManagedSetup(ctx, projectID, inv, vetted, view); err != nil {
 			return nil, err
 		}
-		s.logger.Info("tenant_invitation_read", append(fields, zap.Bool("managed_setup", true), zap.Bool("live", view.AccountAddress != ""))...)
+		observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_read", append(fields, zap.Bool("managed_setup", true), zap.Bool("live", view.AccountAddress != ""))...)
 		return view, nil
 	}
 	switch {
@@ -126,20 +128,20 @@ func (s *MembershipService) GetTenantInvitation(ctx context.Context, rawToken st
 		}
 		fields = append(fields, zap.Bool("account_exists", view.AccountExists))
 	}
-	s.logger.Info("tenant_invitation_read", fields...)
+	observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_read", fields...)
 	return view, nil
 }
 
 // invitationDecisionLogFields are the ids the line recording a decision about
 // a tenant invitation carries: the project, and, unless the token named none,
-// the invitation's tenant and id with the request's trace. They never carry
-// the address, the token or a name.
-func invitationDecisionLogFields(ctx context.Context, projectID string, inv *TenantInvitation) []zap.Field {
+// the invitation's tenant and id. They never carry the address, the token or
+// a name.
+func invitationDecisionLogFields(projectID string, inv *TenantInvitation) []zap.Field {
 	fields := []zap.Field{zap.String("project_id", projectID)}
 	if inv == nil {
 		return fields
 	}
-	return append(append(fields, zap.String("tenant_id", inv.TenantID)), invitationLogFields(ctx, inv.ID)...)
+	return append(append(fields, zap.String("tenant_id", inv.TenantID)), zap.String("invitation_id", inv.ID))
 }
 
 // invitationStatusAt is inv's status at nowMs: a pending invitation whose

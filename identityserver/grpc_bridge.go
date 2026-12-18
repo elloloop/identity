@@ -175,9 +175,9 @@ func (b *grpcBridge) throttle(ctx context.Context, limit middleware.PathLimit) e
 		return nil
 	}
 	if err := grpc.SetHeader(ctx, metadata.Pairs(retryAfterMetadataKey, strconv.Itoa(limit.RetryAfterSeconds()))); err != nil {
-		b.logger.Warn("rate_limit_retry_after_not_sent", zap.String("path", limit.PathPrefix), zap.Error(err))
+		observability.LoggerFor(ctx, b.logger).Warn("rate_limit_retry_after_not_sent", zap.String("path", limit.PathPrefix), zap.Error(err))
 	}
-	b.logger.Info(
+	observability.LoggerFor(ctx, b.logger).Info(
 		"rate_limit_exceeded",
 		zap.String("path", limit.PathPrefix),
 		zap.String("tag", limit.Tag),
@@ -357,7 +357,7 @@ func (b *grpcBridge) admitVerifiedCaller(ctx context.Context, userID string) (co
 	case errors.Is(err, service.ErrUnauthenticated):
 		return nil, status.Error(codes.Unauthenticated, "the caller's account was not found")
 	case err != nil:
-		b.logger.Warn("verified_caller_unread", zap.String("procedure", procedure), zap.Error(err))
+		observability.LoggerFor(ctx, b.logger).Warn("verified_caller_unread", zap.String("procedure", procedure), zap.Error(err))
 		return nil, status.Error(codes.Unavailable, "the caller could not be read")
 	}
 	ctx = middleware.WithVerifiedCaller(ctx, middleware.VerifiedCaller{Kind: kind, Role: role})

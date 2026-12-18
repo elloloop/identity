@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 )
 
-// RequestIDLogField is the field name a request's correlation id is logged
-// under, beside TraceIDLogField.
-const RequestIDLogField = "request_id"
+// The field names a line's correlation ids are logged under, beside
+// TraceIDLogField.
+const (
+	RequestIDLogField = "request_id"
+	SpanIDLogField    = "span_id"
+)
 
 // requestIDBytes is the length of a minted request id before hex encoding:
 // 128 random bits, as unlikely to collide as a trace id.

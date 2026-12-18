@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -563,13 +565,13 @@ func notifyMerge(ctx context.Context, cfg *config.Config, mailer email.Transport
 			"Retired":     isRetired,
 		}))
 		if err != nil {
-			logger.Warn("account_merge_notice_render_failed", zap.Error(err))
+			observability.LoggerFor(ctx, logger).Warn("account_merge_notice_render_failed", zap.Error(err))
 			return
 		}
 		msg := email.Message{To: to, From: cfg.SMTPFrom, Subject: AccountMergedSubject, HTML: html, Text: text}
 		brand.applyTo(&msg)
 		if err := mailer.Send(ctx, msg); err != nil {
-			logger.Warn("account_merge_notice_failed", zap.String("user_id", u.ID), zap.Error(err))
+			observability.LoggerFor(ctx, logger).Warn("account_merge_notice_failed", zap.String("user_id", u.ID), zap.Error(err))
 		}
 	}
 	send(retired.Email, retired, true)

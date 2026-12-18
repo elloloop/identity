@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -78,7 +80,7 @@ func (s *AuthService) BeginTotpSetup(ctx context.Context, userID string, signIn 
 		return "", "", nil, err
 	}
 
-	s.logger.Info("totp_setup_begin", zap.String("user_id", userID))
+	observability.LoggerFor(ctx, s.logger).Info("totp_setup_begin", zap.String("user_id", userID))
 	return secret, qrURI, recoveryCodes, nil
 }
 
@@ -107,7 +109,7 @@ func (s *AuthService) VerifyTotpSetup(ctx context.Context, userID string, signIn
 
 	secret, err := secretcrypto.Decrypt(cred.SecretEncrypted, s.totpKey)
 	if err != nil {
-		s.logger.Error("totp_decrypt_failed", zap.String("user_id", userID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Error("totp_decrypt_failed", zap.String("user_id", userID), zap.Error(err))
 		return false, errors.New("could not decrypt TOTP secret")
 	}
 
@@ -136,7 +138,7 @@ func (s *AuthService) VerifyTotpSetup(ctx context.Context, userID string, signIn
 		audit.WithActor(userID),
 		audit.WithSuccess(true),
 	)
-	s.logger.Info("totp_setup_verified", zap.String("user_id", userID))
+	observability.LoggerFor(ctx, s.logger).Info("totp_setup_verified", zap.String("user_id", userID))
 	return true, nil
 }
 
@@ -208,7 +210,7 @@ func (s *AuthService) VerifyTotp(ctx context.Context, challengeID, code, ipAddr,
 		audit.WithDetails(map[string]any{"method": loginMethod}),
 	)
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"totp_login_success",
 		zap.String("user_id", userID),
 		zap.Bool("recovery", method == "recovery_code"),
@@ -258,7 +260,7 @@ func (s *AuthService) DisableTotp(ctx context.Context, userID string, signIn Ses
 		audit.WithActor(userID),
 		audit.WithSuccess(true),
 	)
-	s.logger.Info("totp_disabled", zap.String("user_id", userID))
+	observability.LoggerFor(ctx, s.logger).Info("totp_disabled", zap.String("user_id", userID))
 	return nil
 }
 
@@ -297,7 +299,7 @@ func (s *AuthService) RegenerateRecoveryCodes(ctx context.Context, userID string
 		return nil, err
 	}
 
-	s.logger.Info("recovery_codes_regenerated", zap.String("user_id", userID))
+	observability.LoggerFor(ctx, s.logger).Info("recovery_codes_regenerated", zap.String("user_id", userID))
 	return codes, nil
 }
 
@@ -319,7 +321,7 @@ func (s *AuthService) verifySecondFactorCode(ctx context.Context, userID, code, 
 
 	secret, err := secretcrypto.Decrypt(cred.SecretEncrypted, s.totpKey)
 	if err != nil {
-		s.logger.Error("totp_decrypt_failed", zap.String("user_id", userID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Error("totp_decrypt_failed", zap.String("user_id", userID), zap.Error(err))
 		secret = ""
 	}
 

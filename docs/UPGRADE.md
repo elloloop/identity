@@ -1,6 +1,6 @@
 # Upgrade guide
 
-## Next — v7.0.0: standard `OTEL_*` telemetry settings, trusted callers' traces and request ids, and the ids on every response (no migration; **breaking: the eight OpenTelemetry `GATEWAY_` settings are removed and refuse boot**; `GATEWAY_TRACE_TRUSTED_NETWORKS` and `GATEWAY_TRACE_TRUST_ALL_CALLERS`; **behaviour change for the request line's `trace_id` and `request_id`**)
+## Next — v7.0.0: standard `OTEL_*` telemetry settings, trusted callers' traces and request ids, and the ids on every response and every request's log lines (no migration; **breaking: the eight OpenTelemetry `GATEWAY_` settings are removed and refuse boot**; `GATEWAY_TRACE_TRUSTED_NETWORKS` and `GATEWAY_TRACE_TRUST_ALL_CALLERS`; **behaviour change for the request line's `trace_id` and `request_id`**)
 
 ### The OpenTelemetry `GATEWAY_` settings are replaced by the standard `OTEL_*` ones
 
@@ -60,6 +60,16 @@ with a tracer provider it installs as the process's global one, as it already
 did with export on: a Go host embedding `identityserver` that keeps its own
 global providers passes them as `Options.TracerProvider` and
 `Options.MeterProvider`, which skips identity's own setup.
+
+### Every line logged while serving a request carries its ids
+
+Every line identity writes while serving a request now carries `trace_id`,
+`span_id` and `request_id`, not only the request line and, with tracing on,
+the refusals. With OTLP log export on, each exported record also links to its
+trace and span. Lines written at startup or by a background job outside any
+request carry none of them. The `admin_help_requested` line names the help
+request in `help_request_id`, which was `request_id` and now names the HTTP
+request.
 
 ### Behaviour change: the request line's `trace_id` and `request_id`
 

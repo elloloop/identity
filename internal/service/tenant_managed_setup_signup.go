@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -84,7 +86,7 @@ func (l *invitationLookup) invitation(ctx context.Context, store OpenInvitationR
 
 func (s *AuthService) completeManagedSetup(ctx context.Context, scope *ProjectScope, inv *TenantInvitation, tokenHash, password, ipAddr, userAgent string) (*LoginResult, error) {
 	refuse := func(reason string, err error) (*LoginResult, error) {
-		s.logger.Info("managed_account_setup_refused", append(invitationDecisionLogFields(ctx, scope.ProjectID, inv),
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_setup_refused", append(invitationDecisionLogFields(scope.ProjectID, inv),
 			zap.String("user_id", inv.UserID), zap.String("reason", reason))...)
 		return nil, err
 	}
@@ -139,7 +141,7 @@ func (s *AuthService) completeManagedSetup(ctx context.Context, scope *ProjectSc
 	}
 	user := done.User
 	user.PasswordHash = ""
-	s.logger.Info("managed_account_set_up", append(invitationDecisionLogFields(ctx, scope.ProjectID, inv),
+	observability.LoggerFor(ctx, s.logger).Info("managed_account_set_up", append(invitationDecisionLogFields(scope.ProjectID, inv),
 		zap.String("user_id", user.ID), zap.String("membership_status", done.Membership.Status),
 		zap.Bool("first_set_up", done.FirstSetUp))...)
 	s.audit.Log(ctx, audit.EventManagedAccountSetUp,

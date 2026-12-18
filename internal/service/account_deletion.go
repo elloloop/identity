@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -189,7 +191,7 @@ func (s *AuthService) cancelPendingDeletionOnLogin(ctx context.Context, user *Us
 		return
 	}
 	if err := clearPendingDeletion(ctx, s.repo(ctx), user.ID); err != nil {
-		s.logger.Warn("account_deletion_auto_cancel_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("account_deletion_auto_cancel_failed",
 			zap.String("user_id", user.ID), zap.Error(err))
 		return
 	}
@@ -221,7 +223,7 @@ func (s *AdminService) PurgeExpiredPendingDeletions(ctx context.Context, cutoffM
 	purged := 0
 	for _, u := range users {
 		if err := s.purgeUser(ctx, accountDeletionSweeperActor, u, false); err != nil {
-			s.logger.Warn("account_deletion_purge_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("account_deletion_purge_failed",
 				zap.String("user_id", u.ID), zap.Error(err))
 			continue
 		}

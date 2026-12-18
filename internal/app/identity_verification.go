@@ -7,7 +7,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/idv"
 )
@@ -31,7 +30,7 @@ func buildIdentityVerification(deps Deps, repo service.Repository, minorData ser
 	}
 	var host idv.Provider
 	if deps.IDVProvider != nil {
-		host = observability.WrapIDVProvider(deps.IDVProvider)
+		host = wrapIDVProvider(deps.IDVProvider)
 	}
 	svc := service.NewIdentityVerificationService(repo, host, deps.Config.DefaultProjectID, logger).WithMinorDataMinimizer(minorData)
 	if !controlPlane {
@@ -61,6 +60,6 @@ func projectIDVProviderFactory(cfg *config.Config) (service.ProjectIDVProviderFa
 		if err != nil {
 			return nil, err
 		}
-		return observability.WrapIDVProvider(p), nil
+		return wrapIDVProvider(p), nil
 	}, nil
 }

@@ -3,6 +3,7 @@
 package otlplogtest
 
 import (
+	"encoding/hex"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,12 +20,15 @@ const logsPath = "/v1/logs"
 
 // Record is one received log record with the resource it was sent under.
 // Attributes holds the record's own attributes, each value in its OTLP text
-// form, so a test can check what a field carried whatever its type.
+// form, so a test can check what a field carried whatever its type. TraceID
+// and SpanID are the span the record links to, in hex, "" for none.
 type Record struct {
 	Body       string
 	Severity   string
 	Attributes map[string]string
 	Resource   map[string]string
+	TraceID    string
+	SpanID     string
 }
 
 // Collector accepts OTLP/HTTP protobuf log exports and keeps what it
@@ -88,6 +92,8 @@ func (c *Collector) add(req *collogs.ExportLogsServiceRequest) {
 					Severity:   lr.GetSeverityText(),
 					Attributes: attrs,
 					Resource:   res,
+					TraceID:    hex.EncodeToString(lr.GetTraceId()),
+					SpanID:     hex.EncodeToString(lr.GetSpanId()),
 				})
 			}
 		}

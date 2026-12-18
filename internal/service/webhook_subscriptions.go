@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -262,7 +264,7 @@ func (w *ProjectWebhooks) checkEndpoint(ctx context.Context, projectID, rawURL s
 		// One answer whatever the cause: telling a name that does not resolve
 		// from one that resolves to a private address would let a caller map
 		// which internal names exist. The cause is the operator's, in the log.
-		w.logger.Info("webhook_endpoint_refused",
+		observability.LoggerFor(ctx, w.logger).Info("webhook_endpoint_refused",
 			zap.String("project_id", projectID), zap.String("host", parsed.Hostname()),
 			zap.Bool("blocked", errors.Is(err, netguard.ErrBlocked)), zap.Error(err))
 		return "", errWebhookEndpointUnreachable
