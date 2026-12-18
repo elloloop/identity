@@ -18,8 +18,14 @@ import { Code } from "astro-expressive-code/components";
     probe is served under a server span, named by the RPC it called or the
     route it reached (<code>unrouted</code> when none matched), never by the
     path a caller sent; an RPC's own span, from the <code>otelconnect</code>
-    interceptor, sits below it, and outbound work (mailer, IDV, the OAuth
-    token-endpoint POST) is instrumented with client-kind spans. Spans carry
+    interceptor, sits below it, and outbound work is instrumented with
+    client-kind spans: the mailer, the OAuth token exchange and identity
+    verification by name, and every outbound HTTP call (webhook deliveries,
+    OAuth, SMS, messaging, CAPTCHA and identity-verification providers) by
+    method and host. A webhook delivery carries the request's
+    <code>traceparent</code> and <code>X-Request-ID</code>, so a receiver
+    that traces continues the same trace; a third-party provider receives
+    neither. Spans carry
     the <code>identity</code> service-name resource attribute and are
     exported over OTLP to a collector you supply — no sidecar required. With
     export off the server still gives every request a trace id, for its logs

@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // twilioDefaultBaseURL is the Twilio REST API root. The account SID is
@@ -72,7 +74,7 @@ func NewTwilio(cfg TwilioConfig) (Sender, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: twilioHTTPTimeout}
+		client = observability.TraceProviderClient(&http.Client{Timeout: twilioHTTPTimeout})
 	}
 	return &twilioSender{
 		accountSID: cfg.AccountSID,

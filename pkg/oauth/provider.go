@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"time"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // Identity is the canonical, verified user identity returned by an
@@ -90,7 +92,7 @@ var (
 // provider token / JWKS / userinfo endpoints. Conservative timeouts
 // ensure a flaky provider can't stall a request indefinitely.
 func defaultHTTPClient() *http.Client {
-	return &http.Client{
+	return observability.TraceProviderClient(&http.Client{
 		Timeout: 10 * time.Second,
-	}
+	})
 }

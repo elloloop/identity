@@ -215,7 +215,7 @@ func TestRequestContext_RequestID(t *testing.T) {
 			tp, rec := recordingProvider(t)
 			header := http.Header{}
 			if tc.sent != "" {
-				header.Set(RequestIDHeader, tc.sent)
+				header.Set(observability.RequestIDHeader, tc.sent)
 			}
 
 			got := serveTraced(t, trustInternal(t), tp, rec, rpcRequest(tc.peer, header))
@@ -226,7 +226,7 @@ func TestRequestContext_RequestID(t *testing.T) {
 			} else {
 				assert.Regexp(t, mintedRequestID, id)
 			}
-			assert.Equal(t, id, got.resp.Header().Get(RequestIDHeader))
+			assert.Equal(t, id, got.resp.Header().Get(observability.RequestIDHeader))
 		})
 	}
 }
@@ -278,7 +278,7 @@ func TestRequestContext_HealthProbesAreNotTraced(t *testing.T) {
 			got := serveTraced(t, trustInternal(t), tp, rec, httptest.NewRequest(http.MethodGet, path, nil))
 
 			assert.Empty(t, got.spans)
-			assert.Regexp(t, mintedRequestID, got.resp.Header().Get(RequestIDHeader))
+			assert.Regexp(t, mintedRequestID, got.resp.Header().Get(observability.RequestIDHeader))
 		})
 	}
 }

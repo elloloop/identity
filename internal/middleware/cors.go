@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/origin"
 	"github.com/elloloop/identity/internal/service"
 )
@@ -36,7 +37,7 @@ import (
 // exposedHeaders are the response headers a cross-origin page may read: the
 // gRPC-Web status, and the request and trace ids a person can quote when
 // reporting a failed call.
-var exposedHeaders = strings.Join([]string{"grpc-status", "grpc-message", RequestIDHeader, TraceIDHeader}, ",")
+var exposedHeaders = strings.Join([]string{"grpc-status", "grpc-message", observability.RequestIDHeader, TraceIDHeader}, ",")
 
 func CORSMiddleware(hostOrigins origin.Allowlist) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

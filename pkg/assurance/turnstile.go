@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // turnstileVerifyURL is the Cloudflare Turnstile siteverify endpoint.
@@ -51,7 +53,7 @@ func NewTurnstileVerifier(cfg TurnstileConfig) (*TurnstileVerifier, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: defaultVerifyTimeout}
+		client = observability.TraceProviderClient(&http.Client{Timeout: defaultVerifyTimeout})
 	}
 	verifyURL := cfg.VerifyURL
 	if verifyURL == "" {

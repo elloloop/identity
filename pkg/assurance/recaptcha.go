@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // recaptchaVerifyURL is the Google reCAPTCHA v3 siteverify endpoint.
@@ -48,7 +50,7 @@ func NewRecaptchaV3Verifier(cfg RecaptchaConfig) (*RecaptchaV3Verifier, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: defaultVerifyTimeout}
+		client = observability.TraceProviderClient(&http.Client{Timeout: defaultVerifyTimeout})
 	}
 	verifyURL := cfg.VerifyURL
 	if verifyURL == "" {

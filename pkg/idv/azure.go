@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // AzureConfig configures an AzureProvider. Endpoint is the Cognitive
@@ -52,7 +54,7 @@ func NewAzureProvider(cfg AzureConfig) (*AzureProvider, error) {
 	}
 	c := cfg.HTTPClient
 	if c == nil {
-		c = &http.Client{Timeout: 15 * time.Second}
+		c = observability.TraceProviderClient(&http.Client{Timeout: 15 * time.Second})
 	}
 	return &AzureProvider{
 		endpoint:   strings.TrimRight(cfg.Endpoint, "/"),
