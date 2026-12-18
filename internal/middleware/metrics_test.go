@@ -164,10 +164,6 @@ func TestMetricsMiddleware_NilMetricsIsPassthrough(t *testing.T) {
 func TestConnectCodeFromHTTP_AllCodes(t *testing.T) {
 	t.Parallel()
 
-	if got := connectCodeFromHTTP(0, "already_set"); got != "already_set" {
-		t.Errorf("preset header should win, got %q", got)
-	}
-
 	cases := map[int]string{
 		http.StatusOK:                  "ok",
 		http.StatusBadRequest:          "invalid_argument",
@@ -184,7 +180,7 @@ func TestConnectCodeFromHTTP_AllCodes(t *testing.T) {
 		http.StatusTeapot:              "unknown",
 	}
 	for status, want := range cases {
-		if got := connectCodeFromHTTP(status, ""); got != want {
+		if got := connectCodeFromHTTP(status); got != want {
 			t.Errorf("status %d: got %q, want %q", status, got, want)
 		}
 	}

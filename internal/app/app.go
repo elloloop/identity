@@ -1452,24 +1452,28 @@ func (b *Built) DrainEvents(ctx context.Context) (int, error) {
 	return b.drainEvents(ctx)
 }
 
-// buildConnectHandlerOptions returns the otelconnect interceptor when tracing
-// is active plus any Connect-level options. When tracing uses a no-op provider
-// no interceptor is added, avoiding per-request allocation overhead.
-func buildConnectHandlerOptions(tp trace.TracerProvider) ([]connect.HandlerOption, error) {
+// buildConnectHandlerOptions returns the RPC interceptors: the outcome
+// interceptor, outermost so the tracing interceptor still sees the cause of a
+// failure on the server's side before the caller's copy of it is reduced to
+// its code, and the otelconnect interceptor when tracing is active. A no-op
+// tracer provider gets no tracing interceptor, avoiding its per-request
+// allocations.
+func buildConnectHandlerOptions(tp trace.TracerProvider, logger *zap.Logger) ([]connect.HandlerOption, error) {
+	interceptors := []connect.Interceptor{identityconnect.NewOutcomeInterceptor(logger)}
 	if tp == nil {
 		tp = otel.GetTracerProvider()
 	}
-	if !isTracerActive(tp) {
-		return nil, nil
+	if isTracerActive(tp) {
+		tracing, err := otelconnect.NewInterceptor(
+			otelconnect.WithTracerProvider(tp),
+			otelconnect.WithoutMetrics(),
+		)
+		if err != nil {
+			return nil, err
+		}
+		interceptors = append(interceptors, tracing)
 	}
-	interceptor, err := otelconnect.NewInterceptor(
-		otelconnect.WithTracerProvider(tp),
-		otelconnect.WithoutMetrics(),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return []connect.HandlerOption{connect.WithInterceptors(interceptor)}, nil
+	return []connect.HandlerOption{connect.WithInterceptors(interceptors...)}, nil
 }
 
 func isTracerActive(tp trace.TracerProvider) bool {

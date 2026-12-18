@@ -112,12 +112,32 @@ import { Code } from "astro-expressive-code/components";
     <tr><th>Field</th><th>Meaning</th></tr>
     <tr><td><code>trace_id</code></td><td>The request's trace: a trusted caller's own, otherwise a new one. Present whether or not tracing exports.</td></tr>
     <tr><td><code>request_id</code></td><td>The request's id: a trusted caller's <code>X-Request-ID</code>, otherwise a new one.</td></tr>
+    <tr><td><code>code</code></td><td>The RPC code the request was answered with (<code>ok</code>, <code>not_found</code>, <code>internal</code>…), whatever the protocol: gRPC and gRPC-Web answer a failed call with HTTP 200. A request no RPC answered takes it from its HTTP status.</td></tr>
+    <tr><td><code>procedure</code></td><td>The RPC called, when one was.</td></tr>
     <tr><td><code>user_agent_product</code></td><td>The first product token of the <code>User-Agent</code> (for example <code>connect-go/1.19.1</code>), at most 64 of the same characters. A browser's full string is never logged.</td></tr>
   </table>
   <p>
     A <code>User-Agent</code> product outside those limits is left out rather
     than shortened, and an <code>X-Request-ID</code> outside its limits is
     replaced, so the line never carries free text a caller put in a header.
+  </p>
+  <p>
+    The line's level follows its code: <code>error</code> for a failure on
+    the server's side (<code>internal</code>, <code>unknown</code>,
+    <code>data_loss</code>), <code>warn</code> for <code>unavailable</code>,
+    <code>deadline_exceeded</code> and <code>unimplemented</code>, and
+    <code>info</code> otherwise. Request lines are sampled per code, so a
+    flood of one code (successes, or a scanner's refused calls) spends only
+    its own budget: the first 100 lines of a code each second, then one in
+    100. An error request line is never sampled.
+  </p>
+  <h3>Failures on the server's side</h3>
+  <p>
+    An RPC that fails on the server's side writes one <code>rpc_failed</code>
+    error line with its <code>procedure</code>, <code>code</code> and the
+    cause in <code>error</code>, any email address in it replaced by
+    <code>[address]</code>. The caller is told only the code, with the
+    message <code>internal error</code>, on HTTP and native gRPC alike.
   </p>
 
   <h3>Log export</h3>
@@ -356,6 +376,9 @@ curl -sf http://localhost/healthz`} lang="bash" />
     <code>github.com/prometheus/client_golang</code> handler. The Go
     runtime metrics (heap, goroutines, GC) are exported by default; HTTP
     request metrics are added via the middleware chain.
+    <code>identity_rpc_requests_total</code> is labelled with the RPC code
+    the client received, over Connect, gRPC and gRPC-Web alike, and only
+    methods the service declares are measured.
   </p>
   <p>
     Credential emails (password reset, sign-in code, magic link, and the

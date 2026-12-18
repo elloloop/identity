@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
+	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/refusal"
 )
@@ -73,8 +74,10 @@ func newLogger(ctx context.Context) (logger *zap.Logger, local *zap.Logger, clos
 	return logger, output, closeFn, nil
 }
 
-// sampleExceptImportant exempts refusals, request errors, and error/fatal lines
-// from zap's per-message burst sampler so critical diagnostic lines are never thinned.
+// sampleExceptImportant exempts error and fatal lines, refusals and request
+// lines from zap's per-message burst sampler: errors are never thinned, and
+// refusals and request lines are sampled where they are written, per reason
+// and per code, so a flood of one cannot drop another.
 func sampleExceptImportant(core zapcore.Core, initial, thereafter int) zapcore.Core {
 	return importantExemptSampler{
 		unsampled: core,
@@ -101,8 +104,7 @@ func (s importantExemptSampler) With(fields []zapcore.Field) zapcore.Core {
 func (s importantExemptSampler) Check(ent zapcore.Entry, ce *zapcore.CheckedEntry) *zapcore.CheckedEntry {
 	if ent.Level >= zapcore.ErrorLevel ||
 		refusal.IsRefusalMessage(ent.Message) ||
-		ent.Message == "refusal" ||
-		ent.Message == "request_error" {
+		ent.Message == middleware.RequestLogMessage {
 		return s.unsampled.Check(ent, ce)
 	}
 	return s.sampled.Check(ent, ce)
