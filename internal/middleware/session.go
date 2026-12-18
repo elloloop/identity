@@ -8,7 +8,10 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/internal/service"
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
@@ -145,6 +148,15 @@ func (c *SessionCache) Lookup(ctx context.Context, sid string) (SessionState, er
 	if c == nil {
 		return SessionStateActive, nil
 	}
+	ctx, span := observability.Tracer().Start(ctx, "cache.lookup",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(attribute.String("cache.name", "session")),
+	)
+	var hit bool
+	defer func() {
+		span.SetAttributes(attribute.Bool("cache.hit", hit))
+		span.End()
+	}()
 	project := requestProject(ctx)
 	start := c.now()
 	if c.ttl <= 0 {
@@ -163,6 +175,7 @@ func (c *SessionCache) Lookup(ctx context.Context, sid string) (SessionState, er
 		if entry.fresh(project, now) {
 			state := stateFromEntry(entry)
 			entry.mu.Unlock()
+			hit = true
 			c.observeHit(start, state)
 			return state, nil
 		}
@@ -178,6 +191,7 @@ func (c *SessionCache) Lookup(ctx context.Context, sid string) (SessionState, er
 	// the repo call.
 	if entry.fresh(project, c.now()) {
 		state := stateFromEntry(entry)
+		hit = true
 		c.observeHit(start, state)
 		return state, nil
 	}
@@ -521,6 +535,7 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 							state, lookupErr := cache.Lookup(r.Context(), claims.SID)
 							if lookupErr == nil && state == SessionStateActive {
 								setAuthHeaders(r, claims)
+								observability.RecordVerifiedJWTCaller(r.Context(), claims)
 								r = withVerifiedCaller(r, claims)
 							}
 							// On lookup error / revoked / missing: do
@@ -531,6 +546,7 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 							// for unauthenticated callers).
 						} else {
 							setAuthHeaders(r, claims)
+							observability.RecordVerifiedJWTCaller(r.Context(), claims)
 							r = withVerifiedCaller(r, claims)
 						}
 					}
@@ -567,6 +583,7 @@ func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expected
 				}
 			}
 			setAuthHeaders(r, claims)
+			observability.RecordVerifiedJWTCaller(r.Context(), claims)
 			r = withVerifiedCaller(r, claims)
 			next.ServeHTTP(w, r)
 		})

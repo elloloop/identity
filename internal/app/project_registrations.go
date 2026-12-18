@@ -8,6 +8,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/events"
@@ -80,7 +81,7 @@ func (out *projectRegistrations) buildWebhooks(ctx context.Context, deps Deps, a
 		return err
 	}
 	dialer := policy.NewDialer(webhookDeliveryTimeout)
-	out.sender = events.NewHTTPSender(dialer.HTTPClient(webhookDeliveryTimeout))
+	out.sender = observability.WrapEventSender(events.NewHTTPSender(observability.WrapHTTPClient(dialer.HTTPClient(webhookDeliveryTimeout))))
 	if !hasControlPlane(deps) {
 		configured, err := deps.Config.WebhookSubscriptionList()
 		if err != nil {

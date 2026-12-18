@@ -10,6 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/pkg/assurance"
 	"github.com/elloloop/identity/pkg/assurance/appattest"
 	"github.com/elloloop/identity/pkg/assurance/playintegrity"
@@ -85,7 +86,7 @@ func NewAssuranceResolver(defaultProjectID string, defaults AssuranceProviders, 
 		defaults:         defaults,
 		secretsKey:       secretsKey,
 		vault:            NewProjectSecretVault(secretsKey),
-		outbound:         (*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout),
+		outbound:         observability.WrapHTTPClient((*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout)),
 		logger:           logger,
 		cache:            make(map[string]assuranceCacheEntry),
 		webCache:         newExpiringCache[webCacheEntry](defaultWebVerifierCacheTTL, defaultProjectResolutionCacheMaxEntries),

@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/observability"
 
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/emailaddr"
@@ -177,6 +178,7 @@ func (s *DirectoryService) authenticate(ctx context.Context, event audit.EventTy
 		return nil, errInvalidDirectoryKey
 	}
 	if reason == "" {
+		observability.SetVerifiedCaller(ctx, CredentialKindDirectoryReader, credentialActor(cred), "project:"+cred.ProjectID)
 		return cred, nil
 	}
 	s.audit.Log(WithProjectScope(ctx, &ProjectScope{ProjectID: cred.ProjectID}), event,

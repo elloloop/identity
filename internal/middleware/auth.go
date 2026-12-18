@@ -10,6 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/service"
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 	"github.com/elloloop/identity/pkg/samlidp"
@@ -397,6 +398,7 @@ func AuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudienc
 					switch {
 					case err == nil:
 						setAuthHeaders(r, claims)
+						observability.RecordVerifiedJWTCaller(r.Context(), claims)
 						r = withVerifiedCaller(r, claims)
 					case errors.Is(err, errTokenTenantLookup):
 						refuseToken(w, r, tenants.Logger, claims, err)
@@ -427,6 +429,7 @@ func AuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudienc
 			// every transport, not only this middleware.
 
 			setAuthHeaders(r, claims)
+			observability.RecordVerifiedJWTCaller(r.Context(), claims)
 			next.ServeHTTP(w, withVerifiedCaller(r, claims))
 		})
 	}

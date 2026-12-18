@@ -1,10 +1,13 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"runtime/debug"
 
 	"go.uber.org/zap"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // RecoverMiddleware catches panics in any downstream handler, logs them
@@ -22,13 +25,19 @@ func RecoverMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if rec := recover(); rec != nil {
-					logger.Error(
-						"http_handler_panic",
+					ctx := r.Context()
+					fields := []zap.Field{
 						zap.Any("panic", rec),
-						zap.String("method", r.Method),
-						zap.String("path", r.URL.Path),
+						zap.String("method", observability.SanitizeLogValue(r.Method)),
+						zap.String("path", observability.SanitizeLogValue(r.URL.Path)),
 						zap.ByteString("stack", debug.Stack()),
-					)
+					}
+					if observability.OutcomeFromContext(ctx) != nil {
+						cause := fmt.Sprintf("panic: %T", rec)
+						observability.MarkFaultLogged(ctx, "internal", fmt.Errorf("%s", cause))
+						fields = append(fields, zap.String("cause", cause), observability.TraceContextField(ctx))
+					}
+					logger.Error("http_handler_panic", fields...)
 					http.Error(w, "internal server error", http.StatusInternalServerError)
 				}
 			}()

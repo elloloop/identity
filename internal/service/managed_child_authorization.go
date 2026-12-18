@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -50,6 +51,7 @@ func (s *ManagedChildAuthorizationService) GetManagedChildAuthorization(ctx cont
 			audit.WithActor(credentialActor(cred)), audit.WithSuccess(false), audit.WithDetails(map[string]any{"reason": reason}))
 		return false, errInvalidManagedChildKey
 	}
+	observability.SetVerifiedCaller(ctx, CredentialKindManagedChildReader, credentialActor(cred), "project:"+cred.ProjectID)
 	childID, guardianID = strings.TrimSpace(childID), strings.TrimSpace(guardianID)
 	if childID == "" || guardianID == "" || len(childID) > maxManagedChildAuthorizationIDBytes || len(guardianID) > maxManagedChildAuthorizationIDBytes {
 		return false, fmt.Errorf("%w: child_user_id and guardian_user_id must be 1..%d bytes", ErrInvalidArgument, maxManagedChildAuthorizationIDBytes)

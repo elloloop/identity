@@ -8,18 +8,17 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
-	"reflect"
 	"strings"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect"
-	"connectrpc.com/otelconnect"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
@@ -1163,7 +1162,13 @@ func New(deps Deps) (*Built, error) {
 	chain = oidcProviderRequestBounds(deps.Config, chain)
 	chain = middleware.HealthMiddleware(newDBReadinessProbe(deps.DB), chain)
 	chain = middleware.RecoverMiddleware(logger)(chain)
-	chain = middleware.LoggingMiddleware(logger)(chain)
+	chain = middleware.RequestTelemetryMiddleware(middleware.RequestTelemetryConfig{
+		Logger:          logger,
+		TracerProvider:  deps.TracerProvider,
+		TrustedCallers:  deps.Config.TraceTrustedCallerList(),
+		TrustAllCallers: deps.Config.TraceTrustAllCallers,
+		ResolveCaller:   buildCallerResolver(deps),
+	})(chain)
 
 	return &Built{
 		Handler:         chain,
@@ -1365,10 +1370,22 @@ func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger)
 			return outboundSenders{}, fmt.Errorf("sms sender: %w", err)
 		}
 	}
+	smsProvider := deps.Config.SMSProvider
+	if smsProvider == "" {
+		smsProvider = "custom"
+	}
+	out.sms = observability.WrapSMSSender(smsProvider, out.sms)
 	if out.templates == nil && deps.Config.TemplateMessageProvider == config.TemplateMessageProviderWhatsAppCloud {
 		if out.templates, err = buildWhatsAppCloudSender(deps.Config, logger); err != nil {
 			return outboundSenders{}, fmt.Errorf("template message sender: %w", err)
 		}
+	}
+	if out.templates != nil {
+		tmProvider := deps.Config.TemplateMessageProvider
+		if tmProvider == "" {
+			tmProvider = "custom"
+		}
+		out.templates = observability.WrapTemplateMessageSender(tmProvider, out.templates)
 	}
 	return out, nil
 }
@@ -1436,32 +1453,68 @@ func (b *Built) DrainEvents(ctx context.Context) (int, error) {
 	return b.drainEvents(ctx)
 }
 
-// buildConnectHandlerOptions returns the otelconnect interceptor when tracing
-// is active plus any Connect-level options. When tracing uses a no-op provider
-// no interceptor is added, avoiding per-request allocation overhead.
+// buildConnectHandlerOptions returns the Connect outcome/tracing interceptor
+// plus any Connect-level options.
 func buildConnectHandlerOptions(tp trace.TracerProvider) ([]connect.HandlerOption, error) {
 	if tp == nil {
 		tp = otel.GetTracerProvider()
 	}
-	if !isTracerActive(tp) {
-		return nil, nil
-	}
-	interceptor, err := otelconnect.NewInterceptor(
-		otelconnect.WithTracerProvider(tp),
-		otelconnect.WithoutMetrics(),
-	)
-	if err != nil {
-		return nil, err
-	}
+	interceptor := identityconnect.NewOutcomeInterceptor(tp)
 	return []connect.HandlerOption{connect.WithInterceptors(interceptor)}, nil
 }
 
-func isTracerActive(tp trace.TracerProvider) bool {
-	if tp == nil {
-		return false
+func buildCallerResolver(deps Deps) func(r *http.Request) (string, []string, []string) {
+	checkMachine := !deps.Config.TraceTrustAllCallers && len(deps.Config.TraceTrustedCallerList()) > 0
+	adminSecret := ""
+	if deps.Config != nil {
+		adminSecret = deps.Config.AdminAPISecret
 	}
-	typeName := reflect.TypeOf(tp).String()
-	return !strings.Contains(typeName, "noop") && !strings.Contains(typeName, "global.tracerProvider")
+	return func(r *http.Request) (string, []string, []string) {
+		if adminSecret != "" {
+			if presented := r.Header.Get(middleware.AdminAPISecretHeader); presented != "" &&
+				subtle.ConstantTimeCompare([]byte(presented), []byte(adminSecret)) == 1 {
+				return "admin", []string{"service:admin"}, []string{"admin", "service:admin"}
+			}
+		}
+		if deps.Signer != nil && deps.Config != nil {
+			if raw := r.Header.Get("Authorization"); strings.HasPrefix(raw, "Bearer ") {
+				tok := strings.TrimPrefix(raw, "Bearer ")
+				if tok != "" {
+					if claims, err := jwt.VerifyAccessToken(tok, deps.Signer, "", deps.Config.JWTAudience, deps.Config.JWTRequireAudience); err == nil {
+						ids, keys := observability.VerifiedIDsFromJWT(claims)
+						return "", ids, keys
+					}
+				}
+			}
+		}
+		if checkMachine {
+			machineHeaders := []struct {
+				header string
+				kind   string
+				store  service.DirectoryCredentialStore
+			}{
+				{identityconnect.DirectoryKeyHeader, service.CredentialKindDirectoryReader, deps.DirectoryCredentials},
+				{identityconnect.AccountClassifierKeyHeader, service.CredentialKindAccountClassifier, deps.DirectoryCredentials},
+				{identityconnect.ManagedChildKeyHeader, service.CredentialKindManagedChildReader, deps.DirectoryCredentials},
+				{middleware.TenantOperatorKeyHeader, service.CredentialKindTenantOperator, deps.ControlPlaneStore},
+			}
+			for _, h := range machineHeaders {
+				if h.store == nil {
+					continue
+				}
+				raw := r.Header.Get(h.header)
+				if raw == "" {
+					continue
+				}
+				if cred, ok := service.VerifyMachineCredential(r.Context(), h.store, h.kind, raw); ok && cred != nil {
+					ids := []string{"credential:" + cred.ID, "project:" + cred.ProjectID}
+					keys := []string{cred.Kind, cred.ID, cred.PublicID, "credential:" + cred.ID, "project:" + cred.ProjectID}
+					return cred.Kind, ids, keys
+				}
+			}
+		}
+		return "", nil, nil
+	}
 }
 
 // buildEventing wires user-lifecycle eventing (#261). Webhooks disabled returns
