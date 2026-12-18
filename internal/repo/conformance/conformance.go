@@ -1848,7 +1848,10 @@ func RunConformance(t *testing.T, driver Driver) {
 			// Alice as actor; Alice as target of an admin action; an event
 			// where Alice is neither party (Bob's); and one more of Alice's.
 			seed := []*service.AuditEvent{
-				{EventType: "login_success", ActorUserID: alice, TargetUserID: alice, Success: true, CreatedAt: 100, Details: map[string]any{"method": "password"}},
+				{
+					EventType: "login_success", ActorUserID: alice, TargetUserID: alice, Success: true, CreatedAt: 100, Details: map[string]any{"method": "password"},
+					TraceID: "4bf92f3577b34da6a3ce929d0e0e4736", RequestID: "req-1",
+				},
 				{EventType: "admin_reset_password", ActorUserID: "system:admin", TargetUserID: alice, Success: true, CreatedAt: 300},
 				{EventType: "login_failure", ActorUserID: bob, TargetUserID: bob, Success: false, CreatedAt: 200},
 				{EventType: "password_changed", ActorUserID: alice, TargetUserID: alice, Success: true, CreatedAt: 200},
@@ -1887,6 +1890,14 @@ func RunConformance(t *testing.T, driver Driver) {
 			// Details round-trips for the caller's own events.
 			if got[2].EventType != "login_success" || got[2].Details["method"] != "password" {
 				t.Fatalf("details did not round-trip: %+v", got[2])
+			}
+			// The request's ids round-trip, and an event written without them
+			// reads back with none.
+			if got[2].TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" || got[2].RequestID != "req-1" {
+				t.Fatalf("request ids did not round-trip: %+v", got[2])
+			}
+			if got[0].TraceID != "" || got[0].RequestID != "" {
+				t.Fatalf("an event written without request ids reads back with %q / %q", got[0].TraceID, got[0].RequestID)
 			}
 
 			// Bob's view is exactly his own single event.

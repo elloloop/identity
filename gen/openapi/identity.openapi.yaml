@@ -13518,6 +13518,16 @@ components:
         createdAt:
           title: created_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        traceId:
+          type: string
+          title: trace_id
+          description: |-
+            The trace and request id of the request the event was recorded in, so the
+             event leads to that request's log lines and trace. Empty for an event
+             recorded outside a request, or before the server recorded them.
+        requestId:
+          type: string
+          title: request_id
       title: AuditEvent
       additionalProperties: false
     identity.v1.BeginIdentityVerificationRequest:

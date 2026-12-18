@@ -31,10 +31,10 @@ func (r *sqliteRepository) CreateAuditEvent(ctx context.Context, e *service.Audi
 	const q = `
 		INSERT INTO audit_events (
 			id, project_id, event_type, actor, target, ip_address, user_agent,
-			success, details, occurred_at_ms
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
+			success, details, occurred_at_ms, trace_id, request_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`
 	_, err = r.db.Exec(ctx, q, id, r.projectID, e.EventType, e.ActorUserID, e.TargetUserID,
-		e.IPAddress, e.UserAgent, e.Success, details, createdAt)
+		e.IPAddress, e.UserAgent, e.Success, details, createdAt, e.TraceID, e.RequestID)
 	if err != nil {
 		return "", wrapErr("CreateAuditEvent", err)
 	}
@@ -48,7 +48,7 @@ func (r *sqliteRepository) ListAuditEventsForUser(ctx context.Context, userID st
 		return nil, fmt.Errorf("sqlite: ListAuditEventsForUser: limit must be > 0, got %d", limit)
 	}
 	const q = `
-		SELECT id, event_type, actor, target, ip_address, user_agent, success, details, occurred_at_ms
+		SELECT id, event_type, actor, target, ip_address, user_agent, success, details, occurred_at_ms, trace_id, request_id
 		  FROM audit_events
 		 WHERE project_id = $1 AND (actor = $2 OR target = $2)
 		 ORDER BY occurred_at_ms DESC, id DESC
@@ -67,7 +67,7 @@ func (r *sqliteRepository) ListAuditEventsForUser(ctx context.Context, userID st
 			details string
 		)
 		if err := rs.Scan(&e.ID, &e.EventType, &e.ActorUserID, &e.TargetUserID,
-			&e.IPAddress, &e.UserAgent, &success, &details, &e.CreatedAt); err != nil {
+			&e.IPAddress, &e.UserAgent, &success, &details, &e.CreatedAt, &e.TraceID, &e.RequestID); err != nil {
 			return nil, wrapErr("ListAuditEventsForUser", err)
 		}
 		e.Success = success != 0

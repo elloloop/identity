@@ -1930,6 +1930,11 @@ func TestNodeFromNilSafe(t *testing.T) {
 	assert.Nil(t, sessionFromNode(nil))
 	assert.Nil(t, passkeyInfoFromCredential(nil))
 	assert.Nil(t, auditEventFromNode(nil))
+	withIDs := auditEventFromNode(&graph.Node{NodeID: "e1", Payload: map[string]any{
+		afEventType: "login_success", afTraceID: "4bf92f3577b34da6a3ce929d0e0e4736", afRequestID: "req-1",
+	}})
+	assert.Equal(t, "4bf92f3577b34da6a3ce929d0e0e4736", withIDs.TraceID)
+	assert.Equal(t, "req-1", withIDs.RequestID)
 }
 
 func TestActorStr(t *testing.T) {

@@ -165,6 +165,8 @@ const (
 	afSuccess      = "6"
 	afDetails      = "7"
 	afCreatedAt    = "8"
+	afTraceID      = "9"
+	afRequestID    = "10"
 )
 
 // ── Additional domain types not in auth.go ─────────────────────────
@@ -217,6 +219,10 @@ type AuditEvent struct {
 	Success      bool
 	Details      map[string]any
 	CreatedAt    int64
+	// TraceID and RequestID are the ids of the request the event was logged
+	// in, "" for one logged outside a request.
+	TraceID   string
+	RequestID string
 }
 
 // InviteResult is returned by AdminService.InviteUser.

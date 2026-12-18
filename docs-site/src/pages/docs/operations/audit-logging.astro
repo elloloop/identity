@@ -75,7 +75,22 @@ const eventTypes = auditEvents as string[];
   bool   success         = 7;
   string details         = 8;  // JSON blob, event-specific
   Timestamp created_at   = 9;
+  string trace_id        = 10;
+  string request_id      = 11;
 }`} lang="proto" />
+
+  <p>
+    <code>trace_id</code> and <code>request_id</code> are the ids of the
+    request the server recorded the event in, the same ids its log lines
+    carry, so an audit row leads to that request's lines and trace. They are
+    empty for an event recorded outside a request, such as by a background
+    sweep, for one the database writes itself (the
+    <code>system:</code> rows below), and for one recorded before the server
+    stored them. A trusted caller chooses its own request id, so it joins an
+    event to its request's lines but is not unique across requests and proves
+    nothing. Both appear wherever the event does, in
+    <code>ListAuditEvents</code> and in a user's own data export.
+  </p>
 
   <p>
     <code>actor_user_id</code> is who acted: an account id, a project
