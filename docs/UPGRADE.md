@@ -1,5 +1,25 @@
 # Upgrade guide
 
+## Next — v7.0.0: opt-in OpenTelemetry observability (`OTEL_*`), `stdout` JSON logs, OTLP metrics & linked traces (no migration; removes `GATEWAY_OTEL_ENABLED` and sibling legacy OTel settings; adds `GATEWAY_TRACE_TRUSTED_CALLERS` / `GATEWAY_TRACE_TRUST_ALL_CALLERS`; additive telemetry & OTLP export off by default)
+
+OpenTelemetry tracing, metrics, and logs are now configured with the standard
+`OTEL_*` environment variables (opt-in and **off by default** when no OTLP
+endpoint is configured):
+
+- **Removed legacy OTel settings (migrate before upgrading):**
+  - `GATEWAY_OTEL_ENABLED` -> `OTEL_EXPORTER_OTLP_ENDPOINT` (any configured URL must begin with `http://` or `https://` and omit query/fragment/userinfo)
+  - `GATEWAY_OTEL_EXPORTER_ENDPOINT` -> `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`
+  - `GATEWAY_OTEL_EXPORTER_PROTOCOL` -> `OTEL_EXPORTER_OTLP_PROTOCOL` or `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` (`http/protobuf` or `grpc`)
+  - `GATEWAY_OTEL_SAMPLE_RATIO` -> `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`
+  - `GATEWAY_OTEL_DEPLOYMENT_ENV`, `GATEWAY_OTEL_SERVICE_VERSION` -> `OTEL_RESOURCE_ATTRIBUTES`
+  - `GATEWAY_OTEL_LOGS_ENABLED`, `GATEWAY_OTEL_LOGS_ENDPOINT` -> `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`
+- **Trusted trace-joining boundary (`GATEWAY_TRACE_TRUSTED_CALLERS`, `GATEWAY_TRACE_TRUST_ALL_CALLERS`):**
+  - Defaults to empty allowlist and `false`: incoming `traceparent` headers from untrusted callers start a new root trace linked to the caller's span via `trace.Link` and `caller_trace_id`. Verified callers named in `GATEWAY_TRACE_TRUSTED_CALLERS` (or all callers when `GATEWAY_TRACE_TRUST_ALL_CALLERS=true`) join the caller's trace directly.
+- **Structured JSON logs on `stdout` + OTLP log export:**
+  - All server logs write JSON to `stdout` (instead of `stderr`). Requests emit a single `request` line carrying `method`, `result_code`, `duration_ms`, `trace_id`, `request_id`, `calling_service`, and `verified_caller_ids`, plus a single `refusal` (fixed `reason_code`) or `request_error` (`cause`) line when applicable. Exporter errors are throttled (`otel_export_failed`, at most once per minute), and providers flush up to 5 seconds on shutdown.
+- **Prometheus `/metrics` and OTLP metric push:**
+  - The `/metrics` endpoint stays unchanged and, when OTLP metrics export is enabled, the same metric families are pushed under identical names (`identity_rpc_requests_total`, `identity_rpc_duration_seconds`, `identity_session_lookup_duration_seconds`, `identity_token_tenant_lookup_duration_seconds`, `identity_sweeper_runs_total`, `identity_sweeper_errors_total`, `identity_email_send_dropped_total`, `identity_managed_help_limited_total`) with no user, tenant, or free-text labels.
+
 ## Next — v6.3.0: the request line carries the caller's trace id, request id and User-Agent product (no migration; no configuration; additive log fields)
 
 The `request` line identity writes for every HTTP request carried a

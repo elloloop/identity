@@ -62,20 +62,27 @@ import { Code } from "astro-expressive-code/components";
 
   <h3>Request line</h3>
   <p>
-    Every HTTP request ends with one <code>request</code> line. Its fields
-    after <code>method</code>, <code>path</code>, <code>status</code>,
-    <code>duration</code> and <code>remote_addr</code> come from the caller, so
-    a service calling identity can find its own call here:
+    Every finished request writes one <code>request</code> line on
+    <code>stdout</code> (and over OTLP logs when enabled) with sanitized method,
+    status, outcome, trace correlation, and verified caller identity — never raw
+    emails, names, tokens, passwords, request bodies, or free-text headers:
   </p>
   <table>
     <tr><th>Field</th><th>Meaning</th></tr>
-    <tr><td><code>trace_id</code></td><td>The trace of the caller's W3C <code>traceparent</code> header, whether or not tracing is on; left out when the header is missing or malformed.</td></tr>
-    <tr><td><code>request_id</code></td><td>The caller's <code>X-Request-ID</code>, when it is at most 128 letters, digits and <code>- . _ : /</code>.</td></tr>
-    <tr><td><code>user_agent_product</code></td><td>The first product token of the <code>User-Agent</code> (for example <code>connect-go/1.19.1</code>), at most 64 of the same characters. A browser's full string is never logged.</td></tr>
+    <tr><td><code>method</code> / <code>rpc.method</code></td><td>HTTP method and resolved RPC procedure name when present.</td></tr>
+    <tr><td><code>result_code</code></td><td>Connect/HTTP outcome (<code>ok</code>, <code>unauthenticated</code>, <code>permission_denied</code>, <code>internal</code>, etc.).</td></tr>
+    <tr><td><code>duration_ms</code></td><td>Elapsed request duration in milliseconds (plus Go <code>duration</code>).</td></tr>
+    <tr><td><code>trace_id</code></td><td>Active trace ID (joined for trusted callers in <code>GATEWAY_TRACE_TRUSTED_CALLERS</code>, or the new linked root trace ID).</td></tr>
+    <tr><td><code>caller_trace_id</code></td><td>Inbound untrusted caller trace ID linked via <code>trace.Link</code> when not joined directly.</td></tr>
+    <tr><td><code>request_id</code></td><td>Validated <code>X-Request-ID</code> (or generated ID when absent/invalid).</td></tr>
+    <tr><td><code>calling_service</code></td><td>Verified calling service name or credential kind, when authenticated.</td></tr>
+    <tr><td><code>verified_caller_ids</code></td><td>Non-secret verified caller IDs associated with the request.</td></tr>
+    <tr><td><code>user_agent_product</code></td><td>First validated product token of <code>User-Agent</code>, max 64 chars.</td></tr>
   </table>
   <p>
-    A header value outside those limits is left out rather than shortened, so
-    the line never carries free text a caller put in a header.
+    Refused requests emit one structured <code>refusal</code> (or <code>auth_refused</code> /
+    <code>rpc_refused</code>) line with a fixed <code>reason_code</code>; internal
+    service faults emit one <code>request_error</code> line with <code>cause</code>.
   </p>
 
   <h3>Log export</h3>
@@ -311,10 +318,21 @@ curl -sf http://localhost/healthz`} lang="bash" />
   <p>
     A separate listener on <code>GATEWAY_METRICS_PORT</code> (default
     <code>9090</code>) serves the standard
-    <code>github.com/prometheus/client_golang</code> handler. The Go
-    runtime metrics (heap, goroutines, GC) are exported by default; HTTP
-    request metrics are added via the middleware chain.
+    <code>github.com/prometheus/client_golang</code> handler. When OTLP
+    metrics export is enabled via <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> or
+    <code>OTEL_EXPORTER_OTLP_METRICS_ENDPOINT</code>, identity pushes the
+    exact same metrics under the same names and bounded labels (never user,
+    tenant, or free-text labels):
   </p>
+  <ul>
+    <li><code>identity_rpc_requests_total</code> (labels: <code>rpc</code>, <code>code</code>)</li>
+    <li><code>identity_rpc_duration_seconds</code> (labels: <code>rpc</code>, <code>code</code>)</li>
+    <li><code>identity_session_lookup_duration_seconds</code> (labels: <code>outcome</code>)</li>
+    <li><code>identity_token_tenant_lookup_duration_seconds</code> (labels: <code>outcome</code>)</li>
+    <li><code>identity_sweeper_runs_total</code> and <code>identity_sweeper_errors_total</code> (labels: <code>job</code>)</li>
+    <li><code>identity_email_send_dropped_total</code> (labels: <code>op</code>)</li>
+    <li><code>identity_managed_help_limited_total</code> (labels: <code>outcome</code>)</li>
+  </ul>
   <p>
     Credential emails (password reset, sign-in code, magic link, and the
     verification email a sign-in refused for an unverified address sends) are
