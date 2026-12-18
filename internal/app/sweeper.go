@@ -7,8 +7,11 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -142,6 +145,41 @@ type sweeper struct {
 	// for the lifetime of the process instead of every tick.
 	skipLogged map[string]bool
 	skipMu     sync.Mutex
+
+	otelRuns   metric.Int64Counter
+	otelErrors metric.Int64Counter
+}
+
+func (s *sweeper) withMeterProvider(mp metric.MeterProvider) *sweeper {
+	if s == nil {
+		return nil
+	}
+	meter := observability.MeterFor(mp)
+	if runs, err := meter.Int64Counter("identity_sweeper_runs_total",
+		metric.WithDescription("Sweep cycles completed by the identity GC sweeper, per node type."),
+	); err == nil {
+		s.otelRuns = runs
+	}
+	if errs, err := meter.Int64Counter("identity_sweeper_errors_total",
+		metric.WithDescription("Sweep errors per node type."),
+	); err == nil {
+		s.otelErrors = errs
+	}
+	return s
+}
+
+func (s *sweeper) recordRun(ctx context.Context, nodeType string) {
+	sweeperRuns.WithLabelValues(nodeType).Inc()
+	if s.otelRuns != nil {
+		s.otelRuns.Add(ctx, 1, metric.WithAttributes(attribute.String("node_type", nodeType)))
+	}
+}
+
+func (s *sweeper) recordError(ctx context.Context, nodeType string) {
+	sweeperErrors.WithLabelValues(nodeType).Inc()
+	if s.otelErrors != nil {
+		s.otelErrors.Add(ctx, 1, metric.WithAttributes(attribute.String("node_type", nodeType)))
+	}
 }
 
 // newSweeper constructs a sweeper from config. Returns nil when
@@ -252,7 +290,7 @@ func (s *sweeper) sweepAnonymousRetention(ctx context.Context, now time.Time) {
 	}
 	projects, err := s.anonymousProjects(ctx)
 	if err != nil {
-		sweeperErrors.WithLabelValues(anonymousRetentionLabel).Inc()
+		s.recordError(ctx, anonymousRetentionLabel)
 		s.logger.Warn("sweeper_anonymous_retention_projects_failed", zap.Error(err))
 	}
 	for _, project := range projects {
@@ -267,7 +305,7 @@ func (s *sweeper) sweepAnonymousRetentionOf(ctx context.Context, now time.Time, 
 			s.logSkipOnce(anonymousRetentionLabel)
 			return
 		}
-		sweeperErrors.WithLabelValues(anonymousRetentionLabel).Inc()
+		s.recordError(ctx, anonymousRetentionLabel)
 		s.logger.Warn(
 			"sweeper_anonymous_retention_failed",
 			zap.String("project_id", project.id),
@@ -277,7 +315,7 @@ func (s *sweeper) sweepAnonymousRetentionOf(ctx context.Context, now time.Time, 
 		)
 		return
 	}
-	sweeperRuns.WithLabelValues(anonymousRetentionLabel).Inc()
+	s.recordRun(ctx, anonymousRetentionLabel)
 }
 
 // sweepDeviceRetention deletes attested devices whose LAST USE predates the
@@ -306,7 +344,7 @@ func (s *sweeper) sweepDeviceRetention(ctx context.Context, now time.Time) {
 			s.logSkipOnce(deviceRetentionLabel)
 			return
 		}
-		sweeperErrors.WithLabelValues(deviceRetentionLabel).Inc()
+		s.recordError(ctx, deviceRetentionLabel)
 		s.logger.Warn(
 			"sweeper_device_retention_failed",
 			zap.Int64("cutoff_ms", cutoffMs),
@@ -315,7 +353,7 @@ func (s *sweeper) sweepDeviceRetention(ctx context.Context, now time.Time) {
 		)
 		return
 	}
-	sweeperRuns.WithLabelValues(deviceRetentionLabel).Inc()
+	s.recordRun(ctx, deviceRetentionLabel)
 }
 
 // sweepAuditRetention deletes audit events older than the retention window
@@ -329,7 +367,7 @@ func (s *sweeper) sweepAuditRetention(ctx context.Context, now time.Time) {
 	}
 	cutoffMs := now.Add(-time.Duration(s.auditRetentionDays) * auditRetentionDay).UnixMilli()
 	if _, err := s.repo.DeleteAuditEventsBefore(ctx, cutoffMs); err != nil {
-		sweeperErrors.WithLabelValues(auditRetentionLabel).Inc()
+		s.recordError(ctx, auditRetentionLabel)
 		s.logger.Warn(
 			"sweeper_audit_retention_failed",
 			zap.Int64("cutoff_ms", cutoffMs),
@@ -338,7 +376,7 @@ func (s *sweeper) sweepAuditRetention(ctx context.Context, now time.Time) {
 		)
 		return
 	}
-	sweeperRuns.WithLabelValues(auditRetentionLabel).Inc()
+	s.recordRun(ctx, auditRetentionLabel)
 }
 
 // purgeExpiredAccountDeletions hard-deletes accounts whose self-service
@@ -351,7 +389,7 @@ func (s *sweeper) purgeExpiredAccountDeletions(ctx context.Context, cutoffMs int
 		return
 	}
 	if _, err := s.purger.PurgeExpiredPendingDeletions(ctx, cutoffMs, s.batch); err != nil {
-		sweeperErrors.WithLabelValues(accountDeletionLabel).Inc()
+		s.recordError(ctx, accountDeletionLabel)
 		s.logger.Warn(
 			"sweeper_account_deletion_failed",
 			zap.Int64("cutoff_ms", cutoffMs),
@@ -360,7 +398,7 @@ func (s *sweeper) purgeExpiredAccountDeletions(ctx context.Context, cutoffMs int
 		)
 		return
 	}
-	sweeperRuns.WithLabelValues(accountDeletionLabel).Inc()
+	s.recordRun(ctx, accountDeletionLabel)
 }
 
 // targets returns the node-type sweepers in a deterministic order.
@@ -398,7 +436,7 @@ func (s *sweeper) sweepType(ctx context.Context, t nodeTypeSweeper, beforeMs int
 			s.logSkipOnce(t.name)
 			return
 		}
-		sweeperErrors.WithLabelValues(t.name).Inc()
+		s.recordError(ctx, t.name)
 		s.logger.Warn(
 			"sweeper_delete_failed",
 			zap.String("node_type", t.name),
@@ -408,7 +446,7 @@ func (s *sweeper) sweepType(ctx context.Context, t nodeTypeSweeper, beforeMs int
 		)
 		return
 	}
-	sweeperRuns.WithLabelValues(t.name).Inc()
+	s.recordRun(ctx, t.name)
 	s.logger.Debug(
 		"sweeper_ran",
 		zap.String("node_type", t.name),

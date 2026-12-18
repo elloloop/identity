@@ -9,6 +9,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/elloloop/identity/internal/observability"
@@ -44,14 +45,19 @@ var cacheLookupBuckets = []float64{
 // the sub-microsecond bucket; cache misses include the repository
 // round-trip.
 type SessionMetrics struct {
-	lookupDuration *prometheus.HistogramVec
+	lookupDuration     *prometheus.HistogramVec
+	otelLookupDuration metric.Float64Histogram
 }
 
-// NewSessionMetrics registers the metric handles with reg. Pass nil
-// to register against a fresh isolated registry (suitable for tests).
-// The production binary passes prometheus.DefaultRegisterer so
-// /metrics serves the counters.
+// NewSessionMetrics registers the metric handles with reg using the global
+// OpenTelemetry MeterProvider for OTLP push.
 func NewSessionMetrics(reg prometheus.Registerer) (*SessionMetrics, error) {
+	return NewSessionMetricsWithMeter(reg, nil)
+}
+
+// NewSessionMetricsWithMeter registers the Prometheus session lookup histogram
+// with reg and creates the matching OpenTelemetry histogram on mp.
+func NewSessionMetricsWithMeter(reg prometheus.Registerer, mp metric.MeterProvider) (*SessionMetrics, error) {
 	if reg == nil {
 		reg = prometheus.NewRegistry()
 	}
@@ -63,7 +69,14 @@ func NewSessionMetrics(reg prometheus.Registerer) (*SessionMetrics, error) {
 	if err := reg.Register(hist); err != nil {
 		return nil, err
 	}
-	return &SessionMetrics{lookupDuration: hist}, nil
+	otelHist, err := observability.MeterFor(mp).Float64Histogram(sessionMetricName,
+		metric.WithUnit("s"),
+		metric.WithDescription("Session lookup duration in seconds (mode=session), labelled by outcome (hit/miss/revoked/missing)."),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &SessionMetrics{lookupDuration: hist, otelLookupDuration: otelHist}, nil
 }
 
 // SessionSource is what the cache reads sessions from: a repository it can
@@ -267,19 +280,22 @@ func stateFromEntry(e *cacheEntry) SessionState {
 }
 
 func (c *SessionCache) observe(start time.Time, state SessionState, err error) {
-	if c.metrics == nil {
-		return
-	}
-	outcome := outcomeLabel(state, err, false)
-	c.metrics.lookupDuration.WithLabelValues(outcome).Observe(time.Since(start).Seconds())
+	c.recordOutcome(start, outcomeLabel(state, err, false))
 }
 
 func (c *SessionCache) observeHit(start time.Time, state SessionState) {
+	c.recordOutcome(start, outcomeLabel(state, nil, true))
+}
+
+func (c *SessionCache) recordOutcome(start time.Time, outcome string) {
 	if c.metrics == nil {
 		return
 	}
-	outcome := outcomeLabel(state, nil, true)
-	c.metrics.lookupDuration.WithLabelValues(outcome).Observe(time.Since(start).Seconds())
+	elapsed := time.Since(start).Seconds()
+	c.metrics.lookupDuration.WithLabelValues(outcome).Observe(elapsed)
+	if c.metrics.otelLookupDuration != nil {
+		c.metrics.otelLookupDuration.Record(context.Background(), elapsed, metric.WithAttributes(attribute.String("outcome", outcome)))
+	}
 }
 
 func outcomeLabel(state SessionState, err error, hit bool) string {

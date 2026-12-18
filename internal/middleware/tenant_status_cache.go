@@ -7,6 +7,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/elloloop/identity/internal/observability"
@@ -25,12 +26,19 @@ const maxTenantStatusEntries = 10000
 // the auth path: cache hits land in the sub-microsecond buckets, misses and
 // errors include the repository round-trip.
 type TenantStatusMetrics struct {
-	lookupDuration *prometheus.HistogramVec
+	lookupDuration     *prometheus.HistogramVec
+	otelLookupDuration metric.Float64Histogram
 }
 
-// NewTenantStatusMetrics registers the histogram with reg. nil registers it
-// against a fresh isolated registry (suitable for tests).
+// NewTenantStatusMetrics registers the histogram with reg using the global
+// OpenTelemetry MeterProvider for OTLP push.
 func NewTenantStatusMetrics(reg prometheus.Registerer) (*TenantStatusMetrics, error) {
+	return NewTenantStatusMetricsWithMeter(reg, nil)
+}
+
+// NewTenantStatusMetricsWithMeter registers the Prometheus tenant lookup
+// histogram with reg and creates the matching OpenTelemetry histogram on mp.
+func NewTenantStatusMetricsWithMeter(reg prometheus.Registerer, mp metric.MeterProvider) (*TenantStatusMetrics, error) {
 	if reg == nil {
 		reg = prometheus.NewRegistry()
 	}
@@ -42,7 +50,14 @@ func NewTenantStatusMetrics(reg prometheus.Registerer) (*TenantStatusMetrics, er
 	if err := reg.Register(hist); err != nil {
 		return nil, err
 	}
-	return &TenantStatusMetrics{lookupDuration: hist}, nil
+	otelHist, err := observability.MeterFor(mp).Float64Histogram(tenantStatusMetricName,
+		metric.WithUnit("s"),
+		metric.WithDescription("Selected-tenant status lookup duration in seconds on the access-token check, labelled by outcome (hit/miss/error)."),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &TenantStatusMetrics{lookupDuration: hist, otelLookupDuration: otelHist}, nil
 }
 
 // TenantStatusCache serves a selected tenant's status to TokenTenants from an
@@ -165,5 +180,9 @@ func (c *TenantStatusCache) observe(start time.Time, outcome string) {
 	if c.metrics == nil {
 		return
 	}
-	c.metrics.lookupDuration.WithLabelValues(outcome).Observe(c.now().Sub(start).Seconds())
+	elapsed := c.now().Sub(start).Seconds()
+	c.metrics.lookupDuration.WithLabelValues(outcome).Observe(elapsed)
+	if c.metrics.otelLookupDuration != nil {
+		c.metrics.otelLookupDuration.Record(context.Background(), elapsed, metric.WithAttributes(attribute.String("outcome", outcome)))
+	}
 }
