@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/elloloop/identity/internal/origin"
 	"github.com/elloloop/identity/internal/service"
@@ -32,6 +33,11 @@ import (
 // run INSIDE the project resolver so the scope is present, including on the
 // OPTIONS preflight, which carries no credentials and so relies on Host →
 // project resolution (the resolver runs ahead of auth).
+// exposedHeaders are the response headers a cross-origin page may read: the
+// gRPC-Web status, and the request and trace ids a person can quote when
+// reporting a failed call.
+var exposedHeaders = strings.Join([]string{"grpc-status", "grpc-message", RequestIDHeader, TraceIDHeader}, ",")
+
 func CORSMiddleware(hostOrigins origin.Allowlist) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +47,7 @@ func CORSMiddleware(hostOrigins origin.Allowlist) func(http.Handler) http.Handle
 			if allowed {
 				w.Header().Set("Access-Control-Allow-Origin", requestOrigin)
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
-				w.Header().Set("Access-Control-Expose-Headers", "grpc-status,grpc-message")
+				w.Header().Set("Access-Control-Expose-Headers", exposedHeaders)
 			}
 
 			if r.Method != http.MethodOptions {

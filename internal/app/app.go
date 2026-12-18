@@ -298,10 +298,13 @@ type Deps struct {
 //   - Start launches the background workers (audit flusher, sweeper);
 //     it is idempotent. Stop drains them; safe to call multiple times.
 type Built struct {
-	Handler         http.Handler
-	ConnectHandler  *identityconnect.IdentityHandler
-	RateLimits      []middleware.PathLimit
-	TrustedProxies  []*net.IPNet
+	Handler        http.Handler
+	ConnectHandler *identityconnect.IdentityHandler
+	RateLimits     []middleware.PathLimit
+	TrustedProxies []*net.IPNet
+	// TraceTrust decides whose trace and request id a call may bring, so the
+	// native gRPC bridge judges a caller as the HTTP chain does.
+	TraceTrust      middleware.TraceTrust
 	ProjectResolver service.ProjectResolver
 	// DefaultProjectID is the project a request that names none is pinned to,
 	// so the native gRPC bridge charges such a call to the budget HTTP does.
@@ -846,9 +849,18 @@ func New(deps Deps) (*Built, error) {
 		return nil, err
 	}
 
-	trustedProxies, err := middleware.ParseTrustedProxies(deps.Config.TrustedProxies)
+	trustedProxies, err := middleware.ParseCIDRs(deps.Config.TrustedProxies)
 	if err != nil {
 		logger.Error("trusted_proxies_invalid", zap.Error(err))
+	}
+	traceNetworks, err := middleware.ParseCIDRs(deps.Config.TraceTrustedNetworks)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", config.EnvTraceTrustedNetworks, err)
+	}
+	traceTrust := middleware.TraceTrust{
+		AllCallers: deps.Config.TraceTrustAllCallers,
+		Networks:   traceNetworks,
+		Proxies:    trustedProxies,
 	}
 	rateLimits := buildRateLimits(deps.Config)
 
@@ -1119,7 +1131,7 @@ func New(deps Deps) (*Built, error) {
 	}
 
 	// Order (outermost runs first on request path):
-	//   logging → recover → health → project → CORS → product → client-IP → rate-limit → JWKS → auth → project-guard → metrics → Connect
+	//   request context → logging → recover → health → project → CORS → product → client-IP → rate-limit → JWKS → auth → project-guard → metrics → Connect
 	// client-IP must precede rate-limit (the limiter keys on the resolved
 	// IP). health is the outermost functional hop so liveness/readiness
 	// probes short-circuit before any per-request work — including the
@@ -1164,12 +1176,14 @@ func New(deps Deps) (*Built, error) {
 	chain = middleware.HealthMiddleware(newDBReadinessProbe(deps.DB), chain)
 	chain = middleware.RecoverMiddleware(logger)(chain)
 	chain = middleware.LoggingMiddleware(logger)(chain)
+	chain = middleware.RequestContextMiddleware(deps.TracerProvider, traceTrust)(chain)
 
 	return &Built{
 		Handler:         chain,
 		ConnectHandler:  handler,
 		RateLimits:      rateLimits,
 		TrustedProxies:  trustedProxies,
+		TraceTrust:      traceTrust,
 		ProjectResolver: projectResolver,
 
 		DefaultProjectID: deps.Config.DefaultProjectID,

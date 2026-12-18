@@ -10,19 +10,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestParseTrustedProxies_AcceptsValid(t *testing.T) {
-	out, err := ParseTrustedProxies("10.0.0.0/8, 192.168.0.0/16,127.0.0.1, ::1")
+func TestParseCIDRs_AcceptsValid(t *testing.T) {
+	out, err := ParseCIDRs("10.0.0.0/8, 192.168.0.0/16,127.0.0.1, ::1")
 	require.NoError(t, err)
 	assert.Len(t, out, 4)
 }
 
-func TestParseTrustedProxies_RejectsInvalid(t *testing.T) {
-	_, err := ParseTrustedProxies("notanip")
+func TestParseCIDRs_RejectsInvalid(t *testing.T) {
+	_, err := ParseCIDRs("notanip")
 	require.Error(t, err)
 }
 
-func TestParseTrustedProxies_EmptyReturnsEmpty(t *testing.T) {
-	out, err := ParseTrustedProxies("")
+func TestParseCIDRs_EmptyReturnsEmpty(t *testing.T) {
+	out, err := ParseCIDRs("")
 	require.NoError(t, err)
 	assert.Empty(t, out)
 }
@@ -39,7 +39,7 @@ func captureClientIPHandler(seen *string) http.Handler {
 }
 
 func TestClientIP_NoTrustedProxies_UsesPeer(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("")
+	trusted, _ := ParseCIDRs("")
 	var got string
 	handler := ClientIPMiddleware(trusted)(captureClientIPHandler(&got))
 
@@ -51,7 +51,7 @@ func TestClientIP_NoTrustedProxies_UsesPeer(t *testing.T) {
 }
 
 func TestClientIP_TrustedPeer_HonorsXFF(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("10.0.0.0/8")
+	trusted, _ := ParseCIDRs("10.0.0.0/8")
 	var got string
 	handler := ClientIPMiddleware(trusted)(captureClientIPHandler(&got))
 
@@ -64,7 +64,7 @@ func TestClientIP_TrustedPeer_HonorsXFF(t *testing.T) {
 }
 
 func TestClientIP_UntrustedPeer_IgnoresXFF(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("10.0.0.0/8")
+	trusted, _ := ParseCIDRs("10.0.0.0/8")
 	var got string
 	handler := ClientIPMiddleware(trusted)(captureClientIPHandler(&got))
 
@@ -83,7 +83,7 @@ func TestClientIPFromContext_NotSet(t *testing.T) {
 }
 
 func TestClientIPFromContext_PropagatedByMiddleware(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("")
+	trusted, _ := ParseCIDRs("")
 	var seenCtx string
 	h := ClientIPMiddleware(trusted)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		seenCtx = ClientIPFromContext(r.Context())
@@ -102,20 +102,20 @@ func TestStripPort_NoPort(t *testing.T) {
 }
 
 func TestResolveClientIP_TrustedPeerEmptyXFF_FallsBackToPeer(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("10.0.0.0/8")
+	trusted, _ := ParseCIDRs("10.0.0.0/8")
 	// No XFF header.
 	got := ResolveClientIP("10.0.0.5:80", nil, trusted)
 	assert.Equal(t, "10.0.0.5", got)
 }
 
 func TestResolveClientIP_AllTrustedHops_FallsBackToLeftmost(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("10.0.0.0/8,192.168.0.0/16")
+	trusted, _ := ParseCIDRs("10.0.0.0/8,192.168.0.0/16")
 	got := ResolveClientIP("10.0.0.5:80", []string{"10.0.0.7, 192.168.1.1, 10.0.0.9"}, trusted)
 	assert.Equal(t, "10.0.0.7", got, "all hops trusted; fall back to left-most")
 }
 
 func TestResolveClientIP_XFFWithEmptyEntries(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("10.0.0.0/8")
+	trusted, _ := ParseCIDRs("10.0.0.0/8")
 	got := ResolveClientIP("10.0.0.5:80", []string{"1.2.3.4, , 10.0.0.7"}, trusted)
 	assert.Equal(t, "1.2.3.4", got, "empty entries skipped, real client returned")
 }
@@ -123,7 +123,7 @@ func TestResolveClientIP_XFFWithEmptyEntries(t *testing.T) {
 // An untrusted peer is the client whatever X-Forwarded-For it sends, so a
 // caller cannot pick its own address.
 func TestResolveClientIP_UntrustedPeerIgnoresXFF(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("10.0.0.0/8")
+	trusted, _ := ParseCIDRs("10.0.0.0/8")
 	assert.Equal(t, "203.0.113.9", ResolveClientIP("203.0.113.9:4000", []string{"1.2.3.4"}, trusted))
 	assert.Equal(t, "203.0.113.9", ResolveClientIP("203.0.113.9:4000", []string{"1.2.3.4"}, nil))
 }
@@ -132,7 +132,7 @@ func TestResolveClientIP_UntrustedPeerIgnoresXFF(t *testing.T) {
 // client's, so every line is one list read from the right: the client's own
 // line, which it controls, never decides the address.
 func TestClientIP_MultipleXFFLines(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("10.0.0.0/8")
+	trusted, _ := ParseCIDRs("10.0.0.0/8")
 	tests := []struct {
 		name  string
 		peer  string
@@ -173,6 +173,6 @@ func TestClientIP_MultipleXFFLines_NoTrustedProxies(t *testing.T) {
 }
 
 func TestIpIn_ParseFailsReturnsFalse(t *testing.T) {
-	trusted, _ := ParseTrustedProxies("10.0.0.0/8")
+	trusted, _ := ParseCIDRs("10.0.0.0/8")
 	assert.False(t, ipIn("not-an-ip", trusted))
 }

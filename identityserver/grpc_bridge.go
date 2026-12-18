@@ -22,6 +22,7 @@ import (
 	"github.com/elloloop/identity/internal/app"
 	identityconnect "github.com/elloloop/identity/internal/connect"
 	"github.com/elloloop/identity/internal/middleware"
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -62,6 +63,7 @@ type grpcBridge struct {
 	adminHelpLimit         middleware.PathLimit
 	reauthenticationLimits map[string]middleware.PathLimit
 	trustedProxies         []*net.IPNet
+	traceTrust             middleware.TraceTrust
 	projectResolver        service.ProjectResolver
 	defaultProjectID       string
 	logger                 *zap.Logger
@@ -147,6 +149,7 @@ func newGRPCBridge(built *app.Built, logger *zap.Logger, trust grpcTrust) *grpcB
 		h:                      built.ConnectHandler,
 		directoryLimits:        directoryLimits,
 		trustedProxies:         built.TrustedProxies,
+		traceTrust:             built.TraceTrust,
 		projectResolver:        built.ProjectResolver,
 		defaultProjectID:       built.DefaultProjectID,
 		logger:                 logger,
@@ -230,15 +233,34 @@ func incomingMetadata(ctx context.Context) func(name string) string {
 // proxy, in which case the first untrusted x-forwarded-for hop. "" when the
 // transport has no peer address.
 func (b *grpcBridge) clientIP(ctx context.Context) string {
-	p, ok := peer.FromContext(ctx)
-	if !ok || p.Addr == nil {
+	peerAddr, xff, ok := callerAddress(ctx)
+	if !ok {
 		return ""
 	}
-	var xff []string
-	if md, ok := metadata.FromIncomingContext(ctx); ok {
+	return middleware.ResolveClientIP(peerAddr, xff, b.trustedProxies)
+}
+
+// callerAddress is a call's transport peer and its x-forwarded-for metadata;
+// ok is false when the transport has no peer address.
+func callerAddress(ctx context.Context) (peerAddr string, xff []string, ok bool) {
+	p, found := peer.FromContext(ctx)
+	if !found || p.Addr == nil {
+		return "", nil, false
+	}
+	if md, found := metadata.FromIncomingContext(ctx); found {
 		xff = md.Get("x-forwarded-for")
 	}
-	return middleware.ResolveClientIP(p.Addr.String(), xff, b.trustedProxies)
+	return p.Addr.String(), xff, true
+}
+
+// withRequestID puts the call's request id on ctx, judged as the HTTP chain
+// judges a request's: the caller's x-request-id when the caller is trusted,
+// else a new one.
+func (b *grpcBridge) withRequestID(ctx context.Context) context.Context {
+	peerAddr, xff, ok := callerAddress(ctx)
+	trusted := ok && b.traceTrust.Trusts(peerAddr, xff)
+	sent := incomingMetadata(ctx)(middleware.RequestIDHeader)
+	return observability.WithRequestID(ctx, middleware.RequestIDFor(sent, trusted))
 }
 
 // invoke runs one Connect handler method behind the gRPC interface. It
@@ -290,6 +312,7 @@ func invoke[Req, Resp any](
 		creq.Header().Set(middleware.AuthenticatedAMRHeader, service.AMRUnvouched)
 		creq.Header().Del(middleware.AuthenticatedRecoveryEmailIDHeader)
 	}
+	ctx = b.withRequestID(ctx)
 	ctx, err := b.admitVerifiedCaller(ctx, creq.Header().Get(middleware.AuthenticatedUserIDHeader))
 	if err != nil {
 		return nil, err

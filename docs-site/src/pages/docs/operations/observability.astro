@@ -14,16 +14,15 @@ import { Code } from "astro-expressive-code/components";
 
   <h2>Tracing</h2>
   <p>
-    The server ships OpenTelemetry tracing. When enabled, an
-    <code>otelconnect</code> interceptor wraps the Connect handlers so
-    each RPC produces a server span, and outbound work (mailer, IDV, the
-    OAuth token-endpoint POST) is instrumented with client-kind spans.
-    Spans carry the <code>identity</code> service-name resource
-    attribute and are exported over OTLP to a collector you supply — no
-    sidecar required. When disabled, OTel's no-op tracer provider is
-    installed and the hot path pays no per-request cost (the W3C
-    TraceContext propagator is still installed so inbound trace IDs
-    surface in logs).
+    The server ships OpenTelemetry tracing. Every HTTP request but a health
+    probe is served under a server span, named by its RPC or by the first
+    segment of its path; an RPC's own span, from the <code>otelconnect</code>
+    interceptor, sits below it, and outbound work (mailer, IDV, the OAuth
+    token-endpoint POST) is instrumented with client-kind spans. Spans carry
+    the <code>identity</code> service-name resource attribute and are
+    exported over OTLP to a collector you supply — no sidecar required. With
+    export off the server still gives every request a trace id, for its logs
+    and its response, and records nothing.
   </p>
   <p>
     OpenTelemetry export is opt-in and off by default. It is configured with the
@@ -34,11 +33,32 @@ import { Code } from "astro-expressive-code/components";
     (<code>http/protobuf</code> by default, or <code>grpc</code>),
     <code>OTEL_TRACES_SAMPLER</code> / <code>OTEL_TRACES_SAMPLER_ARG</code>,
     <code>OTEL_SERVICE_NAME</code>, and <code>OTEL_RESOURCE_ATTRIBUTES</code>.
-    <code>GATEWAY_TRACE_TRUSTED_CALLERS</code> and
-    <code>GATEWAY_TRACE_TRUST_ALL_CALLERS</code> control whether incoming
-    <code>traceparent</code> headers join a caller trace or start a linked root
-    trace (see the <a href="/identity/docs/installation/configuration#opentelemetry">OpenTelemetry
+    <code>GATEWAY_TRACE_TRUSTED_NETWORKS</code> and
+    <code>GATEWAY_TRACE_TRUST_ALL_CALLERS</code> decide whose trace and
+    request id a request keeps (see the <a href="/identity/docs/installation/configuration#opentelemetry">OpenTelemetry
     section of the configuration reference</a>).
+  </p>
+  <h3>Trusted callers</h3>
+  <p>
+    A caller is trusted when its resolved client address, after
+    <code>GATEWAY_TRUSTED_PROXIES</code> has been applied to
+    <code>X-Forwarded-For</code>, is in <code>GATEWAY_TRACE_TRUSTED_NETWORKS</code>
+    (comma-separated CIDRs), or when <code>GATEWAY_TRACE_TRUST_ALL_CALLERS</code>
+    is <code>true</code>. Both default to trusting nobody.
+  </p>
+  <ul>
+    <li>A trusted caller continues its own trace from its W3C
+      <code>traceparent</code>, and keeps its <code>X-Request-ID</code> when
+      that is at most 128 letters, digits and <code>- . _ : /</code>.</li>
+    <li>Any other caller gets a new trace, linked to the one it sent, and a
+      new request id, so it cannot write into or flood your traces and
+      logs.</li>
+  </ul>
+  <p>
+    Every response names the request's ids in <code>X-Request-ID</code> and
+    <code>X-Trace-ID</code>, readable by a cross-origin page CORS allows. A
+    native gRPC call gets its request id under the same rule, from its
+    <code>x-request-id</code> metadata and transport peer.
   </p>
   <p>
     Any configured OTLP endpoint must begin with <code>http://</code> or
@@ -62,20 +82,22 @@ import { Code } from "astro-expressive-code/components";
 
   <h3>Request line</h3>
   <p>
-    Every HTTP request ends with one <code>request</code> line. Its fields
-    after <code>method</code>, <code>path</code>, <code>status</code>,
-    <code>duration</code> and <code>remote_addr</code> come from the caller, so
-    a service calling identity can find its own call here:
+    Every HTTP request ends with one <code>request</code> line. After
+    <code>method</code>, <code>path</code>, <code>status</code>,
+    <code>duration</code> and <code>remote_addr</code> it names the ids the
+    request was served under, so a trusted service calling identity finds its
+    own call by its own ids, and anyone else by the ids its response named:
   </p>
   <table>
     <tr><th>Field</th><th>Meaning</th></tr>
-    <tr><td><code>trace_id</code></td><td>The trace of the caller's W3C <code>traceparent</code> header, whether or not tracing is on; left out when the header is missing or malformed.</td></tr>
-    <tr><td><code>request_id</code></td><td>The caller's <code>X-Request-ID</code>, when it is at most 128 letters, digits and <code>- . _ : /</code>.</td></tr>
+    <tr><td><code>trace_id</code></td><td>The request's trace: a trusted caller's own, otherwise a new one. Present whether or not tracing exports.</td></tr>
+    <tr><td><code>request_id</code></td><td>The request's id: a trusted caller's <code>X-Request-ID</code>, otherwise a new one.</td></tr>
     <tr><td><code>user_agent_product</code></td><td>The first product token of the <code>User-Agent</code> (for example <code>connect-go/1.19.1</code>), at most 64 of the same characters. A browser's full string is never logged.</td></tr>
   </table>
   <p>
-    A header value outside those limits is left out rather than shortened, so
-    the line never carries free text a caller put in a header.
+    A <code>User-Agent</code> product outside those limits is left out rather
+    than shortened, and an <code>X-Request-ID</code> outside its limits is
+    replaced, so the line never carries free text a caller put in a header.
   </p>
 
   <h3>Log export</h3>

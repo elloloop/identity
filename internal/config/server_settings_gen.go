@@ -2190,10 +2190,10 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "TOTP / 2FA",
 	},
 	{
-		Name:        "GATEWAY_TRACE_TRUSTED_CALLERS",
-		Value:       func(c *Config) any { return c.TraceTrustedCallers },
+		Name:        "GATEWAY_TRACE_TRUSTED_NETWORKS",
+		Value:       func(c *Config) any { return c.TraceTrustedNetworks },
 		Type:        SettingTypeString,
-		Description: "lists comma-separated verified service credential names or IDs allowed to join traces directly; empty by default.",
+		Description: "is a comma-separated list of CIDRs whose callers, by their resolved client address, continue their own trace and keep their X-Request-ID; empty by default.",
 		Category:    "OpenTelemetry",
 	},
 	{
@@ -2201,7 +2201,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.TraceTrustAllCallers },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "joins incoming valid traceparent headers from every caller when true (intended only for isolated private networks); false by default.",
+		Description: "trusts every caller as TraceTrustedNetworks trusts the callers it lists, when true (intended only for isolated private networks); false by default.",
 		Category:    "OpenTelemetry",
 	},
 	{
@@ -2553,7 +2553,7 @@ const (
 	EnvTotpEncryptionKey                                 = "GATEWAY_TOTP_ENCRYPTION_KEY"
 	EnvTotpIssuer                                        = "GATEWAY_TOTP_ISSUER"
 	EnvTotpRecoveryPepper                                = "GATEWAY_TOTP_RECOVERY_PEPPER"
-	EnvTraceTrustedCallers                               = "GATEWAY_TRACE_TRUSTED_CALLERS"
+	EnvTraceTrustedNetworks                              = "GATEWAY_TRACE_TRUSTED_NETWORKS"
 	EnvTraceTrustAllCallers                              = "GATEWAY_TRACE_TRUST_ALL_CALLERS"
 	EnvTrustedProxies                                    = "GATEWAY_TRUSTED_PROXIES"
 	EnvWebhooksBackoffBaseSeconds                        = "GATEWAY_WEBHOOKS_BACKOFF_BASE_SECONDS"

@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -16,11 +15,12 @@ const ClientIPHeader = "X-Client-IP"
 
 type clientIPCtxKey struct{}
 
-// ParseTrustedProxies parses a comma-separated list of CIDRs. Whitespace
-// around entries is ignored. The empty string returns an empty slice,
-// meaning "trust no proxies" — X-Forwarded-For is ignored entirely and
-// only the TCP peer address is honoured.
-func ParseTrustedProxies(raw string) ([]*net.IPNet, error) {
+// ParseCIDRs parses a comma-separated list of CIDRs; a plain IP stands for
+// itself alone. Whitespace around entries is ignored, and the empty string
+// returns an empty slice: as trusted proxies, "trust no proxies" —
+// X-Forwarded-For is ignored entirely and only the TCP peer address is
+// honoured.
+func ParseCIDRs(raw string) ([]*net.IPNet, error) {
 	out := []*net.IPNet{}
 	for _, p := range strings.Split(raw, ",") {
 		p = strings.TrimSpace(p)
@@ -31,7 +31,7 @@ func ParseTrustedProxies(raw string) ([]*net.IPNet, error) {
 		if !strings.Contains(p, "/") {
 			ip := net.ParseIP(p)
 			if ip == nil {
-				return nil, fmt.Errorf("trusted_proxies: invalid entry %q", p)
+				return nil, fmt.Errorf("invalid entry %q", p)
 			}
 			bits := 32
 			if ip.To4() == nil {
@@ -41,7 +41,7 @@ func ParseTrustedProxies(raw string) ([]*net.IPNet, error) {
 		}
 		_, cidr, err := net.ParseCIDR(p)
 		if err != nil {
-			return nil, fmt.Errorf("trusted_proxies: %q: %w", p, err)
+			return nil, fmt.Errorf("%q: %w", p, err)
 		}
 		out = append(out, cidr)
 	}
@@ -136,7 +136,3 @@ func ipIn(addr string, nets []*net.IPNet) bool {
 	}
 	return false
 }
-
-// ErrInvalidTrustedProxy is returned by ParseTrustedProxies for entries
-// the parser cannot interpret.
-var ErrInvalidTrustedProxy = errors.New("invalid trusted proxy entry")

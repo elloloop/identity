@@ -49,7 +49,7 @@ func TestCORS_AllowedOrigin_SetsHeaders(t *testing.T) {
 
 	assert.Equal(t, "http://localhost:9002", rec.Header().Get("Access-Control-Allow-Origin"))
 	assert.Equal(t, "true", rec.Header().Get("Access-Control-Allow-Credentials"))
-	assert.Equal(t, "grpc-status,grpc-message", rec.Header().Get("Access-Control-Expose-Headers"))
+	assert.Equal(t, "grpc-status,grpc-message,X-Request-ID,X-Trace-ID", rec.Header().Get("Access-Control-Expose-Headers"))
 }
 
 func TestCORS_DisallowedOrigin_NoHeaders(t *testing.T) {

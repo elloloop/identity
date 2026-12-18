@@ -5,17 +5,12 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel/propagation"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/observability"
 )
 
-const (
-	requestIDHeader        = "X-Request-ID"
-	maxRequestIDLen        = 128
-	maxUserAgentProductLen = 64
-)
+const maxUserAgentProductLen = 64
 
 func LoggingMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -32,11 +27,11 @@ func LoggingMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 				zap.Duration("duration", time.Since(start)),
 				zap.String("remote_addr", r.RemoteAddr),
 			}
-			if traceID := requestTraceID(r); traceID != "" {
+			if traceID := observability.TraceIDFromContext(r.Context()); traceID != "" {
 				fields = append(fields, zap.String(observability.TraceIDLogField, traceID))
 			}
-			if requestID := headerToken(r.Header.Get(requestIDHeader), maxRequestIDLen); requestID != "" {
-				fields = append(fields, zap.String("request_id", requestID))
+			if requestID := observability.RequestIDFromContext(r.Context()); requestID != "" {
+				fields = append(fields, zap.String(observability.RequestIDLogField, requestID))
 			}
 			if product := userAgentProduct(r.UserAgent()); product != "" {
 				fields = append(fields, zap.String("user_agent_product", product))
@@ -44,15 +39,6 @@ func LoggingMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 			logger.Info("request", fields...)
 		})
 	}
-}
-
-// requestTraceID reads the trace from the request's traceparent header, not
-// only from its context: the RPC's server span is started inside this
-// middleware, so r's context carries a span only when something outside the
-// handler started one.
-func requestTraceID(r *http.Request) string {
-	ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
-	return observability.TraceIDFromContext(ctx)
 }
 
 // userAgentProduct keeps only the User-Agent's first product token
