@@ -7,6 +7,10 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // Metric names are fixed by the M8 spec — deployers' alerting rules
@@ -20,18 +24,21 @@ const (
 // A single instance is registered against a prometheus.Registerer at
 // boot; the HTTP middleware reads from it on every request.
 type RPCMetrics struct {
-	requests *prometheus.CounterVec
-	duration *prometheus.HistogramVec
+	requests     *prometheus.CounterVec
+	duration     *prometheus.HistogramVec
+	otelRequests metric.Int64Counter
+	otelDuration metric.Float64Histogram
 }
 
-// NewRPCMetrics constructs the metrics and registers them with reg. A
-// non-nil error is returned if registration collides — typically a
-// second call against the default registry within the same process.
-// Pass nil to register against a fresh isolated registry (suitable for
-// tests, integration harnesses, and benchmarks that want clean state);
-// the production binary explicitly passes prometheus.DefaultRegisterer
-// so /metrics serves the same counters that record traffic.
+// NewRPCMetrics constructs the metrics and registers them with reg using the
+// global OpenTelemetry MeterProvider for OTLP push.
 func NewRPCMetrics(reg prometheus.Registerer) (*RPCMetrics, error) {
+	return NewRPCMetricsWithMeter(reg, nil)
+}
+
+// NewRPCMetricsWithMeter registers Prometheus RPC metrics with reg and builds
+// matching OpenTelemetry instruments on mp using the same metric names and labels.
+func NewRPCMetricsWithMeter(reg prometheus.Registerer, mp metric.MeterProvider) (*RPCMetrics, error) {
 	if reg == nil {
 		reg = prometheus.NewRegistry()
 	}
@@ -50,7 +57,27 @@ func NewRPCMetrics(reg prometheus.Registerer) (*RPCMetrics, error) {
 			return nil, err
 		}
 	}
-	return &RPCMetrics{requests: requests, duration: duration}, nil
+
+	meter := observability.MeterFor(mp)
+	otelRequests, err := meter.Int64Counter(metricRequestsTotal,
+		metric.WithDescription("Total number of identity Connect RPCs handled, labelled by RPC method and Connect status code."),
+	)
+	if err != nil {
+		return nil, err
+	}
+	otelDuration, err := meter.Float64Histogram(metricDurationSec,
+		metric.WithUnit("s"),
+		metric.WithDescription("Identity Connect RPC handler duration in seconds, labelled by RPC method."),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &RPCMetrics{
+		requests:     requests,
+		duration:     duration,
+		otelRequests: otelRequests,
+		otelDuration: otelDuration,
+	}, nil
 }
 
 // MetricsMiddleware records the RED counters for each Connect RPC.
@@ -76,6 +103,17 @@ func MetricsMiddleware(m *RPCMetrics) func(http.Handler) http.Handler {
 			code := connectCodeFromHTTP(wrapped.statusCode, wrapped.connectCodeHeader())
 			m.requests.WithLabelValues(method, code).Inc()
 			m.duration.WithLabelValues(method).Observe(elapsed)
+			if m.otelRequests != nil {
+				m.otelRequests.Add(r.Context(), 1, metric.WithAttributes(
+					attribute.String("method", method),
+					attribute.String("code", code),
+				))
+			}
+			if m.otelDuration != nil {
+				m.otelDuration.Record(r.Context(), elapsed, metric.WithAttributes(
+					attribute.String("method", method),
+				))
+			}
 		})
 	}
 }

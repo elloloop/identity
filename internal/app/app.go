@@ -922,7 +922,7 @@ func New(deps Deps) (*Built, error) {
 	var sessionCache *middleware.SessionCache
 	repo := deps.Repo
 	if deps.Config.RevocationMode == config.RevocationModeSession {
-		sessionMetrics, err := middleware.NewSessionMetrics(deps.MetricsRegistry)
+		sessionMetrics, err := middleware.NewSessionMetricsWithMeter(deps.MetricsRegistry, deps.MeterProvider)
 		if err != nil {
 			return nil, fmt.Errorf("session metrics: %w", err)
 		}
@@ -1015,7 +1015,7 @@ func New(deps Deps) (*Built, error) {
 		deps.Config.AuditRetentionDays,
 		deps.Config.AssuranceDeviceRetentionDays,
 		logger,
-	)
+	).withMeterProvider(deps.MeterProvider)
 	configureAnonymousRetentionSweep(sweep, deps)
 	configureNonHumanIdentityDelegationSweep(sweep, deps)
 	configureOIDCProviderSweep(sweep, deps)
@@ -1112,7 +1112,7 @@ func New(deps Deps) (*Built, error) {
 	}
 	(&samlHandler{resolver: service.NewSAMLIDPResolver(deps.Config, samlIssuer, service.NewProjectSecretVault(deps.ProjectSecretsKey)), logger: logger}).register(mux)
 
-	rpcMetrics, err := middleware.NewRPCMetrics(deps.MetricsRegistry)
+	rpcMetrics, err := middleware.NewRPCMetricsWithMeter(deps.MetricsRegistry, deps.MeterProvider)
 	if err != nil {
 		return nil, fmt.Errorf("rpc metrics: %w", err)
 	}
@@ -1254,12 +1254,12 @@ func nativeOAuthVerifier(deps Deps, logger *zap.Logger) service.NativeIDTokenVer
 func withAuthDispatch(authSvc *service.AuthService, deps Deps) (*service.AuthService, error) {
 	var err error
 	if !deps.SynchronousEmailSend {
-		if authSvc, err = authSvc.WithAsyncEmailDispatch(deps.MetricsRegistry); err != nil {
+		if authSvc, err = authSvc.WithAsyncEmailDispatchWithMeter(deps.MetricsRegistry, deps.MeterProvider); err != nil {
 			return nil, err
 		}
 	}
 	if deps.Config.ManagedAccountsEnabled {
-		if authSvc, err = authSvc.WithManagedHelpMetrics(deps.MetricsRegistry); err != nil {
+		if authSvc, err = authSvc.WithManagedHelpMetricsWithMeter(deps.MetricsRegistry, deps.MeterProvider); err != nil {
 			return nil, err
 		}
 	}
@@ -1736,7 +1736,7 @@ func tokenTenants(deps Deps, logger *zap.Logger) (middleware.TokenTenants, error
 	if !deps.Config.TenantSelectionEnabled || !tenantSelectionServed(deps) {
 		return tenants, nil
 	}
-	metrics, err := middleware.NewTenantStatusMetrics(deps.MetricsRegistry)
+	metrics, err := middleware.NewTenantStatusMetricsWithMeter(deps.MetricsRegistry, deps.MeterProvider)
 	if err != nil {
 		return middleware.TokenTenants{}, fmt.Errorf("tenant status metrics: %w", err)
 	}

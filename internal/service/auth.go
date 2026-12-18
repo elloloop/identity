@@ -27,9 +27,12 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/agegate"
 	"github.com/elloloop/identity/pkg/assurance"
@@ -1755,8 +1758,9 @@ type AuthService struct {
 	emailSendSlots chan struct{}
 	// emailSendsDropped counts the sends dropped with every slot taken, by
 	// op; emailDropReports paces the log line that reports them.
-	emailSendsDropped *prometheus.CounterVec
-	emailDropReports  droppedSendReports
+	emailSendsDropped     *prometheus.CounterVec
+	emailSendsDroppedOTel metric.Int64Counter
+	emailDropReports      droppedSendReports
 
 	// managedHelp records help requests about managed accounts for the
 	// tenants that manage them (WithManagedHelp); nil sends every help
@@ -1764,7 +1768,8 @@ type AuthService struct {
 	managedHelp ManagedHelpStore
 	// managedHelpLimited counts the help requests a daily cap kept from
 	// their tenant, by outcome (WithManagedHelpMetrics); nil counts none.
-	managedHelpLimited *prometheus.CounterVec
+	managedHelpLimited     *prometheus.CounterVec
+	managedHelpLimitedOTel metric.Int64Counter
 
 	// autoFormer, when set (postgres driver only), auto-forms a tenant from
 	// a new user's company email domain at signup. nil disables the
@@ -2069,6 +2074,12 @@ func NewAuthServiceWithOAuth(
 // it drops at capacity are counted as identity_email_send_dropped_total{op},
 // registered with reg (nil registers with a fresh registry, for tests).
 func (s *AuthService) WithAsyncEmailDispatch(reg prometheus.Registerer) (*AuthService, error) {
+	return s.WithAsyncEmailDispatchWithMeter(reg, nil)
+}
+
+// WithAsyncEmailDispatchWithMeter configures async credential-email dispatch,
+// registering the Prometheus dropped counter on reg and an OpenTelemetry counter on mp.
+func (s *AuthService) WithAsyncEmailDispatchWithMeter(reg prometheus.Registerer, mp metric.MeterProvider) (*AuthService, error) {
 	if reg == nil {
 		reg = prometheus.NewRegistry()
 	}
@@ -2079,8 +2090,15 @@ func (s *AuthService) WithAsyncEmailDispatch(reg prometheus.Registerer) (*AuthSe
 	if err := reg.Register(dropped); err != nil {
 		return nil, fmt.Errorf("email send metrics: %w", err)
 	}
+	otelDropped, err := observability.MeterFor(mp).Int64Counter("identity_email_send_dropped_total",
+		metric.WithDescription("Credential emails dropped because every background send slot was taken, labelled by op."),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("email send otel metrics: %w", err)
+	}
 	s.emailSendSlots = make(chan struct{}, maxInFlightEmailSends)
 	s.emailSendsDropped = dropped
+	s.emailSendsDroppedOTel = otelDropped
 	return s, nil
 }
 
@@ -2156,6 +2174,9 @@ func (s *AuthService) dispatchEmailSendOr(ctx context.Context, op string, send, 
 		}()
 	default:
 		s.emailSendsDropped.WithLabelValues(op).Inc()
+		if s.emailSendsDroppedOTel != nil {
+			s.emailSendsDroppedOTel.Add(ctx, 1, metric.WithAttributes(attribute.String("op", op)))
+		}
 		if n := s.emailDropReports.add(op, s.nowMs()); n > 0 {
 			s.logger.Warn("email_send_dropped_at_capacity",
 				zap.String("op", op), zap.Int("dropped", n), zap.Int("in_flight", maxInFlightEmailSends))

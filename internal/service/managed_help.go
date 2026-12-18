@@ -12,9 +12,12 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 )
@@ -112,6 +115,12 @@ func (s *AuthService) WithManagedHelp(store ManagedHelpStore) *AuthService {
 // with a fresh registry, for tests). A rising count is a tenant being
 // flooded with requests, or one locked-out member asking again and again.
 func (s *AuthService) WithManagedHelpMetrics(reg prometheus.Registerer) (*AuthService, error) {
+	return s.WithManagedHelpMetricsWithMeter(reg, nil)
+}
+
+// WithManagedHelpMetricsWithMeter registers identity_managed_help_limited_total
+// with reg and creates the matching OpenTelemetry counter on mp.
+func (s *AuthService) WithManagedHelpMetricsWithMeter(reg prometheus.Registerer, mp metric.MeterProvider) (*AuthService, error) {
 	if reg == nil {
 		reg = prometheus.NewRegistry()
 	}
@@ -122,7 +131,14 @@ func (s *AuthService) WithManagedHelpMetrics(reg prometheus.Registerer) (*AuthSe
 	if err := reg.Register(limited); err != nil {
 		return nil, fmt.Errorf("managed help metrics: %w", err)
 	}
+	otelLimited, err := observability.MeterFor(mp).Int64Counter("identity_managed_help_limited_total",
+		metric.WithDescription("Help requests about a managed account that a daily cap kept from its tenant, labelled by outcome."),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("managed help otel metrics: %w", err)
+	}
 	s.managedHelpLimited = limited
+	s.managedHelpLimitedOTel = otelLimited
 	return s, nil
 }
 
@@ -193,6 +209,9 @@ func (s *AuthService) routeAdminHelpNow(ctx context.Context, address, reason, so
 			s.auditManagedHelp(ctx, rec, false, reason, sourceIP, userAgent)
 			if s.managedHelpLimited != nil {
 				s.managedHelpLimited.WithLabelValues(rec.Outcome).Inc()
+			}
+			if s.managedHelpLimitedOTel != nil {
+				s.managedHelpLimitedOTel.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", rec.Outcome)))
 			}
 		}
 		return
