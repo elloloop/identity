@@ -318,7 +318,8 @@ func invoke[Req, Resp any](
 		return nil, err
 	}
 	cresp, err := fn(ctx, creq)
-	if err != nil {
+	procedure, _ := grpc.Method(ctx)
+	if err := identityconnect.FinishCall(ctx, b.logger, procedure, err); err != nil {
 		return nil, toGRPCError(err)
 	}
 	return cresp.Msg, nil

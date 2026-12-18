@@ -1,8 +1,9 @@
 package refusal
 
 import (
-	"sync"
 	"time"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // A refusal line is the only record of some refusals (a token issued for
@@ -93,20 +94,13 @@ type sampleKey struct {
 	reason Reason
 }
 
-type sampleWindowCount struct {
-	start time.Time
-	n     int
-}
-
 // sampler counts the lines of each (message, reason) in a fixed window.
 type sampler struct {
-	now    func() time.Time
-	mu     sync.Mutex
-	counts map[sampleKey]*sampleWindowCount
+	lines *observability.WindowSampler[sampleKey]
 }
 
 func newSampler(now func() time.Time) *sampler {
-	return &sampler{now: now, counts: map[sampleKey]*sampleWindowCount{}}
+	return &sampler{lines: observability.NewWindowSampler[sampleKey](now, sampleWindow)}
 }
 
 // admit reports whether the next line of reason under msg is to be written.
@@ -114,18 +108,8 @@ func (s *sampler) admit(msg string, reason Reason) bool {
 	if !Sampled(reason) {
 		return true
 	}
-	now := s.now()
-	key := sampleKey{msg: msg, reason: reason}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	w := s.counts[key]
-	if w == nil || now.Sub(w.start) >= sampleWindow {
-		w = &sampleWindowCount{start: now}
-		s.counts[key] = w
-	}
-	w.n++
 	initial, thereafter := budget(reason)
-	return w.n <= initial || (w.n-initial)%thereafter == 0
+	return s.lines.Admit(sampleKey{msg: msg, reason: reason}, initial, thereafter)
 }
 
 // lines is the sampler Log writes through.

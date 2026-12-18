@@ -3,7 +3,6 @@ package middleware
 import (
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -11,6 +10,7 @@ import (
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	"github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // Metric names are fixed by the M8 spec — deployers' alerting rules
@@ -73,11 +73,14 @@ func MetricsMiddleware(m *RPCMetrics) func(http.Handler) http.Handler {
 				return
 			}
 			start := time.Now()
-			wrapped := &metricsResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
+			wrapped := &responseWriter{ResponseWriter: w, statusCode: http.StatusOK}
 			next.ServeHTTP(wrapped, r)
 
 			elapsed := time.Since(start).Seconds()
-			code := connectCodeFromHTTP(wrapped.statusCode, wrapped.connectCodeHeader())
+			_, code := observability.OutcomeFrom(r.Context()).Get()
+			if code == "" {
+				code = connectCodeFromHTTP(wrapped.statusCode)
+			}
 			m.requests.WithLabelValues(method, code).Inc()
 			m.duration.WithLabelValues(method).Observe(elapsed)
 		})
@@ -104,16 +107,11 @@ func rpcMethodFromPath(path string) (string, bool) {
 var identityServiceMethods = identitypb.File_identity_v1_identity_proto.Services().
 	ByName(protoreflect.FullName(identityv1connect.IdentityServiceName).Name()).Methods()
 
-// connectCodeFromHTTP maps the HTTP status (with optional Connect
-// code header) to the Connect status code string Prometheus is
-// labelled by. Connect's wire format puts the canonical code in the
-// "Connect-Status" / trailer for unary; when absent we derive a
-// reasonable name from the HTTP status. "ok" labels successful
-// responses to mirror gRPC convention.
-func connectCodeFromHTTP(httpStatus int, connectCode string) string {
-	if connectCode != "" {
-		return connectCode
-	}
+// connectCodeFromHTTP names, in the RPC codes' vocabulary, the outcome of a
+// request no RPC recorded an Outcome for (one the middleware refused before
+// the RPC layer, or any other route), from its HTTP status. "ok" labels a
+// success, as gRPC does.
+func connectCodeFromHTTP(httpStatus int) string {
 	switch {
 	case httpStatus >= 200 && httpStatus < 300:
 		return "ok"
@@ -140,35 +138,4 @@ func connectCodeFromHTTP(httpStatus int, connectCode string) string {
 	default:
 		return "unknown"
 	}
-}
-
-// metricsResponseWriter captures the response status and any
-// Connect-Status header the handler writes. The mutex guards
-// concurrent reads from connectCodeHeader() against the handler's
-// WriteHeader — Connect handlers themselves don't concurrently write,
-// but http.ResponseWriter implementations sometimes wrap callers.
-type metricsResponseWriter struct {
-	http.ResponseWriter
-	mu          sync.Mutex
-	statusCode  int
-	headerCache string
-}
-
-func (m *metricsResponseWriter) WriteHeader(code int) {
-	m.mu.Lock()
-	m.statusCode = code
-	// Cache the Connect-Status header at WriteHeader time — handlers
-	// may modify Header() before this point but not after.
-	m.headerCache = m.Header().Get("Connect-Status")
-	m.mu.Unlock()
-	m.ResponseWriter.WriteHeader(code)
-}
-
-func (m *metricsResponseWriter) connectCodeHeader() string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.headerCache != "" {
-		return m.headerCache
-	}
-	return m.Header().Get("Connect-Status")
 }

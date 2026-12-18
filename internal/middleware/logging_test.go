@@ -224,3 +224,88 @@ func TestResponseWriter_WriteHeader_DelegatesAndCaptures(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rw.statusCode)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 }
+
+// answering serves a request whose RPC layer recorded procedure and code.
+func answering(procedure, code string, status int) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		observability.RecordOutcome(r.Context(), procedure, code)
+		w.WriteHeader(status)
+	})
+}
+
+func TestLoggingMiddleware_CodeProcedureAndLevel(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		inner     http.Handler
+		wantCode  string
+		wantProc  string
+		wantLevel zapcore.Level
+	}{
+		"rpc failed on the server": {
+			inner:    answering("/identity.v1.IdentityService/PasswordLogin", "internal", http.StatusOK),
+			wantCode: "internal", wantProc: "/identity.v1.IdentityService/PasswordLogin", wantLevel: zapcore.ErrorLevel,
+		},
+		"rpc dependency unavailable": {
+			inner:    answering("/identity.v1.IdentityService/PasswordLogin", "unavailable", http.StatusOK),
+			wantCode: "unavailable", wantProc: "/identity.v1.IdentityService/PasswordLogin", wantLevel: zapcore.WarnLevel,
+		},
+		"rpc refused": {
+			inner:    answering("/identity.v1.IdentityService/PasswordLogin", "not_found", http.StatusOK),
+			wantCode: "not_found", wantProc: "/identity.v1.IdentityService/PasswordLogin", wantLevel: zapcore.InfoLevel,
+		},
+		"no rpc, refused before it": {
+			inner:    http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }),
+			wantCode: "unauthenticated", wantLevel: zapcore.InfoLevel,
+		},
+		"no rpc, server error": {
+			inner:    http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) }),
+			wantCode: "internal", wantLevel: zapcore.ErrorLevel,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			core, logs := observer.New(zapcore.DebugLevel)
+			LoggingMiddleware(zap.New(core))(tc.inner).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/x", nil))
+
+			require.Equal(t, 1, logs.Len())
+			line := logs.All()[0]
+			assert.Equal(t, tc.wantLevel, line.Level)
+			fields := line.ContextMap()
+			assert.Equal(t, tc.wantCode, fields["code"])
+			if tc.wantProc == "" {
+				assert.NotContains(t, fields, "procedure")
+			} else {
+				assert.Equal(t, tc.wantProc, fields["procedure"])
+			}
+		})
+	}
+}
+
+// Request lines are sampled per code: a flood of one code spends only its own
+// budget, and a failure on the server's side is always written.
+func TestLoggingMiddleware_SampledPerCode(t *testing.T) {
+	core, logs := observer.New(zapcore.InfoLevel)
+	logger := zap.New(core)
+	flooding := LoggingMiddleware(logger)(answering("/identity.v1.IdentityService/LookupUsers", "resource_exhausted", http.StatusOK))
+	failing := LoggingMiddleware(logger)(answering("/identity.v1.IdentityService/LookupUsers", "data_loss", http.StatusOK))
+	other := LoggingMiddleware(logger)(answering("/identity.v1.IdentityService/LookupUsers", "failed_precondition", http.StatusOK))
+
+	const flood = 10 * requestLineInitial
+	for range flood {
+		flooding.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/x", nil))
+	}
+	for range 3 {
+		failing.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/x", nil))
+		other.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/x", nil))
+	}
+
+	byCode := map[any]int{}
+	for _, line := range logs.All() {
+		byCode[line.ContextMap()["code"]]++
+	}
+	assert.Less(t, byCode["resource_exhausted"], flood, "the flood is sampled")
+	assert.GreaterOrEqual(t, byCode["resource_exhausted"], requestLineInitial)
+	assert.Equal(t, 3, byCode["data_loss"], "failures on the server's side are always written")
+	assert.Equal(t, 3, byCode["failed_precondition"], "another code keeps its own budget")
+}

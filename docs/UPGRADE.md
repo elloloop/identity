@@ -71,6 +71,26 @@ request carry none of them. The `admin_help_requested` line names the help
 request in `help_request_id`, which was `request_id` and now names the HTTP
 request.
 
+### Behaviour change: a failure on the server's side keeps its cause in the log
+
+An RPC that fails on the server's side (`internal`, `unknown`, `data_loss`)
+now writes one `rpc_failed` error line with the procedure, the code and the
+cause, any email address in it redacted, and the caller receives only the
+code with the message `internal error`, over HTTP and native gRPC. A client
+that read an internal error's message gets that fixed text instead.
+
+The request line adds `code` (the RPC code, whatever the protocol) and
+`procedure`, and its level follows the code: `error` for a failure on the
+server's side, `warn` for `unavailable`, `deadline_exceeded` and
+`unimplemented`, `info` otherwise. It is sampled per code; an error request
+line never is. `path` and `status` are unchanged.
+
+`identity_rpc_requests_total` counted a call that failed over gRPC or
+gRPC-Web as `ok`, since those protocols answer HTTP 200; it now carries the
+code the client received. A path under the RPC prefix that names no method of
+the service is no longer measured. An error-rate alert over these metrics
+that ignored gRPC callers now sees them.
+
 ### Behaviour change: the request line's `trace_id` and `request_id`
 
 From v6.3.0 the request line logged the trace of any caller's `traceparent`
