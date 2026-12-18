@@ -61,7 +61,6 @@ func healthProbeFor(path string) healthProbe {
 	return notAHealthProbe
 }
 
-// isHealthPath reports whether path is one HealthMiddleware answers.
 func isHealthPath(path string) bool {
 	return healthProbeFor(path) != notAHealthProbe
 }

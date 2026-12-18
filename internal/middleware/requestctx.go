@@ -23,7 +23,15 @@ const (
 	TraceIDHeader = "X-Trace-ID"
 
 	maxRequestIDLen = 128
+
+	// unroutedSpanName names, after its method, the span of a request no
+	// route matched, so a caller probing made-up paths shares one name.
+	unroutedSpanName = "unrouted"
 )
+
+// RouteOf names the route a request reaches by its registered pattern (as
+// http.ServeMux.Handler reports it), or "" when none matches.
+type RouteOf func(*http.Request) string
 
 // TraceTrust decides whose traceparent and X-Request-ID a request may bring
 // with it. A trusted caller's trace is continued and its request id kept; any
@@ -73,8 +81,9 @@ func RequestIDFor(sent string, trusted bool) string {
 // RequestContextMiddleware is the outermost hop of the chain. It serves every
 // request except a health probe under a server span (from tp, the global
 // provider when nil) that continues a trusted caller's trace, puts the
-// request's id on its context, and names both on the response.
-func RequestContextMiddleware(tp trace.TracerProvider, trust TraceTrust) func(http.Handler) http.Handler {
+// request's id on its context, and names both on the response. Spans are
+// named by routeOf's pattern, never by the path a caller sent.
+func RequestContextMiddleware(tp trace.TracerProvider, trust TraceTrust, routeOf RouteOf) func(http.Handler) http.Handler {
 	if tp == nil {
 		tp = otel.GetTracerProvider()
 	}
@@ -96,18 +105,29 @@ func RequestContextMiddleware(tp trace.TracerProvider, trust TraceTrust) func(ht
 			otelhttp.WithPropagators(propagation.TraceContext{}),
 			otelhttp.WithPublicEndpointFn(func(r *http.Request) bool { return !trust.trustsRequest(r) }),
 			otelhttp.WithFilter(func(r *http.Request) bool { return !isHealthPath(r.URL.Path) }),
-			otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return serverSpanName(r) }),
+			otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return serverSpanName(r, routeOf) }),
 		)
 	}
 }
 
-// serverSpanName names a request's span by what it reached, never by ids a
-// path may carry: an RPC by its procedure, any other request by the first
-// segment of its path.
-func serverSpanName(r *http.Request) string {
+// serverSpanName names a request's span from what it reached, never from text
+// the caller chose: an RPC the service declares by its procedure, any other
+// request by its route's registered pattern, and a request no route matched
+// by a fixed name.
+func serverSpanName(r *http.Request, routeOf RouteOf) string {
 	if _, ok := rpcMethodFromPath(r.URL.Path); ok {
 		return r.Method + " " + r.URL.Path
 	}
-	first, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	return r.Method + " /" + first
+	pattern := ""
+	if routeOf != nil {
+		pattern = routeOf(r)
+	}
+	switch {
+	case pattern == "":
+		return r.Method + " " + unroutedSpanName
+	case strings.Contains(pattern, " "):
+		return pattern
+	default:
+		return r.Method + " " + pattern
+	}
 }

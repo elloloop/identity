@@ -28,6 +28,18 @@ const (
 
 var mintedRequestID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
+// testRouteOf stands in for the mux: it knows the RPC prefix and the sign-in
+// pages, and no other route.
+func testRouteOf(r *http.Request) string {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/identity.v1.IdentityService/"):
+		return "/identity.v1.IdentityService/"
+	case strings.HasPrefix(r.URL.Path, "/auth/"):
+		return "GET /auth/"
+	}
+	return ""
+}
+
 // served is what one request through RequestContextMiddleware left behind:
 // the context the next handler saw, the response, and the recorded spans.
 type served struct {
@@ -44,7 +56,7 @@ func serveTraced(t *testing.T, trust TraceTrust, tp *sdktrace.TracerProvider, re
 		w.WriteHeader(http.StatusOK)
 	})
 	got.resp = httptest.NewRecorder()
-	RequestContextMiddleware(tp, trust)(next).ServeHTTP(got.resp, r)
+	RequestContextMiddleware(tp, trust, testRouteOf)(next).ServeHTTP(got.resp, r)
 	got.spans = rec.Ended()
 	return got
 }
@@ -229,14 +241,18 @@ func TestRequestContext_MintedRequestIDsDiffer(t *testing.T) {
 	assert.NotEqual(t, observability.RequestIDFromContext(first.ctx), observability.RequestIDFromContext(second.ctx))
 }
 
+// A span is named by what the request reached, never by the path the caller
+// sent, so made-up paths cannot mint span names.
 func TestRequestContext_SpanNames(t *testing.T) {
 	t.Parallel()
 
 	for path, want := range map[string]string{
 		"/identity.v1.IdentityService/PasswordLogin": "POST /identity.v1.IdentityService/PasswordLogin",
-		"/auth/login/0f8fad5b":                       "POST /auth",
-		"/.well-known/jwks.json":                     "POST /.well-known",
-		"/identity.v1.IdentityService/a/b":           "POST /identity.v1.IdentityService",
+		"/identity.v1.IdentityService/NoSuchMethod":  "POST /identity.v1.IdentityService/",
+		"/identity.v1.IdentityService/a/b":           "POST /identity.v1.IdentityService/",
+		"/auth/login/0f8fad5b":                       "GET /auth/",
+		"/x.php/0f8fad5b":                            "POST unrouted",
+		"/.well-known/jwks.json":                     "POST unrouted",
 	} {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()

@@ -191,8 +191,8 @@ func TestConnectCodeFromHTTP_AllCodes(t *testing.T) {
 }
 
 // TestRPCMethodFromPath_RejectsNestedAndEmpty asserts cardinality is
-// bounded — paths with query/hash chars, deep paths, or empty method
-// must not be measured.
+// bounded — paths with query/hash chars, deep paths, an empty method, or a
+// method the service does not declare must not be measured.
 func TestRPCMethodFromPath_RejectsNestedAndEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -202,10 +202,15 @@ func TestRPCMethodFromPath_RejectsNestedAndEmpty(t *testing.T) {
 		"/identity.v1.IdentityService/PasswordLogin/foo",
 		"/identity.v1.IdentityService/PasswordLogin#bar",
 		"/other.Service/Method",
+		"/identity.v1.IdentityService/NoSuchMethod",
+		"/identity.v1.IdentityService/passwordlogin",
 	}
 	for _, p := range bad {
 		if _, ok := rpcMethodFromPath(p); ok {
 			t.Errorf("rpcMethodFromPath(%q) returned ok; want false", p)
 		}
+	}
+	if method, ok := rpcMethodFromPath("/identity.v1.IdentityService/PasswordLogin"); !ok || method != "PasswordLogin" {
+		t.Errorf("rpcMethodFromPath(PasswordLogin) = %q, %v; want the declared method", method, ok)
 	}
 }
