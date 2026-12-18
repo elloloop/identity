@@ -1,5 +1,85 @@
 # Upgrade guide
 
+## Next — v7.0.0: standard `OTEL_*` telemetry settings, trusted callers' traces and request ids, and the ids on every response (no migration; **breaking: the eight OpenTelemetry `GATEWAY_` settings are removed and refuse boot**; `GATEWAY_TRACE_TRUSTED_NETWORKS` and `GATEWAY_TRACE_TRUST_ALL_CALLERS`; **behaviour change for the request line's `trace_id` and `request_id`**)
+
+### The OpenTelemetry `GATEWAY_` settings are replaced by the standard `OTEL_*` ones
+
+A server that still sets one of these refuses to boot, naming its
+replacement:
+
+| Removed | Set instead |
+| --- | --- |
+| `GATEWAY_OTEL_ENABLED` | `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| `GATEWAY_OTEL_EXPORTER_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` |
+| `GATEWAY_OTEL_EXPORTER_PROTOCOL` | `OTEL_EXPORTER_OTLP_PROTOCOL` or `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` |
+| `GATEWAY_OTEL_SAMPLE_RATIO` | `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG` |
+| `GATEWAY_OTEL_DEPLOYMENT_ENV` | `OTEL_RESOURCE_ATTRIBUTES` |
+| `GATEWAY_OTEL_SERVICE_VERSION` | `OTEL_RESOURCE_ATTRIBUTES` |
+| `GATEWAY_OTEL_LOGS_ENABLED` | `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` |
+| `GATEWAY_OTEL_LOGS_ENDPOINT` | `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` |
+
+Endpoints are URLs (`http://` or `https://`), and TLS follows the scheme.
+Two defaults differ from the settings they replace:
+
+- **One endpoint turns on every signal.** `OTEL_EXPORTER_OTLP_ENDPOINT`
+  exports traces, metrics and logs alike. To keep one off, set its exporter to
+  `none` (`OTEL_LOGS_EXPORTER=none`, for example).
+- **Every span is sampled.** The sampler is `parentbased_always_on` unless
+  `OTEL_TRACES_SAMPLER` says otherwise, where the old ratio defaulted to
+  `0.1`. Set `OTEL_TRACES_SAMPLER=parentbased_traceidratio` and
+  `OTEL_TRACES_SAMPLER_ARG=0.1` to keep that rate, or leave it when a
+  collector samples.
+
+### Whose trace and request id a request keeps
+
+Every HTTP request but a health probe is now served under a server span,
+including the sign-in pages and the OpenID Connect, SAML and SCIM routes, not
+only the RPCs; an RPC's own span sits below it. A caller is trusted when its
+resolved client address, after `GATEWAY_TRUSTED_PROXIES` has been applied to
+`X-Forwarded-For`, is in `GATEWAY_TRACE_TRUSTED_NETWORKS` (CIDRs), or when
+`GATEWAY_TRACE_TRUST_ALL_CALLERS=true`:
+
+- **A trusted caller** continues its own trace from `traceparent`, and keeps
+  its `X-Request-ID` when that is at most 128 letters, digits and
+  `- . _ : /`.
+- **Any other caller** gets a new trace, linked to the one it sent, and a new
+  request id, so it cannot write into or flood the deployment's traces and
+  logs.
+
+Both settings default to trusting nobody. A native gRPC call (`RegisterGRPC`)
+gets its request id under the same rule, from its `x-request-id` metadata and
+its transport peer. A malformed `GATEWAY_TRACE_TRUSTED_NETWORKS` refuses boot.
+
+Every response names both ids, in `X-Request-ID` and `X-Trace-ID`, and a
+cross-origin page allowed by CORS may read them, so a person reporting a
+failed call can quote them.
+
+Tracing no longer needs export to give ids. With no trace endpoint set, the
+server still gives every request a trace id and records nothing. It does so
+with a tracer provider it installs as the process's global one, as it already
+did with export on: a Go host embedding `identityserver` that keeps its own
+global providers passes them as `Options.TracerProvider` and
+`Options.MeterProvider`, which skips identity's own setup.
+
+### Behaviour change: the request line's `trace_id` and `request_id`
+
+From v6.3.0 the request line logged the trace of any caller's `traceparent`
+and any caller's well-formed `X-Request-ID`. It now logs the trace and request
+id the request was served under: a trusted caller's own, any other caller's
+new ones. Both are present on every request. A query that matched an
+untrusted caller's ids in identity's request lines finds them instead in the
+`X-Request-ID` and `X-Trace-ID` the caller received.
+
+### Upgrading
+
+1. Replace any removed setting in the table above with its `OTEL_*` replacement,
+   and choose the sampler and the signals to export.
+2. List the networks your own services call identity from in
+   `GATEWAY_TRACE_TRUSTED_NETWORKS`, for example `10.0.0.0/8`. Behind a proxy
+   or ingress, the proxy's own address must be in `GATEWAY_TRUSTED_PROXIES`:
+   otherwise every caller resolves to the proxy's address and is trusted
+   exactly when that address is, public callers included.
+
 ## Next — v6.3.0: the request line carries the caller's trace id, request id and User-Agent product (no migration; no configuration; additive log fields)
 
 The `request` line identity writes for every HTTP request carried a

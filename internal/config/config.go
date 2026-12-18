@@ -1816,14 +1816,16 @@ type Config struct {
 
 	// OpenTelemetry caller-trace trust settings. By default incoming traceparent
 	// headers start a new linked root trace instead of joining the caller's
-	// trace, preventing untrusted external callers from injecting trace/sampling
-	// decisions.
+	// trace, and an incoming X-Request-ID is replaced, preventing untrusted
+	// external callers from injecting trace/sampling decisions or log ids.
 
-	// TraceTrustedCallers lists comma-separated verified service credential
-	// names or IDs allowed to join traces directly; empty by default.
-	TraceTrustedCallers string
-	// TraceTrustAllCallers joins incoming valid traceparent headers from every
-	// caller when true (intended only for isolated private networks); false by default.
+	// TraceTrustedNetworks is a comma-separated list of CIDRs whose callers,
+	// by their resolved client address, continue their own trace and keep
+	// their X-Request-ID; empty by default.
+	TraceTrustedNetworks string
+	// TraceTrustAllCallers trusts every caller as TraceTrustedNetworks trusts
+	// the callers it lists, when true (intended only for isolated private
+	// networks); false by default.
 	TraceTrustAllCallers bool
 
 	// Sweeper (#94) — a background goroutine that periodically deletes
@@ -2448,7 +2450,7 @@ func loadFromEnv() *Config {
 		SQLitePath:     envStr("GATEWAY_SQLITE_PATH", ""),
 		SQLiteMaxConns: envInt("GATEWAY_SQLITE_MAX_CONNS", 4),
 
-		TraceTrustedCallers:  envStr("GATEWAY_TRACE_TRUSTED_CALLERS", ""),
+		TraceTrustedNetworks: envStr("GATEWAY_TRACE_TRUSTED_NETWORKS", ""),
 		TraceTrustAllCallers: envBool("GATEWAY_TRACE_TRUST_ALL_CALLERS", false),
 
 		SweeperIntervalSeconds: envInt("GATEWAY_SWEEPER_INTERVAL_SECONDS", 300),
@@ -2621,12 +2623,6 @@ func (c *Config) DefaultProjectBlockedEmailDomainList() []string {
 // project's deny layer (comma-separated), trimmed with blanks dropped.
 func (c *Config) DefaultProjectExemptEmailList() []string {
 	return splitNonEmptyCSV(c.DefaultProjectExemptEmails)
-}
-
-// TraceTrustedCallerList returns the configured trusted trace-caller
-// credential names/IDs, trimmed with blank entries dropped.
-func (c *Config) TraceTrustedCallerList() []string {
-	return splitNonEmptyCSV(c.TraceTrustedCallers)
 }
 
 // splitNonEmptyCSV drops blank entries and yields nil (not an empty slice) for

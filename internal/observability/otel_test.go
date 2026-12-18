@@ -7,11 +7,12 @@ import (
 
 	"go.opentelemetry.io/otel"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/zap"
 )
 
-func TestSetup_Disabled_NoOp(t *testing.T) {
+// With export off, traces cost no export, yet every span still has a trace id
+// for logs and responses to carry.
+func TestSetup_Disabled_TraceIDsWithoutRecording(t *testing.T) {
 	clearOTELEnv(t)
 	prevTP := otel.GetTracerProvider()
 	prevMP := otel.GetMeterProvider()
@@ -24,8 +25,16 @@ func TestSetup_Disabled_NoOp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Setup(disabled): %v", err)
 	}
-	if _, ok := tel.TracerProvider.(tracenoop.TracerProvider); !ok {
-		t.Fatalf("expected no-op TracerProvider when disabled, got %T", tel.TracerProvider)
+	_, span := tel.TracerProvider.Tracer("test").Start(context.Background(), "request")
+	if !span.SpanContext().IsValid() {
+		t.Fatal("span has no valid trace id with export off")
+	}
+	if span.IsRecording() {
+		t.Fatal("span records with export off")
+	}
+	span.End()
+	if otel.GetTracerProvider() != tel.TracerProvider {
+		t.Fatal("the id-only tracer provider is not the global one")
 	}
 	if _, ok := tel.MeterProvider.(metricnoop.MeterProvider); !ok {
 		t.Fatalf("expected no-op MeterProvider when disabled, got %T", tel.MeterProvider)

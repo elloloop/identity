@@ -2520,11 +2520,11 @@
     "anchor": "totp-2fa"
   },
   {
-    "name": "GATEWAY_TRACE_TRUSTED_CALLERS",
+    "name": "GATEWAY_TRACE_TRUSTED_NETWORKS",
     "type": "string",
     "default": "",
     "required": false,
-    "description": "lists comma-separated verified service credential names or IDs allowed to join traces directly; empty by default.",
+    "description": "is a comma-separated list of CIDRs whose callers, by their resolved client address, continue their own trace and keep their X-Request-ID; empty by default.",
     "category": "OpenTelemetry",
     "anchor": "opentelemetry"
   },
@@ -2533,7 +2533,7 @@
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "joins incoming valid traceparent headers from every caller when true (intended only for isolated private networks); false by default.",
+    "description": "trusts every caller as TraceTrustedNetworks trusts the callers it lists, when true (intended only for isolated private networks); false by default.",
     "category": "OpenTelemetry",
     "anchor": "opentelemetry"
   },

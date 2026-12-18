@@ -21,11 +21,11 @@ type ReadinessProbe interface {
 // returns 200, useful for tests).
 func HealthMiddleware(probe ReadinessProbe, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/livez", "/health", "/healthz", "/":
+		switch healthProbeFor(r.URL.Path) {
+		case livenessProbe:
 			writeJSON(w, http.StatusOK, `{"status":"ok"}`)
 			return
-		case "/readyz":
+		case readinessProbe:
 			if probe == nil {
 				writeJSON(w, http.StatusOK, `{"status":"ok"}`)
 				return
@@ -41,6 +41,28 @@ func HealthMiddleware(probe ReadinessProbe, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+type healthProbe int
+
+const (
+	notAHealthProbe healthProbe = iota
+	livenessProbe
+	readinessProbe
+)
+
+func healthProbeFor(path string) healthProbe {
+	switch path {
+	case "/livez", "/health", "/healthz", "/":
+		return livenessProbe
+	case "/readyz":
+		return readinessProbe
+	}
+	return notAHealthProbe
+}
+
+func isHealthPath(path string) bool {
+	return healthProbeFor(path) != notAHealthProbe
 }
 
 func writeJSON(w http.ResponseWriter, status int, body string) {

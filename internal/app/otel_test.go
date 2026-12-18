@@ -192,3 +192,67 @@ func TestOTel_DisabledNoSpansButMetricsRecord(t *testing.T) {
 		t.Errorf("missing RED metrics; requests=%v duration=%v", sawRequests, sawDuration)
 	}
 }
+
+// A trusted caller's trace runs through identity: the HTTP server span and the
+// RPC span below it are in the caller's trace, and the response names the
+// trace and the request id the caller sent.
+func TestOTel_TrustedCallerTraceRunsThroughTheChain(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter), sdktrace.WithSampler(sdktrace.AlwaysSample()))
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	prevTP := otel.GetTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() { otel.SetTracerProvider(prevTP) })
+
+	cfg := newTestConfig()
+	cfg.TraceTrustedNetworks = "127.0.0.0/8,::1/128"
+	handler, _, stop := buildTestApp(t, cfg)
+	defer stop()
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	const callerTraceID = "4bf92f3577b34da6a3ce929d0e0e4736"
+	client := identityconnectgen.NewIdentityServiceClient(srv.Client(), srv.URL)
+	req := connect.NewRequest(&identitypb.PasswordSignupRequest{Email: "otel-trusted@example.com", Password: "Password-12345678a"})
+	req.Header().Set("Traceparent", "00-"+callerTraceID+"-00f067aa0ba902b7-01")
+	req.Header().Set("X-Request-ID", "caller-request-1")
+	resp, err := client.PasswordSignup(context.Background(), req)
+	if err != nil {
+		t.Fatalf("PasswordSignup: %v", err)
+	}
+
+	if got := resp.Header().Get("X-Trace-ID"); got != callerTraceID {
+		t.Errorf("X-Trace-ID = %q, want the caller's %q", got, callerTraceID)
+	}
+	if got := resp.Header().Get("X-Request-ID"); got != "caller-request-1" {
+		t.Errorf("X-Request-ID = %q, want the caller's", got)
+	}
+	spans := exporter.GetSpans()
+	if len(spans) < 2 {
+		t.Fatalf("want the HTTP and RPC spans, got %v", spanNames(spans))
+	}
+	for _, s := range spans {
+		if s.SpanContext.TraceID().String() != callerTraceID {
+			t.Errorf("span %q is in trace %s, not the caller's", s.Name, s.SpanContext.TraceID())
+		}
+	}
+}
+
+func TestNew_RejectsMalformedTraceTrustedNetworks(t *testing.T) {
+	cfg := newTestConfig()
+	cfg.TraceTrustedNetworks = "10.0.0.0/8,not-a-network"
+	repo := memory.New()
+	_, err := New(Deps{
+		Config:             cfg,
+		Logger:             zap.NewNop(),
+		Signer:             jwttest.NewSigner(t, "otel-test"),
+		Repo:               repo,
+		DB:                 repo,
+		TOTPKey:            []byte("01234567890123456789012345678901"),
+		TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
+		MetricsRegistry:    prometheus.NewRegistry(),
+	})
+	if err == nil || !strings.Contains(err.Error(), "GATEWAY_TRACE_TRUSTED_NETWORKS") {
+		t.Fatalf("New = %v, want an error naming GATEWAY_TRACE_TRUSTED_NETWORKS", err)
+	}
+}

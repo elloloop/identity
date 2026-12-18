@@ -9,14 +9,14 @@ import (
 func TestLoadTraceTrustDefaultsAndOverrides(t *testing.T) {
 	clearGatewayEnv(t)
 	cfg := Load()
-	if cfg.TraceTrustedCallers != "" || len(cfg.TraceTrustedCallerList()) != 0 || cfg.TraceTrustAllCallers {
-		t.Fatalf("trace trust defaults = %q / %v, want empty / false", cfg.TraceTrustedCallers, cfg.TraceTrustAllCallers)
+	if cfg.TraceTrustedNetworks != "" || cfg.TraceTrustAllCallers {
+		t.Fatalf("trace trust defaults = %q / %v, want empty / false", cfg.TraceTrustedNetworks, cfg.TraceTrustAllCallers)
 	}
 
-	t.Setenv("GATEWAY_TRACE_TRUSTED_CALLERS", " edge-proxy , worker-svc ")
+	t.Setenv("GATEWAY_TRACE_TRUSTED_NETWORKS", "10.0.0.0/8,192.168.0.0/16")
 	t.Setenv("GATEWAY_TRACE_TRUST_ALL_CALLERS", "true")
 	cfg = Load()
-	require.Equal(t, []string{"edge-proxy", "worker-svc"}, cfg.TraceTrustedCallerList())
+	require.Equal(t, "10.0.0.0/8,192.168.0.0/16", cfg.TraceTrustedNetworks)
 	require.True(t, cfg.TraceTrustAllCallers)
 }
 

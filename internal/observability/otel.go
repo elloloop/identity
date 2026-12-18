@@ -22,7 +22,6 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.27.0"
 	"go.opentelemetry.io/otel/trace"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/zap"
 )
 
@@ -31,8 +30,10 @@ const (
 	exportErrorInterval = time.Minute
 )
 
-// Telemetry holds optional OpenTelemetry trace and metric providers configured
-// from standard OTEL_* environment variables. Disabled signals hold no-op providers.
+// Telemetry holds the OpenTelemetry trace and metric providers configured
+// from standard OTEL_* environment variables. With trace export off the
+// tracer provider still gives every span a trace id, so logs and responses
+// carry one, and records nothing; disabled metrics hold a no-op provider.
 type Telemetry struct {
 	TracerProvider trace.TracerProvider
 	MeterProvider  metric.MeterProvider
@@ -63,10 +64,7 @@ func Setup(ctx context.Context, localLogger *zap.Logger) (*Telemetry, error) {
 
 	InstallErrorHandler(localLogger)
 
-	t := &Telemetry{
-		TracerProvider: tracenoop.NewTracerProvider(),
-		MeterProvider:  metricnoop.NewMeterProvider(),
-	}
+	t := &Telemetry{MeterProvider: metricnoop.NewMeterProvider()}
 
 	var res *resource.Resource
 	if cfg.TracesEnabled() || cfg.MetricsEnabled() {
@@ -82,10 +80,13 @@ func Setup(ctx context.Context, localLogger *zap.Logger) (*Telemetry, error) {
 			localLogger.Warn("otel_trace_export_disabled", zap.Error(err))
 		} else {
 			t.sdkTracer = tp
-			t.TracerProvider = tp
-			otel.SetTracerProvider(tp)
 		}
 	}
+	if t.sdkTracer == nil {
+		t.sdkTracer = sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.NeverSample()))
+	}
+	t.TracerProvider = t.sdkTracer
+	otel.SetTracerProvider(t.sdkTracer)
 
 	if cfg.MetricsEnabled() {
 		mp, err := buildMeterProvider(ctx, cfg, res)

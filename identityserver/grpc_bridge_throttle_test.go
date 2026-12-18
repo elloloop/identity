@@ -31,7 +31,7 @@ func peerContext(addr string, md metadata.MD) context.Context {
 // The bridge attributes a call the way the HTTP chain does: x-forwarded-for
 // counts only when the transport peer is a trusted proxy.
 func TestGRPCBridge_ClientIP(t *testing.T) {
-	trusted, err := middleware.ParseTrustedProxies("10.0.0.0/8")
+	trusted, err := middleware.ParseCIDRs("10.0.0.0/8")
 	if err != nil {
 		t.Fatal(err)
 	}
