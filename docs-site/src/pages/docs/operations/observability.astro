@@ -15,8 +15,9 @@ import { Code } from "astro-expressive-code/components";
   <h2>Tracing</h2>
   <p>
     The server ships OpenTelemetry tracing. Every HTTP request but a health
-    probe is served under a server span, named by its RPC or by the first
-    segment of its path; an RPC's own span, from the <code>otelconnect</code>
+    probe is served under a server span, named by the RPC it called or the
+    route it reached (<code>unrouted</code> when none matched), never by the
+    path a caller sent; an RPC's own span, from the <code>otelconnect</code>
     interceptor, sits below it, and outbound work (mailer, IDV, the OAuth
     token-endpoint POST) is instrumented with client-kind spans. Spans carry
     the <code>identity</code> service-name resource attribute and are

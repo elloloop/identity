@@ -7,6 +7,10 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
+	"github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 )
 
 // Metric names are fixed by the M8 spec — deployers' alerting rules
@@ -81,19 +85,24 @@ func MetricsMiddleware(m *RPCMetrics) func(http.Handler) http.Handler {
 }
 
 // rpcMethodFromPath returns "RpcName" for a Connect path of the form
-// "/identity.v1.IdentityService/RpcName". Returns ok=false for any other
-// path (health checks, JWKS, /metrics).
+// "/identity.v1.IdentityService/RpcName" naming a method the service
+// declares. Returns ok=false for any other path (health checks, JWKS,
+// /metrics) and for a method the service does not have, so a caller cannot
+// mint metric labels or span names by calling made-up methods.
 func rpcMethodFromPath(path string) (string, bool) {
-	const prefix = "/identity.v1.IdentityService/"
+	prefix := "/" + identityv1connect.IdentityServiceName + "/"
 	if !strings.HasPrefix(path, prefix) {
 		return "", false
 	}
 	method := path[len(prefix):]
-	if method == "" || strings.ContainsAny(method, "/?#") {
+	if identityServiceMethods.ByName(protoreflect.Name(method)) == nil {
 		return "", false
 	}
 	return method, true
 }
+
+var identityServiceMethods = identitypb.File_identity_v1_identity_proto.Services().
+	ByName(protoreflect.FullName(identityv1connect.IdentityServiceName).Name()).Methods()
 
 // connectCodeFromHTTP maps the HTTP status (with optional Connect
 // code header) to the Connect status code string Prometheus is

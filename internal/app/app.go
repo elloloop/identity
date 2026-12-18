@@ -1176,7 +1176,10 @@ func New(deps Deps) (*Built, error) {
 	chain = middleware.HealthMiddleware(newDBReadinessProbe(deps.DB), chain)
 	chain = middleware.RecoverMiddleware(logger)(chain)
 	chain = middleware.LoggingMiddleware(logger)(chain)
-	chain = middleware.RequestContextMiddleware(deps.TracerProvider, traceTrust)(chain)
+	chain = middleware.RequestContextMiddleware(deps.TracerProvider, traceTrust, func(r *http.Request) string {
+		_, pattern := mux.Handler(r)
+		return pattern
+	})(chain)
 
 	return &Built{
 		Handler:         chain,
