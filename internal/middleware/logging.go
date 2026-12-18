@@ -243,17 +243,28 @@ func emitRequestTelemetry(
 		callingService = product
 	}
 
-	method := observability.SanitizeLogValue(r.Method)
-	urlPath := observability.SanitizeLogValue(r.URL.Path)
+	method := cleanLogValue(r.Method)
+	urlPath := cleanLogValue(r.URL.Path)
+	remoteAddr := cleanLogValue(r.RemoteAddr)
+	requestID = cleanLogValue(requestID)
+	callingService = cleanLogValue(callingService)
+	proc := cleanLogValue(snap.Procedure)
+	faultCause = cleanLogValue(faultCause)
+	refusalCode = cleanLogValue(refusalCode)
+	resultCode = cleanLogValue(resultCode)
+	verifiedCallerIDs := make([]string, len(snap.VerifiedCallerIDs))
+	for i, id := range snap.VerifiedCallerIDs {
+		verifiedCallerIDs[i] = cleanLogValue(id)
+	}
 
 	if span != nil {
 		span.SetAttributes(
 			attribute.Int("http.response.status_code", statusCode),
 			attribute.String("rpc.response.status_code", resultCode),
 		)
-		if snap.Procedure != "" {
-			span.SetName(snap.Procedure)
-			span.SetAttributes(attribute.String("rpc.method", snap.Procedure))
+		if proc != "" {
+			span.SetName(proc)
+			span.SetAttributes(attribute.String("rpc.method", proc))
 		}
 		if refusalCode != "" {
 			span.SetAttributes(attribute.String("refusal.reason_code", refusalCode))
@@ -271,17 +282,17 @@ func emitRequestTelemetry(
 
 	fields := make([]zap.Field, 0, 15)
 	fields = append(fields,
-		zap.Any("context", ctx),
+		observability.TraceContextField(ctx),
 		zap.String("method", method),
 		zap.String("path", urlPath),
 		zap.Int("status", statusCode),
 		zap.Duration("duration", duration),
 		zap.Int64("duration_ms", duration.Milliseconds()),
-		zap.String("remote_addr", r.RemoteAddr),
+		zap.String("remote_addr", remoteAddr),
 		zap.String("result_code", resultCode),
 		zap.String("request_id", requestID),
 		zap.String("calling_service", callingService),
-		zap.Strings("verified_caller_ids", snap.VerifiedCallerIDs),
+		zap.Strings("verified_caller_ids", verifiedCallerIDs),
 	)
 	if traceID != "" {
 		fields = append(fields, zap.String(observability.TraceIDLogField, traceID))
@@ -289,8 +300,8 @@ func emitRequestTelemetry(
 	if product != "" {
 		fields = append(fields, zap.String("user_agent_product", product))
 	}
-	if snap.Procedure != "" {
-		fields = append(fields, zap.String("rpc.method", snap.Procedure))
+	if proc != "" {
+		fields = append(fields, zap.String("rpc.method", proc))
 	}
 	if callerTraceID != "" && callerTraceID != traceID {
 		fields = append(fields, zap.String("caller_trace_id", callerTraceID))
@@ -298,43 +309,49 @@ func emitRequestTelemetry(
 
 	if faultCause != "" && !snap.FaultLogged {
 		errFields := []zap.Field{
-			zap.Any("context", ctx),
+			observability.TraceContextField(ctx),
 			zap.String("method", method),
 			zap.String("path", urlPath),
 			zap.String("result_code", resultCode),
 			zap.String("request_id", requestID),
 			zap.String("cause", faultCause),
 			zap.String("calling_service", callingService),
-			zap.Strings("verified_caller_ids", snap.VerifiedCallerIDs),
+			zap.Strings("verified_caller_ids", verifiedCallerIDs),
 		}
 		if traceID != "" {
 			errFields = append(errFields, zap.String(observability.TraceIDLogField, traceID))
 		}
-		if snap.Procedure != "" {
-			errFields = append(errFields, zap.String("rpc.method", snap.Procedure))
+		if proc != "" {
+			errFields = append(errFields, zap.String("rpc.method", proc))
 		}
 		logger.Error("request_error", errFields...)
 	} else if refusalCode != "" && !snap.RefusalLogged {
 		refFields := []zap.Field{
-			zap.Any("context", ctx),
+			observability.TraceContextField(ctx),
 			zap.String("method", method),
 			zap.String("path", urlPath),
 			zap.String("result_code", resultCode),
 			zap.String("reason_code", refusalCode),
 			zap.String("request_id", requestID),
 			zap.String("calling_service", callingService),
-			zap.Strings("verified_caller_ids", snap.VerifiedCallerIDs),
+			zap.Strings("verified_caller_ids", verifiedCallerIDs),
 		}
 		if traceID != "" {
 			refFields = append(refFields, zap.String(observability.TraceIDLogField, traceID))
 		}
-		if snap.Procedure != "" {
-			refFields = append(refFields, zap.String("rpc.method", snap.Procedure))
+		if proc != "" {
+			refFields = append(refFields, zap.String("rpc.method", proc))
 		}
 		logger.Warn("refusal", refFields...)
 	}
 
 	logger.Info("request", fields...)
+}
+
+func cleanLogValue(s string) string {
+	s = observability.SanitizeLogValue(s)
+	s = strings.ReplaceAll(s, "\r", "_")
+	return strings.ReplaceAll(s, "\n", "_")
 }
 
 func extractOrNewRequestID(r *http.Request) string {

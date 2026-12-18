@@ -134,7 +134,7 @@ func Log(ctx context.Context, logger *zap.Logger, msg string, reason Reason, fie
 		line = append(line, zap.String(observability.TraceIDLogField, traceID))
 	}
 	if inRequest || observability.TraceIDFromContext(ctx) != "" {
-		line = append(line, zap.Any("context", ctx))
+		line = append(line, observability.TraceContextField(ctx))
 	}
 	logger.Warn(msg, line...)
 }

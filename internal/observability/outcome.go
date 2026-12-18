@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/zap"
 
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 )
@@ -238,18 +239,38 @@ func RecordVerifiedJWTCaller(ctx context.Context, claims *jwtpkg.Claims) {
 	SetVerifiedCaller(ctx, "", ids...)
 }
 
+// LogContext returns a minimal background context carrying only ctx's active
+// trace SpanContext so OTel zap log bridges attach trace/span IDs without
+// exposing request-scoped structs or configuration through log fields.
+func LogContext(ctx context.Context) context.Context {
+	if ctx == nil {
+		return context.Background()
+	}
+	sc := trace.SpanFromContext(ctx).SpanContext()
+	if !sc.IsValid() {
+		return context.Background()
+	}
+	return trace.ContextWithSpanContext(context.Background(), sc)
+}
+
+// TraceContextField returns a zap field carrying only the active SpanContext for
+// OTel log bridging without passing request context values into log sinks.
+func TraceContextField(ctx context.Context) zap.Field {
+	return zap.Any("context", LogContext(ctx))
+}
+
 // SanitizeLogValue replaces control characters and newlines and caps length at 256 bytes.
 func SanitizeLogValue(s string) string {
 	const maxLen = 256
 	if len(s) > maxLen {
 		s = s[:maxLen]
 	}
-	s = strings.ReplaceAll(s, "\r", "_")
-	s = strings.ReplaceAll(s, "\n", "_")
-	return strings.Map(func(r rune) rune {
+	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return '_'
 		}
 		return r
 	}, s)
+	s = strings.ReplaceAll(s, "\r", "_")
+	return strings.ReplaceAll(s, "\n", "_")
 }

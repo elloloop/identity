@@ -35,7 +35,7 @@ func RecoverMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 					if observability.OutcomeFromContext(ctx) != nil {
 						cause := fmt.Sprintf("panic: %T", rec)
 						observability.MarkFaultLogged(ctx, "internal", fmt.Errorf("%s", cause))
-						fields = append(fields, zap.String("cause", cause), zap.Any("context", ctx))
+						fields = append(fields, zap.String("cause", cause), observability.TraceContextField(ctx))
 					}
 					logger.Error("http_handler_panic", fields...)
 					http.Error(w, "internal server error", http.StatusInternalServerError)

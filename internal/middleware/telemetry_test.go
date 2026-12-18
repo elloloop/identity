@@ -221,3 +221,98 @@ func TestRequestTelemetry_RefusalAndFaultLogs(t *testing.T) {
 		require.Len(t, logs.FilterMessage("request").All(), 1)
 	})
 }
+
+func TestRequestTelemetry_CoverageHelpersAndFallbackBranches(t *testing.T) {
+	assert.Nil(t, TrustedCallerSet(nil))
+	assert.Nil(t, TrustedCallerSet([]string{}))
+	assert.False(t, isTrustedCaller(nil, "svc", nil, nil))
+	assert.True(t, isTrustedCaller(TrustedCallerSet([]string{"id-1"}), "", []string{"id-1"}, nil))
+	assert.True(t, isTrustedCaller(TrustedCallerSet([]string{"key-1"}), "", nil, []string{"key-1"}))
+	assert.False(t, isTrustedCaller(TrustedCallerSet([]string{"other"}), "svc", []string{"id-1"}, []string{"key-1"}))
+	assert.NotEmpty(t, extractOrNewRequestID(nil))
+
+	for _, status := range []int{200, 400, 401, 403, 404, 405, 409, 413, 422, 429, 500, 502, 503, 302} {
+		assert.NotEmpty(t, httpStatusToResultCode(status))
+		assert.NotEmpty(t, httpStatusToRefusalCode(status))
+		assert.NotEmpty(t, httpStatusToFaultCause(status))
+	}
+	assert.Equal(t, "internal", httpStatusToFaultCause(599))
+
+	core, logs := observer.New(zap.InfoLevel)
+	logger := zap.New(core)
+	traceparent, upstreamTraceID, _ := makeTraceparent(t)
+
+	// Implicit Write + Flush + Unwrap + TrustAllCallers with nil TracerProvider
+	h := RequestTelemetryMiddleware(RequestTelemetryConfig{
+		Logger:          logger,
+		TrustAllCallers: true,
+	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rw := w.(*responseWriter)
+		assert.NotNil(t, rw.Unwrap())
+		_, _ = w.Write([]byte("ok"))
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req.URL.Path = ""
+	req.Header.Set("traceparent", traceparent)
+	req.Header.Set("User-Agent", "test-client/1.0")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusOK, rec.Code)
+
+	entries := logs.FilterMessage("request").All()
+	require.Len(t, entries, 1)
+	assert.Equal(t, upstreamTraceID.String(), entries[0].ContextMap()["trace_id"])
+	assert.Equal(t, "test-client/1.0", entries[0].ContextMap()["calling_service"])
+
+	// Default 5xx HTTP status emits request_error without SetFault, and nil Logger doesn't panic
+	logs.TakeAll()
+	errHandler := RequestTelemetryMiddleware(RequestTelemetryConfig{Logger: logger})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	errHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/bad-gw", nil))
+	errs := logs.FilterMessage("request_error").All()
+	require.Len(t, errs, 1)
+	assert.Equal(t, "bad_gateway", errs[0].ContextMap()["cause"])
+
+	nilLoggerHandler := RequestTelemetryMiddleware(RequestTelemetryConfig{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	nilLoggerHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/ok", nil))
+
+	// Cover procedure on refusal + fault logs and zero-status writer fallback.
+	logs.TakeAll()
+	tp, _ := newTestTracerProvider(t)
+	procRefusalHandler := RequestTelemetryMiddleware(RequestTelemetryConfig{Logger: logger, TracerProvider: tp})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		observability.SetProcedure(r.Context(), "/identity.v1.IdentityService/Update")
+		observability.SetRefusal(r.Context(), "permission_denied", "policy_refused")
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	procRefusalHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/Update", nil))
+	refs := logs.FilterMessage("refusal").All()
+	require.Len(t, refs, 1)
+	assert.Equal(t, "policy_refused", refs[0].ContextMap()["reason_code"])
+	assert.Equal(t, "/identity.v1.IdentityService/Update", refs[0].ContextMap()["rpc.method"])
+
+	logs.TakeAll()
+	procFaultHandler := RequestTelemetryMiddleware(RequestTelemetryConfig{Logger: logger, TracerProvider: tp})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		observability.SetProcedure(r.Context(), "/identity.v1.IdentityService/Save")
+		observability.SetFault(r.Context(), "internal", assert.AnError)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	procFaultHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/Save", nil))
+	faults := logs.FilterMessage("request_error").All()
+	require.Len(t, faults, 1)
+	assert.Equal(t, "/identity.v1.IdentityService/Save", faults[0].ContextMap()["rpc.method"])
+
+	rawRec := httptest.NewRecorder()
+	rw := &responseWriter{ResponseWriter: rawRec}
+	_, _ = rw.Write([]byte("hi"))
+	assert.Equal(t, http.StatusOK, rw.statusCode)
+	rw.Flush()
+
+	emitRequestTelemetry(context.Background(), logger, nil, httptest.NewRequest(http.MethodGet, "/z", nil), &observability.RequestOutcome{}, "req-z", "", false, 0, 0)
+}
