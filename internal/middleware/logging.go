@@ -238,7 +238,7 @@ func emitRequestTelemetry(
 	}
 
 	callingService := snap.CallingService
-	product := userAgentProduct(r.UserAgent())
+	product := cleanLogValue(userAgentProduct(r.UserAgent()))
 	if callingService == "" {
 		callingService = product
 	}
@@ -247,6 +247,7 @@ func emitRequestTelemetry(
 	urlPath := cleanLogValue(r.URL.Path)
 	remoteAddr := cleanLogValue(r.RemoteAddr)
 	requestID = cleanLogValue(requestID)
+	callerTraceID = cleanLogValue(callerTraceID)
 	callingService = cleanLogValue(callingService)
 	proc := cleanLogValue(snap.Procedure)
 	faultCause = cleanLogValue(faultCause)
@@ -275,7 +276,7 @@ func emitRequestTelemetry(
 		span.End()
 	}
 
-	traceID := observability.TraceIDFromContext(ctx)
+	traceID := cleanLogValue(observability.TraceIDFromContext(ctx))
 	if traceID == "" && trusted && callerTraceID != "" {
 		traceID = callerTraceID
 	}

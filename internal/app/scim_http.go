@@ -172,7 +172,7 @@ func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error("scim_project_policy_unavailable",
 			zap.String("project_id", safeProjectID),
 			zap.String("cause", cause),
-			zap.Error(err),
+			zap.Error(errors.New(cause)),
 			observability.TraceContextField(ctx))
 		http.Error(w, "project policy unavailable", http.StatusServiceUnavailable)
 		return
@@ -314,14 +314,16 @@ func (h *scimHandler) bearerRefusal(ctx context.Context, projectID, authorizatio
 // request's own path, which is the caller's to write.
 func (h *scimHandler) refuse(ctx context.Context, w http.ResponseWriter, r *http.Request, projectID, base, reason string) {
 	safeProjectID := strings.ReplaceAll(strings.ReplaceAll(observability.SanitizeLogValue(projectID), "\r", "_"), "\n", "_")
+	safeBase := strings.ReplaceAll(strings.ReplaceAll(observability.SanitizeLogValue(base), "\r", "_"), "\n", "_")
 	clientIP := r.Header.Get(middleware.ClientIPHeader)
+	safeClientIP := strings.ReplaceAll(strings.ReplaceAll(observability.SanitizeLogValue(clientIP), "\r", "_"), "\n", "_")
 	observability.MarkRefusalLogged(ctx, reason)
 	h.logger.Warn("scim_auth_failed",
 		zap.String("project_id", safeProjectID),
 		zap.String("reason", reason),
 		zap.String("reason_code", reason),
-		zap.String("base_path", base),
-		zap.String("client_ip", clientIP),
+		zap.String("base_path", safeBase),
+		zap.String("client_ip", safeClientIP),
 		observability.TraceContextField(ctx))
 	if h.audit != nil && reason != scimRefusedNoProjectToken {
 		if suppressed, record := h.auditRefusal(projectID); record {
