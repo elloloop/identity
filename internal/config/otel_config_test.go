@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap/zapcore"
 )
 
 func TestLoadTraceTrustDefaultsAndOverrides(t *testing.T) {
@@ -39,5 +40,23 @@ func TestRemovedOTelSettingsFailBoot(t *testing.T) {
 			require.ErrorContains(t, err, "OTEL_")
 			require.ErrorContains(t, err, "docs/UPGRADE.md")
 		})
+	}
+}
+
+func TestLogLevel(t *testing.T) {
+	clearGatewayEnv(t)
+	level, err := Load().ParsedLogLevel()
+	require.NoError(t, err)
+	require.Equal(t, zapcore.InfoLevel, level)
+
+	for _, name := range []string{"debug", "info", "warn", "error"} {
+		t.Setenv("GATEWAY_LOG_LEVEL", name)
+		level, err := Load().ParsedLogLevel()
+		require.NoError(t, err)
+		require.Equal(t, name, level.String())
+	}
+	for _, bad := range []string{"verbose", "fatal", "panic"} {
+		t.Setenv("GATEWAY_LOG_LEVEL", bad)
+		require.ErrorContains(t, Load().Validate(), "GATEWAY_LOG_LEVEL")
 	}
 }

@@ -20,8 +20,8 @@ const TraceIDLogField = "trace_id"
 const contextLogField = "context"
 
 // LoggerFor is the logger for a line logged while serving ctx: base with the
-// request's trace and span ids and its request id, each left out when ctx has
-// none, and with ctx handed to the OTLP log export so the exported record
+// request's trace and span ids and its request id, or a background job's
+// name, each left out when ctx has none, and with ctx handed to the OTLP log export so the exported record
 // links to its span. Every log call that has a request's context goes through
 // it. The project and user a line concerns stay the line's own fields: their
 // meaning differs from line to line (a refused token's claimed user is not a
@@ -31,7 +31,7 @@ func LoggerFor(ctx context.Context, base *zap.Logger) *zap.Logger {
 	if base == nil {
 		return zap.NewNop()
 	}
-	fields := make([]zap.Field, 0, 4)
+	fields := make([]zap.Field, 0, 5)
 	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
 		fields = append(fields,
 			zap.String(TraceIDLogField, sc.TraceID().String()),
@@ -39,6 +39,9 @@ func LoggerFor(ctx context.Context, base *zap.Logger) *zap.Logger {
 	}
 	if id := RequestIDFromContext(ctx); id != "" {
 		fields = append(fields, zap.String(RequestIDLogField, id))
+	}
+	if job := jobFrom(ctx); job != "" {
+		fields = append(fields, zap.String(JobLogField, job))
 	}
 	if len(fields) == 0 {
 		return base

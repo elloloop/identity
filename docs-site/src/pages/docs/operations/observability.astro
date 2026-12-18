@@ -68,6 +68,18 @@ import { Code } from "astro-expressive-code/components";
     <code>x-request-id</code> metadata and transport peer.
   </p>
   <p>
+    Metric export pushes every series of the Prometheus registry, the same
+    ones <code>/metrics</code> serves, so a collector that receives pushed
+    metrics needs no scrape. Every signal's resource carries
+    <code>service.version</code>, the release the binary was built as (an
+    embedding host's build records identity's module version instead);
+    <code>OTEL_RESOURCE_ATTRIBUTES</code> overrides it.
+  </p>
+  <p>
+    Each pass of a background job (the sweeper, webhook delivery) is a trace
+    of its own, and its lines carry <code>job</code>.
+  </p>
+  <p>
     Any configured OTLP endpoint must begin with <code>http://</code> or
     <code>https://</code> (a valid URL with a host and no query, fragment, or
     userinfo); any malformed <code>OTEL_*</code> setting stops startup cleanly
@@ -76,7 +88,10 @@ import { Code } from "astro-expressive-code/components";
 
   <h2>Logs</h2>
   <p>
-    The container uses uber-go/zap in production mode (JSON, single-line).
+    The container uses uber-go/zap in production mode (JSON, single-line),
+    writing lines at <code>GATEWAY_LOG_LEVEL</code> (<code>debug</code>,
+    <code>info</code>, <code>warn</code> or <code>error</code>; default
+    <code>info</code>) and above, to its output and its log export alike.
     Each line is structured; key fields:
   </p>
   <table>

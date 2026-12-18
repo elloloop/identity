@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"go.opentelemetry.io/otel"
+	"go.uber.org/zap/zapcore"
 
 	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/observability/otlplogtest"
@@ -181,7 +182,7 @@ func TestNewLogger_ExportsTheLinesTheLoggerKeeps(t *testing.T) {
 	collector := otlplogtest.New(t)
 	t.Setenv(observability.EnvEndpoint, collector.URL)
 
-	logger, _, closeLogger, err := newLogger(context.Background())
+	logger, _, closeLogger, err := newLogger(context.Background(), zapcore.InfoLevel)
 	if err != nil {
 		t.Fatalf("newLogger: %v", err)
 	}
@@ -219,7 +220,7 @@ func TestNewLogger_ADroppedSignInMessageNeverExportsItsCredential(t *testing.T) 
 	collector := otlplogtest.New(t)
 	t.Setenv(observability.EnvLogsEndpoint, collector.URL+"/v1/logs")
 
-	logger, _, closeLogger, err := newLogger(context.Background())
+	logger, _, closeLogger, err := newLogger(context.Background(), zapcore.InfoLevel)
 	if err != nil {
 		t.Fatalf("newLogger: %v", err)
 	}

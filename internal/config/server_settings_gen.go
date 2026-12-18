@@ -881,6 +881,14 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Password & lockout",
 	},
 	{
+		Name:        "GATEWAY_LOG_LEVEL",
+		Value:       func(c *Config) any { return c.LogLevel },
+		Type:        SettingTypeString,
+		Default:     "info",
+		Description: "is the least severe level the identity command logs, on its output and its OTLP log export alike: debug, info, warn or error.",
+		Category:    "Server & ports",
+	},
+	{
 		Name:        "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS",
 		Value:       func(c *Config) any { return c.ManagedAccessTokenExpirySeconds },
 		Type:        SettingTypeInteger,
@@ -2384,6 +2392,7 @@ const (
 	EnvLoginChallengeExpirySeconds                       = "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS"
 	EnvLoginLockoutSeconds                               = "GATEWAY_LOGIN_LOCKOUT_SECONDS"
 	EnvLoginMaxFailedAttempts                            = "GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS"
+	EnvLogLevel                                          = "GATEWAY_LOG_LEVEL"
 	EnvManagedAccessTokenExpirySeconds                   = "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS"
 	EnvManagedAccountsEnabled                            = "GATEWAY_MANAGED_ACCOUNTS_ENABLED"
 	EnvManagedHelpMaxPerSource                           = "GATEWAY_MANAGED_HELP_MAX_PER_SOURCE"

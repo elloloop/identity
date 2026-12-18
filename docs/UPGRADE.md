@@ -1,6 +1,6 @@
 # Upgrade guide
 
-## Next — v7.0.0: standard `OTEL_*` telemetry settings, trusted callers' traces and request ids, and the ids on every response and every request's log lines (migration `0099_add_audit_event_request_ids`, schema 99; SQLite `0050`; additive; **breaking: the eight OpenTelemetry `GATEWAY_` settings are removed and refuse boot**; `GATEWAY_TRACE_TRUSTED_NETWORKS` and `GATEWAY_TRACE_TRUST_ALL_CALLERS`; **behaviour change for the request line's `trace_id` and `request_id`**)
+## Next — v7.0.0: standard `OTEL_*` telemetry settings, trusted callers' traces and request ids, and the ids on every response and every request's log lines (migration `0099_add_audit_event_request_ids`, schema 99; SQLite `0050`; additive; **breaking: the eight OpenTelemetry `GATEWAY_` settings are removed and refuse boot**; `GATEWAY_TRACE_TRUSTED_NETWORKS`, `GATEWAY_TRACE_TRUST_ALL_CALLERS` and `GATEWAY_LOG_LEVEL`; **behaviour change for the request line's `trace_id` and `request_id`**)
 
 ### The OpenTelemetry `GATEWAY_` settings are replaced by the standard `OTEL_*` ones
 
@@ -70,6 +70,23 @@ trace and span. Lines written at startup or by a background job outside any
 request carry none of them. The `admin_help_requested` line names the help
 request in `help_request_id`, which was `request_id` and now names the HTTP
 request.
+
+### Log level, pushed metrics, release version and background passes
+
+- `GATEWAY_LOG_LEVEL` (`debug`, `info`, `warn` or `error`; default `info`)
+  sets the identity command's level, for its output and its log export
+  alike. Any other value refuses boot.
+- Metric export (`OTEL_EXPORTER_OTLP_ENDPOINT` or
+  `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`) now pushes identity's own series,
+  `identity_rpc_*` and the rest of the Prometheus registry, as `/metrics`
+  serves them; it pushed none before.
+- Every signal's resource carries `service.version`: the release the image
+  was built as, or, for a host embedding `identityserver`, identity's module
+  version. An image built with this repository's Dockerfile stamps it from
+  the `VERSION` build argument; the `COMMIT` argument is gone.
+- Each pass of the sweeper and of webhook delivery is a trace of its own, and
+  its lines carry `job`. A failed asynchronous audit write is logged with the
+  ids of the request that recorded it.
 
 ### Audit events record the request's ids (migration `0099_add_audit_event_request_ids`, schema 99; SQLite `0050`; additive)
 

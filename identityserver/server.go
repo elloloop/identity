@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
@@ -81,7 +82,8 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	tp := opts.TracerProvider
 	mp := opts.MeterProvider
 	if tp == nil || mp == nil {
-		tel, err := observability.Setup(ctx, localLogger)
+		gatherer, _ := opts.MetricsRegistry.(prometheus.Gatherer)
+		tel, err := observability.Setup(ctx, localLogger, gatherer)
 		if err != nil {
 			return nil, fmt.Errorf("otel setup: %w", err)
 		}
