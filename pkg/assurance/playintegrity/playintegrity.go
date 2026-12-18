@@ -27,6 +27,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/pkg/assurance"
 	"github.com/elloloop/identity/pkg/netguard"
 )
@@ -123,7 +125,7 @@ func New(cfg Config) (*Verifier, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = (*netguard.Policy)(nil).NewHTTPClient(defaultHTTPTimeout)
+		client = observability.TraceProviderClient((*netguard.Policy)(nil).NewHTTPClient(defaultHTTPTimeout))
 	}
 	now := cfg.Now
 	if now == nil {

@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // whatsAppCloudDefaultBaseURL is the Graph API root the Cloud API is served
@@ -110,7 +112,7 @@ func NewWhatsAppCloud(cfg WhatsAppCloudConfig) (Sender, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: whatsAppCloudHTTPTimeout}
+		client = observability.TraceProviderClient(&http.Client{Timeout: whatsAppCloudHTTPTimeout})
 	}
 	return &whatsAppCloudSender{
 		endpoint:        fmt.Sprintf("%s/%s/%s/messages", strings.TrimRight(base, "/"), cfg.APIVersion, cfg.PhoneNumberID),

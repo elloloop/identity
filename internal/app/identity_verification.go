@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -50,7 +52,7 @@ func projectIDVProviderFactory(cfg *config.Config) (service.ProjectIDVProviderFa
 	if err != nil {
 		return nil, err
 	}
-	client := policy.NewDialer(projectIDVRequestTimeout).HTTPClient(projectIDVRequestTimeout)
+	client := observability.TraceProviderClient(policy.NewDialer(projectIDVRequestTimeout).HTTPClient(projectIDVRequestTimeout))
 	sessionTTL := time.Duration(cfg.IDVAzureSessionTTLSec) * time.Second
 	return func(provider, endpoint, key string) (idv.Provider, error) {
 		if provider != service.IDVProviderAzure {

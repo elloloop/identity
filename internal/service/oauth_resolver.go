@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -112,7 +114,7 @@ func newOAuthResolver(cfg *config.Config, defaultRegistry *oauth.Registry, logge
 		cfg:             cfg,
 		defaultRegistry: defaultRegistry,
 		logger:          logger,
-		outbound:        (*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout),
+		outbound:        observability.TraceProviderClient((*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout)),
 		cache:           make(map[string]oauthCacheEntry),
 	}
 }
@@ -124,7 +126,7 @@ const projectProviderTimeout = 10 * time.Second
 // withOutboundPolicy replaces the default outbound policy with policy. Called
 // once at construction before any request; not concurrency-safe.
 func (r *OAuthResolver) withOutboundPolicy(policy *netguard.Policy) *OAuthResolver {
-	r.outbound = policy.NewHTTPClient(projectProviderTimeout)
+	r.outbound = observability.TraceProviderClient(policy.NewHTTPClient(projectProviderTimeout))
 	return r
 }
 

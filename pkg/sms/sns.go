@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // snsService and snsSigningAlgorithm are SigV4 constants for the SNS
@@ -92,7 +94,7 @@ func NewSNS(cfg SNSConfig) (Sender, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: snsHTTPTimeout}
+		client = observability.TraceProviderClient(&http.Client{Timeout: snsHTTPTimeout})
 	}
 	nowFn := cfg.now
 	if nowFn == nil {

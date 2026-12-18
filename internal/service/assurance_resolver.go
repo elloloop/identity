@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/assurance"
@@ -85,7 +87,7 @@ func NewAssuranceResolver(defaultProjectID string, defaults AssuranceProviders, 
 		defaults:         defaults,
 		secretsKey:       secretsKey,
 		vault:            NewProjectSecretVault(secretsKey),
-		outbound:         (*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout),
+		outbound:         observability.TraceProviderClient((*netguard.Policy)(nil).NewHTTPClient(projectProviderTimeout)),
 		logger:           logger,
 		cache:            make(map[string]assuranceCacheEntry),
 		webCache:         newExpiringCache[webCacheEntry](defaultWebVerifierCacheTTL, defaultProjectResolutionCacheMaxEntries),
@@ -106,7 +108,7 @@ func (r *AssuranceResolver) WithWebVerifierCache(ttl time.Duration, maxEntries i
 // addresses only. Called once at construction before any request; not
 // concurrency-safe.
 func (r *AssuranceResolver) WithOutboundPolicy(policy *netguard.Policy) *AssuranceResolver {
-	r.outbound = policy.NewHTTPClient(projectProviderTimeout)
+	r.outbound = observability.TraceProviderClient(policy.NewHTTPClient(projectProviderTimeout))
 	return r
 }
 

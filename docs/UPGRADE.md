@@ -71,6 +71,15 @@ request carry none of them. The `admin_help_requested` line names the help
 request in `help_request_id`, which was `request_id` and now names the HTTP
 request.
 
+### Behaviour change: webhook deliveries carry the request's trace and request id
+
+Every outbound HTTP call is now a client span of the request it is made for.
+A webhook delivery also carries that request's `traceparent` and
+`X-Request-ID` headers, so a receiver that traces continues the same trace
+and can log the same id; a receiver that does not ignores them. Calls to
+third-party providers (OAuth, SMS, messaging, CAPTCHA, identity
+verification) carry neither.
+
 ### Behaviour change: a failure on the server's side keeps its cause in the log
 
 An RPC that fails on the server's side (`internal`, `unknown`, `data_loss`)

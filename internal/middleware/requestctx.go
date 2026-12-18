@@ -15,9 +15,6 @@ import (
 )
 
 const (
-	// RequestIDHeader carries a request's correlation id in and, on every
-	// response, out.
-	RequestIDHeader = "X-Request-ID"
 	// TraceIDHeader names, on every response, the trace the request was served
 	// under, so a caller can quote it.
 	TraceIDHeader = "X-Trace-ID"
@@ -90,8 +87,8 @@ func RequestContextMiddleware(tp trace.TracerProvider, trust TraceTrust, routeOf
 	return func(next http.Handler) http.Handler {
 		identify := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
-			id := RequestIDFor(r.Header.Get(RequestIDHeader), trust.trustsRequest(r))
-			w.Header().Set(RequestIDHeader, id)
+			id := RequestIDFor(r.Header.Get(observability.RequestIDHeader), trust.trustsRequest(r))
+			w.Header().Set(observability.RequestIDHeader, id)
 			if traceID := observability.TraceIDFromContext(ctx); traceID != "" {
 				w.Header().Set(TraceIDHeader, traceID)
 			}

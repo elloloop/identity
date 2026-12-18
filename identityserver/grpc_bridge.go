@@ -259,7 +259,7 @@ func callerAddress(ctx context.Context) (peerAddr string, xff []string, ok bool)
 func (b *grpcBridge) withRequestID(ctx context.Context) context.Context {
 	peerAddr, xff, ok := callerAddress(ctx)
 	trusted := ok && b.traceTrust.Trusts(peerAddr, xff)
-	sent := incomingMetadata(ctx)(middleware.RequestIDHeader)
+	sent := incomingMetadata(ctx)(observability.RequestIDHeader)
 	return observability.WithRequestID(ctx, middleware.RequestIDFor(sent, trusted))
 }
 

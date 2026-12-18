@@ -2059,7 +2059,7 @@ func NewAuthServiceWithOAuth(
 		phoneThrottle:          newKeyCooldown(0),
 		newWhatsAppSender:      templatemsg.NewWhatsAppCloud,
 		newProjectSMSSender:    newProjectSMSSender,
-		outboundClient:         outboundPolicy.NewHTTPClient(projectProviderTimeout),
+		outboundClient:         observability.TraceProviderClient(outboundPolicy.NewHTTPClient(projectProviderTimeout)),
 		nowFunc:                time.Now,
 	}
 }

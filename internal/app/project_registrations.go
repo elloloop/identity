@@ -82,7 +82,7 @@ func (out *projectRegistrations) buildWebhooks(ctx context.Context, deps Deps, a
 		return err
 	}
 	dialer := policy.NewDialer(webhookDeliveryTimeout)
-	out.sender = events.NewHTTPSender(dialer.HTTPClient(webhookDeliveryTimeout))
+	out.sender = events.NewHTTPSender(observability.TracePeerClient(dialer.HTTPClient(webhookDeliveryTimeout)))
 	if !hasControlPlane(deps) {
 		configured, err := deps.Config.WebhookSubscriptionList()
 		if err != nil {

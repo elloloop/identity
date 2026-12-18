@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // azureAPIVersion pins the Azure Communication Services SMS REST API
@@ -96,7 +98,7 @@ func NewAzure(cfg AzureConfig) (Sender, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: azureHTTPTimeout}
+		client = observability.TraceProviderClient(&http.Client{Timeout: azureHTTPTimeout})
 	}
 	return &azureSender{
 		endpoint:  strings.TrimRight(cfg.Endpoint, "/"),
