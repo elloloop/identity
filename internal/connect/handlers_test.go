@@ -314,9 +314,10 @@ func TestConverters_UserAndPasskeyAndAudit(t *testing.T) {
 	ev := &service.AuditEvent{
 		ID: "e1", EventType: "login", ActorUserID: "u1",
 		Details: map[string]any{"ip": "1.1.1.1"}, CreatedAt: time.Now().UnixMilli(),
+		TraceID: "4bf92f3577b34da6a3ce929d0e0e4736", RequestID: "req-1",
 	}
 	pbEv := auditEventToProto(ev)
-	if pbEv.Id != "e1" || pbEv.Details == "" {
+	if pbEv.Id != "e1" || pbEv.Details == "" || pbEv.TraceId != ev.TraceID || pbEv.RequestId != ev.RequestID {
 		t.Fatalf("auditEventToProto: %+v", pbEv)
 	}
 

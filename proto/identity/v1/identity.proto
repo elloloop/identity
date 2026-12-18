@@ -2157,6 +2157,11 @@ message AuditEvent {
   bool success = 7;
   string details = 8; // JSON blob for event-specific data
   google.protobuf.Timestamp created_at = 9;
+  // The trace and request id of the request the event was recorded in, so the
+  // event leads to that request's log lines and trace. Empty for an event
+  // recorded outside a request, or before the server recorded them.
+  string trace_id = 10;
+  string request_id = 11;
 }
 
 message ListAuditEventsRequest {

@@ -1,6 +1,6 @@
 # Upgrade guide
 
-## Next — v7.0.0: standard `OTEL_*` telemetry settings, trusted callers' traces and request ids, and the ids on every response and every request's log lines (no migration; **breaking: the eight OpenTelemetry `GATEWAY_` settings are removed and refuse boot**; `GATEWAY_TRACE_TRUSTED_NETWORKS` and `GATEWAY_TRACE_TRUST_ALL_CALLERS`; **behaviour change for the request line's `trace_id` and `request_id`**)
+## Next — v7.0.0: standard `OTEL_*` telemetry settings, trusted callers' traces and request ids, and the ids on every response and every request's log lines (migration `0099_add_audit_event_request_ids`, schema 99; SQLite `0050`; additive; **breaking: the eight OpenTelemetry `GATEWAY_` settings are removed and refuse boot**; `GATEWAY_TRACE_TRUSTED_NETWORKS` and `GATEWAY_TRACE_TRUST_ALL_CALLERS`; **behaviour change for the request line's `trace_id` and `request_id`**)
 
 ### The OpenTelemetry `GATEWAY_` settings are replaced by the standard `OTEL_*` ones
 
@@ -70,6 +70,21 @@ trace and span. Lines written at startup or by a background job outside any
 request carry none of them. The `admin_help_requested` line names the help
 request in `help_request_id`, which was `request_id` and now names the HTTP
 request.
+
+### Audit events record the request's ids (migration `0099_add_audit_event_request_ids`, schema 99; SQLite `0050`; additive)
+
+Every audit event the server records now stores the `trace_id` and
+`request_id` of the request it was recorded in, and `ListAuditEvents` and a
+user's own data export (`ExportMyData`) return them as two new `AuditEvent`
+fields, so an audit row leads to that request's log lines and trace. Both are
+empty for an event recorded outside a request, for one a database trigger
+writes, and for every event recorded before the upgrade. A trusted caller
+chooses its own request id, so the id joins an event to its request but is
+not unique across requests. The migration adds two text columns to
+`audit_events` with a constant default, which PostgreSQL stores without
+rewriting the table (PostgreSQL `lock_timeout` 10s; on a timeout,
+`identity migrate force 98` and migrate again). A Go driver of
+`service.Repository` stores and returns `AuditEvent.TraceID` and `RequestID`.
 
 ### Behaviour change: webhook deliveries carry the request's trace and request id
 

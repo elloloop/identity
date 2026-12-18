@@ -31,9 +31,9 @@ func (r *pgRepository) CreateAuditEvent(ctx context.Context, e *service.AuditEve
 	_, err = r.pool.Exec(ctx, `
 		INSERT INTO audit_events (
 			id, project_id, event_type, actor, target, ip_address, user_agent,
-			success, details, occurred_at_ms
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, ($9)::jsonb, $10)
-	`, id, r.projectID, e.EventType, e.ActorUserID, e.TargetUserID, e.IPAddress, e.UserAgent, e.Success, details, createdAt)
+			success, details, occurred_at_ms, trace_id, request_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, ($9)::jsonb, $10, $11, $12)
+	`, id, r.projectID, e.EventType, e.ActorUserID, e.TargetUserID, e.IPAddress, e.UserAgent, e.Success, details, createdAt, e.TraceID, e.RequestID)
 	if err != nil {
 		return "", wrapPgErr("CreateAuditEvent", err)
 	}
@@ -47,7 +47,7 @@ func (r *pgRepository) ListAuditEventsForUser(ctx context.Context, userID string
 		return nil, fmt.Errorf("postgres: ListAuditEventsForUser: limit must be > 0, got %d", limit)
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT id, event_type, actor, target, ip_address, user_agent, success, details::text, occurred_at_ms
+		SELECT id, event_type, actor, target, ip_address, user_agent, success, details::text, occurred_at_ms, trace_id, request_id
 		  FROM audit_events
 		 WHERE project_id = $1 AND (actor = $2 OR target = $2)
 		 ORDER BY occurred_at_ms DESC, id DESC
@@ -108,10 +108,10 @@ func (r *pgRepository) DeleteAuditEventsBefore(ctx context.Context, cutoffMs int
 
 // scanAuditEventRow reads one audit_events row into the service domain type.
 func scanAuditEventRow(row interface{ Scan(...any) error }) (*service.AuditEvent, error) {
-	var id, eventType, actor, target, ipAddress, userAgent, details string
+	var id, eventType, actor, target, ipAddress, userAgent, details, traceID, requestID string
 	var success bool
 	var createdAt int64
-	if err := row.Scan(&id, &eventType, &actor, &target, &ipAddress, &userAgent, &success, &details, &createdAt); err != nil {
+	if err := row.Scan(&id, &eventType, &actor, &target, &ipAddress, &userAgent, &success, &details, &createdAt, &traceID, &requestID); err != nil {
 		return nil, err
 	}
 	return &service.AuditEvent{
@@ -124,6 +124,8 @@ func scanAuditEventRow(row interface{ Scan(...any) error }) (*service.AuditEvent
 		Success:      success,
 		Details:      unmarshalAuditDetails(details),
 		CreatedAt:    createdAt,
+		TraceID:      traceID,
+		RequestID:    requestID,
 	}, nil
 }
 

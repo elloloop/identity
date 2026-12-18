@@ -426,6 +426,8 @@ func TestPostgres_DBAtomicQueriesAndEdges(t *testing.T) {
 				dbAfSuccess:      true,
 				dbAfDetails:      `{"source":"test"}`,
 				dbAfCreatedAt:    createdAt,
+				dbAfTraceID:      "4bf92f3577b34da6a3ce929d0e0e4736",
+				dbAfRequestID:    "req-1",
 			},
 		},
 		{
@@ -503,6 +505,8 @@ func TestPostgres_DBAtomicQueriesAndEdges(t *testing.T) {
 	auditNode, err := repo.GetNode(ctx, projectID, "actor", dbTypeAuditEvent, "db-audit-1")
 	require.NoError(t, err)
 	require.Equal(t, "user.created", auditNode.Payload[dbAfEventType])
+	require.Equal(t, "4bf92f3577b34da6a3ce929d0e0e4736", auditNode.Payload[dbAfTraceID])
+	require.Equal(t, "req-1", auditNode.Payload[dbAfRequestID])
 	helpNode, err := repo.GetNode(ctx, projectID, "actor", dbTypeAdminHelpReq, "db-help-1")
 	require.NoError(t, err)
 	require.Equal(t, "help@example.com", helpNode.Payload[dbHfEmail])

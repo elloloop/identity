@@ -136,6 +136,8 @@ const (
 	dbAfSuccess      = "6"
 	dbAfDetails      = "7"
 	dbAfCreatedAt    = "8"
+	dbAfTraceID      = "9"
+	dbAfRequestID    = "10"
 )
 
 type dbFieldSpec struct {
@@ -570,6 +572,8 @@ func (r *pgRepository) createAtomicNode(ctx context.Context, tx pgx.Tx, op graph
 		if strings.TrimSpace(details) == "" {
 			details = "{}"
 		}
+		traceID, _ := nullableString(op.Data[dbAfTraceID])
+		requestID, _ := nullableString(op.Data[dbAfRequestID])
 		createdAt, _ := nullableInt64(op.Data[dbAfCreatedAt])
 		if createdAt == 0 {
 			createdAt = nowMs()
@@ -578,9 +582,9 @@ func (r *pgRepository) createAtomicNode(ctx context.Context, tx pgx.Tx, op graph
 		_, err := tx.Exec(ctx, `
 			INSERT INTO audit_events (
 				id, project_id, event_type, actor, target, ip_address, user_agent,
-				success, details, occurred_at_ms
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, ($9)::jsonb, $10)
-		`, id, r.projectID, eventType, actorUserID, targetUserID, ipAddress, userAgent, success, details, createdAt)
+				success, details, occurred_at_ms, trace_id, request_id
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, ($9)::jsonb, $10, $11, $12)
+		`, id, r.projectID, eventType, actorUserID, targetUserID, ipAddress, userAgent, success, details, createdAt, traceID, requestID)
 		if err != nil {
 			return "", wrapPgErr("ExecuteAtomic(create audit event)", err)
 		}
@@ -898,7 +902,7 @@ func (r *pgRepository) queryPasskeyNodes(ctx context.Context, filter map[string]
 
 func (r *pgRepository) getAuditEventNode(ctx context.Context, nodeID string) (*graph.Node, error) {
 	row := r.pool.QueryRow(ctx, `
-		SELECT id, event_type, actor, target, ip_address, user_agent, success, details::text, occurred_at_ms
+		SELECT id, event_type, actor, target, ip_address, user_agent, success, details::text, occurred_at_ms, trace_id, request_id
 		  FROM audit_events
 		 WHERE project_id = $1 AND id = $2
 	`, r.projectID, nodeID)
@@ -914,7 +918,7 @@ func (r *pgRepository) getAuditEventNode(ctx context.Context, nodeID string) (*g
 
 func (r *pgRepository) queryAuditEventNodes(ctx context.Context, filter map[string]any) ([]*graph.Node, error) {
 	query, args := buildSelectQuery(`
-		SELECT id, event_type, actor, target, ip_address, user_agent, success, details::text, occurred_at_ms
+		SELECT id, event_type, actor, target, ip_address, user_agent, success, details::text, occurred_at_ms, trace_id, request_id
 		  FROM audit_events
 		 WHERE project_id = $1
 	`, r.projectID, filter, auditQueryFields, ` ORDER BY occurred_at_ms DESC, id DESC`)
@@ -1094,10 +1098,10 @@ func scanGroupNode(row interface{ Scan(...any) error }) (*graph.Node, error) {
 }
 
 func scanAuditEventNode(row interface{ Scan(...any) error }) (*graph.Node, error) {
-	var id, eventType, actorUserID, targetUserID, ipAddress, userAgent, details string
+	var id, eventType, actorUserID, targetUserID, ipAddress, userAgent, details, traceID, requestID string
 	var success bool
 	var createdAt int64
-	if err := row.Scan(&id, &eventType, &actorUserID, &targetUserID, &ipAddress, &userAgent, &success, &details, &createdAt); err != nil {
+	if err := row.Scan(&id, &eventType, &actorUserID, &targetUserID, &ipAddress, &userAgent, &success, &details, &createdAt, &traceID, &requestID); err != nil {
 		return nil, err
 	}
 	return &graph.Node{
@@ -1112,6 +1116,8 @@ func scanAuditEventNode(row interface{ Scan(...any) error }) (*graph.Node, error
 			dbAfSuccess:      success,
 			dbAfDetails:      details,
 			dbAfCreatedAt:    createdAt,
+			dbAfTraceID:      traceID,
+			dbAfRequestID:    requestID,
 		},
 	}, nil
 }

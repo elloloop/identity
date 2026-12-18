@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -485,5 +489,29 @@ func TestWriteOne_LogsTransportError(t *testing.T) {
 	stop()
 	if w.callCount() != 1 {
 		t.Fatalf("expected 1 call (writer called even on error), got %d", w.callCount())
+	}
+}
+
+// An event records the trace and request id of the request it was logged in,
+// read before the write leaves the caller's goroutine; one logged outside a
+// request records none.
+func TestLog_RecordsTheRequestsIDs(t *testing.T) {
+	w := &fakeWriter{}
+	l := NewLogger(w, "tenant-1", zap.NewNop())
+	tp := sdktrace.NewTracerProvider()
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	ctx, span := tp.Tracer("test").Start(observability.WithRequestID(context.Background(), "req-1"), "request")
+	defer span.End()
+
+	l.Log(ctx, EventPasswordChanged, WithActor("user-10"))
+	data := w.lastCall().Ops[0].Data
+	if data[fieldTraceID] != span.SpanContext().TraceID().String() || data[fieldRequestID] != "req-1" {
+		t.Errorf("trace / request id = %v / %v, want the request's", data[fieldTraceID], data[fieldRequestID])
+	}
+
+	l.Log(context.Background(), EventPasswordChanged, WithActor("user-10"))
+	data = w.lastCall().Ops[0].Data
+	if data[fieldTraceID] != "" || data[fieldRequestID] != "" {
+		t.Errorf("outside a request: trace / request id = %v / %v, want none", data[fieldTraceID], data[fieldRequestID])
 	}
 }

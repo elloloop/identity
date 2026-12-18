@@ -302,6 +302,8 @@ func auditEventToProto(e *service.AuditEvent) *identitypb.AuditEvent {
 		Success:      e.Success,
 		Details:      detailsJSON,
 		CreatedAt:    msToTimestamp(e.CreatedAt),
+		TraceId:      e.TraceID,
+		RequestId:    e.RequestID,
 	}
 }
 

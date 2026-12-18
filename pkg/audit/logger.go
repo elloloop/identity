@@ -46,14 +46,16 @@ const auditWriteActor = "system:admin"
 // AuditEvent field IDs from schema.yaml (type_id 26).
 // Data keys on the wire are field IDs as decimal strings.
 const (
-	fieldEventType    = "1" // enum (string on the wire)
-	fieldActorUserID  = "2" // str
-	fieldTargetUserID = "3" // str
-	fieldIPAddress    = "4" // str
-	fieldUserAgent    = "5" // str
-	fieldSuccess      = "6" // bool
-	fieldDetails      = "7" // str (JSON-encoded)
-	fieldCreatedAt    = "8" // timestamp (ms)
+	fieldEventType    = "1"  // enum (string on the wire)
+	fieldActorUserID  = "2"  // str
+	fieldTargetUserID = "3"  // str
+	fieldIPAddress    = "4"  // str
+	fieldUserAgent    = "5"  // str
+	fieldSuccess      = "6"  // bool
+	fieldDetails      = "7"  // str (JSON-encoded)
+	fieldCreatedAt    = "8"  // timestamp (ms)
+	fieldTraceID      = "9"  // str: the trace of the request the event was logged in
+	fieldRequestID    = "10" // str: the request id of that request
 )
 
 // NodeWriter is the subset of datastore operations needed by the audit
@@ -1107,6 +1109,8 @@ func (l *Logger) Log(ctx context.Context, event EventType, opts ...Option) {
 		fieldSuccess:      cfg.success,
 		fieldDetails:      detailsJSON,
 		fieldCreatedAt:    nowMs,
+		fieldTraceID:      observability.TraceIDFromContext(ctx),
+		fieldRequestID:    observability.RequestIDFromContext(ctx),
 	}
 
 	ops := []graph.Operation{

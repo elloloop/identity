@@ -205,5 +205,7 @@ func auditEventFromNode(n *graph.Node) *AuditEvent {
 		Success:      pbool(p, afSuccess),
 		Details:      details,
 		CreatedAt:    pi64(p, afCreatedAt),
+		TraceID:      pstr(p, afTraceID),
+		RequestID:    pstr(p, afRequestID),
 	}
 }
