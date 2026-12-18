@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -177,7 +179,7 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	// targeted. Complements the per-IP rate limit at the middleware
 	// layer (which is keyed on resolved client IP).
 	if !s.admitMessage(ctx, s.signupThrottle, config.PolicySignupEmailCooldownSeconds, s.throttleKey(ctx, email)) {
-		s.logger.Info("signup_throttled", zap.String("email", redactEmail(email)))
+		observability.LoggerFor(ctx, s.logger).Info("signup_throttled", zap.String("email", redactEmail(email)))
 		return s.newDuplicateSignupResult(ctx, email, fallbackDisplayName(email, name))
 	}
 
@@ -217,7 +219,7 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	// server declines to perform for a minor; the account row is still created
 	// (in pending_parental_consent) so the parental-consent flow can proceed.
 	if s.minorData.BlocksChildFor(ctx, &User{DateOfBirthMs: dateOfBirthMs, Market: market}) && recEmail != "" {
-		s.logger.Info("signup_recovery_email_dropped_minor", zap.String("user_id_email", redactEmail(email)))
+		observability.LoggerFor(ctx, s.logger).Info("signup_recovery_email_dropped_minor", zap.String("user_id_email", redactEmail(email)))
 		recEmail = ""
 	}
 
@@ -253,7 +255,7 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 		UpdatedAt:     msToTime(now),
 	}
 	s.stampAgeBand(ctx, user)
-	s.logger.Info("local_signup_success", zap.String("email", redactEmail(email)), zap.String("user_id", userID))
+	observability.LoggerFor(ctx, s.logger).Info("local_signup_success", zap.String("email", redactEmail(email)), zap.String("user_id", userID))
 
 	// A child-band account pending parental consent exists but cannot be
 	// logged in: return the user (so the client can drive the consent flow)
@@ -279,7 +281,7 @@ func (s *AuthService) PasswordSignup(ctx context.Context, email, password, name,
 	// Best-effort: fire a verification email. Failures are logged but
 	// must never fail signup itself.
 	if err := s.sendEmailVerification(ctx, userID, link); err != nil {
-		s.logger.Warn("signup_verification_email_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("signup_verification_email_failed",
 			zap.String("user_id", userID), zap.Error(err))
 	}
 
@@ -345,14 +347,14 @@ func (s *AuthService) signupAddressHolder(ctx context.Context, email string) (*U
 
 func (s *AuthService) handleDuplicatePasswordSignup(ctx context.Context, user *User, email, name string) (*LoginResult, error) {
 	if err := s.sendExistingSignupNotice(ctx, user); err != nil {
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"duplicate_signup_notice_failed",
 			zap.String("user_id", user.ID),
 			zap.String("email", redactEmail(email)),
 			zap.Error(err),
 		)
 	}
-	s.logger.Info("local_signup_existing_email", zap.String("email", redactEmail(email)), zap.String("user_id", user.ID))
+	observability.LoggerFor(ctx, s.logger).Info("local_signup_existing_email", zap.String("email", redactEmail(email)), zap.String("user_id", user.ID))
 	return s.newDuplicateSignupResult(ctx, email, fallbackDisplayName(email, name))
 }
 
@@ -370,14 +372,14 @@ func (s *AuthService) handleDuplicatePasswordSignup(ctx context.Context, user *U
 // responses token-shape identical with the flag both off and on.
 func (s *AuthService) handleDuplicatePasskeySignup(ctx context.Context, user *User, email string) (*LoginResult, error) {
 	if err := s.sendExistingSignupNotice(ctx, user); err != nil {
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"duplicate_signup_notice_failed",
 			zap.String("user_id", user.ID),
 			zap.String("email", redactEmail(email)),
 			zap.Error(err),
 		)
 	}
-	s.logger.Info("passkey_signup_existing_email", zap.String("email", redactEmail(email)), zap.String("user_id", user.ID))
+	observability.LoggerFor(ctx, s.logger).Info("passkey_signup_existing_email", zap.String("email", redactEmail(email)), zap.String("user_id", user.ID))
 	// A genuine passkey sign-up's account is created verified (the in-flow
 	// OTP proved the address), so the decoy is too.
 	decoy := s.newDuplicateSignupUser(email, fallbackDisplayName(email, ""))
@@ -516,7 +518,7 @@ func (s *AuthService) PasswordLogin(ctx context.Context, email, password, ipAddr
 	if err != nil {
 		return nil, err
 	}
-	s.logger.Info("local_login_success", zap.String(identifierKey, redactIdentifier(identifier)), zap.String("user_id", user.ID))
+	observability.LoggerFor(ctx, s.logger).Info("local_login_success", zap.String(identifierKey, redactIdentifier(identifier)), zap.String("user_id", user.ID))
 	s.audit.Log(
 		ctx, audit.EventLoginSuccess,
 		audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
@@ -611,7 +613,7 @@ func (s *AuthService) verifyPasswordCredential(ctx context.Context, email, passw
 
 	if user == nil {
 		refusal := refuseAsUnknownIdentifier(password)
-		s.logger.Info("local_login_failed", zap.String("reason", "user_not_found"))
+		observability.LoggerFor(ctx, s.logger).Info("local_login_failed", zap.String("reason", "user_not_found"))
 		s.audit.Log(
 			ctx, audit.EventLoginFailure,
 			audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
@@ -647,7 +649,7 @@ func (s *AuthService) verifyPasswordCredential(ctx context.Context, email, passw
 	// proceeding so any subsequent failure starts a fresh count from 0.
 	if user.LockedUntil > 0 && user.LockedUntil <= s.nowMs() {
 		if err := s.repo(ctx).ResetFailedLoginCount(ctx, user.ID); err != nil {
-			s.logger.Warn("failed_login_reset_post_lockout_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("failed_login_reset_post_lockout_failed",
 				zap.String("user_id", user.ID), zap.Error(err))
 		}
 		user.FailedLoginCount = 0
@@ -859,7 +861,7 @@ func (s *AuthService) OAuthLogin(
 	identity, err := s.verifyOAuthExchange(ctx, params)
 	if err != nil {
 		if cause := exchangeCause(err); cause != nil {
-			s.logger.Info(
+			observability.LoggerFor(ctx, s.logger).Info(
 				"oauth_login_failed",
 				zap.String("provider", provider), zap.Error(err),
 			)
@@ -941,7 +943,7 @@ func (s *AuthService) OAuthLogin(
 		}
 		return nil, s.refuseOAuthGate(ctx, user, provider, err)
 	}
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"oauth_login_success",
 		zap.String("email", redactEmail(email)),
 		zap.String("provider", provider),
@@ -988,7 +990,7 @@ func (s *AuthService) mapOAuthError(ctx context.Context, provider string, err er
 func (s *AuthService) mapOAuthErr(ctx context.Context, provider string, err error) error {
 	switch {
 	case errors.Is(err, netguard.ErrBlocked):
-		s.logger.Warn("oauth_provider_endpoint_refused",
+		observability.LoggerFor(ctx, s.logger).Warn("oauth_provider_endpoint_refused",
 			zap.String("provider", provider), zap.String("project", s.projectID(ctx)), zap.Error(err))
 		return fmt.Errorf("%w: the sign-in provider could not be reached", ErrUnavailable)
 	case errors.Is(err, oauth.ErrEmailNotVerified):
@@ -996,11 +998,11 @@ func (s *AuthService) mapOAuthErr(ctx context.Context, provider string, err erro
 	case errors.Is(err, context.Canceled):
 		return fmt.Errorf("oauth provider request cancelled: %w", context.Canceled)
 	case isProviderMisconfigured(err):
-		s.logger.Error("oauth_provider_misconfigured",
+		observability.LoggerFor(ctx, s.logger).Error("oauth_provider_misconfigured",
 			zap.String("provider", provider), zap.String("project", s.projectID(ctx)), zap.Error(err))
 		return errOAuthProviderMisconfigured
 	case isTransportError(err):
-		s.logger.Warn("oauth_provider_unreachable",
+		observability.LoggerFor(ctx, s.logger).Warn("oauth_provider_unreachable",
 			zap.String("provider", provider), zap.String("project", s.projectID(ctx)), zap.Error(err))
 		return fmt.Errorf("%w: the sign-in provider could not be reached", ErrUnavailable)
 	default:
@@ -1105,7 +1107,7 @@ func (s *AuthService) verifyOAuthExchange(
 			s.nowFunc().UTC(),
 		)
 		if err != nil {
-			s.logger.Info(
+			observability.LoggerFor(ctx, s.logger).Info(
 				"oauth_state_validation_failed",
 				zap.String("provider", provider),
 				zap.Error(err),
@@ -1207,7 +1209,7 @@ func (s *AuthService) upsertOAuthUser(ctx context.Context, identity *oauth.Ident
 	}
 	s.linkOAuthIdentity(ctx, user.ID, identity, now)
 	if isNew {
-		s.logger.Info(
+		observability.LoggerFor(ctx, s.logger).Info(
 			"oauth_user_provisioned",
 			zap.String("email", redactEmail(emailStr)),
 			zap.String("user_id", user.ID),
@@ -1478,7 +1480,7 @@ func (s *AuthService) markEmailVerifiedViaExternalProof(ctx context.Context, use
 		return s.externalProofSweepFailed(user.ID, proof, "mark_verified", err)
 	}
 	if !verified {
-		s.logger.Info("email_verified_external_address_changed",
+		observability.LoggerFor(ctx, s.logger).Info("email_verified_external_address_changed",
 			zap.String("user_id", user.ID), zap.String("method", proof.method))
 		s.auditVoidedCredentials(ctx, user.ID, proof, voidedCredentials{
 			passkeys: passkeysCleared, links: len(plantedLinks), recoveryEmails: len(recovery),
@@ -1551,7 +1553,7 @@ func (s *AuthService) auditVoidedCredentials(ctx context.Context, userID string,
 	if !v.password && !v.passkeys && v.links == 0 && v.recoveryEmails == 0 {
 		return
 	}
-	s.logger.Info("email_verified_external_credentials_cleared",
+	observability.LoggerFor(ctx, s.logger).Info("email_verified_external_credentials_cleared",
 		zap.String("user_id", userID),
 		zap.String("method", proof.method),
 		zap.Bool("password_cleared", v.password),
@@ -1689,7 +1691,7 @@ func (s *AuthService) applyOAuthProfileUpdates(ctx context.Context, u *User, ide
 	// Email changes go through the user-initiated email-change flow with
 	// verification on the new address. Log so operators see the divergence.
 	if email != "" && email != u.Email {
-		s.logger.Info(
+		observability.LoggerFor(ctx, s.logger).Info(
 			"oauth_provider_email_divergence",
 			zap.String("user_id", u.ID),
 			zap.String("provider", identity.Provider),
@@ -1700,7 +1702,7 @@ func (s *AuthService) applyOAuthProfileUpdates(ctx context.Context, u *User, ide
 	}
 	patch["updated_at"] = nowMs
 	if err := s.repo(ctx).UpdateUser(ctx, u.ID, patch); err != nil {
-		s.logger.Warn("oauth_upsert_update_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("oauth_upsert_update_failed", zap.Error(err))
 	}
 	return nil
 }
@@ -1723,7 +1725,7 @@ func (s *AuthService) linkOAuthIdentity(ctx context.Context, userID string, iden
 		CreatedAt:       nowMs,
 	}
 	if err := s.repo(ctx).CreateOAuthIdentity(ctx, oi); err != nil {
-		s.logger.Warn(
+		observability.LoggerFor(ctx, s.logger).Warn(
 			"oauth_identity_link_failed",
 			zap.String("user_id", userID),
 			zap.String("provider", identity.Provider),
@@ -1891,7 +1893,7 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 			return nil, err
 		}
 		_ = s.repo(ctx).UpdateInvitation(ctx, inv.NodeID, map[string]any{"accepted_at": s.nowMs()})
-		s.logger.Info("invitation_accepted", zap.String("user_id", user.ID), zap.Bool("account_already_set_up", true))
+		observability.LoggerFor(ctx, s.logger).Info("invitation_accepted", zap.String("user_id", user.ID), zap.Bool("account_already_set_up", true))
 		return &LoginResult{User: user}, nil
 	}
 
@@ -1947,10 +1949,10 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 	// sent a verification email and signs in once that is redeemed.
 	if s.needsEmailVerification(ctx, user) {
 		if err := s.sendEmailVerification(ctx, user.ID, emailLink{}); err != nil {
-			s.logger.Warn("invitation_verification_email_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("invitation_verification_email_failed",
 				zap.String("user_id", user.ID), zap.Error(err))
 		}
-		s.logger.Info("invitation_accepted", zap.String("user_id", user.ID),
+		observability.LoggerFor(ctx, s.logger).Info("invitation_accepted", zap.String("user_id", user.ID),
 			zap.Bool("email_verification_required", true))
 		return &LoginResult{User: user}, nil
 	}
@@ -1960,7 +1962,7 @@ func (s *AuthService) AcceptInvitation(ctx context.Context, invitationToken, pas
 		return nil, err
 	}
 
-	s.logger.Info("invitation_accepted", zap.String("user_id", user.ID))
+	observability.LoggerFor(ctx, s.logger).Info("invitation_accepted", zap.String("user_id", user.ID))
 	return &LoginResult{
 		User:         user,
 		AccessToken:  accessToken,

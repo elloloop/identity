@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -42,7 +44,7 @@ func (c *Chain) Send(ctx context.Context, m Message) error {
 	logger := c.logger.With(logFieldsFrom(ctx)...)
 	if len(c.transports) == 0 {
 		err := fmt.Errorf("%w: chain has no transports", ErrTransport)
-		logger.Error(
+		observability.LoggerFor(ctx, logger).Error(
 			"email_send_failed",
 			zap.String("to", Redact(m.To)),
 			zap.String("subject", m.Subject),
@@ -58,7 +60,7 @@ func (c *Chain) Send(ctx context.Context, m Message) error {
 			c.OnAttempt(idx, err)
 		}
 		if err == nil {
-			logger.Info(
+			observability.LoggerFor(ctx, logger).Info(
 				"email_sent",
 				zap.Int("provider_idx", idx),
 				zap.String("to", Redact(m.To)),
@@ -66,7 +68,7 @@ func (c *Chain) Send(ctx context.Context, m Message) error {
 			)
 			return nil
 		}
-		logger.Warn(
+		observability.LoggerFor(ctx, logger).Warn(
 			"email_send_attempt_failed",
 			zap.Int("provider_idx", idx),
 			zap.String("to", Redact(m.To)),
@@ -76,7 +78,7 @@ func (c *Chain) Send(ctx context.Context, m Message) error {
 		lastErr = err
 	}
 
-	logger.Error(
+	observability.LoggerFor(ctx, logger).Error(
 		"email_send_failed",
 		zap.String("to", Redact(m.To)),
 		zap.String("subject", m.Subject),

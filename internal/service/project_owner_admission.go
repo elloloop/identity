@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -310,7 +312,7 @@ func (s *ProjectConsoleService) CheckOwnerInvitation(ctx context.Context, inv *I
 		return ErrInvitationExpired
 	}
 	if admission.UserID != user.ID || admission.Email != user.Email || inv.Email != user.Email {
-		s.logger.Info("project_owner_invitation_refused",
+		observability.LoggerFor(ctx, s.logger).Info("project_owner_invitation_refused",
 			zap.String("project_id", admission.ProjectID), zap.String("user_id", user.ID), zap.String("reason", "address_changed"))
 		return fmt.Errorf("%w: this invitation was sent to another address", ErrPermissionDenied)
 	}

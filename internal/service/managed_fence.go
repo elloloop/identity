@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -28,7 +30,7 @@ func fenceManagedSession(ctx context.Context, repo Repository, logger *zap.Logge
 		return nil
 	}
 	refuse := func(reason string, err error) error {
-		logger.Info("managed_account_refused",
+		observability.LoggerFor(ctx, logger).Info("managed_account_refused",
 			zap.String("tenant_id", user.ManagedByTenantID), zap.String("user_id", user.ID),
 			zap.String("surface", path), zap.String("reason", reason))
 		return err

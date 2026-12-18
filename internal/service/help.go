@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 
@@ -99,7 +101,7 @@ func (s *HelpService) fileHelpRequest(ctx context.Context, email, reason, source
 	recent, err := s.db(ctx).QueryNodes(ctx, s.projectID(ctx), tenantAdminActor, typeAdminHelpReq,
 		map[string]any{hfStatus: "pending"})
 	if err != nil {
-		s.logger.Warn("admin_help_rate_check_failed", zap.String("email", redactEmail(email)), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("admin_help_rate_check_failed", zap.String("email", redactEmail(email)), zap.Error(err))
 		recent = nil
 	}
 
@@ -112,7 +114,7 @@ func (s *HelpService) fileHelpRequest(ctx context.Context, email, reason, source
 		}
 	}
 	if countRecent >= 3 {
-		s.logger.Info("admin_help_rate_limited",
+		observability.LoggerFor(ctx, s.logger).Info("admin_help_rate_limited",
 			zap.String("email", redactEmail(email)), zap.Int("count", countRecent))
 		return
 	}
@@ -132,7 +134,7 @@ func (s *HelpService) fileHelpRequest(ctx context.Context, email, reason, source
 	op := graph.Operation{Type: graph.OpCreateNode, TypeID: typeAdminHelpReq, Data: data}
 	result, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), tenantAdminActor, []graph.Operation{op})
 	if err != nil {
-		s.logger.Error("admin_help_create_failed", zap.String("email", redactEmail(email)), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Error("admin_help_create_failed", zap.String("email", redactEmail(email)), zap.Error(err))
 		return
 	}
 
@@ -148,8 +150,8 @@ func (s *HelpService) fileHelpRequest(ctx context.Context, email, reason, source
 		audit.WithUserAgent(userAgent),
 		audit.WithDetails(map[string]any{"email": email}),
 	)
-	s.logger.Info("admin_help_requested",
-		zap.String("email", redactEmail(email)), zap.String("request_id", requestID))
+	observability.LoggerFor(ctx, s.logger).Info("admin_help_requested",
+		zap.String("email", redactEmail(email)), zap.String("help_request_id", requestID))
 }
 
 // ListHelpRequests returns a paginated list of help requests.

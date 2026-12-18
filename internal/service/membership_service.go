@@ -268,7 +268,7 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 	}
 	if err := s.refuseManagedAddress(ctx, projectID, tenantID, normEmail); err != nil {
 		if errors.Is(err, ErrManagedByThisTenant) {
-			s.logger.Info("managed_account_refused",
+			observability.LoggerFor(ctx, s.logger).Info("managed_account_refused",
 				zap.String("project_id", projectID), zap.String("tenant_id", tenantID),
 				zap.String("inviter_id", callerID), zap.String("surface", "ordinary_invitation"))
 		}
@@ -311,7 +311,7 @@ func (s *MembershipService) CreateTenantInvitation(ctx context.Context, callerID
 		if isInvitationLimit(err) {
 			// Refusals are what an operator watches for abuse, so each is
 			// recorded; the recipient only redacted.
-			s.logger.Info("tenant_invitation_limited",
+			observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_limited",
 				zap.String("project_id", projectID), zap.String("tenant_id", tenantID),
 				zap.String("inviter_id", callerID), zap.String("to", redactEmail(normEmail)),
 				zap.Error(err))
@@ -403,7 +403,7 @@ func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID
 	if inv.ExpiresAtMs > 0 && inv.ExpiresAtMs < s.nowFunc().UnixMilli() {
 		// Record the expiry so a later list/read reflects reality, then reject.
 		if setErr := s.invitations.SetInvitationStatus(ctx, projectID, inv.ID, InvitationStatusExpired, 0); setErr != nil {
-			s.logger.Warn("invitation_mark_expired_failed", zap.String("invitation_id", inv.ID), zap.Error(setErr))
+			observability.LoggerFor(ctx, s.logger).Warn("invitation_mark_expired_failed", zap.String("invitation_id", inv.ID), zap.Error(setErr))
 		}
 		s.logAcceptRefused(ctx, projectID, callerID, inv, "invitation_closed", zap.String("status", InvitationStatusExpired))
 		return nil, fmt.Errorf("%w: invitation expired", ErrPermissionDenied)
@@ -459,7 +459,7 @@ func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID
 	if err := s.invitations.SetInvitationStatus(ctx, projectID, inv.ID, InvitationStatusAccepted, s.nowFunc().UnixMilli()); err != nil {
 		return nil, err
 	}
-	s.logger.Info("tenant_invitation_accepted", append(invitationDecisionLogFields(ctx, projectID, inv),
+	observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_accepted", append(invitationDecisionLogFields(projectID, inv),
 		zap.String("user_id", callerID), zap.String("role", m.Role), zap.String("source", m.Source),
 		zap.Bool("changed", changed))...)
 	return m, nil
@@ -468,8 +468,8 @@ func (s *MembershipService) AcceptTenantInvitation(ctx context.Context, callerID
 // logAcceptRefused records which rule refused callerID's acceptance of inv,
 // or of a token that named none (inv nil).
 func (s *MembershipService) logAcceptRefused(ctx context.Context, projectID, callerID string, inv *TenantInvitation, reason string, fields ...zap.Field) {
-	line := append(invitationDecisionLogFields(ctx, projectID, inv), zap.String("user_id", callerID), zap.String("reason", reason))
-	s.logger.Info("tenant_invitation_accept_refused", append(line, fields...)...)
+	line := append(invitationDecisionLogFields(projectID, inv), zap.String("user_id", callerID), zap.String("reason", reason))
+	observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_accept_refused", append(line, fields...)...)
 }
 
 // ListTenantInvitations returns every invitation in a tenant, newest first.
@@ -519,7 +519,7 @@ func (s *MembershipService) RevokeTenantInvitation(ctx context.Context, callerID
 		zap.String("invitation_id", invitationID), zap.String("user_id", callerID),
 	}
 	refuse := func(reason string, err error) (*TenantInvitation, error) {
-		s.logger.Info("tenant_invitation_revoke_refused", append(fields, zap.String("reason", reason), zap.Error(err))...)
+		observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_revoke_refused", append(fields, zap.String("reason", reason), zap.Error(err))...)
 		return nil, err
 	}
 	if err != nil {
@@ -559,10 +559,10 @@ func (s *MembershipService) RevokeTenantInvitation(ctx context.Context, callerID
 	case err != nil:
 		return refuse("store_error", err)
 	case !changed:
-		s.logger.Info("tenant_invitation_revoke_unchanged", append(fields, zap.String("status", inv.Status))...)
+		observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_revoke_unchanged", append(fields, zap.String("status", inv.Status))...)
 		return inv, nil
 	}
-	s.logger.Info("tenant_invitation_revoked", fields...)
+	observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_revoked", fields...)
 	if s.audit != nil {
 		s.audit.Log(ctx, audit.EventTenantInvitationRevoked,
 			audit.WithActor(callerID), audit.WithTarget(inv.ID),
@@ -757,7 +757,7 @@ func (s *MembershipService) RestoreTenantMember(ctx context.Context, callerID st
 		return nil, err
 	}
 	if changed && managed {
-		s.logger.Info("managed_account_restored",
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_restored",
 			zap.String("project_id", projectID), zap.String("tenant_id", tenantID),
 			zap.String("user_id", targetUserID))
 		s.auditMemberChangeWith(ctx, audit.EventTenantMemberRestored, callerID, m, ip, userAgent,
@@ -838,11 +838,11 @@ func (s *MembershipService) invitationLink(ctx context.Context, rawToken string)
 // carrying link, and returns why it was not sent. Every line it and the
 // mailer log carries the invitation id and the request's trace id.
 func (s *MembershipService) sendInvitationEmail(ctx context.Context, inv *TenantInvitation, link string) error {
-	fields := invitationLogFields(ctx, inv.ID)
+	fields := []zap.Field{zap.String("invitation_id", inv.ID)}
 	ctx = email.ContextWithLogFields(ctx, fields...)
 	logger := s.logger.With(fields...)
 	if link == "" {
-		logger.Warn("tenant_invitation_link_base_unavailable")
+		observability.LoggerFor(ctx, logger).Warn("tenant_invitation_link_base_unavailable")
 		return ErrLinkBaseUnavailable
 	}
 	var brand resolvedBranding
@@ -853,7 +853,7 @@ func (s *MembershipService) sendInvitationEmail(ctx context.Context, inv *Tenant
 	// sends the email inviting to "a team" rather than none at all.
 	tenantName, err := s.tenantDisplayName(ctx, inv.ProjectID, inv.TenantID)
 	if err != nil {
-		logger.Warn("tenant_invitation_tenant_lookup_failed", zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("tenant_invitation_tenant_lookup_failed", zap.Error(err))
 	}
 	html, text, err := email.Render(email.TemplateTenantInvitation, brand.templateData(map[string]any{
 		"UserName":    invitationGreeting(inv.Email),
@@ -865,7 +865,7 @@ func (s *MembershipService) sendInvitationEmail(ctx context.Context, inv *Tenant
 		"Link":        link,
 	}))
 	if err != nil {
-		logger.Warn("tenant_invitation_render_failed", zap.String("to", redactEmail(inv.Email)), zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("tenant_invitation_render_failed", zap.String("to", redactEmail(inv.Email)), zap.Error(err))
 		return err
 	}
 	from := ""
@@ -881,20 +881,10 @@ func (s *MembershipService) sendInvitationEmail(ctx context.Context, inv *Tenant
 	}
 	brand.applyTo(&msg)
 	if err := s.mailer.Send(ctx, msg); err != nil {
-		logger.Warn("tenant_invitation_send_failed", zap.String("to", redactEmail(inv.Email)), zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("tenant_invitation_send_failed", zap.String("to", redactEmail(inv.Email)), zap.Error(err))
 		return err
 	}
 	return nil
-}
-
-// invitationLogFields ties a log line to invitation invitationID and, when
-// ctx carries a recording span, to the request's trace.
-func invitationLogFields(ctx context.Context, invitationID string) []zap.Field {
-	fields := []zap.Field{zap.String("invitation_id", invitationID)}
-	if traceID := observability.TraceIDFromContext(ctx); traceID != "" {
-		fields = append(fields, zap.String(observability.TraceIDLogField, traceID))
-	}
-	return fields
 }
 
 // tenantDisplayName is the tenant name an invitation shows: the name of an

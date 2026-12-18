@@ -1,7 +1,9 @@
 package observability
 
 import (
+	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -73,5 +75,62 @@ func TestTraceIDFromContext(t *testing.T) {
 	defer span.End()
 	if got := TraceIDFromContext(ctx); got != span.SpanContext().TraceID().String() {
 		t.Errorf("trace_id = %q, want %q", got, span.SpanContext().TraceID().String())
+	}
+}
+
+func TestLoggerFor_AttachesCorrelationIDs(t *testing.T) {
+	t.Parallel()
+	tp := sdktrace.NewTracerProvider()
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+	ctx, span := tp.Tracer("test").Start(WithRequestID(context.Background(), "req-1"), "root")
+	defer span.End()
+
+	core, logs := observer.New(zapcore.InfoLevel)
+	LoggerFor(ctx, zap.New(core)).Info("hello", zap.String("user_id", "u-1"))
+
+	got := logs.All()[0].ContextMap()
+	if got[TraceIDLogField] != span.SpanContext().TraceID().String() ||
+		got[SpanIDLogField] != span.SpanContext().SpanID().String() ||
+		got[RequestIDLogField] != "req-1" {
+		t.Errorf("fields = %v, want the span's trace and span ids and the request id", got)
+	}
+	if got["user_id"] != "u-1" {
+		t.Errorf("the line's own fields are kept; got %v", got)
+	}
+	if _, ok := got[contextLogField]; ok {
+		t.Errorf("the context field must not be rendered; got %v", got)
+	}
+}
+
+func TestLoggerFor_RequestIDWithoutSpan(t *testing.T) {
+	t.Parallel()
+	core, logs := observer.New(zapcore.InfoLevel)
+	LoggerFor(WithRequestID(context.Background(), "req-1"), zap.New(core)).Info("hello")
+
+	got := logs.All()[0].ContextMap()
+	if got[RequestIDLogField] != "req-1" {
+		t.Errorf("request_id = %v, want req-1", got[RequestIDLogField])
+	}
+	if _, ok := got[TraceIDLogField]; ok {
+		t.Errorf("no span, so no trace_id; got %v", got)
+	}
+}
+
+// Any encoder, an embedding host's JSON one included, writes nothing for the
+// field that hands the context to the log export.
+func TestLoggerFor_JSONLineCarriesNoContext(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	enc := zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig())
+	logger := zap.New(zapcore.NewCore(enc, zapcore.AddSync(&buf), zapcore.InfoLevel))
+
+	LoggerFor(WithRequestID(context.Background(), "req-1"), logger).Info("hello")
+
+	line := buf.String()
+	if strings.Contains(line, `"context"`) {
+		t.Errorf("line %s renders the context field", line)
+	}
+	if !strings.Contains(line, `"request_id":"req-1"`) {
+		t.Errorf("line %s lacks the request id", line)
 	}
 }

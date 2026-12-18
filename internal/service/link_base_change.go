@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -108,7 +110,7 @@ type AccountNotifier interface {
 func (s *AuthService) NotifyAccount(ctx context.Context, userID, headline, detail string) {
 	user, err := s.repo(ctx).GetUser(ctx, userID)
 	if err != nil || user == nil {
-		s.logger.Warn("account_notice_user_unavailable", zap.String("user_id", userID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("account_notice_user_unavailable", zap.String("user_id", userID), zap.Error(err))
 		return
 	}
 	s.notifyAccountAddresses(ctx, user, nil, "", accountNotice{
@@ -130,7 +132,7 @@ func (s *ProjectConsoleService) noticeOwners(ctx context.Context, project *Membe
 	}
 	members, err := s.members.ListProjectMembers(ctx, project.ID)
 	if err != nil {
-		s.logger.Warn("link_base_notice_members_unavailable", zap.String("project_id", project.ID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("link_base_notice_members_unavailable", zap.String("project_id", project.ID), zap.Error(err))
 		return
 	}
 	paths := make([]string, len(changes))

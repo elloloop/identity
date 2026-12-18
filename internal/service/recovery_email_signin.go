@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -38,7 +40,7 @@ func (s *AuthService) recoveryEmailCodeSendAllowed(ctx context.Context, addr can
 	}
 	holder, err := s.repo(ctx).FindRecoveryEmailHolder(ctx, string(addr))
 	if err != nil {
-		s.logger.Warn("recovery_email_holder_lookup_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("recovery_email_holder_lookup_failed", zap.Error(err))
 		return false
 	}
 	switch scope.Access.mode() {
@@ -76,7 +78,7 @@ func (s *AuthService) completeRecoveryEmailLogin(ctx context.Context, addr, meth
 		return nil, false, nil
 	}
 	if !recoveryEmailsConfig(ProjectScopeFromContext(ctx)).SignIn {
-		s.logger.Info("recovery_email_sign_in_not_enabled", zap.String("email", redactEmail(addr)))
+		observability.LoggerFor(ctx, s.logger).Info("recovery_email_sign_in_not_enabled", zap.String("email", redactEmail(addr)))
 		return nil, true, invalidErr
 	}
 	user, err := s.repo(ctx).GetUser(ctx, holder.UserID)
@@ -110,7 +112,7 @@ func (s *AuthService) completeRecoveryEmailLogin(ctx context.Context, addr, meth
 	if err != nil {
 		return nil, true, err
 	}
-	s.logger.Info("recovery_email_login_success",
+	observability.LoggerFor(ctx, s.logger).Info("recovery_email_login_success",
 		zap.String("email", redactEmail(addr)), zap.String("user_id", user.ID), zap.String("method", method))
 	s.audit.Log(ctx, audit.EventLoginSuccess,
 		audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),

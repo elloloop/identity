@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/internal/config"
 )
 
@@ -69,7 +71,7 @@ type emailLink struct {
 func (s *AuthService) checkEmailLinkParams(ctx context.Context, p EmailLinkParams) (emailLink, error) {
 	product := normalizeProductSlug(p.Product)
 	if product != "" && !productSlugPattern.MatchString(product) {
-		s.logger.Info("email_link_product_rejected")
+		observability.LoggerFor(ctx, s.logger).Info("email_link_product_rejected")
 		return emailLink{}, fmt.Errorf("%w: product is not a valid product slug", ErrInvalidArgument)
 	}
 	returnTo := strings.TrimSpace(p.ReturnTo)
@@ -81,7 +83,7 @@ func (s *AuthService) checkEmailLinkParams(ctx context.Context, p EmailLinkParam
 		return emailLink{}, err
 	}
 	if !allow.Allows(returnTo) {
-		s.logger.Info("email_link_return_to_rejected")
+		observability.LoggerFor(ctx, s.logger).Info("email_link_return_to_rejected")
 		return emailLink{}, fmt.Errorf("%w: return_to is not allowed", ErrInvalidArgument)
 	}
 	return emailLink{product: product, returnTo: returnTo}, nil

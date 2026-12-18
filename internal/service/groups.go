@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 
@@ -72,7 +74,7 @@ func (s *GroupService) CreateGroup(ctx context.Context, actorID, name, descripti
 		groupID = result.CreatedNodeIDs[0]
 	}
 
-	s.logger.Info("group_created", zap.String("group_id", groupID), zap.String("actor", actorID))
+	observability.LoggerFor(ctx, s.logger).Info("group_created", zap.String("group_id", groupID), zap.String("actor", actorID))
 
 	return &Group{
 		ID: groupID, Name: name, Description: strings.TrimSpace(description),
@@ -146,7 +148,7 @@ func (s *GroupService) DeleteGroup(ctx context.Context, actorID, groupID string)
 		return fmt.Errorf("delete group: %w", err)
 	}
 
-	s.logger.Info("group_deleted", zap.String("group_id", groupID), zap.String("actor", actorID))
+	observability.LoggerFor(ctx, s.logger).Info("group_deleted", zap.String("group_id", groupID), zap.String("actor", actorID))
 	return nil
 }
 
@@ -197,7 +199,7 @@ func (s *GroupService) AddGroupMember(ctx context.Context, actorID, groupID, use
 		return fmt.Errorf("add group member: %w", err)
 	}
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"group_member_added",
 		zap.String("group_id", groupID), zap.String("user_id", userID),
 	)
@@ -242,7 +244,7 @@ func (s *GroupService) RemoveGroupMember(ctx context.Context, actorID, groupID, 
 		return fmt.Errorf("remove group member: %w", err)
 	}
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"group_member_removed",
 		zap.String("group_id", groupID), zap.String("user_id", userID),
 	)

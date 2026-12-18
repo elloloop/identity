@@ -31,7 +31,6 @@ import (
 	"github.com/elloloop/identity/internal/config"
 	identityconnect "github.com/elloloop/identity/internal/connect"
 	"github.com/elloloop/identity/internal/middleware"
-	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/origin"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/assurance"
@@ -1000,7 +999,7 @@ func New(deps Deps) (*Built, error) {
 		WithActiveProjects(deps.ActiveProjects).
 		WithNativeProductRoutes(deps.NativeProducts).
 		WithNativeOAuth(nativeVerifier).
-		WithProjectOAuthSecrets(deps.ProjectSecretsKey, observability.WrapOAuthExchanger).
+		WithProjectOAuthSecrets(deps.ProjectSecretsKey, wrapOAuthExchanger).
 		WithEnvOAuthProviders(envOAuthBuilder).
 		WithHostReturnAllowlist(returnAllow).
 		WithNonHumanIdentityLimiter(nonHumanIdentityLimiter(deps.Config))
@@ -1368,7 +1367,7 @@ func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger)
 	}
 	out.mailer = service.NewProjectMailTransport(service.ProjectMailTransportDeps{
 		Config:           deps.Config,
-		Host:             observability.WrapMailer(out.mailer),
+		Host:             wrapMailer(out.mailer),
 		HostDelivers:     out.mailDelivers,
 		DefaultProjectID: deps.Config.DefaultProjectID,
 		Projects:         deps.ActiveProjects,
@@ -1998,7 +1997,7 @@ func wrapOAuthRegistry(in *oauth.Registry) *oauth.Registry {
 		if !ok {
 			continue
 		}
-		out.Register(name, observability.WrapOAuthExchanger(name, e))
+		out.Register(name, wrapOAuthExchanger(name, e))
 	}
 	return out
 }

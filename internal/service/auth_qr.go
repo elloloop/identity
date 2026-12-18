@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -56,7 +58,7 @@ func (s *AuthService) InitiateQrLogin(ctx context.Context, deviceInfo, userAgent
 	}
 
 	qrURL := base + "/qr-login/" + sessionID
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"qr_login_initiated",
 		zap.String("device_info", deviceInfo),
 		zap.Int32("expires_in", expiresIn),
@@ -174,7 +176,7 @@ func (s *AuthService) ApproveQrLogin(ctx context.Context, sessionID string, appr
 		return "", fmt.Errorf("updating QR login session: %w", err)
 	}
 
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"qr_login_decision",
 		zap.String("user_id", userID),
 		zap.Bool("approved", approve),
@@ -294,7 +296,7 @@ func (s *AuthService) PollQrLogin(ctx context.Context, sessionID, pollSecret, ip
 
 	// status == "approved" -- consume atomically, then mint tokens.
 	if session.UserID == "" {
-		s.logger.Error("qr_login_approved_without_user", zap.String("node_id", session.NodeID))
+		observability.LoggerFor(ctx, s.logger).Error("qr_login_approved_without_user", zap.String("node_id", session.NodeID))
 		return nil, errors.New("approved session has no user")
 	}
 
@@ -350,7 +352,7 @@ func (s *AuthService) PollQrLogin(ctx context.Context, sessionID, pollSecret, ip
 		return nil, err
 	}
 
-	s.logger.Info("qr_login_completed", zap.String("user_id", user.ID))
+	observability.LoggerFor(ctx, s.logger).Info("qr_login_completed", zap.String("user_id", user.ID))
 
 	return &PollQrResult{
 		Status:       "approved",

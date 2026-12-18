@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -177,7 +179,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 		zap.String("user_id", userID), zap.String("caller_id", callerID),
 	}
 	refuse := func(reason string, err error) (*ManagedAccountReset, error) {
-		s.logger.Info("managed_account_reset_refused", append(fields, zap.String("reason", reason), zap.Error(err))...)
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_reset_refused", append(fields, zap.String("reason", reason), zap.Error(err))...)
 		return nil, err
 	}
 	if err != nil {
@@ -203,7 +205,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 	}
 	delivery, usable := emailaddr.Mailbox(deliveryAddress)
 	if delivery == "" || !usable {
-		s.logger.Info("managed_account_reset_refused", append(fields, zap.String("reason", "invalid_argument"),
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_reset_refused", append(fields, zap.String("reason", "invalid_argument"),
 			zap.String("to", redactEmail(deliveryAddress)))...)
 		return nil, fmt.Errorf("%w: delivery_address is not a usable address", ErrInvalidArgument)
 	}
@@ -253,7 +255,7 @@ func (s *MembershipService) ResetManagedAccount(ctx context.Context, callerID st
 		return refuse("store_error", err)
 	}
 	s.forgetSessions(done.RevokedSessionIDs)
-	s.logger.Info("managed_account_reset", append(fields,
+	observability.LoggerFor(ctx, s.logger).Info("managed_account_reset", append(fields,
 		zap.String("to", redactEmail(delivery)),
 		zap.Int("sessions_ended", len(done.RevokedSessionIDs)))...)
 	notifyOwners := callerMembership.Role == RoleAdmin && done.Invitation.Role == RoleAdmin
@@ -309,7 +311,7 @@ func (s *MembershipService) sendResetNotices(ctx context.Context, done *ManagedR
 	advice := "If you did not expect this, contact your organization's administrator."
 	t, err := s.tenants.GetTenant(ctx, done.Invitation.ProjectID, done.Invitation.TenantID)
 	if err != nil {
-		s.logger.Warn("managed_account_reset_notice_tenant_lookup_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("managed_account_reset_notice_tenant_lookup_failed",
 			zap.String("user_id", done.User.ID), zap.String("tenant_id", done.Invitation.TenantID), zap.Error(err))
 		t = nil
 	}
@@ -323,7 +325,7 @@ func (s *MembershipService) sendResetNotices(ctx context.Context, done *ManagedR
 			err = s.mailer.Send(ctx, msg)
 		}
 		if err != nil {
-			s.logger.Warn("managed_account_reset_notice_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("managed_account_reset_notice_failed",
 				zap.String("user_id", done.User.ID), zap.String("to", redactEmail(addr)), zap.Error(err))
 		}
 	}
@@ -372,7 +374,7 @@ func (s *MembershipService) activeOwners(ctx context.Context, projectID, tenantI
 func (s *MembershipService) tellOwnersOfAdminReset(ctx context.Context, projectID, tenantID, callerID string, account *User, ip, userAgent string) {
 	owners, err := s.activeOwners(ctx, projectID, tenantID)
 	if err != nil {
-		s.logger.Warn("managed_account_reset_owners_unread",
+		observability.LoggerFor(ctx, s.logger).Warn("managed_account_reset_owners_unread",
 			zap.String("project_id", projectID), zap.String("tenant_id", tenantID), zap.Error(err))
 		return
 	}
@@ -395,7 +397,7 @@ func (s *MembershipService) tellOwnersOfAdminReset(ctx context.Context, projectI
 			err = s.mailer.Send(ctx, msg)
 		}
 		if err != nil {
-			s.logger.Warn("managed_account_reset_owner_notice_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("managed_account_reset_owner_notice_failed",
 				zap.String("user_id", account.ID), zap.String("owner_id", owner.ID), zap.Error(err))
 			continue
 		}

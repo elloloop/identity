@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -32,7 +34,7 @@ func projectPolicyContext(ctx context.Context, cfg *config.Config, store ActiveP
 	}
 	project, err := store.ActiveProjectByID(ctx, projectID)
 	if err != nil {
-		logger.Warn("project_policy_unavailable", zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("project_policy_unavailable", zap.Error(err))
 		return nil, fmt.Errorf("%w: project policy unavailable", ErrUnavailable)
 	}
 	if project == nil || project.ID != projectID {
@@ -105,7 +107,7 @@ func (s *AuthService) requiresIdentityVerification(ctx context.Context) (bool, e
 
 func (s *AuthService) requireAgeGateForDOB(ctx context.Context) error {
 	if s.requiresDateOfBirth(ctx) && !s.ageGate.Enabled() {
-		s.logger.Warn("required_dob_classification_disabled", zap.String("project_id", s.projectID(ctx)))
+		observability.LoggerFor(ctx, s.logger).Warn("required_dob_classification_disabled", zap.String("project_id", s.projectID(ctx)))
 		return fmt.Errorf("%w: project requires date of birth but age classification is disabled", ErrUnavailable)
 	}
 	return nil

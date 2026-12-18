@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -48,7 +50,7 @@ func (s *AuthService) enforceProductAgeGate(ctx context.Context, user *User) err
 	// identified-account concession; an anonymous account can never resolve
 	// its band, so it only passes a product that sets no minimum.
 	if user.IsAnonymous && minimumAgeBandRank[minimum] > 0 {
-		s.logger.Info("product_age_restricted",
+		observability.LoggerFor(ctx, s.logger).Info("product_age_restricted",
 			zap.String("project_id", s.projectID(ctx)),
 			zap.String("product", product),
 			zap.String("minimum_age_band", minimum),
@@ -58,7 +60,7 @@ func (s *AuthService) enforceProductAgeGate(ctx context.Context, user *User) err
 	if ageBandPermits(minimum, user.AgeBand) {
 		return nil
 	}
-	s.logger.Info("product_age_restricted",
+	observability.LoggerFor(ctx, s.logger).Info("product_age_restricted",
 		zap.String("project_id", s.projectID(ctx)),
 		zap.String("product", product),
 		zap.String("minimum_age_band", minimum),

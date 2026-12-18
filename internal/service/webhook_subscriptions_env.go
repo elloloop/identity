@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -126,7 +128,7 @@ func (im WebhookSubscriptionImport) Run(ctx context.Context, cfg *config.Config)
 		// The variable is not even parsed once imported: a stale or
 		// malformed value warns and never stops the server.
 		if strings.TrimSpace(cfg.WebhookSubscriptions) != "" {
-			im.Logger.Warn("webhook_subscriptions_environment_ignored",
+			observability.LoggerFor(ctx, im.Logger).Warn("webhook_subscriptions_environment_ignored",
 				zap.String("setting", config.EnvWebhookSubscriptions),
 				zap.String("hint", "the subscriptions were imported into their projects at an earlier boot and are managed with the webhook subscription RPCs; this value is not read, so remove it"))
 		}
@@ -219,7 +221,7 @@ func (im WebhookSubscriptionImport) auditImport(ctx context.Context, recs []*Web
 		byProject[rec.ProjectID] = append(byProject[rec.ProjectID], rec.ID)
 	}
 	for _, projectID := range order {
-		im.Logger.Info("webhook_subscriptions_imported", zap.String("project_id", projectID),
+		observability.LoggerFor(ctx, im.Logger).Info("webhook_subscriptions_imported", zap.String("project_id", projectID),
 			zap.Int("subscriptions", len(byProject[projectID])), zap.Strings("subscription_ids", byProject[projectID]))
 		if im.Audit == nil {
 			continue

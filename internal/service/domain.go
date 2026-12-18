@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -233,7 +235,7 @@ func (s *DomainService) VerifyDomain(ctx context.Context, callerID string, signI
 		// PermissionDenied.
 		if d.Status != DomainStatusVerified {
 			if setErr := s.domains.SetDomainStatus(ctx, projectID, d.ID, DomainStatusFailed, 0); setErr != nil {
-				s.logger.Warn("domain_verify_set_failed", zap.String("domain_id", d.ID), zap.Error(setErr))
+				observability.LoggerFor(ctx, s.logger).Warn("domain_verify_set_failed", zap.String("domain_id", d.ID), zap.Error(setErr))
 			}
 		}
 		return nil, err
@@ -354,7 +356,7 @@ func (s *DomainService) recordAttempt(ctx context.Context, projectID, tenantID s
 		WindowStartMs: now.Add(-cfg.TenantDomainAttemptsWindow()).UnixMilli(),
 	})
 	if errors.Is(err, ErrDomainAttemptsLimited) {
-		s.logger.Info("tenant_domain_attempts_limited",
+		observability.LoggerFor(ctx, s.logger).Info("tenant_domain_attempts_limited",
 			zap.String("project_id", projectID), zap.String("tenant_id", tenantID))
 	}
 	return err
@@ -413,7 +415,7 @@ func (s *DomainService) checkDNSTXT(ctx context.Context, projectID string, d *Do
 		// A lookup error (NXDOMAIN, SERVFAIL, timeout) means the challenge
 		// is not provably published — treat it as a verification failure
 		// the caller can retry, not an internal server fault.
-		s.logger.Info("domain_verify_lookup_failed", zap.String("domain", domain), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Info("domain_verify_lookup_failed", zap.String("domain", domain), zap.Error(err))
 		return fmt.Errorf("%w: DNS TXT challenge not found for %s", ErrPermissionDenied, domain)
 	}
 	for _, rec := range records {

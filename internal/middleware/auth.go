@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/service"
@@ -319,7 +321,7 @@ func (t TokenTenants) accept(ctx context.Context, claims *jwtpkg.Claims) error {
 	status, err := t.Selectable.GetTenantStatus(ctx, claims.Project, claims.Tenant)
 	if err != nil {
 		if t.Logger != nil {
-			t.Logger.Warn("token_tenant_lookup_failed",
+			observability.LoggerFor(ctx, t.Logger).Warn("token_tenant_lookup_failed",
 				zap.String("project_id", claims.Project),
 				zap.String("tenant_id", claims.Tenant),
 				zap.Error(err),

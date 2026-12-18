@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -76,7 +78,7 @@ func determinerForUserWith(
 		if logger == nil {
 			logger = zap.NewNop()
 		}
-		logger.Warn("jurisdiction_thresholds_invalid_falling_back",
+		observability.LoggerFor(ctx, logger).Warn("jurisdiction_thresholds_invalid_falling_back",
 			zap.Int("child_max_age", t.ChildMaxAge), zap.Int("adult_age", t.AdultAge), zap.Error(err))
 		if strict, ok := scope.Jurisdictions.strictest(); ok {
 			if sd, serr := agegate.NewThreshold(strict.ChildMaxAge, strict.AdultAge); serr == nil {

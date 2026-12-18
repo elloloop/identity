@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -95,7 +97,7 @@ func (s *AuthService) NativeOAuthLogin(ctx context.Context, params NativeOAuthLo
 	// another.
 	verified, err := s.nativeVerifier.Verify(ctx, s.nativeVerifyParams(scope, provider, params))
 	if err != nil {
-		s.logger.Info("native_oauth_login_failed",
+		observability.LoggerFor(ctx, s.logger).Info("native_oauth_login_failed",
 			zap.String("provider", provider),
 			zap.String("project", scope.ProjectID), zap.Error(err))
 		s.audit.Log(
@@ -122,7 +124,7 @@ func (s *AuthService) NativeOAuthLogin(ctx context.Context, params NativeOAuthLo
 	// ephemeral auth artifact.
 	if err := s.recordNativeRedemption(ctx, verified); err != nil {
 		if errors.Is(err, ErrNativeTokenReplayed) {
-			s.logger.Info("native_oauth_login_replay",
+			observability.LoggerFor(ctx, s.logger).Info("native_oauth_login_replay",
 				zap.String("provider", provider),
 				zap.String("project", scope.ProjectID))
 			s.audit.Log(
@@ -189,7 +191,7 @@ func (s *AuthService) NativeOAuthLogin(ctx context.Context, params NativeOAuthLo
 	if err != nil {
 		return nil, err
 	}
-	s.logger.Info(
+	observability.LoggerFor(ctx, s.logger).Info(
 		"native_oauth_login_success",
 		zap.String("email", redactEmail(email)),
 		zap.String("provider", provider),

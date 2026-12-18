@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 
@@ -44,7 +46,7 @@ func (s *AuthService) enforceProjectAccessProvenSignup(ctx context.Context, emai
 			return admission, nil
 		}
 		if domainRefusal != "" {
-			s.logger.Info("signup_not_admitted_by_domain_join", append(s.domainJoinLogFields(ctx, email),
+			observability.LoggerFor(ctx, s.logger).Info("signup_not_admitted_by_domain_join", append(s.domainJoinLogFields(ctx, email),
 				zap.String("method", method), zap.String("provider", provider), zap.String("reason", domainRefusal))...)
 		}
 	}
@@ -81,10 +83,10 @@ func (s *AuthService) logDomainJoinCodeDecision(ctx context.Context, scope *Proj
 	case !scope.Access.AdmitDomainJoin || (admission != nil && admission.invitation != nil):
 		return
 	case admission != nil:
-		s.logger.Info("signup_code_allowed_by_domain_join", append(s.domainJoinLogFields(ctx, email),
+		observability.LoggerFor(ctx, s.logger).Info("signup_code_allowed_by_domain_join", append(s.domainJoinLogFields(ctx, email),
 			zap.String("tenant_id", admission.joinDomain.TenantID), zap.String("domain_id", admission.joinDomain.ID))...)
 	default:
-		s.logger.Info("signup_code_withheld_by_domain_join", append(s.domainJoinLogFields(ctx, email),
+		observability.LoggerFor(ctx, s.logger).Info("signup_code_withheld_by_domain_join", append(s.domainJoinLogFields(ctx, email),
 			zap.String("reason", refusal))...)
 	}
 }
@@ -103,7 +105,7 @@ func (s *AuthService) domainJoinLogFields(ctx context.Context, email canonicalEm
 func (s *AuthService) recordInvitedSignup(ctx context.Context, user *User, inv *TenantInvitation, ipAddr, userAgent string) {
 	projectID := s.projectID(ctx)
 	domain := emailDomain(user.Email)
-	s.logger.Info("signup_admitted_by_tenant_invitation",
+	observability.LoggerFor(ctx, s.logger).Info("signup_admitted_by_tenant_invitation",
 		zap.String("project_id", projectID),
 		zap.String("user_id", user.ID),
 		zap.String("invitation_id", inv.ID),
@@ -128,7 +130,7 @@ func (s *AuthService) recordInvitedSignup(ctx context.Context, user *User, inv *
 func (s *AuthService) recordDomainJoinSignup(ctx context.Context, user *User, joinDomain *Domain, method, provider, ipAddr, userAgent string) {
 	projectID := s.projectID(ctx)
 	domain := emailDomain(user.Email)
-	s.logger.Info("signup_admitted_by_domain_join",
+	observability.LoggerFor(ctx, s.logger).Info("signup_admitted_by_domain_join",
 		zap.String("project_id", projectID),
 		zap.String("user_id", user.ID),
 		zap.String("tenant_id", joinDomain.TenantID),
@@ -161,7 +163,7 @@ func (s *AuthService) openInvitationFor(ctx context.Context, scope *ProjectScope
 	projectID := s.projectID(ctx)
 	inv, err := s.openInvitations.OpenInvitationForEmail(ctx, projectID, string(email), s.nowMs())
 	if err != nil {
-		s.logger.Warn("signup_invitation_lookup_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("signup_invitation_lookup_failed",
 			zap.String("project_id", projectID),
 			zap.String("email_domain", emailDomain(string(email))),
 			zap.Error(err))
@@ -203,7 +205,7 @@ func (s *AuthService) joinableDomainFor(ctx context.Context, scope *ProjectScope
 	t, joinDomain, refusal, err := joinableTenantForDomain(ctx, s.joinDomains, s.joinTenants, s.cfg, projectID, domain)
 	switch {
 	case err != nil:
-		s.logger.Warn("signup_domain_join_lookup_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("signup_domain_join_lookup_failed",
 			zap.String("project_id", projectID),
 			zap.String("email_domain", domain),
 			zap.Error(err))
@@ -281,7 +283,7 @@ func (s *AuthService) enforceProjectAccess(ctx context.Context, email canonicalE
 	// contradiction and sends the operator to the wrong config field — the
 	// allowlist-composition case is worse still, where the mode admitted the
 	// address and only the deny layer refused it.
-	s.logger.Info("project_access_denied",
+	observability.LoggerFor(ctx, s.logger).Info("project_access_denied",
 		zap.String("project_id", s.projectID(ctx)),
 		zap.String("mode", access.mode()),
 		zap.Bool("deny_layer", access.denies(s.cfg, email)),
@@ -339,7 +341,7 @@ func (s *AuthService) enforceAccountAccessLogin(ctx context.Context, user *User)
 	if len(edges) > 0 {
 		return nil
 	}
-	s.logger.Info("project_access_denied",
+	observability.LoggerFor(ctx, s.logger).Info("project_access_denied",
 		zap.String("project_id", s.projectID(ctx)),
 		zap.String("mode", scope.Access.mode()),
 		zap.Bool("username_account", true))
@@ -366,7 +368,7 @@ func (s *AuthService) enforceEmailSelfSignup(ctx context.Context, scope *Project
 	mode := scope.Accounts.emailSignup()
 	err := selfSignupRefusal(mode)
 	if err != nil {
-		s.logger.Info("email_self_signup_refused", zap.String("project_id", s.projectID(ctx)), zap.String("email_signup", mode))
+		observability.LoggerFor(ctx, s.logger).Info("email_self_signup_refused", zap.String("project_id", s.projectID(ctx)), zap.String("email_signup", mode))
 	}
 	return err
 }
@@ -444,7 +446,7 @@ func (s *AuthService) selfSignupOrExisting(ctx context.Context, scope *ProjectSc
 func (s *AuthService) userExists(ctx context.Context, email canonicalEmail) bool {
 	u, err := s.repo(ctx).FindUserByEmail(ctx, string(email))
 	if err != nil {
-		s.logger.Warn("access_send_user_lookup_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("access_send_user_lookup_failed", zap.Error(err))
 		return false
 	}
 	return u != nil

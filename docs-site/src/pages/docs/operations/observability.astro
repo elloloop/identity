@@ -39,7 +39,7 @@ import { Code } from "astro-expressive-code/components";
     request id a request keeps (see the <a href="/identity/docs/installation/configuration#opentelemetry">OpenTelemetry
     section of the configuration reference</a>).
   </p>
-  <h3>Trusted callers</h3>
+  <h3 id="trusted-callers">Trusted callers</h3>
   <p>
     A caller is trusted when its resolved client address, after
     <code>GATEWAY_TRUSTED_PROXIES</code> has been applied to
@@ -80,6 +80,25 @@ import { Code } from "astro-expressive-code/components";
     <tr><td><code>msg</code></td><td>Snake-case event name (e.g. <code>identity_service_started</code>)</td></tr>
     <tr><td><code>caller</code></td><td><code>file:line</code></td></tr>
   </table>
+  <h3>Request ids on every line</h3>
+  <p>
+    Every line identity writes while serving a request, from the middleware's
+    refusals to the services' decisions and failures, carries the request's
+    ids, so a search for one id returns the whole request:
+  </p>
+  <table>
+    <tr><th>Field</th><th>Meaning</th></tr>
+    <tr><td><code>trace_id</code></td><td>The request's trace (see <a href="#trusted-callers">Trusted callers</a>).</td></tr>
+    <tr><td><code>span_id</code></td><td>The span the line was logged under.</td></tr>
+    <tr><td><code>request_id</code></td><td>The request's id, as returned in <code>X-Request-ID</code>.</td></tr>
+  </table>
+  <p>
+    With OTLP log export on, each exported record also links to its trace and
+    span, so a log backend can open a line's trace and a tracing backend the
+    lines of a span. The project and user a line concerns are its own fields,
+    where the line names them. Lines written at startup or by a background
+    job outside any request carry none of the three.
+  </p>
 
   <h3>Request line</h3>
   <p>
@@ -187,7 +206,7 @@ import { Code } from "astro-expressive-code/components";
     <tr><td><code>path</code></td><td>On <code>auth_refused</code>, the URL path, which for a call is the RPC.</td></tr>
     <tr><td><code>provider</code></td><td>On a refused provider sign-in, the provider.</td></tr>
     <tr><td><code>gate</code></td><td>On a refused session, the step that refused it (<code>sign_in</code>, <code>refresh</code>).</td></tr>
-    <tr><td><code>trace_id</code></td><td>The request's trace, when tracing is on.</td></tr>
+    <tr><td><code>trace_id</code>, <code>span_id</code>, <code>request_id</code></td><td>The request's ids, as on every line.</td></tr>
   </table>
   <p>
     A field that is not known is left out. The line never carries a token, a

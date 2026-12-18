@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -281,7 +283,7 @@ func (s *AuthService) UpgradeAnonymousWithOAuth(
 		// this fails.
 		if existing == nil {
 			if delErr := s.repo(ctx).DeleteOAuthIdentity(ctx, userID, identity.Provider, identity.ProviderUserID); delErr != nil {
-				s.logger.Warn("anonymous_upgrade_compensation_failed",
+				observability.LoggerFor(ctx, s.logger).Warn("anonymous_upgrade_compensation_failed",
 					zap.String("user_id", userID),
 					zap.String("provider", identity.Provider),
 					zap.Error(delErr))
@@ -327,7 +329,7 @@ func (s *AuthService) reissueAfterUpgrade(ctx context.Context, userID, ipAddr, u
 	}
 	if !u.EmailVerified && u.Email != "" {
 		if err := s.sendEmailVerification(ctx, userID, emailLink{}); err != nil {
-			s.logger.Warn("anonymous_upgrade_verification_send_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("anonymous_upgrade_verification_send_failed",
 				zap.String("user_id", userID), zap.Error(err))
 		}
 	}
@@ -345,7 +347,7 @@ func (s *AuthService) reissueAfterUpgrade(ctx context.Context, userID, ipAddr, u
 		// leaving it live would return exactly the session this gate exists
 		// to withhold, just under the previous credential.
 		if err := s.repo(ctx).DeleteRefreshTokensForUser(ctx, userID); err != nil {
-			s.logger.Warn("anonymous_upgrade_session_revoke_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("anonymous_upgrade_session_revoke_failed",
 				zap.String("user_id", userID), zap.Error(err))
 		}
 		// Deleting refresh tokens alone does NOT end the session. Under

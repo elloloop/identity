@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/service"
@@ -296,7 +298,7 @@ func RateLimitMiddleware(limits []PathLimit, logger *zap.Logger) func(http.Handl
 			}
 			w.Header().Set("Retry-After", strconv.Itoa(pl.RetryAfterSeconds()))
 			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
-			logger.Info(
+			observability.LoggerFor(r.Context(), logger).Info(
 				"rate_limit_exceeded",
 				zap.String("path", r.URL.Path),
 				zap.String("tag", pl.Tag),

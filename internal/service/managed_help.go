@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
@@ -174,7 +176,7 @@ func (s *AuthService) routeAdminHelpNow(ctx context.Context, address, reason, so
 		return
 	}
 	if err != nil {
-		s.logger.Error("managed_account_help_failed", zap.String("project_id", projectID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Error("managed_account_help_failed", zap.String("project_id", projectID), zap.Error(err))
 		return
 	}
 	fields := []zap.Field{
@@ -183,12 +185,12 @@ func (s *AuthService) routeAdminHelpNow(ctx context.Context, address, reason, so
 	}
 	switch rec.Outcome {
 	case ManagedHelpNoRecipients:
-		s.logger.Info("managed_account_help_not_sent", fields...)
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_help_not_sent", fields...)
 		ordinary(ctx)
 		return
 	case ManagedHelpNotify:
 	default:
-		s.logger.Info("managed_account_help_not_sent", fields...)
+		observability.LoggerFor(ctx, s.logger).Info("managed_account_help_not_sent", fields...)
 		if rec.Outcome != ManagedHelpDuplicate {
 			s.auditManagedHelp(ctx, rec, false, reason, sourceIP, userAgent)
 			if s.managedHelpLimited != nil {
@@ -198,7 +200,7 @@ func (s *AuthService) routeAdminHelpNow(ctx context.Context, address, reason, so
 		return
 	}
 	sent := s.sendManagedHelpNotices(ctx, rec)
-	s.logger.Info("managed_account_help_requested", append(fields, zap.Int("recipients", len(rec.Recipients)), zap.Int("sent", sent))...)
+	observability.LoggerFor(ctx, s.logger).Info("managed_account_help_requested", append(fields, zap.Int("recipients", len(rec.Recipients)), zap.Int("sent", sent))...)
 	s.auditManagedHelp(ctx, rec, true, reason, sourceIP, userAgent)
 }
 
@@ -253,7 +255,7 @@ func (s *AuthService) sendManagedHelpNotices(ctx context.Context, rec *ManagedHe
 			err = s.mailer.Send(ctx, msg)
 		}
 		if err != nil {
-			s.logger.Warn("managed_account_help_send_failed",
+			observability.LoggerFor(ctx, s.logger).Warn("managed_account_help_send_failed",
 				zap.String("tenant_id", rec.TenantID), zap.String("recipient_id", to.ID), zap.Error(err))
 			continue
 		}

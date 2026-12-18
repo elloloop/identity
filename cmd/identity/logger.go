@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -32,7 +31,7 @@ func newLogger(ctx context.Context) (logger *zap.Logger, local *zap.Logger, clos
 	zcfg.Sampling = nil
 
 	wrapLocal := func(c zapcore.Core) zapcore.Core {
-		return sampleExceptImportant(stripContextCore{c}, sampling.Initial, sampling.Thereafter)
+		return sampleExceptImportant(c, sampling.Initial, sampling.Thereafter)
 	}
 	output, err := zcfg.Build(zap.WrapCore(wrapLocal))
 	if err != nil {
@@ -62,7 +61,7 @@ func newLogger(ctx context.Context) (logger *zap.Logger, local *zap.Logger, clos
 	}
 	logger, err = zcfg.Build(
 		zap.WrapCore(func(c zapcore.Core) zapcore.Core {
-			teed := zapcore.NewTee(stripContextCore{c}, exportCore)
+			teed := zapcore.NewTee(c, exportCore)
 			return sampleExceptImportant(teed, sampling.Initial, sampling.Thereafter)
 		}),
 		zap.WithFatalHook(flushThenExit{flush: closeFn, exit: os.Exit}),
@@ -114,56 +113,6 @@ func (s importantExemptSampler) Write(ent zapcore.Entry, fields []zapcore.Field)
 }
 
 func (s importantExemptSampler) Sync() error { return s.unsampled.Sync() }
-
-// stripContextCore drops context.Context fields before writing to stdout JSON so
-// otelzap can extract trace/span IDs from zap.Any("context", ctx) without
-// rendering empty context objects in local logs.
-type stripContextCore struct {
-	zapcore.Core
-}
-
-func (s stripContextCore) With(fields []zapcore.Field) zapcore.Core {
-	return stripContextCore{s.Core.With(filterContextFields(fields))}
-}
-
-func (s stripContextCore) Check(ent zapcore.Entry, ce *zapcore.CheckedEntry) *zapcore.CheckedEntry {
-	if s.Enabled(ent.Level) {
-		return ce.AddCore(ent, s)
-	}
-	return ce
-}
-
-func (s stripContextCore) Write(ent zapcore.Entry, fields []zapcore.Field) error {
-	return s.Core.Write(ent, filterContextFields(fields))
-}
-
-func filterContextFields(fields []zapcore.Field) []zapcore.Field {
-	hasCtx := false
-	for _, f := range fields {
-		if f.Key == "context" && f.Type == zapcore.ReflectType {
-			if _, ok := f.Interface.(context.Context); ok {
-				hasCtx = true
-				break
-			}
-		}
-	}
-	if !hasCtx {
-		return fields
-	}
-	out := make([]zapcore.Field, 0, len(fields)-1)
-	for _, f := range fields {
-		if f.Key == "context" && f.Type == zapcore.ReflectType {
-			if _, ok := f.Interface.(context.Context); ok {
-				continue
-			}
-		}
-		if strings.TrimSpace(f.Key) == "" && f.Type == zapcore.SkipType {
-			continue
-		}
-		out = append(out, f)
-	}
-	return out
-}
 
 type flushThenExit struct {
 	flush func()

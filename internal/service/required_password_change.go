@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -168,7 +170,7 @@ func (s *AuthService) CompleteRequiredPasswordChange(ctx context.Context, comple
 	sessionsRevoked := true
 	if err := s.repo(ctx).DeleteRefreshTokensForUser(ctx, user.ID); err != nil {
 		sessionsRevoked = false
-		s.logger.Warn("password_change_session_revoke_failed", zap.String("user_id", user.ID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("password_change_session_revoke_failed", zap.String("user_id", user.ID), zap.Error(err))
 	}
 	s.revokeUserSessionsIfModeSession(ctx, user.ID, "password_change_required")
 	s.audit.Log(
@@ -204,7 +206,7 @@ func (s *AuthService) CompleteRequiredPasswordChange(ctx context.Context, comple
 func (s *AuthService) countFailedSecondFactor(ctx context.Context, user *User, ipAddr, userAgent string) {
 	_, lockedNow, err := s.recordFailedLogin(ctx, user)
 	if err != nil {
-		s.logger.Warn("second_factor_failure_count_failed", zap.String("user_id", user.ID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("second_factor_failure_count_failed", zap.String("user_id", user.ID), zap.Error(err))
 		return
 	}
 	if lockedNow {

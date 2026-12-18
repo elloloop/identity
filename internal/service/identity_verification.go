@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -120,7 +122,7 @@ func (s *IdentityVerificationService) provider(ctx context.Context) (idv.Provide
 	}
 	project, err := s.projectProviders.projects.ActiveProjectByID(ctx, projectID)
 	if err != nil {
-		s.logger.Warn("idv_project_policy_unavailable", zap.String("project_id", projectID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("idv_project_policy_unavailable", zap.String("project_id", projectID), zap.Error(err))
 		return nil, fmt.Errorf("%w: project policy unavailable", ErrUnavailable)
 	}
 	if project == nil {
@@ -133,12 +135,12 @@ func (s *IdentityVerificationService) provider(ctx context.Context) (idv.Provide
 	case IntegrationSourceProject:
 		key, err := s.projectProviders.vault.Open(projectID, ProjectSecretIDVAzureKey, policy.Azure.KeyEnc, policy)
 		if err != nil {
-			s.logger.Warn("idv_project_key_unavailable", zap.String("project_id", projectID), zap.Error(err))
+			observability.LoggerFor(ctx, s.logger).Warn("idv_project_key_unavailable", zap.String("project_id", projectID), zap.Error(err))
 			return nil, err
 		}
 		return s.projectProviders.build(policy.Provider, policy.Azure.Endpoint, key)
 	default:
-		s.logger.Info("idv_unavailable", zap.String("project_id", projectID), zap.String("reason", idvRefusedSourceNone))
+		observability.LoggerFor(ctx, s.logger).Info("idv_unavailable", zap.String("project_id", projectID), zap.String("reason", idvRefusedSourceNone))
 		return nil, ErrIDVUnavailable
 	}
 }
@@ -207,7 +209,7 @@ func (s *IdentityVerificationService) BeginIdentityVerification(
 	// is created. Adults/teens and minimization-off deployments are
 	// unaffected.
 	if s.minorData.BlocksChildFor(ctx, user) {
-		s.logger.Info("idv_begin_blocked_minor", zap.String("user_id", userID))
+		observability.LoggerFor(ctx, s.logger).Info("idv_begin_blocked_minor", zap.String("user_id", userID))
 		return nil, ErrMinorDataMinimized
 	}
 
@@ -222,7 +224,7 @@ func (s *IdentityVerificationService) BeginIdentityVerification(
 		DisplayName: user.Name,
 	})
 	if err != nil {
-		s.logger.Error(
+		observability.LoggerFor(ctx, s.logger).Error(
 			"idv_begin_provider_failed",
 			zap.String("provider", provider.Name()),
 			zap.String("user_id", userID),
@@ -301,7 +303,7 @@ func (s *IdentityVerificationService) GetIdentityVerificationStatus(
 		return rec, nil
 	}
 	if err != nil {
-		s.logger.Error(
+		observability.LoggerFor(ctx, s.logger).Error(
 			"idv_status_provider_failed",
 			zap.String("provider", provider.Name()),
 			zap.String("verification_id", rec.VerificationID),
@@ -337,7 +339,7 @@ func (s *IdentityVerificationService) GetIdentityVerificationStatus(
 	// (or the next status poll).
 	if status.Status == IDVStatusApproved {
 		if err := s.repo(ctx).SetUserIDVVerified(ctx, rec.UserID, completedMs); err != nil {
-			s.logger.Warn(
+			observability.LoggerFor(ctx, s.logger).Warn(
 				"idv_user_flag_update_failed",
 				zap.String("verification_id", rec.VerificationID),
 				zap.String("user_id", rec.UserID),

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
@@ -177,7 +179,7 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID, name, avatar
 	}
 	if a := strings.TrimSpace(avatarURL); a != "" {
 		if minimizeChild {
-			s.logger.Info("profile_avatar_dropped_minor", zap.String("user_id", userID))
+			observability.LoggerFor(ctx, s.logger).Info("profile_avatar_dropped_minor", zap.String("user_id", userID))
 		} else {
 			patch["avatar_url"] = a
 		}
@@ -343,7 +345,7 @@ func (s *ProfileService) revokeAllUserSessions(ctx context.Context, userID strin
 	for _, n := range nodes {
 		op := graph.Operation{Type: graph.OpDeleteNode, TypeID: typeRefreshToken, NodeID: n.NodeID}
 		if _, err := s.db(ctx).ExecuteAtomic(ctx, s.projectID(ctx), tenantAdminActor, []graph.Operation{op}); err != nil {
-			s.logger.Warn("revoke_session_delete_failed", zap.String("session_id", n.NodeID))
+			observability.LoggerFor(ctx, s.logger).Warn("revoke_session_delete_failed", zap.String("session_id", n.NodeID))
 			continue
 		}
 		count++

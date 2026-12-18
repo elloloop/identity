@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/assurance"
@@ -166,7 +168,7 @@ func (s *AuthService) issueForAppAttest(ctx context.Context, ev AssuranceEvidenc
 	}
 	res, err := verifier.VerifyAttestation(ev.AttestationObject, ev.KeyID, []byte(ch.Challenge))
 	if err != nil {
-		s.logger.Info("assurance_attestation_rejected",
+		observability.LoggerFor(ctx, s.logger).Info("assurance_attestation_rejected",
 			zap.String("platform", AssurancePlatformIOS), zap.Error(err))
 		s.auditAssurance(ctx, false, AssurancePlatformIOS)
 		return nil, ErrAssuranceFailed
@@ -218,11 +220,11 @@ func (s *AuthService) issueForPlayIntegrity(ctx context.Context, ev AssuranceEvi
 	// comment, which tell clients exactly this).
 	if _, err := verifier.Verify(ctx, ev.IntegrityToken, ch.Challenge); err != nil {
 		if errors.Is(err, assurance.ErrProviderUnavailable) {
-			s.logger.Error("assurance_provider_unavailable",
+			observability.LoggerFor(ctx, s.logger).Error("assurance_provider_unavailable",
 				zap.String("platform", AssurancePlatformAndroid), zap.Error(err))
 			return nil, fmt.Errorf("%w: play integrity decode failed", ErrAssuranceUnavailable)
 		}
-		s.logger.Info("assurance_attestation_rejected",
+		observability.LoggerFor(ctx, s.logger).Info("assurance_attestation_rejected",
 			zap.String("platform", AssurancePlatformAndroid), zap.Error(err))
 		s.auditAssurance(ctx, false, AssurancePlatformAndroid)
 		return nil, ErrAssuranceFailed
@@ -238,7 +240,7 @@ func (s *AuthService) issueForWeb(ctx context.Context, ev AssuranceEvidence) (*A
 	}
 	if err := verifier.Verify(ctx, ev.WebToken, ev.ClientIP); err != nil {
 		if errors.Is(err, assurance.ErrProviderUnavailable) {
-			s.logger.Error("assurance_provider_unavailable",
+			observability.LoggerFor(ctx, s.logger).Error("assurance_provider_unavailable",
 				zap.String("platform", AssurancePlatformWeb),
 				zap.String("provider", verifier.Name()), zap.Error(err))
 			return nil, fmt.Errorf("%w: web assurance provider unreachable", ErrAssuranceUnavailable)
@@ -287,7 +289,7 @@ func (s *AuthService) RefreshAssuranceToken(ctx context.Context, challengeID, ke
 	}
 	newCount, err := verifier.VerifyAssertion(assertion, []byte(ch.Challenge), spki, uint32(dev.SignCount))
 	if err != nil {
-		s.logger.Info("assurance_assertion_rejected", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Info("assurance_assertion_rejected", zap.Error(err))
 		s.auditAssurance(ctx, false, AssurancePlatformIOS)
 		return nil, ErrAssuranceFailed
 	}

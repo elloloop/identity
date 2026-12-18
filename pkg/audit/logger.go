@@ -28,6 +28,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 )
@@ -1038,7 +1040,7 @@ func (l *Logger) Log(ctx context.Context, event EventType, opts ...Option) {
 	// Recover from any panic — audit writes must never crash the caller.
 	defer func() {
 		if r := recover(); r != nil {
-			l.logger.Error(
+			observability.LoggerFor(ctx, l.logger).Error(
 				"audit_log_panic",
 				zap.String("event_type", string(event)),
 				zap.Any("panic", r),
@@ -1051,7 +1053,7 @@ func (l *Logger) Log(ctx context.Context, event EventType, opts ...Option) {
 	// the context, so resolution must not be deferred to the flusher.
 	writer, projectID := l.resolveProject(ctx)
 	if writer == nil {
-		l.logger.Warn(
+		observability.LoggerFor(ctx, l.logger).Warn(
 			"audit_log_skipped_nil_client",
 			zap.String("event_type", string(event)),
 		)
@@ -1060,7 +1062,7 @@ func (l *Logger) Log(ctx context.Context, event EventType, opts ...Option) {
 
 	// Warn on unknown event types but still write (defensive, don't break callers).
 	if _, ok := validEventTypes[event]; !ok {
-		l.logger.Warn(
+		observability.LoggerFor(ctx, l.logger).Warn(
 			"audit_unknown_event_type",
 			zap.String("event_type", string(event)),
 		)
@@ -1122,7 +1124,7 @@ func (l *Logger) Log(ctx context.Context, event EventType, opts ...Option) {
 
 	_, err := writer.ExecuteAtomic(ctx, projectID, auditWriteActor, ops)
 	if err != nil {
-		l.logger.Error(
+		observability.LoggerFor(ctx, l.logger).Error(
 			"audit_log_failed",
 			zap.String("event_type", string(event)),
 			zap.Error(err),
@@ -1189,7 +1191,7 @@ func (l *Logger) enqueueAsync(ctx context.Context, writer NodeWriter, projectID 
 		// that's the whole point of async mode.
 		n := l.dropped.Add(1)
 		if n == 1 || n%1000 == 0 {
-			l.logger.Warn(
+			observability.LoggerFor(ctx, l.logger).Warn(
 				"audit_log_dropped_queue_full",
 				zap.String("event_type", string(event)),
 				zap.Uint64("total_dropped", n),

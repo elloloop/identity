@@ -343,7 +343,7 @@ func ensureDefaultProject(ctx context.Context, built *repo.Built, cfg *Config, l
 			err,
 		)
 	}
-	logger.Info("default_project_ensured",
+	observability.LoggerFor(ctx, logger).Info("default_project_ensured",
 		zap.String("project_id", proj.ID),
 		zap.String("storage_scope_id", proj.StorageScopeID))
 	return nil
@@ -384,7 +384,7 @@ func ensureDeveloperProject(ctx context.Context, built *repo.Built, cfg *Config,
 	if err != nil {
 		return fmt.Errorf("developer project bootstrap: %w", err)
 	}
-	logger.Info("developer_project_ensured",
+	observability.LoggerFor(ctx, logger).Info("developer_project_ensured",
 		zap.String("project_id", proj.ID),
 		zap.String("storage_scope_id", proj.StorageScopeID),
 		zap.String("publishable_key", key))
@@ -408,7 +408,7 @@ func ensureStaffProject(ctx context.Context, built *repo.Built, cfg *Config, log
 	if err != nil {
 		return fmt.Errorf("staff project bootstrap: %w", err)
 	}
-	logger.Info("staff_project_ensured",
+	observability.LoggerFor(ctx, logger).Info("staff_project_ensured",
 		zap.String("project_id", proj.ID),
 		zap.Bool("created", created))
 	return nil
@@ -435,7 +435,7 @@ func ensureProjectAuthDomains(ctx context.Context, built *repo.Built, cfg *Confi
 		if err := built.ProjectStore.EnsureAuthDomain(ctx, cfg.DefaultProjectID, host, isPrimary, verifiedAt); err != nil {
 			return fmt.Errorf("seed auth domain %q: %w", host, err)
 		}
-		logger.Info("project_auth_domain_seeded",
+		observability.LoggerFor(ctx, logger).Info("project_auth_domain_seeded",
 			zap.String("project_id", cfg.DefaultProjectID),
 			zap.String("hostname", host),
 			zap.Bool("primary", isPrimary))

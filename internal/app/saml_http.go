@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/service"
@@ -45,18 +47,18 @@ func (h *samlHandler) metadata(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, service.ErrSAMLSigningKeyUnavailable) {
 		// The project serves SAML but has no key to sign with: not "never
 		// served", so not a 404, and never another project's key.
-		h.logger.Error("saml_signing_key_unavailable", zap.Error(err))
+		observability.LoggerFor(r.Context(), h.logger).Error("saml_signing_key_unavailable", zap.Error(err))
 		http.Error(w, "metadata unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	if err != nil {
-		h.logger.Error("saml_identity_failed", zap.Error(err))
+		observability.LoggerFor(r.Context(), h.logger).Error("saml_identity_failed", zap.Error(err))
 		http.Error(w, "metadata unavailable", http.StatusInternalServerError)
 		return
 	}
 	md, err := serving.Issuer.Metadata(serving.Identity)
 	if err != nil {
-		h.logger.Error("saml_metadata_failed", zap.Error(err))
+		observability.LoggerFor(r.Context(), h.logger).Error("saml_metadata_failed", zap.Error(err))
 		http.Error(w, "metadata unavailable", http.StatusInternalServerError)
 		return
 	}

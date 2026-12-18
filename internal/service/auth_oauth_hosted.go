@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/refusal"
@@ -378,7 +380,7 @@ func (s *AuthService) RedeemOAuthCode(ctx context.Context, code, codeVerifier, i
 		return nil, err
 	}
 
-	s.logger.Info("oauth_code_redeemed", zap.String("user_id", user.ID))
+	observability.LoggerFor(ctx, s.logger).Info("oauth_code_redeemed", zap.String("user_id", user.ID))
 	s.audit.Log(
 		ctx, audit.EventOAuthLogin,
 		audit.WithActor(user.ID), audit.WithIP(ipAddr), audit.WithUserAgent(userAgent),
@@ -409,7 +411,7 @@ func (s *AuthService) verifyHostedOAuthReturn(ctx context.Context, providerFromP
 
 	claims, err := oauth.VerifyHostedStateToken(stateToken, s.signer, s.nowFunc().UTC())
 	if err != nil {
-		s.logger.Info("hosted_oauth_state_validation_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Info("hosted_oauth_state_validation_failed", zap.Error(err))
 		return nil, s.refuse(ctx, refusal.OAuthStateInvalid, fmt.Errorf("%w: invalid oauth state", ErrUnauthenticated))
 	}
 	matchedCSRFToken := 0

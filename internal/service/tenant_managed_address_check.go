@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -68,7 +70,7 @@ func (s *MembershipService) CheckManagedAddresses(ctx context.Context, callerID 
 	tenantID = strings.TrimSpace(tenantID)
 	fields := []zap.Field{zap.String("project_id", projectID), zap.String("tenant_id", tenantID), zap.String("user_id", callerID)}
 	refuse := func(reason string, err error) ([]ManagedAddressCheck, error) {
-		s.logger.Info("managed_address_check_refused", append(fields, zap.String("reason", reason), zap.Error(err))...)
+		observability.LoggerFor(ctx, s.logger).Info("managed_address_check_refused", append(fields, zap.String("reason", reason), zap.Error(err))...)
 		return nil, err
 	}
 	if err != nil {
@@ -125,7 +127,7 @@ func (s *MembershipService) CheckManagedAddresses(ctx context.Context, callerID 
 	for _, c := range out {
 		counts[c.Status]++
 	}
-	s.logger.Info("managed_address_check", append(fields,
+	observability.LoggerFor(ctx, s.logger).Info("managed_address_check", append(fields,
 		zap.Int("addresses", len(queries)), zap.Int("looked_up", len(lookUp)),
 		zap.Int("free", counts[ManagedAddressFree]),
 		zap.Int("managed_by_this_tenant", counts[ManagedAddressManagedByThis]),

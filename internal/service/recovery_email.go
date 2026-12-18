@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -92,7 +94,7 @@ func (s *AuthService) RequestRecoveryEmail(ctx context.Context, userID string, s
 		return fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 	}
 	if s.minorData.BlocksChildFor(ctx, user) {
-		s.logger.Info("recovery_email_blocked_minor", zap.String("user_id", userID))
+		observability.LoggerFor(ctx, s.logger).Info("recovery_email_blocked_minor", zap.String("user_id", userID))
 		return ErrMinorDataMinimized
 	}
 	held, err := s.repo(ctx).ListRecoveryEmails(ctx, userID)
@@ -163,7 +165,7 @@ func recoveryEmailAddressKey(ctx context.Context, addr string) string {
 func (s *AuthService) sendRecoveryEmailCodeNow(ctx context.Context, userID, addr string) {
 	now := s.nowMs()
 	if !s.admitMessage(ctx, s.emailThrottle, config.PolicyEmailSendCooldownSeconds, recoveryEmailSenderKey(userID), recoveryEmailAddressKey(ctx, addr)) {
-		s.logger.Info("recovery_email_code_throttled", zap.String("user_id", userID))
+		observability.LoggerFor(ctx, s.logger).Info("recovery_email_code_throttled", zap.String("user_id", userID))
 		return
 	}
 	code := generateEmailLoginCode()
@@ -176,7 +178,7 @@ func (s *AuthService) sendRecoveryEmailCodeNow(ctx context.Context, userID, addr
 		CreatedAt:   now,
 		MaxAttempts: s.authPolicy(ctx).MaxEmailCodeAttempts(),
 	}); err != nil {
-		s.logger.Warn("recovery_email_code_create_failed", zap.String("user_id", userID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("recovery_email_code_create_failed", zap.String("user_id", userID), zap.Error(err))
 		return
 	}
 	brand := resolveBranding(ctx, s.cfg, "")
@@ -185,15 +187,15 @@ func (s *AuthService) sendRecoveryEmailCodeNow(ctx context.Context, userID, addr
 		"ExpiresIn": formatExpiresIn(ttl),
 	}))
 	if err != nil {
-		s.logger.Warn("recovery_email_code_render_failed", zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("recovery_email_code_render_failed", zap.Error(err))
 		return
 	}
 	msg := email.Message{To: addr, From: s.cfg.SMTPFrom, Subject: "Confirm your recovery email", HTML: html, Text: text}
 	brand.applyTo(&msg)
 	if err := s.mailer.Send(ctx, msg); err != nil {
-		s.logger.Warn("recovery_email_code_send_failed", zap.String("user_id", userID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("recovery_email_code_send_failed", zap.String("user_id", userID), zap.Error(err))
 	}
-	s.logger.Info("recovery_email_code_requested",
+	observability.LoggerFor(ctx, s.logger).Info("recovery_email_code_requested",
 		zap.String("user_id", userID), zap.String("email", redactEmail(addr)))
 }
 
@@ -236,7 +238,7 @@ func (s *AuthService) VerifyRecoveryEmail(ctx context.Context, userID string, si
 	s.audit.Log(ctx, audit.EventRecoveryEmailAdded,
 		audit.WithActor(userID), audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"email": redactEmail(string(addr))}))
-	s.logger.Info("recovery_email_added",
+	observability.LoggerFor(ctx, s.logger).Info("recovery_email_added",
 		zap.String("user_id", userID), zap.String("email", redactEmail(string(addr))))
 	held, listErr := s.repo(ctx).ListRecoveryEmails(ctx, userID)
 	// The address is stored whether or not the list can be read, so the
@@ -381,17 +383,17 @@ func refuseHeldSession(ctx context.Context, repo Repository, logger *zap.Logger,
 	cfg := recoveryEmailsConfig(ProjectScopeFromContext(ctx))
 	if signIn.treatedAsRecoverySession(cfg) {
 		if signIn.RecoveryEmailID == "" {
-			logger.Info("account_security_change_refused_unnamed_recovery_session", zap.String("user_id", userID))
+			observability.LoggerFor(ctx, logger).Info("account_security_change_refused_unnamed_recovery_session", zap.String("user_id", userID))
 			return fmt.Errorf("%w: it cannot show that the recovery email behind it is still the account's", ErrRecoverySession)
 		}
 		if heldRecoveryEmail(held, signIn.RecoveryEmailID) == nil {
-			logger.Info("account_security_change_refused_address_removed",
+			observability.LoggerFor(ctx, logger).Info("account_security_change_refused_address_removed",
 				zap.String("user_id", userID), zap.String("recovery_email_id", signIn.RecoveryEmailID))
 			return errRecoveryEmailGone
 		}
 	}
 	if until := recoveryHoldUntil(held, cfg.hold(), nowMs); until != 0 {
-		logger.Info("account_security_change_refused_by_hold", zap.String("user_id", userID))
+		observability.LoggerFor(ctx, logger).Info("account_security_change_refused_by_hold", zap.String("user_id", userID))
 		return &RecoveryHoldError{UntilMs: until}
 	}
 	if signIn.SessionID == "" {
@@ -402,7 +404,7 @@ func refuseHeldSession(ctx context.Context, repo Repository, logger *zap.Logger,
 		return fmt.Errorf("reading session: %w", err)
 	}
 	if session == nil || session.RevokedAtMs != 0 {
-		logger.Info("account_security_change_refused_ended_session", zap.String("user_id", userID))
+		observability.LoggerFor(ctx, logger).Info("account_security_change_refused_ended_session", zap.String("user_id", userID))
 		return fmt.Errorf("%w: the session has ended", ErrUnauthenticated)
 	}
 	return nil
@@ -486,7 +488,7 @@ func (s *AuthService) RemoveRecoveryEmail(ctx context.Context, userID string, si
 				"scope": "recovery_email", "email": redactEmail(string(addr)), "revoked_count": ended,
 			}))
 	}
-	s.logger.Info("recovery_email_removed",
+	observability.LoggerFor(ctx, s.logger).Info("recovery_email_removed",
 		zap.String("user_id", userID), zap.String("email", redactEmail(string(addr))), zap.Int("sessions_ended", ended))
 	held, listErr := s.repo(ctx).ListRecoveryEmails(ctx, userID)
 	notice := accountNotice{
@@ -544,14 +546,14 @@ func (s *AuthService) notifyAccountAddresses(ctx context.Context, user *User, re
 		brand := resolveBranding(ctx, s.cfg, "")
 		html, text, err := renderAccountNotice(brand, displayNameOrEmail(user), notice)
 		if err != nil {
-			s.logger.Warn("account_notice_render_failed", zap.String("op", notice.op), zap.Error(err))
+			observability.LoggerFor(ctx, s.logger).Warn("account_notice_render_failed", zap.String("op", notice.op), zap.Error(err))
 			return
 		}
 		for _, addr := range to {
 			msg := email.Message{To: addr, From: s.cfg.SMTPFrom, Subject: notice.headline, HTML: html, Text: text}
 			brand.applyTo(&msg)
 			if err := s.mailer.Send(ctx, msg); err != nil {
-				s.logger.Warn("account_notice_send_failed",
+				observability.LoggerFor(ctx, s.logger).Warn("account_notice_send_failed",
 					zap.String("op", notice.op), zap.String("user_id", user.ID), zap.Error(err))
 			}
 		}

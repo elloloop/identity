@@ -16,6 +16,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	memrepo "github.com/elloloop/identity/internal/repo/memory"
@@ -354,7 +356,7 @@ func Build(ctx context.Context, cfg Config, logger *zap.Logger) (*Built, error) 
 	}
 	switch cfg.Driver {
 	case DriverMemory:
-		logger.Info("repo_driver_selected", zap.String("driver", string(cfg.Driver)))
+		observability.LoggerFor(ctx, logger).Info("repo_driver_selected", zap.String("driver", string(cfg.Driver)))
 		mem := memrepo.New()
 		return &Built{
 			Repository: mem,
@@ -382,7 +384,7 @@ func Build(ctx context.Context, cfg Config, logger *zap.Logger) (*Built, error) 
 			sqliteRepo.Close()
 			return nil, fmt.Errorf("repo: Build: sqlite: seed default project: %w", err)
 		}
-		logger.Info("repo_driver_selected", zap.String("driver", string(cfg.Driver)))
+		observability.LoggerFor(ctx, logger).Info("repo_driver_selected", zap.String("driver", string(cfg.Driver)))
 		return &Built{
 			Repository: sqliteRepo,
 			DB:         sqliteRepo,
@@ -407,7 +409,7 @@ func Build(ctx context.Context, cfg Config, logger *zap.Logger) (*Built, error) 
 		if err != nil {
 			return nil, fmt.Errorf("repo: Build: postgres: %w", err)
 		}
-		logger.Info("repo_driver_selected", zap.String("driver", string(cfg.Driver)))
+		observability.LoggerFor(ctx, logger).Info("repo_driver_selected", zap.String("driver", string(cfg.Driver)))
 		return &Built{
 			Repository:         pgRepo,
 			DB:                 pgRepo,

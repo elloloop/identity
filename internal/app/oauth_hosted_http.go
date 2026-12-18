@@ -10,6 +10,8 @@ import (
 	"path"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/app/ui"
@@ -65,7 +67,7 @@ func (h *hostedOAuthHandler) handleStart(w http.ResponseWriter, r *http.Request)
 	returnTo := strings.TrimSpace(r.URL.Query().Get("return_to"))
 	allowlist, err := h.auth.ReturnAllowlist(r.Context())
 	if err != nil {
-		h.logger.Warn("hosted_oauth_return_urls_unavailable", zap.Error(err))
+		observability.LoggerFor(r.Context(), h.logger).Warn("hosted_oauth_return_urls_unavailable", zap.Error(err))
 		http.Error(w, "the project's return URLs are unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -73,18 +75,18 @@ func (h *hostedOAuthHandler) handleStart(w http.ResponseWriter, r *http.Request)
 		// Fail closed: a disallowed return_to is rejected before any
 		// provider round-trip. We do not echo the value back to avoid
 		// reflecting attacker-controlled content.
-		h.logger.Info("hosted_oauth_return_to_rejected", zap.String("provider", provider))
+		observability.LoggerFor(r.Context(), h.logger).Info("hosted_oauth_return_to_rejected", zap.String("provider", provider))
 		http.Error(w, "return_to is not allowed", http.StatusBadRequest)
 		return
 	}
 	appCodeChallenge, ok := hostedAppCodeChallenge(r.URL.Query())
 	if !ok {
-		h.logger.Info("hosted_oauth_code_challenge_rejected", zap.String("provider", provider))
+		observability.LoggerFor(r.Context(), h.logger).Info("hosted_oauth_code_challenge_rejected", zap.String("provider", provider))
 		http.Error(w, "code_challenge must be an S256 challenge sent with code_challenge_method=S256", http.StatusBadRequest)
 		return
 	}
 	if refusal := codePageReturnRefusal(r, allowlist, returnTo, appCodeChallenge); refusal != nil {
-		h.logger.Info("hosted_oauth_code_page_return_rejected",
+		observability.LoggerFor(r.Context(), h.logger).Info("hosted_oauth_code_page_return_rejected",
 			zap.String("provider", provider), zap.String("reason", refusal.reason))
 		http.Error(w, refusal.message, http.StatusBadRequest)
 		return
@@ -115,7 +117,7 @@ func (h *hostedOAuthHandler) handleStart(w http.ResponseWriter, r *http.Request)
 	redirectURI := h.callbackURL(r, provider)
 	result, err := h.auth.BeginHostedOAuth(r.Context(), provider, redirectURI, returnTo, csrfToken, appCodeChallenge, projectKey)
 	if err != nil {
-		h.logger.Info("hosted_oauth_start_failed", zap.String("provider", provider), zap.Error(err))
+		observability.LoggerFor(r.Context(), h.logger).Info("hosted_oauth_start_failed", zap.String("provider", provider), zap.Error(err))
 		status := http.StatusBadRequest
 		if isOAuthDisabled(err) {
 			status = http.StatusServiceUnavailable
@@ -153,7 +155,7 @@ func (h *hostedOAuthHandler) handleCallback(w http.ResponseWriter, r *http.Reque
 
 	csrfTokens, ok := hostedOAuthCSRFTokens(r, provider)
 	if !ok {
-		h.logger.Info("hosted_oauth_csrf_cookie_invalid", zap.String("provider", provider))
+		observability.LoggerFor(r.Context(), h.logger).Info("hosted_oauth_csrf_cookie_invalid", zap.String("provider", provider))
 		http.Error(w, "oauth failed", http.StatusBadRequest)
 		return
 	}
@@ -174,7 +176,7 @@ func (h *hostedOAuthHandler) handleCallback(w http.ResponseWriter, r *http.Reque
 		middleware.ClientIPFromContext(r.Context()), r.UserAgent(), csrfTokens,
 	)
 	if err != nil {
-		h.logger.Info("hosted_oauth_callback_failed",
+		observability.LoggerFor(r.Context(), h.logger).Info("hosted_oauth_callback_failed",
 			zap.String("provider", provider), zap.Error(err))
 		var refusal *service.HostedOAuthRefusalError
 		if !errors.As(err, &refusal) {

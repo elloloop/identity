@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -86,7 +88,7 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	// exists; every outcome below that reveals nothing gives it back.
 	prober := usernameProbeKey(s.projectID(ctx), ipAddr)
 	if !s.usernameProbes.reserveWithin(prober, ProjectScopeFromContext(ctx).RateLimitPerIP(RateLimitSurfaceUsernameTaken), s.nowMs()) {
-		s.logger.Info("username_signup_probe_budget_spent",
+		observability.LoggerFor(ctx, s.logger).Info("username_signup_probe_budget_spent",
 			zap.String("project_id", s.projectID(ctx)), zap.String("client_ip", ipAddr))
 		return nil, ErrSignupThrottled
 	}
@@ -100,7 +102,7 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	// keyed here on the project and the username, so a username never shares a
 	// bucket with an email or with the same username in another project.
 	if !s.admitMessage(ctx, s.signupThrottle, config.PolicySignupEmailCooldownSeconds, usernameThrottleKey(s.projectID(ctx), username)) {
-		s.logger.Info("username_signup_throttled", zap.String("project_id", s.projectID(ctx)))
+		observability.LoggerFor(ctx, s.logger).Info("username_signup_throttled", zap.String("project_id", s.projectID(ctx)))
 		return nil, ErrSignupThrottled
 	}
 
@@ -143,7 +145,7 @@ func (s *AuthService) UsernameSignup(ctx context.Context, username, password, na
 	user.ID = id
 	user.PasswordHash = ""
 	s.stampAgeBand(ctx, user)
-	s.logger.Info("username_signup_success", zap.String("user_id", id))
+	observability.LoggerFor(ctx, s.logger).Info("username_signup_success", zap.String("user_id", id))
 	EmitUserEvent(ctx, s.publisher, s.logger, s.projectID(ctx), s.tenantID(ctx), events.EventUserCreated, user)
 
 	accessToken, refreshToken, err := s.issueTokens(ctx, user, "", "", credentialEnrollment{Trusted: true})

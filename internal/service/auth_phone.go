@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
@@ -162,7 +164,7 @@ func (s *AuthService) auditDeliveryRefused(ctx context.Context, integration, rea
 	}
 	// Logged under the same pacing, so an operator reading the log sees the
 	// refusal and why, without a line per request.
-	s.logger.Warn("project_delivery_refused",
+	observability.LoggerFor(ctx, s.logger).Warn("project_delivery_refused",
 		zap.String("project_id", projectID), zap.String("integration", integration), zap.String("reason", reason))
 	s.audit.Log(ctx, audit.EventProjectDeliveryRefused, audit.WithSuccess(false), audit.WithDetails(map[string]any{
 		"project_id":  projectID,
@@ -222,7 +224,7 @@ func (s *AuthService) mailCapturedPhoneCode(ctx context.Context, user *User, ch,
 	if err := s.mailer.Send(ctx, msg); err != nil {
 		return fmt.Errorf("mailing the captured phone code: %w", err)
 	}
-	s.logger.Warn("phone_code_captured_to_email",
+	observability.LoggerFor(ctx, s.logger).Warn("phone_code_captured_to_email",
 		zap.String("user_id", user.ID), zap.String("phone", sms.Redact(phone)),
 		zap.String("channel", ch), zap.String("email", redactEmail(user.Email)))
 	return nil
@@ -242,7 +244,7 @@ func (s *AuthService) refusePhoneVerificationOff(ctx context.Context, cfg Projec
 	case "":
 		return nil
 	case phoneSwitchedOff:
-		s.logger.Info("phone_verification_unavailable",
+		observability.LoggerFor(ctx, s.logger).Info("phone_verification_unavailable",
 			zap.String("reason", reason), zap.String("project_id", s.projectID(ctx)))
 		return ErrPhoneVerificationUnavailable
 	}
@@ -308,7 +310,7 @@ func (s *AuthService) deliverPhoneCode(ctx context.Context, cfg ProjectPhoneConf
 		if sendErr == nil {
 			return nil
 		}
-		s.logger.Warn("phone_verification_send_failed",
+		observability.LoggerFor(ctx, s.logger).Warn("phone_verification_send_failed",
 			zap.String("user_id", user.ID), zap.String("phone", sms.Redact(phone)),
 			zap.String("channel", ch), zap.Error(sendErr))
 	}
@@ -417,7 +419,7 @@ func (s *AuthService) RequestPhoneVerification(ctx context.Context, userID strin
 	// through phone collection when minimization is enabled. Adults, teens,
 	// and minimization-off deployments are unaffected. No SMS is sent.
 	if s.minorData.BlocksChildFor(ctx, user) {
-		s.logger.Info("phone_verification_blocked_minor", zap.String("user_id", userID))
+		observability.LoggerFor(ctx, s.logger).Info("phone_verification_blocked_minor", zap.String("user_id", userID))
 		return ErrMinorDataMinimized
 	}
 	if user.PhoneVerified && user.PhoneNumber == phone {
@@ -432,7 +434,7 @@ func (s *AuthService) RequestPhoneVerification(ctx context.Context, userID strin
 	// Per-user send cooldown so a single account cannot pump SMS at a
 	// victim number or burn the provider budget.
 	if !s.admitMessage(ctx, s.phoneThrottle, config.PolicyPhoneCodeCooldownSeconds, s.throttleKey(ctx, userID)) {
-		s.logger.Info("phone_verification_throttled", zap.String("user_id", userID))
+		observability.LoggerFor(ctx, s.logger).Info("phone_verification_throttled", zap.String("user_id", userID))
 		return nil
 	}
 
@@ -460,7 +462,7 @@ func (s *AuthService) RequestPhoneVerification(ctx context.Context, userID strin
 	s.audit.Log(ctx, audit.EventPhoneVerificationRequested,
 		audit.WithActor(userID),
 		audit.WithDetails(map[string]any{"phone": sms.Redact(phone)}))
-	s.logger.Info("phone_verification_requested",
+	observability.LoggerFor(ctx, s.logger).Info("phone_verification_requested",
 		zap.String("user_id", userID), zap.String("phone", sms.Redact(phone)))
 	return nil
 }
@@ -542,7 +544,7 @@ func (s *AuthService) VerifyPhoneCode(ctx context.Context, userID string, signIn
 	if phoneCfg.Unique {
 		previous, err := s.repo(ctx).ClaimPhoneNumber(ctx, userID, phone, now, phoneCfg.takeOverBefore(now))
 		if errors.Is(err, ErrPhoneNumberTaken) {
-			s.logger.Info("phone_verification_refused_number_taken",
+			observability.LoggerFor(ctx, s.logger).Info("phone_verification_refused_number_taken",
 				zap.String("user_id", userID), zap.String("phone", sms.Redact(phone)))
 			return nil, ErrPhoneNumberTaken
 		}
@@ -567,7 +569,7 @@ func (s *AuthService) VerifyPhoneCode(ctx context.Context, userID string, signIn
 	s.audit.Log(ctx, audit.EventPhoneVerified,
 		audit.WithActor(userID), audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"phone": sms.Redact(phone)}))
-	s.logger.Info("phone_verified",
+	observability.LoggerFor(ctx, s.logger).Info("phone_verified",
 		zap.String("user_id", userID), zap.String("phone", sms.Redact(phone)))
 	return user, nil
 }
@@ -579,16 +581,16 @@ func (s *AuthService) announcePhoneMoved(ctx context.Context, claimerID, previou
 	s.audit.Log(ctx, audit.EventPhoneRemoved,
 		audit.WithActor(claimerID), audit.WithTarget(previousID), audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"phone": sms.Redact(phone), "reason": "verified_by_another_account"}))
-	s.logger.Info("phone_moved_to_another_account",
+	observability.LoggerFor(ctx, s.logger).Info("phone_moved_to_another_account",
 		zap.String("user_id", previousID), zap.String("phone", sms.Redact(phone)))
 	previous, err := s.repo(ctx).GetUser(ctx, previousID)
 	if err != nil || previous == nil {
-		s.logger.Warn("phone_moved_notice_lookup_failed", zap.String("user_id", previousID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("phone_moved_notice_lookup_failed", zap.String("user_id", previousID), zap.Error(err))
 		return
 	}
 	held, err := s.repo(ctx).ListRecoveryEmails(ctx, previousID)
 	if err != nil {
-		s.logger.Warn("phone_moved_notice_lookup_failed", zap.String("user_id", previousID), zap.Error(err))
+		observability.LoggerFor(ctx, s.logger).Warn("phone_moved_notice_lookup_failed", zap.String("user_id", previousID), zap.Error(err))
 	}
 	s.notifyAccountAddresses(ctx, previous, held, "", accountNotice{
 		op:       "phone_moved_notice",
@@ -637,7 +639,7 @@ func (s *AuthService) RemovePhone(ctx context.Context, userID string, signIn Ses
 	s.audit.Log(ctx, audit.EventPhoneRemoved,
 		audit.WithActor(userID), audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"phone": sms.Redact(phone), "reason": "removed_by_user"}))
-	s.logger.Info("phone_removed", zap.String("user_id", userID), zap.String("phone", sms.Redact(phone)))
+	observability.LoggerFor(ctx, s.logger).Info("phone_removed", zap.String("user_id", userID), zap.String("phone", sms.Redact(phone)))
 	s.notifyAccountAddresses(ctx, user, held, "", accountNotice{
 		op:       "phone_removed_notice",
 		headline: "The phone number was removed from your account",

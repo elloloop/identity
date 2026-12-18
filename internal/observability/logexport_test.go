@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+
 	"go.opentelemetry.io/otel"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -197,5 +199,39 @@ func TestExportErrorReporter_ReportsAtMostOncePerInterval(t *testing.T) {
 	r.Handle(errors.New("third"))
 	if n := logs.FilterMessage("otel_export_failed").Len(); n != 2 {
 		t.Fatalf("reported %d times after the interval passed, want 2", n)
+	}
+}
+
+// A line logged through LoggerFor reaches the collector linked to the span it
+// was logged under, so a log backend can open the line's trace; a line logged
+// without a request context carries no link.
+func TestLogExport_LoggerForLinksTheRecordToItsSpan(t *testing.T) {
+	collector := otlplogtest.New(t)
+	export, logger := newExportLogger(t, collector.URL, zap.NewNop())
+	tp := sdktrace.NewTracerProvider()
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	ctx, span := tp.Tracer("test").Start(WithRequestID(context.Background(), "req-1"), "request")
+
+	LoggerFor(ctx, logger).Info("in_request")
+	logger.Info("at_boot")
+	span.End()
+	if err := export.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	byBody := map[string]otlplogtest.Record{}
+	for _, r := range collector.Records() {
+		byBody[r.Body] = r
+	}
+	in := byBody["in_request"]
+	if in.TraceID != span.SpanContext().TraceID().String() || in.SpanID != span.SpanContext().SpanID().String() {
+		t.Errorf("in-request record links to %s/%s, want the span's %s/%s",
+			in.TraceID, in.SpanID, span.SpanContext().TraceID(), span.SpanContext().SpanID())
+	}
+	if _, ok := in.Attributes[contextLogField]; ok {
+		t.Errorf("the context field must not be exported as an attribute; got %v", in.Attributes)
+	}
+	if boot := byBody["at_boot"]; boot.TraceID != "" {
+		t.Errorf("boot record links to trace %s, want none", boot.TraceID)
 	}
 }

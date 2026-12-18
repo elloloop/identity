@@ -1,8 +1,10 @@
-package observability
+package app
 
 import (
 	"context"
 	"errors"
+
+	"github.com/elloloop/identity/internal/observability"
 
 	"go.opentelemetry.io/otel/attribute"
 
@@ -11,27 +13,27 @@ import (
 	"github.com/elloloop/identity/pkg/oauth"
 )
 
-// TracedIDVProvider wraps an idv.Provider with client-kind spans so
+// tracedIDVProvider wraps an idv.Provider with client-kind spans so
 // outbound BeginVerification / GetVerification calls show up in a
 // distributed trace.
-type TracedIDVProvider struct {
+type tracedIDVProvider struct {
 	inner idv.Provider
 }
 
-// WrapIDVProvider returns p wrapped in client-kind spans. Returns nil
+// wrapIDVProvider returns p wrapped in client-kind spans. Returns nil
 // when p is nil so callers can construct optional providers without
 // special-casing.
-func WrapIDVProvider(p idv.Provider) idv.Provider {
+func wrapIDVProvider(p idv.Provider) idv.Provider {
 	if p == nil {
 		return nil
 	}
-	return &TracedIDVProvider{inner: p}
+	return &tracedIDVProvider{inner: p}
 }
 
-func (t *TracedIDVProvider) Name() string { return t.inner.Name() }
+func (t *tracedIDVProvider) Name() string { return t.inner.Name() }
 
-func (t *TracedIDVProvider) BeginVerification(ctx context.Context, req idv.Request) (*idv.Session, error) {
-	ctx, end := StartClient(
+func (t *tracedIDVProvider) BeginVerification(ctx context.Context, req idv.Request) (*idv.Session, error) {
+	ctx, end := observability.StartClient(
 		ctx, "idv.BeginVerification",
 		attribute.String("idv.provider", t.inner.Name()),
 	)
@@ -40,8 +42,8 @@ func (t *TracedIDVProvider) BeginVerification(ctx context.Context, req idv.Reque
 	return s, err
 }
 
-func (t *TracedIDVProvider) GetVerification(ctx context.Context, providerSessionID string) (*idv.StatusResult, error) {
-	ctx, end := StartClient(
+func (t *tracedIDVProvider) GetVerification(ctx context.Context, providerSessionID string) (*idv.StatusResult, error) {
+	ctx, end := observability.StartClient(
 		ctx, "idv.GetVerification",
 		attribute.String("idv.provider", t.inner.Name()),
 	)
@@ -50,42 +52,42 @@ func (t *TracedIDVProvider) GetVerification(ctx context.Context, providerSession
 	return r, err
 }
 
-// TracedExchanger wraps oauth.Exchanger with a client-kind span for
+// tracedExchanger wraps oauth.Exchanger with a client-kind span for
 // the outbound token-endpoint POST. When the inner value also
 // satisfies oauth.Authorizer (the production Google / Microsoft /
 // GitHub implementations do), the wrapper exposes the same surface
 // so the service-layer's `exchanger.(oauth.Authorizer)` assertion
 // keeps working.
-type TracedExchanger struct {
+type tracedExchanger struct {
 	provider string
 	inner    oauth.Exchanger
 }
 
-// tracedExchangerWithAuthorizer extends TracedExchanger when the
+// tracedExchangerWithAuthorizer extends tracedExchanger when the
 // inner Exchanger also implements Authorizer. The service layer
 // type-asserts on Authorizer to drive BeginOAuthLogin; we preserve
 // that by returning this richer type when applicable.
 type tracedExchangerWithAuthorizer struct {
-	TracedExchanger
+	tracedExchanger
 	authorizer oauth.Authorizer
 }
 
-// WrapOAuthExchanger returns e wrapped in client-kind spans tagged
+// wrapOAuthExchanger returns e wrapped in client-kind spans tagged
 // with the supplied provider name. When e additionally satisfies
 // oauth.Authorizer the returned value does too.
-func WrapOAuthExchanger(provider string, e oauth.Exchanger) oauth.Exchanger {
+func wrapOAuthExchanger(provider string, e oauth.Exchanger) oauth.Exchanger {
 	if e == nil {
 		return nil
 	}
-	base := TracedExchanger{provider: provider, inner: e}
+	base := tracedExchanger{provider: provider, inner: e}
 	if a, ok := e.(oauth.Authorizer); ok {
-		return &tracedExchangerWithAuthorizer{TracedExchanger: base, authorizer: a}
+		return &tracedExchangerWithAuthorizer{tracedExchanger: base, authorizer: a}
 	}
 	return &base
 }
 
-func (t *TracedExchanger) Exchange(ctx context.Context, params oauth.ExchangeParams) (*oauth.Identity, error) {
-	ctx, end := StartClient(
+func (t *tracedExchanger) Exchange(ctx context.Context, params oauth.ExchangeParams) (*oauth.Identity, error) {
+	ctx, end := observability.StartClient(
 		ctx, "oauth.Exchange",
 		attribute.String("oauth.provider", t.provider),
 	)
@@ -95,7 +97,7 @@ func (t *TracedExchanger) Exchange(ctx context.Context, params oauth.ExchangePar
 }
 
 func (t *tracedExchangerWithAuthorizer) AuthorizationURL(ctx context.Context, redirectURI, state, codeChallenge string) (string, error) {
-	ctx, end := StartClient(
+	ctx, end := observability.StartClient(
 		ctx, "oauth.AuthorizationURL",
 		attribute.String("oauth.provider", t.provider),
 	)
@@ -104,23 +106,23 @@ func (t *tracedExchangerWithAuthorizer) AuthorizationURL(ctx context.Context, re
 	return url, err
 }
 
-// TracedMailer wraps an email.Transport with client-kind spans. The
+// tracedMailer wraps an email.Transport with client-kind spans. The
 // span is tagged with subject but not the recipient — addresses are
 // PII and we already redact them in the existing email logger.
-type TracedMailer struct {
+type tracedMailer struct {
 	inner email.Transport
 }
 
-// WrapMailer returns t wrapped in client-kind spans for Send.
-func WrapMailer(t email.Transport) email.Transport {
+// wrapMailer returns t wrapped in client-kind spans for Send.
+func wrapMailer(t email.Transport) email.Transport {
 	if t == nil {
 		return nil
 	}
-	return &TracedMailer{inner: t}
+	return &tracedMailer{inner: t}
 }
 
-func (m *TracedMailer) Send(ctx context.Context, msg email.Message) error {
-	ctx, end := StartClient(
+func (m *tracedMailer) Send(ctx context.Context, msg email.Message) error {
+	ctx, end := observability.StartClient(
 		ctx, "email.Send",
 		attribute.String("email.subject", msg.Subject),
 	)

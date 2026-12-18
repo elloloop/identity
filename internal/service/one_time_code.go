@@ -5,6 +5,8 @@ import (
 	"crypto/subtle"
 	"errors"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -44,7 +46,7 @@ func (s *AuthService) settleGuess(ctx context.Context, c oneTimeCode, guess stri
 	}
 	if c.maxAttempts > 0 && c.attempts >= c.maxAttempts {
 		if err := c.consume(ctx); err != nil && !errors.Is(err, c.invalid) {
-			s.logger.Warn(c.kind+"_lock_failed", append(logFields, zap.Error(err))...)
+			observability.LoggerFor(ctx, s.logger).Warn(c.kind+"_lock_failed", append(logFields, zap.Error(err))...)
 		}
 	}
 	return false, c.invalid

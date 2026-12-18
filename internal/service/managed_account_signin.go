@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 )
 
@@ -54,7 +56,7 @@ func (j managedStanding) refuse(ctx context.Context, projectID string, user *Use
 		logger = zap.NewNop()
 	}
 	refuse := func(reason string, err error) error {
-		logger.Info("managed_account_refused",
+		observability.LoggerFor(ctx, logger).Info("managed_account_refused",
 			zap.String("project_id", projectID), zap.String("tenant_id", user.ManagedByTenantID),
 			zap.String("user_id", user.ID), zap.String("surface", surface), zap.String("reason", reason))
 		return err
@@ -69,7 +71,7 @@ func (j managedStanding) refuse(ctx context.Context, projectID string, user *Use
 	}
 	m, err := j.memberships.GetMembership(ctx, projectID, user.ManagedByTenantID, user.ID)
 	if err != nil {
-		logger.Warn("managed_account_membership_read_failed", zap.String("user_id", user.ID), zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("managed_account_membership_read_failed", zap.String("user_id", user.ID), zap.Error(err))
 		return refuse("read_failed", errManagedStandingUnread)
 	}
 	if m == nil || m.Status != MembershipStatusActive {
@@ -77,7 +79,7 @@ func (j managedStanding) refuse(ctx context.Context, projectID string, user *Use
 	}
 	status, err := j.tenants.GetTenantStatus(ctx, projectID, user.ManagedByTenantID)
 	if err != nil {
-		logger.Warn("managed_account_tenant_read_failed", zap.String("user_id", user.ID), zap.Error(err))
+		observability.LoggerFor(ctx, logger).Warn("managed_account_tenant_read_failed", zap.String("user_id", user.ID), zap.Error(err))
 		return refuse("read_failed", errManagedStandingUnread)
 	}
 	if status != TenantStatusClaimed && status != TenantStatusLatent {

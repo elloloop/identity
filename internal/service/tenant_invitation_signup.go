@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
+
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
@@ -184,8 +186,8 @@ func (s *AuthService) SignUpWithTenantInvitation(ctx context.Context, rawToken, 
 	}
 	user.ID = id
 	user.PasswordHash = ""
-	s.logger.Info("tenant_invitation_signup_created",
-		append(invitationDecisionLogFields(ctx, s.projectID(ctx), inv), zap.String("user_id", id))...)
+	observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_signup_created",
+		append(invitationDecisionLogFields(s.projectID(ctx), inv), zap.String("user_id", id))...)
 	s.recordInvitedSignup(ctx, user, admitted, ipAddr, userAgent)
 	EmitUserEvent(ctx, s.publisher, s.logger, s.projectID(ctx), s.tenantID(ctx), events.EventUserCreated, user)
 
@@ -232,8 +234,8 @@ func (s *AuthService) invitationSignupAvailable(ctx context.Context, scope *Proj
 // invitation: reason, with fields, about inv, or about none when the token
 // was not looked up or named no invitation.
 func (s *AuthService) logInvitationSignupRefused(ctx context.Context, inv *TenantInvitation, reason string, fields ...zap.Field) {
-	line := append(invitationDecisionLogFields(ctx, s.projectID(ctx), inv), zap.String("reason", reason))
-	s.logger.Info("tenant_invitation_signup_refused", append(line, fields...)...)
+	line := append(invitationDecisionLogFields(s.projectID(ctx), inv), zap.String("reason", reason))
+	observability.LoggerFor(ctx, s.logger).Info("tenant_invitation_signup_refused", append(line, fields...)...)
 }
 
 // invitationClosedError is the refusal of an invitation in status, or nil for
