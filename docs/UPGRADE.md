@@ -83,7 +83,7 @@ request.
 - Every signal's resource carries `service.version`: the release the image
   was built as, or, for a host embedding `identityserver`, identity's module
   version. An image built with this repository's Dockerfile stamps it from
-  the `VERSION` build argument; the `COMMIT` argument is gone.
+  the `VERSION` build argument; the Dockerfile no longer reads `COMMIT`.
 - Each pass of the sweeper and of webhook delivery is a trace of its own, and
   its lines carry `job`. A failed asynchronous audit write is logged with the
   ids of the request that recorded it.
