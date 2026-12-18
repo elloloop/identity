@@ -16,17 +16,19 @@ import (
 
 const samplingTick = time.Second
 
-// newLogger builds the production JSON logger on stdout. When standard OTEL_*
+// newLogger builds the production JSON logger on stdout, writing entries at
+// level and above. When standard OTEL_*
 // environment variables configure log export, entries kept after sampling are
 // mirrored over OTLP while export errors go only to the stdout local logger
 // (at most once per minute) so failures never loop back into the exporter.
-func newLogger(ctx context.Context) (logger *zap.Logger, local *zap.Logger, closeFn func(), err error) {
+func newLogger(ctx context.Context, level zapcore.Level) (logger *zap.Logger, local *zap.Logger, closeFn func(), err error) {
 	otelCfg, err := observability.LoadConfig()
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
 	zcfg := zap.NewProductionConfig()
+	zcfg.Level = zap.NewAtomicLevelAt(level)
 	zcfg.OutputPaths = []string{"stdout"}
 	sampling := zcfg.Sampling
 	zcfg.Sampling = nil

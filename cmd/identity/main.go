@@ -34,7 +34,12 @@ import (
 
 func main() {
 	opts := identityserver.OptionsFromEnv()
-	logger, localLogger, closeLogger, err := newLogger(context.Background())
+	level, err := opts.Config.ParsedLogLevel()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "identity: %v\n", err)
+		os.Exit(1)
+	}
+	logger, localLogger, closeLogger, err := newLogger(context.Background(), level)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "identity: build the logger: %v\n", err)
 		os.Exit(1)

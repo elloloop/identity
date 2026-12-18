@@ -638,6 +638,7 @@ type categoryRule struct {
 var categoryRules = []categoryRule{
 	{"GATEWAY_CONNECT_PORT", "Server & ports"},
 	{"GATEWAY_METRICS_PORT", "Server & ports"},
+	{"GATEWAY_LOG_LEVEL", "Server & ports"},
 	{"GATEWAY_NATIVE_OAUTH_", "OAuth"},
 	{"GATEWAY_OAUTH_", "OAuth"},
 	{"GATEWAY_MICROSOFT_TENANT_ID", "OAuth"},

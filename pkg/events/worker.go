@@ -151,6 +151,9 @@ func NewWorker(cfg WorkerConfig) *Worker {
 
 // Run drains the outbox on a ticker until ctx is cancelled. It returns
 // ctx.Err() on shutdown.
+// deliveryJob names the webhook worker's passes on their traces and lines.
+const deliveryJob = "webhook_delivery"
+
 func (w *Worker) Run(ctx context.Context) error {
 	t := time.NewTicker(w.interval)
 	defer t.Stop()
@@ -159,9 +162,12 @@ func (w *Worker) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-t.C:
-			if err := w.ProcessOnce(ctx); err != nil {
-				observability.LoggerFor(ctx, w.logger).Warn("events_worker_tick_error", zap.Error(err))
+			pass, end := observability.StartJob(ctx, deliveryJob)
+			err := w.ProcessOnce(pass)
+			if err != nil {
+				observability.LoggerFor(pass, w.logger).Warn("events_worker_tick_error", zap.Error(err))
 			}
+			end(err)
 		}
 	}
 }

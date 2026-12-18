@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.uber.org/zap"
@@ -132,5 +133,30 @@ func TestLoggerFor_JSONLineCarriesNoContext(t *testing.T) {
 	}
 	if !strings.Contains(line, `"request_id":"req-1"`) {
 		t.Errorf("line %s lacks the request id", line)
+	}
+}
+
+// A background job's pass is a trace of its own, even when started from a
+// request's context, and every line it logs names the job.
+func TestStartJob_OwnTraceAndJobField(t *testing.T) {
+	tp := sdktrace.NewTracerProvider()
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+	parent, span := tp.Tracer("test").Start(context.Background(), "request")
+	defer span.End()
+
+	pass, end := StartJob(parent, "sweeper")
+	defer end(nil)
+	core, logs := observer.New(zapcore.InfoLevel)
+	LoggerFor(pass, zap.New(core)).Info("swept")
+
+	got := logs.All()[0].ContextMap()
+	if got[JobLogField] != "sweeper" {
+		t.Errorf("job = %v, want sweeper", got[JobLogField])
+	}
+	if got[TraceIDLogField] == span.SpanContext().TraceID().String() || got[TraceIDLogField] == nil {
+		t.Errorf("pass trace = %v, want a new trace, not the request's %s", got[TraceIDLogField], span.SpanContext().TraceID())
 	}
 }

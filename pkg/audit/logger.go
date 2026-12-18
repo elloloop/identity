@@ -1230,7 +1230,7 @@ func (l *Logger) flush() {
 func (l *Logger) writeOne(op asyncOp) {
 	defer func() {
 		if r := recover(); r != nil {
-			l.logger.Error(
+			observability.LoggerFor(op.ctx, l.logger).Error(
 				"audit_log_async_panic",
 				zap.String("event_type", string(op.event)),
 				zap.Any("panic", r),
@@ -1239,7 +1239,7 @@ func (l *Logger) writeOne(op asyncOp) {
 	}()
 	_, err := op.writer.ExecuteAtomic(op.ctx, op.projectID, auditWriteActor, op.ops)
 	if err != nil {
-		l.logger.Error(
+		observability.LoggerFor(op.ctx, l.logger).Error(
 			"audit_log_async_failed",
 			zap.String("event_type", string(op.event)),
 			zap.Error(err),

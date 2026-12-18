@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"go.uber.org/zap/zapcore"
+
 	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/templatemsg"
 )
@@ -390,6 +392,9 @@ type Config struct {
 	ConnectPort int
 	// MetricsPort is the port serving the Prometheus /metrics endpoint.
 	MetricsPort int
+	// LogLevel is the least severe level the identity command logs, on its
+	// output and its OTLP log export alike: debug, info, warn or error.
+	LogLevel string
 
 	// RepoDriver selects the persistence driver — which Repository / DB
 	// implementation the binary wires up: "postgres" (default, the primary
@@ -2143,6 +2148,7 @@ func loadFromEnv() *Config {
 	return &Config{
 		ConnectPort: envInt("GATEWAY_CONNECT_PORT", 80),
 		MetricsPort: envInt("GATEWAY_METRICS_PORT", 9090),
+		LogLevel:    envStr("GATEWAY_LOG_LEVEL", "info"),
 
 		RepoDriver: envStr("GATEWAY_REPO_DRIVER", "postgres"),
 
@@ -3132,6 +3138,9 @@ func detectRemovedEnvVars() error {
 }
 
 func (c *Config) Validate() error {
+	if _, err := c.ParsedLogLevel(); err != nil {
+		return err
+	}
 	if err := c.ValidateNonHumanIdentityDelegation(); err != nil {
 		return err
 	}
@@ -4315,4 +4324,15 @@ func (c *Config) validateNonHumanIdentities() error {
 		return fmt.Errorf("config: %s requires GATEWAY_JWT_ISSUER: a non-human identity's assertion names it as its audience", envNonHumanIdentitiesEnabled)
 	}
 	return nil
+}
+
+// ParsedLogLevel is LogLevel as a zap level, or an error naming
+// GATEWAY_LOG_LEVEL when it is not one of debug, info, warn or error.
+func (c *Config) ParsedLogLevel() (zapcore.Level, error) {
+	switch level, err := zapcore.ParseLevel(c.LogLevel); {
+	case err == nil && level >= zapcore.DebugLevel && level <= zapcore.ErrorLevel:
+		return level, nil
+	default:
+		return zapcore.InfoLevel, fmt.Errorf("%s: %q is not one of debug, info, warn or error", EnvLogLevel, c.LogLevel)
+	}
 }

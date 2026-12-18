@@ -999,6 +999,15 @@
     "anchor": "password-and-lockout"
   },
   {
+    "name": "GATEWAY_LOG_LEVEL",
+    "type": "string",
+    "default": "info",
+    "required": false,
+    "description": "is the least severe level the identity command logs, on its output and its OTLP log export alike: debug, info, warn or error.",
+    "category": "Server \u0026 ports",
+    "anchor": "server-and-ports"
+  },
+  {
     "name": "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS",
     "type": "integer",
     "default": "60",

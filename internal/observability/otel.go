@@ -8,7 +8,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	prometheusbridge "go.opentelemetry.io/contrib/bridges/prometheus"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
@@ -43,10 +46,12 @@ type Telemetry struct {
 }
 
 // Setup reads standard OTEL_* variables and configures OTLP trace and metric
-// export when enabled. Invalid OTEL_* settings fail startup naming the setting.
+// export when enabled. Metric export pushes every series metrics gathers (the
+// Prometheus default gatherer when nil), so the push and /metrics carry the
+// same series. Invalid OTEL_* settings fail startup naming the setting.
 // Collector runtime failures never fail startup or block calls and are reported
 // at most once per minute to localLogger (a stdout-only logger).
-func Setup(ctx context.Context, localLogger *zap.Logger) (*Telemetry, error) {
+func Setup(ctx context.Context, localLogger *zap.Logger, metrics prometheus.Gatherer) (*Telemetry, error) {
 	if localLogger == nil {
 		localLogger = zap.NewNop()
 	}
@@ -89,7 +94,7 @@ func Setup(ctx context.Context, localLogger *zap.Logger) (*Telemetry, error) {
 	otel.SetTracerProvider(t.sdkTracer)
 
 	if cfg.MetricsEnabled() {
-		mp, err := buildMeterProvider(ctx, cfg, res)
+		mp, err := buildMeterProvider(ctx, cfg, res, metrics)
 		if err != nil {
 			localLogger.Warn("otel_metric_export_disabled", zap.Error(err))
 		} else {
@@ -127,14 +132,19 @@ func (t *Telemetry) Shutdown(ctx context.Context) error {
 }
 
 // BuildResource constructs an OpenTelemetry Resource defaulting service.name to
-// serviceName, then applying OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES.
+// serviceName and service.version to the running release, then applying
+// OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES.
 func BuildResource(ctx context.Context, serviceName string) (*resource.Resource, error) {
 	if serviceName == "" {
 		serviceName = ServiceName
 	}
+	attrs := []attribute.KeyValue{semconv.ServiceName(serviceName)}
+	if v := serviceVersion(); v != "" {
+		attrs = append(attrs, semconv.ServiceVersion(v))
+	}
 	res, err := resource.New(
 		ctx,
-		resource.WithAttributes(semconv.ServiceName(serviceName)),
+		resource.WithAttributes(attrs...),
 		resource.WithTelemetrySDK(),
 		resource.WithFromEnv(),
 	)
@@ -164,7 +174,7 @@ func buildTracerProvider(ctx context.Context, cfg Config, res *resource.Resource
 	), nil
 }
 
-func buildMeterProvider(ctx context.Context, cfg Config, res *resource.Resource) (*sdkmetric.MeterProvider, error) {
+func buildMeterProvider(ctx context.Context, cfg Config, res *resource.Resource, metrics prometheus.Gatherer) (*sdkmetric.MeterProvider, error) {
 	var exp sdkmetric.Exporter
 	var err error
 	switch cfg.MetricsProtocol {
@@ -178,8 +188,17 @@ func buildMeterProvider(ctx context.Context, cfg Config, res *resource.Resource)
 	}
 	return sdkmetric.NewMeterProvider(
 		sdkmetric.WithResource(res),
-		sdkmetric.WithReader(sdkmetric.NewPeriodicReader(exp)),
+		sdkmetric.WithReader(sdkmetric.NewPeriodicReader(exp, sdkmetric.WithProducer(prometheusMetrics(metrics)))),
 	), nil
+}
+
+// prometheusMetrics is the producer that hands the metric export the series
+// gatherer holds.
+func prometheusMetrics(gatherer prometheus.Gatherer) sdkmetric.Producer {
+	if gatherer == nil {
+		gatherer = prometheus.DefaultGatherer
+	}
+	return prometheusbridge.NewMetricProducer(prometheusbridge.WithGatherer(gatherer))
 }
 
 // InstallErrorHandler configures the global OpenTelemetry ErrorHandler to log

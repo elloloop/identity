@@ -80,6 +80,9 @@ type accountPurger interface {
 
 // accountDeletionLabel is the metrics node_type label for the
 // account-deletion purge step of a sweep cycle.
+// sweeperJob names the sweeper's passes on their traces and lines.
+const sweeperJob = "sweeper"
+
 const accountDeletionLabel = "pending_deletion_users"
 
 // auditRetentionLabel is the metrics node_type label for the audit-log
@@ -193,7 +196,9 @@ func (s *sweeper) start() func() {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				s.runOnce(ctx)
+				pass, end := observability.StartJob(ctx, sweeperJob)
+				s.runOnce(pass)
+				end(nil)
 			}
 		}
 	}()
