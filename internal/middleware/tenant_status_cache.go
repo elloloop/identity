@@ -6,6 +6,10 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // tenantStatusMetricName is the histogram deployers wire into their
@@ -97,10 +101,20 @@ func (c *TenantStatusCache) GetTenantStatus(ctx context.Context, projectID, tena
 		return status, err
 	}
 	key := tenantStatusKey{project: projectID, tenant: tenantID}
+	ctx, span := observability.Tracer().Start(ctx, "cache.lookup",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(attribute.String("cache.name", "tenant_status")),
+	)
+	var hit bool
+	defer func() {
+		span.SetAttributes(attribute.Bool("cache.hit", hit))
+		span.End()
+	}()
 	c.mu.RLock()
 	entry, ok := c.entries[key]
 	c.mu.RUnlock()
 	if ok && start.Before(entry.deadline) {
+		hit = true
 		c.observe(start, "hit")
 		return entry.status, nil
 	}

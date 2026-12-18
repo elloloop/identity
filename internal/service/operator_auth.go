@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -133,9 +134,14 @@ func (s *ControlPlaneAdminService) authorize(ctx context.Context, caller Operato
 		if s.secret == "" || subtle.ConstantTimeCompare([]byte(caller.AdminSecret), []byte(s.secret)) != 1 {
 			return operatorPrincipal{}, ErrPermissionDenied
 		}
+		observability.SetVerifiedCaller(ctx, "admin", "service:admin")
 		return operatorPrincipal{kind: OperatorKindAdminSecret}, nil
 	case caller.Staff.UserID != "" && s.staffEnabled():
-		return s.authorizeStaff(ctx, caller.Staff, access)
+		principal, err := s.authorizeStaff(ctx, caller.Staff, access)
+		if err == nil {
+			observability.SetVerifiedCaller(ctx, OperatorKindPlatformAdmin, "user:"+caller.Staff.UserID)
+		}
+		return principal, err
 	default:
 		return operatorPrincipal{}, ErrPermissionDenied
 	}

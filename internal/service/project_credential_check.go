@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/subtle"
+	"strings"
 )
 
 // Reasons recorded on a refused machine-credential presentation.
@@ -43,4 +44,22 @@ func checkProjectCredential(ctx context.Context, store DirectoryCredentialStore,
 		return cred, credentialRefusedRevoked, nil
 	}
 	return cred, "", nil
+}
+
+// VerifyMachineCredential validates a "<public_id>.<secret>" machine credential
+// of kind without mutating audit or refusal state, used for trace-join trust
+// resolution at request entry.
+func VerifyMachineCredential(ctx context.Context, store DirectoryCredentialStore, kind, presentedKey string) (*AdminProjectCredential, bool) {
+	if store == nil || presentedKey == "" {
+		return nil, false
+	}
+	publicID, secret, ok := strings.Cut(presentedKey, rawKeySeparator)
+	if !ok || publicID == "" || secret == "" {
+		return nil, false
+	}
+	cred, reason, err := checkProjectCredential(ctx, store, kind, publicID, secret)
+	if err != nil || cred == nil || reason != "" {
+		return nil, false
+	}
+	return cred, true
 }

@@ -5,6 +5,11 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // resolutionKind distinguishes the two resolution namespaces so a
@@ -106,8 +111,18 @@ func (c *CachingProjectResolver) resolve(
 	fetch func(context.Context, string) (*ResolvedProject, error),
 	id string,
 ) (*ResolvedProject, error) {
+	ctx, span := observability.Tracer().Start(ctx, "cache.lookup",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(attribute.String("cache.name", "project_resolver")),
+	)
+	var hitVal bool
+	defer func() {
+		span.SetAttributes(attribute.Bool("cache.hit", hitVal))
+		span.End()
+	}()
 	now := c.now()
 	if hit, ok := c.load(key, now); ok {
+		hitVal = true
 		return hit.project, nil
 	}
 

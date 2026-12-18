@@ -4,6 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"go.opentelemetry.io/otel/attribute"
+	semconv "go.opentelemetry.io/otel/semconv/v1.27.0"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 // sqldb is a thin façade over *sql.DB that mirrors the small slice of the
@@ -38,10 +43,21 @@ type scanner interface {
 
 // row mirrors pgx.Row: a single deferred-error Scan.
 type row struct {
-	r *sql.Row
+	r   *sql.Row
+	end func(error)
 }
 
-func (r row) Scan(dest ...any) error { return r.r.Scan(dest...) }
+func (r row) Scan(dest ...any) error {
+	err := r.r.Scan(dest...)
+	if r.end != nil {
+		if noRows(err) {
+			r.end(nil)
+		} else {
+			r.end(err)
+		}
+	}
+	return err
+}
 
 // rows mirrors the subset of pgx.Rows the stores use (Next / Scan / Close /
 // Err).
@@ -108,11 +124,20 @@ func (t *tx) Commit(ctx context.Context) error   { return t.t.Commit() }
 func (t *tx) Rollback(ctx context.Context) error { return t.t.Rollback() }
 
 func queryRowOn(ctx context.Context, q querier, query string, args ...any) row {
-	return row{r: q.QueryRowContext(ctx, query, args...)}
+	ctx, end := observability.StartClient(ctx, "db.sqlite.QueryRow",
+		semconv.DBSystemSqlite,
+		attribute.String("db.operation.name", "QueryRow"),
+	)
+	return row{r: q.QueryRowContext(ctx, query, args...), end: end}
 }
 
 func queryOn(ctx context.Context, q querier, query string, args ...any) (rows, error) {
+	ctx, end := observability.StartClient(ctx, "db.sqlite.Query",
+		semconv.DBSystemSqlite,
+		attribute.String("db.operation.name", "Query"),
+	)
 	r, err := q.QueryContext(ctx, query, args...)
+	end(err)
 	if err != nil {
 		return rows{}, err
 	}
@@ -120,11 +145,17 @@ func queryOn(ctx context.Context, q querier, query string, args ...any) (rows, e
 }
 
 func execOn(ctx context.Context, q querier, query string, args ...any) (commandTag, error) {
+	ctx, end := observability.StartClient(ctx, "db.sqlite.Exec",
+		semconv.DBSystemSqlite,
+		attribute.String("db.operation.name", "Exec"),
+	)
 	res, err := q.ExecContext(ctx, query, args...)
 	if err != nil {
+		end(err)
 		return commandTag{}, err
 	}
 	n, err := res.RowsAffected()
+	end(err)
 	if err != nil {
 		return commandTag{}, err
 	}

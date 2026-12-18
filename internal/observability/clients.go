@@ -3,12 +3,17 @@ package observability
 import (
 	"context"
 	"errors"
+	"net/http"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/elloloop/identity/pkg/email"
+	"github.com/elloloop/identity/pkg/events"
 	"github.com/elloloop/identity/pkg/idv"
 	"github.com/elloloop/identity/pkg/oauth"
+	"github.com/elloloop/identity/pkg/sms"
+	"github.com/elloloop/identity/pkg/templatemsg"
 )
 
 // TracedIDVProvider wraps an idv.Provider with client-kind spans so
@@ -141,4 +146,112 @@ func addressFreeSendError(err error) error {
 	default:
 		return email.ErrTransport
 	}
+}
+
+// WrapSMSSender wraps an sms.Sender with client-kind spans carrying only the
+// provider name (never phone numbers or OTP codes).
+func WrapSMSSender(provider string, s sms.Sender) sms.Sender {
+	if s == nil {
+		return nil
+	}
+	return &tracedSMSSender{provider: provider, inner: s}
+}
+
+type tracedSMSSender struct {
+	provider string
+	inner    sms.Sender
+}
+
+func (t *tracedSMSSender) Send(ctx context.Context, m sms.Message) error {
+	ctx, end := StartClient(ctx, "sms.Send", attribute.String("sms.provider", t.provider))
+	err := t.inner.Send(ctx, m)
+	end(phoneFreeSMSError(err))
+	return err
+}
+
+func phoneFreeSMSError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, sms.ErrInvalidMessage):
+		return sms.ErrInvalidMessage
+	case errors.Is(err, sms.ErrProviderUnavailable):
+		return sms.ErrProviderUnavailable
+	default:
+		return sms.ErrTransport
+	}
+}
+
+// WrapTemplateMessageSender wraps a templatemsg.Sender with client-kind spans
+// carrying only the provider name (never recipient numbers or verification codes).
+func WrapTemplateMessageSender(provider string, s templatemsg.Sender) templatemsg.Sender {
+	if s == nil {
+		return nil
+	}
+	return &tracedTemplateSender{provider: provider, inner: s}
+}
+
+type tracedTemplateSender struct {
+	provider string
+	inner    templatemsg.Sender
+}
+
+func (t *tracedTemplateSender) Send(ctx context.Context, m templatemsg.Message) error {
+	ctx, end := StartClient(ctx, "templatemsg.Send", attribute.String("templatemsg.provider", t.provider))
+	err := t.inner.Send(ctx, m)
+	end(addressFreeTemplateError(err))
+	return err
+}
+
+func addressFreeTemplateError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, templatemsg.ErrInvalidMessage):
+		return templatemsg.ErrInvalidMessage
+	default:
+		return templatemsg.ErrTransport
+	}
+}
+
+// WrapEventSender wraps an events.Sender with client-kind webhook delivery spans
+// tagged only with non-PII event/delivery identifiers.
+func WrapEventSender(s events.Sender) events.Sender {
+	if s == nil {
+		return nil
+	}
+	return &tracedEventSender{inner: s}
+}
+
+type tracedEventSender struct {
+	inner events.Sender
+}
+
+func (t *tracedEventSender) Deliver(ctx context.Context, d *events.Delivery, sub events.Subscription) error {
+	var attrs []attribute.KeyValue
+	if d != nil && d.EventID != "" {
+		attrs = append(attrs, attribute.String("event.id", d.EventID))
+	}
+	ctx, end := StartClient(ctx, "webhooks.Deliver", attrs...)
+	err := t.inner.Deliver(ctx, d, sub)
+	end(err)
+	return err
+}
+
+// WrapHTTPClient instruments client's Transport with otelhttp so outbound HTTP
+// requests record OpenTelemetry client spans without changing timeouts or dialers.
+func WrapHTTPClient(client *http.Client) *http.Client {
+	if client == nil {
+		return nil
+	}
+	base := client.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	if _, already := base.(*otelhttp.Transport); already {
+		return client
+	}
+	cloned := *client
+	cloned.Transport = otelhttp.NewTransport(base)
+	return &cloned
 }

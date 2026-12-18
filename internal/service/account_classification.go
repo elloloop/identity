@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/pkg/agegate"
 	"github.com/elloloop/identity/pkg/audit"
 )
@@ -82,6 +83,7 @@ func (s *AccountClassificationService) ClassifyAccounts(ctx context.Context, pre
 			audit.WithActor(credentialActor(cred)), audit.WithSuccess(false), audit.WithDetails(map[string]any{"reason": reason}))
 		return nil, errInvalidAccountClassifierKey
 	}
+	observability.SetVerifiedCaller(ctx, CredentialKindAccountClassifier, credentialActor(cred), "project:"+cred.ProjectID)
 	ctx, err = s.auth.activeProjectPolicyContext(ctx)
 	if err != nil {
 		return nil, err

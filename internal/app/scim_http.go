@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/middleware"
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/emailaddr"
@@ -148,7 +149,12 @@ func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := service.WithProjectScope(r.Context(), &service.ProjectScope{ProjectID: projectID})
 	reason, err := h.bearerRefusal(ctx, projectID, r.Header.Get("Authorization"))
 	if err != nil {
-		h.logger.Error("scim_token_unavailable", zap.String("project_id", projectID), zap.Error(err))
+		observability.MarkFaultLogged(ctx, "unavailable", err)
+		h.logger.Error("scim_token_unavailable",
+			zap.String("project_id", projectID),
+			zap.String("cause", observability.SanitizeLogValue(err.Error())),
+			zap.Error(err),
+			zap.Any("context", ctx))
 		http.Error(w, "project token unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -156,9 +162,15 @@ func (h *scimHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.refuse(ctx, w, r, projectID, base, reason)
 		return
 	}
+	observability.SetVerifiedCaller(ctx, "scim", "project:"+projectID)
 	accounts, active, err := h.projectAccounts(ctx, projectID)
 	if err != nil {
-		h.logger.Error("scim_project_policy_unavailable", zap.String("project_id", projectID), zap.Error(err))
+		observability.MarkFaultLogged(ctx, "unavailable", err)
+		h.logger.Error("scim_project_policy_unavailable",
+			zap.String("project_id", projectID),
+			zap.String("cause", observability.SanitizeLogValue(err.Error())),
+			zap.Error(err),
+			zap.Any("context", ctx))
 		http.Error(w, "project policy unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -299,11 +311,14 @@ func (h *scimHandler) bearerRefusal(ctx context.Context, projectID, authorizatio
 // request's own path, which is the caller's to write.
 func (h *scimHandler) refuse(ctx context.Context, w http.ResponseWriter, r *http.Request, projectID, base, reason string) {
 	clientIP := r.Header.Get(middleware.ClientIPHeader)
+	observability.MarkRefusalLogged(ctx, reason)
 	h.logger.Warn("scim_auth_failed",
 		zap.String("project_id", projectID),
 		zap.String("reason", reason),
+		zap.String("reason_code", reason),
 		zap.String("base_path", base),
-		zap.String("client_ip", clientIP))
+		zap.String("client_ip", clientIP),
+		zap.Any("context", ctx))
 	if h.audit != nil && reason != scimRefusedNoProjectToken {
 		if suppressed, record := h.auditRefusal(projectID); record {
 			h.audit.Log(ctx, audit.EventSCIMAuthFailed,

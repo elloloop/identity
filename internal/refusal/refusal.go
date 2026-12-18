@@ -114,11 +114,16 @@ func Path(path string) zap.Field { return zap.String(fieldPath, bounded(path, pa
 // its own account: callers pass identifiers, never a token, code, password or
 // the text of a request. A nil logger records nothing.
 func Log(ctx context.Context, logger *zap.Logger, msg string, reason Reason, fields ...zap.Field) {
+	observability.MarkRefusalLogged(ctx, string(reason))
 	if logger == nil || !admit(msg, reason) {
 		return
 	}
-	line := make([]zap.Field, 0, len(fields)+2)
+	inRequest := observability.OutcomeFromContext(ctx) != nil
+	line := make([]zap.Field, 0, len(fields)+5)
 	line = append(line, zap.String(fieldReason, string(reason)))
+	if inRequest {
+		line = append(line, zap.String("reason_code", string(reason)))
+	}
 	for _, f := range fields {
 		if f.Type == zapcore.StringType && f.String == "" {
 			continue
@@ -127,6 +132,9 @@ func Log(ctx context.Context, logger *zap.Logger, msg string, reason Reason, fie
 	}
 	if traceID := observability.TraceIDFromContext(ctx); traceID != "" {
 		line = append(line, zap.String(observability.TraceIDLogField, traceID))
+	}
+	if inRequest || observability.TraceIDFromContext(ctx) != "" {
+		line = append(line, zap.Any("context", ctx))
 	}
 	logger.Warn(msg, line...)
 }

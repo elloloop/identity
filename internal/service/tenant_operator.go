@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -72,5 +73,6 @@ func (s *ControlPlaneAdminService) authorizeTenantOperator(ctx context.Context, 
 	if projectID == "" {
 		return operatorPrincipal{}, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
+	observability.SetVerifiedCaller(ctx, CredentialKindTenantOperator, credentialActor(cred), "project:"+cred.ProjectID)
 	return operatorPrincipal{actor: credentialActor(cred), kind: OperatorKindTenantOperator}, nil
 }
