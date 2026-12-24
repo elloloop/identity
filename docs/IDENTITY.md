@@ -264,7 +264,11 @@ with `AdminSuspendTenant` and `AdminRestoreTenant` (each with a reason the
 audit trail keeps), and given an owner again with
 `AdminRecoverTenantOwnership` once none of its owners or admins who is a
 human both can sign in and holds an active membership (also with a
-reason). They authenticate via the `GATEWAY_ADMIN_API_SECRET`
+reason). Until a claimed tenant has such an owner or admin, the operator also
+sets it up: `AdminRegisterTenantDomain` and `AdminVerifyTenantDomain` prove
+its domains, and `AdminCreateTenantInvitation` creates its first managed
+accounts. `AdminListTenantDomains` reads a tenant's domains at any time. They
+authenticate via the `GATEWAY_ADMIN_API_SECRET`
 shared secret rather than a user token. With the secret empty (the default) those RPCs return
 `CodeUnimplemented`, so a deployer who never sets it cannot reach them. The
 one exception is the tenant operations below called with a `tenant_operator`
@@ -273,7 +277,9 @@ any other refused with `CodePermissionDenied`.
 
 The tenant operations among them (`AdminGetTenant`, `AdminListTenants`,
 `AdminSuspendTenant`, `AdminRestoreTenant`, `AdminRecoverTenantOwnership`,
-`AdminCreateTenant`, `AdminAddTenantAdmin` and `AdminAddTenantMember`), and
+`AdminCreateTenant`, `AdminAddTenantAdmin`, `AdminAddTenantMember`,
+`AdminRegisterTenantDomain`, `AdminVerifyTenantDomain`,
+`AdminListTenantDomains` and `AdminCreateTenantInvitation`), and
 the operator's `GetLoginPolicy`, also accept a `tenant_operator` project
 credential (`ok_…`), presented in `X-Tenant-Operator-Key` in place of the
 secret, so a service that runs one project's tenants, creating them,
@@ -289,16 +295,21 @@ project, governed ones included, without their owners' invitation; it never
 changes a membership already active, nor lets back in a human the tenant
 suspended or removed. So whoever holds a credential can put any signed-up
 human of the project into any of its tenants: mint one only for a service
-trusted with that, and revoke it if it leaks. A credential
-restores a suspended tenant a credential created even when nobody governs
+trusted with that, and revoke it if it leaks. The three calls that set a
+tenant up are refused, whoever makes them, once an owner or admin who is a
+human can sign in and holds an active membership. A set-up link one of them
+sent before then keeps working until it expires, an owner or admin revokes it
+or a newer one replaces it, and revoking the credential does not stop it. A
+credential restores a suspended tenant a credential created even when nobody governs
 it; every other restore still needs a creator, owner or admin. It is read
 uncached on every call, as a directory reader's is, so a revocation or a
 suspended project refuses it from the next call. It works with the secret
 empty too, though minting and revoking one take the secret. What it changes
 is audited with the credential as the actor (`credential:<id>`), a
-creation as `tenant_created`, a grant as `tenant_admin_added` and an
-addition as `tenant_member_added`, and its
-refusals as `tenant_operator_refused` under its project. The calls that
+creation as `tenant_created`, a grant as `tenant_admin_added`, an
+addition as `tenant_member_added`, a domain as `tenant_domain_registered` and
+`tenant_domain_verified` and a managed account as `managed_account_created`,
+and its refusals as `tenant_operator_refused` under its project. The calls that
 present it share one per-IP budget (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`)
 on both transports.
 

@@ -206,6 +206,10 @@ const (
 	IdentityService_AdminSuspendTenant_FullMethodName                        = "/identity.v1.IdentityService/AdminSuspendTenant"
 	IdentityService_AdminRestoreTenant_FullMethodName                        = "/identity.v1.IdentityService/AdminRestoreTenant"
 	IdentityService_AdminRecoverTenantOwnership_FullMethodName               = "/identity.v1.IdentityService/AdminRecoverTenantOwnership"
+	IdentityService_AdminRegisterTenantDomain_FullMethodName                 = "/identity.v1.IdentityService/AdminRegisterTenantDomain"
+	IdentityService_AdminVerifyTenantDomain_FullMethodName                   = "/identity.v1.IdentityService/AdminVerifyTenantDomain"
+	IdentityService_AdminListTenantDomains_FullMethodName                    = "/identity.v1.IdentityService/AdminListTenantDomains"
+	IdentityService_AdminCreateTenantInvitation_FullMethodName               = "/identity.v1.IdentityService/AdminCreateTenantInvitation"
 	IdentityService_CreateFirstPlatformAdmin_FullMethodName                  = "/identity.v1.IdentityService/CreateFirstPlatformAdmin"
 	IdentityService_AdminGrantPlatformAdmin_FullMethodName                   = "/identity.v1.IdentityService/AdminGrantPlatformAdmin"
 	IdentityService_AdminRevokePlatformAdmin_FullMethodName                  = "/identity.v1.IdentityService/AdminRevokePlatformAdmin"
@@ -1071,7 +1075,9 @@ type IdentityServiceClient interface {
 	// Operator-only, and one of the tenant operations (with
 	// AdminListTenants, AdminSuspendTenant, AdminRestoreTenant,
 	// AdminRecoverTenantOwnership, AdminCreateTenant, AdminAddTenantAdmin,
-	// AdminAddTenantMember and GetLoginPolicy) that also accept a
+	// AdminAddTenantMember, AdminRegisterTenantDomain,
+	// AdminVerifyTenantDomain, AdminListTenantDomains,
+	// AdminCreateTenantInvitation and GetLoginPolicy) that also accept a
 	// tenant_operator project credential, "<public id>.<secret>", in the
 	// X-Tenant-Operator-Key header in place of the admin secret. The
 	// credential authorizes these alone, and only on its own project:
@@ -1175,6 +1181,60 @@ type IdentityServiceClient interface {
 	// INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500
 	// characters or holds a control or invisible formatting character.
 	AdminRecoverTenantOwnership(ctx context.Context, in *AdminRecoverTenantOwnershipRequest, opts ...grpc.CallOption) (*AdminRecoverTenantOwnershipResponse, error)
+	// Setting a tenant up before anybody governs it. AdminRegisterTenantDomain,
+	// AdminVerifyTenantDomain and AdminCreateTenantInvitation do for a claimed
+	// tenant what its owner does with CreateDomain, VerifyDomain and
+	// CreateTenantInvitation, while it has no owner or admin who is a human,
+	// can sign in and holds an active membership. Once it has one they are
+	// FAILED_PRECONDITION, whoever calls: the tenant's own people decide from
+	// then on. The rule is checked again where each writes, so a first owner
+	// who arrives during the call wins. Operator-only, authorized like
+	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// project_id. NOT_FOUND when the project holds no such tenant. A refusal
+	// that has one carries its reason in TenantSetupRefusedDetails.
+	//
+	// AdminRegisterTenantDomain registers a domain on the tenant, to be proved
+	// by a DNS TXT record, and returns it with the record to publish. A domain
+	// the tenant already registered is returned as it stands. ALREADY_EXISTS
+	// when another tenant of the project has verified it; which one is not
+	// said. Counts against the tenant's limit on registrations and
+	// verifications (RESOURCE_EXHAUSTED), and is recorded as
+	// tenant_domain_registered, when it registers one.
+	AdminRegisterTenantDomain(ctx context.Context, in *AdminRegisterTenantDomainRequest, opts ...grpc.CallOption) (*AdminRegisterTenantDomainResponse, error)
+	// AdminVerifyTenantDomain looks the domain's DNS TXT record up and marks
+	// the domain verified when it is published. Unlike VerifyDomain it makes
+	// nobody a member. A domain already verified is returned as it stands,
+	// without a look-up. FAILED_PRECONDITION when the record is not found, or
+	// DNS did not answer: the domain's status is then "failed", and a later
+	// call may still verify it. ALREADY_EXISTS when another tenant of the
+	// project has verified the domain, NOT_FOUND when the tenant has no such
+	// domain, UNIMPLEMENTED for one registered with another method. Each
+	// look-up counts against the same limit as a registration, and a
+	// verification is recorded as tenant_domain_verified.
+	AdminVerifyTenantDomain(ctx context.Context, in *AdminVerifyTenantDomainRequest, opts ...grpc.CallOption) (*AdminVerifyTenantDomainResponse, error)
+	// AdminListTenantDomains returns the tenant's domains, newest first, each
+	// with its DNS TXT record. A read: it is allowed whatever the tenant's
+	// status and whoever governs it. Operator-only, authorized like
+	// AdminGetTenant.
+	AdminListTenantDomains(ctx context.Context, in *AdminListTenantDomainsRequest, opts ...grpc.CallOption) (*AdminListTenantDomainsResponse, error)
+	// AdminCreateTenantInvitation creates an account the tenant manages and
+	// emails its set-up link, as CreateTenantInvitation does for
+	// account_username, and with "owner" too, which no owner's or admin's
+	// invitation gives: a tenant nobody governs has no owner to transfer it.
+	// For an account that has not been set up yet it sends a new link, which
+	// replaces the earlier one. The same rules
+	// and refusals hold (ManagedAccountRefusedDetails), and the same limits,
+	// counted for the credential in the inviter's place. The link is never in
+	// the response, and FAILED_PRECONDITION answers a server or project that
+	// does not deliver email.
+	//
+	// The link works until it expires, an owner or admin of the tenant revokes
+	// it (RevokeTenantInvitation; only an owner while an owner's link still
+	// works), or a newer one replaces it. Unlike an owner's or admin's link it
+	// does not depend on who made it: it still works after the tenant's first
+	// owner arrives, and after the credential is revoked. Recorded as
+	// managed_account_created or managed_account_setup_resent.
+	AdminCreateTenantInvitation(ctx context.Context, in *AdminCreateTenantInvitationRequest, opts ...grpc.CallOption) (*AdminCreateTenantInvitationResponse, error)
 	// Makes the staff project's first platform admin, with the admin secret
 	// only. See CreateFirstPlatformAdminRequest.
 	CreateFirstPlatformAdmin(ctx context.Context, in *CreateFirstPlatformAdminRequest, opts ...grpc.CallOption) (*CreateFirstPlatformAdminResponse, error)
@@ -3658,6 +3718,46 @@ func (c *identityServiceClient) AdminRecoverTenantOwnership(ctx context.Context,
 	return out, nil
 }
 
+func (c *identityServiceClient) AdminRegisterTenantDomain(ctx context.Context, in *AdminRegisterTenantDomainRequest, opts ...grpc.CallOption) (*AdminRegisterTenantDomainResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminRegisterTenantDomainResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminRegisterTenantDomain_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminVerifyTenantDomain(ctx context.Context, in *AdminVerifyTenantDomainRequest, opts ...grpc.CallOption) (*AdminVerifyTenantDomainResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminVerifyTenantDomainResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminVerifyTenantDomain_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminListTenantDomains(ctx context.Context, in *AdminListTenantDomainsRequest, opts ...grpc.CallOption) (*AdminListTenantDomainsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminListTenantDomainsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminListTenantDomains_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminCreateTenantInvitation(ctx context.Context, in *AdminCreateTenantInvitationRequest, opts ...grpc.CallOption) (*AdminCreateTenantInvitationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminCreateTenantInvitationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminCreateTenantInvitation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *identityServiceClient) CreateFirstPlatformAdmin(ctx context.Context, in *CreateFirstPlatformAdminRequest, opts ...grpc.CallOption) (*CreateFirstPlatformAdminResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateFirstPlatformAdminResponse)
@@ -5439,7 +5539,9 @@ type IdentityServiceServer interface {
 	// Operator-only, and one of the tenant operations (with
 	// AdminListTenants, AdminSuspendTenant, AdminRestoreTenant,
 	// AdminRecoverTenantOwnership, AdminCreateTenant, AdminAddTenantAdmin,
-	// AdminAddTenantMember and GetLoginPolicy) that also accept a
+	// AdminAddTenantMember, AdminRegisterTenantDomain,
+	// AdminVerifyTenantDomain, AdminListTenantDomains,
+	// AdminCreateTenantInvitation and GetLoginPolicy) that also accept a
 	// tenant_operator project credential, "<public id>.<secret>", in the
 	// X-Tenant-Operator-Key header in place of the admin secret. The
 	// credential authorizes these alone, and only on its own project:
@@ -5543,6 +5645,60 @@ type IdentityServiceServer interface {
 	// INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500
 	// characters or holds a control or invisible formatting character.
 	AdminRecoverTenantOwnership(context.Context, *AdminRecoverTenantOwnershipRequest) (*AdminRecoverTenantOwnershipResponse, error)
+	// Setting a tenant up before anybody governs it. AdminRegisterTenantDomain,
+	// AdminVerifyTenantDomain and AdminCreateTenantInvitation do for a claimed
+	// tenant what its owner does with CreateDomain, VerifyDomain and
+	// CreateTenantInvitation, while it has no owner or admin who is a human,
+	// can sign in and holds an active membership. Once it has one they are
+	// FAILED_PRECONDITION, whoever calls: the tenant's own people decide from
+	// then on. The rule is checked again where each writes, so a first owner
+	// who arrives during the call wins. Operator-only, authorized like
+	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// project_id. NOT_FOUND when the project holds no such tenant. A refusal
+	// that has one carries its reason in TenantSetupRefusedDetails.
+	//
+	// AdminRegisterTenantDomain registers a domain on the tenant, to be proved
+	// by a DNS TXT record, and returns it with the record to publish. A domain
+	// the tenant already registered is returned as it stands. ALREADY_EXISTS
+	// when another tenant of the project has verified it; which one is not
+	// said. Counts against the tenant's limit on registrations and
+	// verifications (RESOURCE_EXHAUSTED), and is recorded as
+	// tenant_domain_registered, when it registers one.
+	AdminRegisterTenantDomain(context.Context, *AdminRegisterTenantDomainRequest) (*AdminRegisterTenantDomainResponse, error)
+	// AdminVerifyTenantDomain looks the domain's DNS TXT record up and marks
+	// the domain verified when it is published. Unlike VerifyDomain it makes
+	// nobody a member. A domain already verified is returned as it stands,
+	// without a look-up. FAILED_PRECONDITION when the record is not found, or
+	// DNS did not answer: the domain's status is then "failed", and a later
+	// call may still verify it. ALREADY_EXISTS when another tenant of the
+	// project has verified the domain, NOT_FOUND when the tenant has no such
+	// domain, UNIMPLEMENTED for one registered with another method. Each
+	// look-up counts against the same limit as a registration, and a
+	// verification is recorded as tenant_domain_verified.
+	AdminVerifyTenantDomain(context.Context, *AdminVerifyTenantDomainRequest) (*AdminVerifyTenantDomainResponse, error)
+	// AdminListTenantDomains returns the tenant's domains, newest first, each
+	// with its DNS TXT record. A read: it is allowed whatever the tenant's
+	// status and whoever governs it. Operator-only, authorized like
+	// AdminGetTenant.
+	AdminListTenantDomains(context.Context, *AdminListTenantDomainsRequest) (*AdminListTenantDomainsResponse, error)
+	// AdminCreateTenantInvitation creates an account the tenant manages and
+	// emails its set-up link, as CreateTenantInvitation does for
+	// account_username, and with "owner" too, which no owner's or admin's
+	// invitation gives: a tenant nobody governs has no owner to transfer it.
+	// For an account that has not been set up yet it sends a new link, which
+	// replaces the earlier one. The same rules
+	// and refusals hold (ManagedAccountRefusedDetails), and the same limits,
+	// counted for the credential in the inviter's place. The link is never in
+	// the response, and FAILED_PRECONDITION answers a server or project that
+	// does not deliver email.
+	//
+	// The link works until it expires, an owner or admin of the tenant revokes
+	// it (RevokeTenantInvitation; only an owner while an owner's link still
+	// works), or a newer one replaces it. Unlike an owner's or admin's link it
+	// does not depend on who made it: it still works after the tenant's first
+	// owner arrives, and after the credential is revoked. Recorded as
+	// managed_account_created or managed_account_setup_resent.
+	AdminCreateTenantInvitation(context.Context, *AdminCreateTenantInvitationRequest) (*AdminCreateTenantInvitationResponse, error)
 	// Makes the staff project's first platform admin, with the admin secret
 	// only. See CreateFirstPlatformAdminRequest.
 	CreateFirstPlatformAdmin(context.Context, *CreateFirstPlatformAdminRequest) (*CreateFirstPlatformAdminResponse, error)
@@ -6716,6 +6872,18 @@ func (UnimplementedIdentityServiceServer) AdminRestoreTenant(context.Context, *A
 }
 func (UnimplementedIdentityServiceServer) AdminRecoverTenantOwnership(context.Context, *AdminRecoverTenantOwnershipRequest) (*AdminRecoverTenantOwnershipResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdminRecoverTenantOwnership not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminRegisterTenantDomain(context.Context, *AdminRegisterTenantDomainRequest) (*AdminRegisterTenantDomainResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminRegisterTenantDomain not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminVerifyTenantDomain(context.Context, *AdminVerifyTenantDomainRequest) (*AdminVerifyTenantDomainResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminVerifyTenantDomain not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminListTenantDomains(context.Context, *AdminListTenantDomainsRequest) (*AdminListTenantDomainsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminListTenantDomains not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminCreateTenantInvitation(context.Context, *AdminCreateTenantInvitationRequest) (*AdminCreateTenantInvitationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminCreateTenantInvitation not implemented")
 }
 func (UnimplementedIdentityServiceServer) CreateFirstPlatformAdmin(context.Context, *CreateFirstPlatformAdminRequest) (*CreateFirstPlatformAdminResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateFirstPlatformAdmin not implemented")
@@ -10410,6 +10578,78 @@ func _IdentityService_AdminRecoverTenantOwnership_Handler(srv interface{}, ctx c
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_AdminRegisterTenantDomain_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminRegisterTenantDomainRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminRegisterTenantDomain(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminRegisterTenantDomain_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminRegisterTenantDomain(ctx, req.(*AdminRegisterTenantDomainRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminVerifyTenantDomain_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminVerifyTenantDomainRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminVerifyTenantDomain(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminVerifyTenantDomain_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminVerifyTenantDomain(ctx, req.(*AdminVerifyTenantDomainRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminListTenantDomains_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminListTenantDomainsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminListTenantDomains(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminListTenantDomains_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminListTenantDomains(ctx, req.(*AdminListTenantDomainsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminCreateTenantInvitation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminCreateTenantInvitationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminCreateTenantInvitation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminCreateTenantInvitation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminCreateTenantInvitation(ctx, req.(*AdminCreateTenantInvitationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IdentityService_CreateFirstPlatformAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateFirstPlatformAdminRequest)
 	if err := dec(in); err != nil {
@@ -13000,6 +13240,22 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AdminRecoverTenantOwnership",
 			Handler:    _IdentityService_AdminRecoverTenantOwnership_Handler,
+		},
+		{
+			MethodName: "AdminRegisterTenantDomain",
+			Handler:    _IdentityService_AdminRegisterTenantDomain_Handler,
+		},
+		{
+			MethodName: "AdminVerifyTenantDomain",
+			Handler:    _IdentityService_AdminVerifyTenantDomain_Handler,
+		},
+		{
+			MethodName: "AdminListTenantDomains",
+			Handler:    _IdentityService_AdminListTenantDomains_Handler,
+		},
+		{
+			MethodName: "AdminCreateTenantInvitation",
+			Handler:    _IdentityService_AdminCreateTenantInvitation_Handler,
 		},
 		{
 			MethodName: "CreateFirstPlatformAdmin",

@@ -256,6 +256,22 @@ var tenantOperatorCalls = map[string]func(ctx context.Context, c identitypb.Iden
 		_, err := c.AdminRecoverTenantOwnership(ctx, &identitypb.AdminRecoverTenantOwnershipRequest{TenantId: "t"}, opts...)
 		return err
 	},
+	identityconnectgen.IdentityServiceAdminRegisterTenantDomainProcedure: func(ctx context.Context, c identitypb.IdentityServiceClient, opts ...grpc.CallOption) error {
+		_, err := c.AdminRegisterTenantDomain(ctx, &identitypb.AdminRegisterTenantDomainRequest{TenantId: "t"}, opts...)
+		return err
+	},
+	identityconnectgen.IdentityServiceAdminVerifyTenantDomainProcedure: func(ctx context.Context, c identitypb.IdentityServiceClient, opts ...grpc.CallOption) error {
+		_, err := c.AdminVerifyTenantDomain(ctx, &identitypb.AdminVerifyTenantDomainRequest{TenantId: "t"}, opts...)
+		return err
+	},
+	identityconnectgen.IdentityServiceAdminListTenantDomainsProcedure: func(ctx context.Context, c identitypb.IdentityServiceClient, opts ...grpc.CallOption) error {
+		_, err := c.AdminListTenantDomains(ctx, &identitypb.AdminListTenantDomainsRequest{TenantId: "t"}, opts...)
+		return err
+	},
+	identityconnectgen.IdentityServiceAdminCreateTenantInvitationProcedure: func(ctx context.Context, c identitypb.IdentityServiceClient, opts ...grpc.CallOption) error {
+		_, err := c.AdminCreateTenantInvitation(ctx, &identitypb.AdminCreateTenantInvitationRequest{TenantId: "t"}, opts...)
+		return err
+	},
 	identityconnectgen.IdentityServiceAdminCreateTenantProcedure: func(ctx context.Context, c identitypb.IdentityServiceClient, opts ...grpc.CallOption) error {
 		_, err := c.AdminCreateTenant(ctx, &identitypb.AdminCreateTenantRequest{}, opts...)
 		return err

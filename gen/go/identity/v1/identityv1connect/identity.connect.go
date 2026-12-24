@@ -592,6 +592,18 @@ const (
 	// IdentityServiceAdminRecoverTenantOwnershipProcedure is the fully-qualified name of the
 	// IdentityService's AdminRecoverTenantOwnership RPC.
 	IdentityServiceAdminRecoverTenantOwnershipProcedure = "/identity.v1.IdentityService/AdminRecoverTenantOwnership"
+	// IdentityServiceAdminRegisterTenantDomainProcedure is the fully-qualified name of the
+	// IdentityService's AdminRegisterTenantDomain RPC.
+	IdentityServiceAdminRegisterTenantDomainProcedure = "/identity.v1.IdentityService/AdminRegisterTenantDomain"
+	// IdentityServiceAdminVerifyTenantDomainProcedure is the fully-qualified name of the
+	// IdentityService's AdminVerifyTenantDomain RPC.
+	IdentityServiceAdminVerifyTenantDomainProcedure = "/identity.v1.IdentityService/AdminVerifyTenantDomain"
+	// IdentityServiceAdminListTenantDomainsProcedure is the fully-qualified name of the
+	// IdentityService's AdminListTenantDomains RPC.
+	IdentityServiceAdminListTenantDomainsProcedure = "/identity.v1.IdentityService/AdminListTenantDomains"
+	// IdentityServiceAdminCreateTenantInvitationProcedure is the fully-qualified name of the
+	// IdentityService's AdminCreateTenantInvitation RPC.
+	IdentityServiceAdminCreateTenantInvitationProcedure = "/identity.v1.IdentityService/AdminCreateTenantInvitation"
 	// IdentityServiceCreateFirstPlatformAdminProcedure is the fully-qualified name of the
 	// IdentityService's CreateFirstPlatformAdmin RPC.
 	IdentityServiceCreateFirstPlatformAdminProcedure = "/identity.v1.IdentityService/CreateFirstPlatformAdmin"
@@ -1659,7 +1671,9 @@ type IdentityServiceClient interface {
 	// Operator-only, and one of the tenant operations (with
 	// AdminListTenants, AdminSuspendTenant, AdminRestoreTenant,
 	// AdminRecoverTenantOwnership, AdminCreateTenant, AdminAddTenantAdmin,
-	// AdminAddTenantMember and GetLoginPolicy) that also accept a
+	// AdminAddTenantMember, AdminRegisterTenantDomain,
+	// AdminVerifyTenantDomain, AdminListTenantDomains,
+	// AdminCreateTenantInvitation and GetLoginPolicy) that also accept a
 	// tenant_operator project credential, "<public id>.<secret>", in the
 	// X-Tenant-Operator-Key header in place of the admin secret. The
 	// credential authorizes these alone, and only on its own project:
@@ -1763,6 +1777,60 @@ type IdentityServiceClient interface {
 	// INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500
 	// characters or holds a control or invisible formatting character.
 	AdminRecoverTenantOwnership(context.Context, *connect.Request[v1.AdminRecoverTenantOwnershipRequest]) (*connect.Response[v1.AdminRecoverTenantOwnershipResponse], error)
+	// Setting a tenant up before anybody governs it. AdminRegisterTenantDomain,
+	// AdminVerifyTenantDomain and AdminCreateTenantInvitation do for a claimed
+	// tenant what its owner does with CreateDomain, VerifyDomain and
+	// CreateTenantInvitation, while it has no owner or admin who is a human,
+	// can sign in and holds an active membership. Once it has one they are
+	// FAILED_PRECONDITION, whoever calls: the tenant's own people decide from
+	// then on. The rule is checked again where each writes, so a first owner
+	// who arrives during the call wins. Operator-only, authorized like
+	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// project_id. NOT_FOUND when the project holds no such tenant. A refusal
+	// that has one carries its reason in TenantSetupRefusedDetails.
+	//
+	// AdminRegisterTenantDomain registers a domain on the tenant, to be proved
+	// by a DNS TXT record, and returns it with the record to publish. A domain
+	// the tenant already registered is returned as it stands. ALREADY_EXISTS
+	// when another tenant of the project has verified it; which one is not
+	// said. Counts against the tenant's limit on registrations and
+	// verifications (RESOURCE_EXHAUSTED), and is recorded as
+	// tenant_domain_registered, when it registers one.
+	AdminRegisterTenantDomain(context.Context, *connect.Request[v1.AdminRegisterTenantDomainRequest]) (*connect.Response[v1.AdminRegisterTenantDomainResponse], error)
+	// AdminVerifyTenantDomain looks the domain's DNS TXT record up and marks
+	// the domain verified when it is published. Unlike VerifyDomain it makes
+	// nobody a member. A domain already verified is returned as it stands,
+	// without a look-up. FAILED_PRECONDITION when the record is not found, or
+	// DNS did not answer: the domain's status is then "failed", and a later
+	// call may still verify it. ALREADY_EXISTS when another tenant of the
+	// project has verified the domain, NOT_FOUND when the tenant has no such
+	// domain, UNIMPLEMENTED for one registered with another method. Each
+	// look-up counts against the same limit as a registration, and a
+	// verification is recorded as tenant_domain_verified.
+	AdminVerifyTenantDomain(context.Context, *connect.Request[v1.AdminVerifyTenantDomainRequest]) (*connect.Response[v1.AdminVerifyTenantDomainResponse], error)
+	// AdminListTenantDomains returns the tenant's domains, newest first, each
+	// with its DNS TXT record. A read: it is allowed whatever the tenant's
+	// status and whoever governs it. Operator-only, authorized like
+	// AdminGetTenant.
+	AdminListTenantDomains(context.Context, *connect.Request[v1.AdminListTenantDomainsRequest]) (*connect.Response[v1.AdminListTenantDomainsResponse], error)
+	// AdminCreateTenantInvitation creates an account the tenant manages and
+	// emails its set-up link, as CreateTenantInvitation does for
+	// account_username, and with "owner" too, which no owner's or admin's
+	// invitation gives: a tenant nobody governs has no owner to transfer it.
+	// For an account that has not been set up yet it sends a new link, which
+	// replaces the earlier one. The same rules
+	// and refusals hold (ManagedAccountRefusedDetails), and the same limits,
+	// counted for the credential in the inviter's place. The link is never in
+	// the response, and FAILED_PRECONDITION answers a server or project that
+	// does not deliver email.
+	//
+	// The link works until it expires, an owner or admin of the tenant revokes
+	// it (RevokeTenantInvitation; only an owner while an owner's link still
+	// works), or a newer one replaces it. Unlike an owner's or admin's link it
+	// does not depend on who made it: it still works after the tenant's first
+	// owner arrives, and after the credential is revoked. Recorded as
+	// managed_account_created or managed_account_setup_resent.
+	AdminCreateTenantInvitation(context.Context, *connect.Request[v1.AdminCreateTenantInvitationRequest]) (*connect.Response[v1.AdminCreateTenantInvitationResponse], error)
 	// Makes the staff project's first platform admin, with the admin secret
 	// only. See CreateFirstPlatformAdminRequest.
 	CreateFirstPlatformAdmin(context.Context, *connect.Request[v1.CreateFirstPlatformAdminRequest]) (*connect.Response[v1.CreateFirstPlatformAdminResponse], error)
@@ -3507,6 +3575,30 @@ func NewIdentityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(identityServiceMethods.ByName("AdminRecoverTenantOwnership")),
 			connect.WithClientOptions(opts...),
 		),
+		adminRegisterTenantDomain: connect.NewClient[v1.AdminRegisterTenantDomainRequest, v1.AdminRegisterTenantDomainResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminRegisterTenantDomainProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminRegisterTenantDomain")),
+			connect.WithClientOptions(opts...),
+		),
+		adminVerifyTenantDomain: connect.NewClient[v1.AdminVerifyTenantDomainRequest, v1.AdminVerifyTenantDomainResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminVerifyTenantDomainProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminVerifyTenantDomain")),
+			connect.WithClientOptions(opts...),
+		),
+		adminListTenantDomains: connect.NewClient[v1.AdminListTenantDomainsRequest, v1.AdminListTenantDomainsResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminListTenantDomainsProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminListTenantDomains")),
+			connect.WithClientOptions(opts...),
+		),
+		adminCreateTenantInvitation: connect.NewClient[v1.AdminCreateTenantInvitationRequest, v1.AdminCreateTenantInvitationResponse](
+			httpClient,
+			baseURL+IdentityServiceAdminCreateTenantInvitationProcedure,
+			connect.WithSchema(identityServiceMethods.ByName("AdminCreateTenantInvitation")),
+			connect.WithClientOptions(opts...),
+		),
 		createFirstPlatformAdmin: connect.NewClient[v1.CreateFirstPlatformAdminRequest, v1.CreateFirstPlatformAdminResponse](
 			httpClient,
 			baseURL+IdentityServiceCreateFirstPlatformAdminProcedure,
@@ -4322,6 +4414,10 @@ type identityServiceClient struct {
 	adminSuspendTenant                        *connect.Client[v1.AdminSuspendTenantRequest, v1.AdminSuspendTenantResponse]
 	adminRestoreTenant                        *connect.Client[v1.AdminRestoreTenantRequest, v1.AdminRestoreTenantResponse]
 	adminRecoverTenantOwnership               *connect.Client[v1.AdminRecoverTenantOwnershipRequest, v1.AdminRecoverTenantOwnershipResponse]
+	adminRegisterTenantDomain                 *connect.Client[v1.AdminRegisterTenantDomainRequest, v1.AdminRegisterTenantDomainResponse]
+	adminVerifyTenantDomain                   *connect.Client[v1.AdminVerifyTenantDomainRequest, v1.AdminVerifyTenantDomainResponse]
+	adminListTenantDomains                    *connect.Client[v1.AdminListTenantDomainsRequest, v1.AdminListTenantDomainsResponse]
+	adminCreateTenantInvitation               *connect.Client[v1.AdminCreateTenantInvitationRequest, v1.AdminCreateTenantInvitationResponse]
 	createFirstPlatformAdmin                  *connect.Client[v1.CreateFirstPlatformAdminRequest, v1.CreateFirstPlatformAdminResponse]
 	adminGrantPlatformAdmin                   *connect.Client[v1.AdminGrantPlatformAdminRequest, v1.AdminGrantPlatformAdminResponse]
 	adminRevokePlatformAdmin                  *connect.Client[v1.AdminRevokePlatformAdminRequest, v1.AdminRevokePlatformAdminResponse]
@@ -5373,6 +5469,26 @@ func (c *identityServiceClient) AdminRestoreTenant(ctx context.Context, req *con
 // AdminRecoverTenantOwnership calls identity.v1.IdentityService.AdminRecoverTenantOwnership.
 func (c *identityServiceClient) AdminRecoverTenantOwnership(ctx context.Context, req *connect.Request[v1.AdminRecoverTenantOwnershipRequest]) (*connect.Response[v1.AdminRecoverTenantOwnershipResponse], error) {
 	return c.adminRecoverTenantOwnership.CallUnary(ctx, req)
+}
+
+// AdminRegisterTenantDomain calls identity.v1.IdentityService.AdminRegisterTenantDomain.
+func (c *identityServiceClient) AdminRegisterTenantDomain(ctx context.Context, req *connect.Request[v1.AdminRegisterTenantDomainRequest]) (*connect.Response[v1.AdminRegisterTenantDomainResponse], error) {
+	return c.adminRegisterTenantDomain.CallUnary(ctx, req)
+}
+
+// AdminVerifyTenantDomain calls identity.v1.IdentityService.AdminVerifyTenantDomain.
+func (c *identityServiceClient) AdminVerifyTenantDomain(ctx context.Context, req *connect.Request[v1.AdminVerifyTenantDomainRequest]) (*connect.Response[v1.AdminVerifyTenantDomainResponse], error) {
+	return c.adminVerifyTenantDomain.CallUnary(ctx, req)
+}
+
+// AdminListTenantDomains calls identity.v1.IdentityService.AdminListTenantDomains.
+func (c *identityServiceClient) AdminListTenantDomains(ctx context.Context, req *connect.Request[v1.AdminListTenantDomainsRequest]) (*connect.Response[v1.AdminListTenantDomainsResponse], error) {
+	return c.adminListTenantDomains.CallUnary(ctx, req)
+}
+
+// AdminCreateTenantInvitation calls identity.v1.IdentityService.AdminCreateTenantInvitation.
+func (c *identityServiceClient) AdminCreateTenantInvitation(ctx context.Context, req *connect.Request[v1.AdminCreateTenantInvitationRequest]) (*connect.Response[v1.AdminCreateTenantInvitationResponse], error) {
+	return c.adminCreateTenantInvitation.CallUnary(ctx, req)
 }
 
 // CreateFirstPlatformAdmin calls identity.v1.IdentityService.CreateFirstPlatformAdmin.
@@ -6664,7 +6780,9 @@ type IdentityServiceHandler interface {
 	// Operator-only, and one of the tenant operations (with
 	// AdminListTenants, AdminSuspendTenant, AdminRestoreTenant,
 	// AdminRecoverTenantOwnership, AdminCreateTenant, AdminAddTenantAdmin,
-	// AdminAddTenantMember and GetLoginPolicy) that also accept a
+	// AdminAddTenantMember, AdminRegisterTenantDomain,
+	// AdminVerifyTenantDomain, AdminListTenantDomains,
+	// AdminCreateTenantInvitation and GetLoginPolicy) that also accept a
 	// tenant_operator project credential, "<public id>.<secret>", in the
 	// X-Tenant-Operator-Key header in place of the admin secret. The
 	// credential authorizes these alone, and only on its own project:
@@ -6768,6 +6886,60 @@ type IdentityServiceHandler interface {
 	// INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500
 	// characters or holds a control or invisible formatting character.
 	AdminRecoverTenantOwnership(context.Context, *connect.Request[v1.AdminRecoverTenantOwnershipRequest]) (*connect.Response[v1.AdminRecoverTenantOwnershipResponse], error)
+	// Setting a tenant up before anybody governs it. AdminRegisterTenantDomain,
+	// AdminVerifyTenantDomain and AdminCreateTenantInvitation do for a claimed
+	// tenant what its owner does with CreateDomain, VerifyDomain and
+	// CreateTenantInvitation, while it has no owner or admin who is a human,
+	// can sign in and holds an active membership. Once it has one they are
+	// FAILED_PRECONDITION, whoever calls: the tenant's own people decide from
+	// then on. The rule is checked again where each writes, so a first owner
+	// who arrives during the call wins. Operator-only, authorized like
+	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// project_id. NOT_FOUND when the project holds no such tenant. A refusal
+	// that has one carries its reason in TenantSetupRefusedDetails.
+	//
+	// AdminRegisterTenantDomain registers a domain on the tenant, to be proved
+	// by a DNS TXT record, and returns it with the record to publish. A domain
+	// the tenant already registered is returned as it stands. ALREADY_EXISTS
+	// when another tenant of the project has verified it; which one is not
+	// said. Counts against the tenant's limit on registrations and
+	// verifications (RESOURCE_EXHAUSTED), and is recorded as
+	// tenant_domain_registered, when it registers one.
+	AdminRegisterTenantDomain(context.Context, *connect.Request[v1.AdminRegisterTenantDomainRequest]) (*connect.Response[v1.AdminRegisterTenantDomainResponse], error)
+	// AdminVerifyTenantDomain looks the domain's DNS TXT record up and marks
+	// the domain verified when it is published. Unlike VerifyDomain it makes
+	// nobody a member. A domain already verified is returned as it stands,
+	// without a look-up. FAILED_PRECONDITION when the record is not found, or
+	// DNS did not answer: the domain's status is then "failed", and a later
+	// call may still verify it. ALREADY_EXISTS when another tenant of the
+	// project has verified the domain, NOT_FOUND when the tenant has no such
+	// domain, UNIMPLEMENTED for one registered with another method. Each
+	// look-up counts against the same limit as a registration, and a
+	// verification is recorded as tenant_domain_verified.
+	AdminVerifyTenantDomain(context.Context, *connect.Request[v1.AdminVerifyTenantDomainRequest]) (*connect.Response[v1.AdminVerifyTenantDomainResponse], error)
+	// AdminListTenantDomains returns the tenant's domains, newest first, each
+	// with its DNS TXT record. A read: it is allowed whatever the tenant's
+	// status and whoever governs it. Operator-only, authorized like
+	// AdminGetTenant.
+	AdminListTenantDomains(context.Context, *connect.Request[v1.AdminListTenantDomainsRequest]) (*connect.Response[v1.AdminListTenantDomainsResponse], error)
+	// AdminCreateTenantInvitation creates an account the tenant manages and
+	// emails its set-up link, as CreateTenantInvitation does for
+	// account_username, and with "owner" too, which no owner's or admin's
+	// invitation gives: a tenant nobody governs has no owner to transfer it.
+	// For an account that has not been set up yet it sends a new link, which
+	// replaces the earlier one. The same rules
+	// and refusals hold (ManagedAccountRefusedDetails), and the same limits,
+	// counted for the credential in the inviter's place. The link is never in
+	// the response, and FAILED_PRECONDITION answers a server or project that
+	// does not deliver email.
+	//
+	// The link works until it expires, an owner or admin of the tenant revokes
+	// it (RevokeTenantInvitation; only an owner while an owner's link still
+	// works), or a newer one replaces it. Unlike an owner's or admin's link it
+	// does not depend on who made it: it still works after the tenant's first
+	// owner arrives, and after the credential is revoked. Recorded as
+	// managed_account_created or managed_account_setup_resent.
+	AdminCreateTenantInvitation(context.Context, *connect.Request[v1.AdminCreateTenantInvitationRequest]) (*connect.Response[v1.AdminCreateTenantInvitationResponse], error)
 	// Makes the staff project's first platform admin, with the admin secret
 	// only. See CreateFirstPlatformAdminRequest.
 	CreateFirstPlatformAdmin(context.Context, *connect.Request[v1.CreateFirstPlatformAdminRequest]) (*connect.Response[v1.CreateFirstPlatformAdminResponse], error)
@@ -8508,6 +8680,30 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 		connect.WithSchema(identityServiceMethods.ByName("AdminRecoverTenantOwnership")),
 		connect.WithHandlerOptions(opts...),
 	)
+	identityServiceAdminRegisterTenantDomainHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminRegisterTenantDomainProcedure,
+		svc.AdminRegisterTenantDomain,
+		connect.WithSchema(identityServiceMethods.ByName("AdminRegisterTenantDomain")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminVerifyTenantDomainHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminVerifyTenantDomainProcedure,
+		svc.AdminVerifyTenantDomain,
+		connect.WithSchema(identityServiceMethods.ByName("AdminVerifyTenantDomain")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminListTenantDomainsHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminListTenantDomainsProcedure,
+		svc.AdminListTenantDomains,
+		connect.WithSchema(identityServiceMethods.ByName("AdminListTenantDomains")),
+		connect.WithHandlerOptions(opts...),
+	)
+	identityServiceAdminCreateTenantInvitationHandler := connect.NewUnaryHandler(
+		IdentityServiceAdminCreateTenantInvitationProcedure,
+		svc.AdminCreateTenantInvitation,
+		connect.WithSchema(identityServiceMethods.ByName("AdminCreateTenantInvitation")),
+		connect.WithHandlerOptions(opts...),
+	)
 	identityServiceCreateFirstPlatformAdminHandler := connect.NewUnaryHandler(
 		IdentityServiceCreateFirstPlatformAdminProcedure,
 		svc.CreateFirstPlatformAdmin,
@@ -9507,6 +9703,14 @@ func NewIdentityServiceHandler(svc IdentityServiceHandler, opts ...connect.Handl
 			identityServiceAdminRestoreTenantHandler.ServeHTTP(w, r)
 		case IdentityServiceAdminRecoverTenantOwnershipProcedure:
 			identityServiceAdminRecoverTenantOwnershipHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminRegisterTenantDomainProcedure:
+			identityServiceAdminRegisterTenantDomainHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminVerifyTenantDomainProcedure:
+			identityServiceAdminVerifyTenantDomainHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminListTenantDomainsProcedure:
+			identityServiceAdminListTenantDomainsHandler.ServeHTTP(w, r)
+		case IdentityServiceAdminCreateTenantInvitationProcedure:
+			identityServiceAdminCreateTenantInvitationHandler.ServeHTTP(w, r)
 		case IdentityServiceCreateFirstPlatformAdminProcedure:
 			identityServiceCreateFirstPlatformAdminHandler.ServeHTTP(w, r)
 		case IdentityServiceAdminGrantPlatformAdminProcedure:
@@ -10466,6 +10670,22 @@ func (UnimplementedIdentityServiceHandler) AdminRestoreTenant(context.Context, *
 
 func (UnimplementedIdentityServiceHandler) AdminRecoverTenantOwnership(context.Context, *connect.Request[v1.AdminRecoverTenantOwnershipRequest]) (*connect.Response[v1.AdminRecoverTenantOwnershipResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRecoverTenantOwnership is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminRegisterTenantDomain(context.Context, *connect.Request[v1.AdminRegisterTenantDomainRequest]) (*connect.Response[v1.AdminRegisterTenantDomainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminRegisterTenantDomain is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminVerifyTenantDomain(context.Context, *connect.Request[v1.AdminVerifyTenantDomainRequest]) (*connect.Response[v1.AdminVerifyTenantDomainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminVerifyTenantDomain is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminListTenantDomains(context.Context, *connect.Request[v1.AdminListTenantDomainsRequest]) (*connect.Response[v1.AdminListTenantDomainsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminListTenantDomains is not implemented"))
+}
+
+func (UnimplementedIdentityServiceHandler) AdminCreateTenantInvitation(context.Context, *connect.Request[v1.AdminCreateTenantInvitationRequest]) (*connect.Response[v1.AdminCreateTenantInvitationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("identity.v1.IdentityService.AdminCreateTenantInvitation is not implemented"))
 }
 
 func (UnimplementedIdentityServiceHandler) CreateFirstPlatformAdmin(context.Context, *connect.Request[v1.CreateFirstPlatformAdminRequest]) (*connect.Response[v1.CreateFirstPlatformAdminResponse], error) {

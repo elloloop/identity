@@ -42,8 +42,8 @@ func (s *MembershipService) WithManagedSetups(store ManagedSetupStore) *Membersh
 // for one of its managed accounts never set up, issues a new set-up link that
 // replaces the pending one, and mails the link to req.DeliveryEmail. callerID
 // must be an active owner or admin of a tenant that may be governed, asking
-// from a session no recovery hold binds; an owner role, or replacing an
-// owner's link, needs an owner. The server, the project and the tenant must
+// from a session no recovery hold binds; replacing an operator's owner link
+// that still works needs an owner. The server, the project and the tenant must
 // admit managed accounts, and the project must hold the address
 // (ErrManagedAccountsNotAdmitted); the address's domain must be verified for
 // the tenant (ErrManagedDomainUnverified); the address must be free or one
@@ -58,11 +58,7 @@ func (s *MembershipService) WithManagedSetups(store ManagedSetupStore) *Membersh
 func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, callerID string, signIn SessionSignIn, req ManagedAccountRequest, ip, userAgent string) (*CreatedInvitation, error) {
 	projectID, err := s.requireProject(ctx)
 	tenantID := strings.TrimSpace(req.TenantID)
-	fields := []zap.Field{zap.String("project_id", projectID), zap.String("tenant_id", tenantID), zap.String("inviter_id", callerID)}
-	refuse := func(reason string, err error) (*CreatedInvitation, error) {
-		s.logger.Info("managed_account_create_refused", append(fields, zap.String("reason", reason))...)
-		return nil, err
-	}
+	refuse := s.managedCreateRefusal(projectID, tenantID, callerID)
 	if err != nil {
 		return refuse("no_project", err)
 	}
@@ -75,6 +71,51 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	if err := s.refuseHeldSession(ctx, projectID, callerID, signIn); err != nil {
 		return refuse("held_session", err)
 	}
+	return s.issueManagedSetup(ctx, projectID, setupIssuer{
+		inviter:       callerID,
+		actor:         callerID,
+		normalizeRole: normalizeInvitationRole,
+		admit: func(role string) error {
+			_, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role, credential: true})
+			return err
+		},
+	}, req, ip, userAgent)
+}
+
+// setupIssuer is who asks issueManagedSetup for a set-up link: an owner or
+// admin of the tenant, or an operator setting the tenant up.
+type setupIssuer struct {
+	// inviter is recorded as the link's InvitedBy, which decides what the
+	// store asks of it (ManagedSetup.InvitedBy).
+	inviter string
+	// actor is the audit records' actor, "" for the admin secret.
+	actor string
+	// normalizeRole reads the role asked for and refuses one this issuer's
+	// links never give.
+	normalizeRole func(role string) (string, error)
+	// admit refuses an issuer who may not issue a link granting role.
+	admit func(role string) error
+}
+
+// managedCreateRefusal returns what a refused managed account is answered
+// with: it logs the refusal with its reason and passes err on.
+func (s *MembershipService) managedCreateRefusal(projectID, tenantID, inviterID string) func(reason string, err error) (*CreatedInvitation, error) {
+	return func(reason string, err error) (*CreatedInvitation, error) {
+		s.logger.Info("managed_account_create_refused", append(
+			managedCreateLogFields(projectID, tenantID, inviterID), zap.String("reason", reason))...)
+		return nil, err
+	}
+}
+
+func managedCreateLogFields(projectID, tenantID, inviterID string) []zap.Field {
+	return []zap.Field{zap.String("project_id", projectID), zap.String("tenant_id", tenantID), zap.String("inviter_id", inviterID)}
+}
+
+// issueManagedSetup is CreateManagedSetupInvitation once its caller is known,
+// for any issuer: ctx carries projectID's scope.
+func (s *MembershipService) issueManagedSetup(ctx context.Context, projectID string, issuer setupIssuer, req ManagedAccountRequest, ip, userAgent string) (*CreatedInvitation, error) {
+	tenantID := strings.TrimSpace(req.TenantID)
+	refuse := s.managedCreateRefusal(projectID, tenantID, issuer.inviter)
 	if tenantID == "" {
 		return refuse("invalid_argument", fmt.Errorf("%w: missing tenant_id", ErrInvalidArgument))
 	}
@@ -90,12 +131,12 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	if err != nil {
 		return refuse("invalid_argument", err)
 	}
-	role, err := normalizeInvitationRole(req.Role)
+	role, err := issuer.normalizeRole(req.Role)
 	if err != nil {
 		return refuse("invalid_argument", err)
 	}
-	if _, err := s.requireTenantAdminOver(ctx, projectID, tenantID, callerID, signIn, tenantAct{grant: role, credential: true}); err != nil {
-		return refuse("not_permitted", err)
+	if err := issuer.admit(role); err != nil {
+		return refuse(issuerRefusalReason(err), err)
 	}
 	if strings.TrimSpace(req.Note) != "" {
 		return refuse("invalid_argument", fmt.Errorf("%w: a note cannot go with a managed account's set-up link", ErrInvalidArgument))
@@ -129,7 +170,7 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	limits := s.invitationLimits(ctx, now)
 	issued, err := s.managedSetups.CreateManagedSetup(ctx, ManagedSetup{
 		ProjectID: projectID, TenantID: tenantID, Address: address, Domain: domain,
-		DisplayName: displayName, DeliveryEmail: delivery, Role: role, InvitedBy: callerID,
+		DisplayName: displayName, DeliveryEmail: delivery, Role: role, InvitedBy: issuer.inviter,
 		TokenHash: sha256Hex(rawToken), ExpiresAtMs: now.Add(s.invitationTTL(ctx)).UnixMilli(),
 		Limits:              limits,
 		MaxPerDeliveryEmail: limits.MaxPerRecipient,
@@ -138,7 +179,8 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 		return refuse(managedCreateRefusalReason(err), err)
 	}
 
-	fields = append(fields, zap.String("user_id", issued.User.ID), zap.String("invitation_id", issued.Invitation.ID),
+	fields := append(managedCreateLogFields(projectID, tenantID, issuer.inviter),
+		zap.String("user_id", issued.User.ID), zap.String("invitation_id", issued.Invitation.ID),
 		zap.String("role", issued.Invitation.Role), zap.String("to", redactEmail(delivery)))
 	event := audit.EventManagedAccountCreated
 	details := map[string]any{
@@ -155,7 +197,7 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	}
 	if s.audit != nil {
 		s.audit.Log(ctx, event,
-			audit.WithActor(callerID), audit.WithTarget(issued.User.ID),
+			audit.WithActor(issuer.actor), audit.WithTarget(issued.User.ID),
 			audit.WithIP(ip), audit.WithUserAgent(userAgent),
 			audit.WithSuccess(true), audit.WithDetails(details),
 		)
@@ -168,9 +210,27 @@ func (s *MembershipService) CreateManagedSetupInvitation(ctx context.Context, ca
 	return out, nil
 }
 
+// issuerRefusalReason names why a set-up link's issuer was not admitted.
+func issuerRefusalReason(err error) string {
+	switch {
+	case errors.Is(err, ErrTenantStillGoverned):
+		return "still_governed"
+	case errors.Is(err, ErrTenantStatusConflict):
+		return "tenant_status"
+	case errors.Is(err, ErrNotFound):
+		return "not_found"
+	default:
+		return "not_permitted"
+	}
+}
+
 // managedCreateRefusalReason names the rule CreateManagedSetup refused with.
 func managedCreateRefusalReason(err error) string {
 	switch {
+	case errors.Is(err, ErrTenantStillGoverned), errors.Is(err, ErrTenantStatusConflict):
+		return issuerRefusalReason(err)
+	case errors.Is(err, ErrUnavailable):
+		return "members_changing"
 	case errors.Is(err, ErrManagedByThisTenant):
 		return "managed_by_this_tenant"
 	case errors.Is(err, ErrManagedAddressUnavailable):

@@ -185,8 +185,10 @@ docker run ... \\
     once it succeeds the caller is an admin, so a retry is
     <code>PERMISSION_DENIED</code>; a client that lost the response reads
     <code>ListTenantMembers</code> to see where ownership stands. No
-    invitation gives ownership, whoever sends it
-    (<code>INVALID_ARGUMENT</code>); it moves only by transfer. An invitation
+    invitation an owner or admin sends gives ownership
+    (<code>INVALID_ARGUMENT</code>); it moves only by transfer, and a tenant
+    nobody governs gets its first owner
+    <a href="#setting-a-tenant-up">from the operator</a>. An invitation
     gives at most the role its inviter holds, and a non-human identity invites
     only as a member.
     An admin can still remove an owner who is not the last (tracked in
@@ -732,7 +734,7 @@ RestoreTenantMember(tenant_id, user_id)
   -> FAILED_PRECONDITION  DOMAIN_UNVERIFIED        # the domain is not verified for tenant_id
   -> FAILED_PRECONDITION  POLICY                   # not admitted, the project's account domain, or denied
   -> FAILED_PRECONDITION  email_delivery_disabled  # the server or project sends no mail
-  -> PERMISSION_DENIED    # not an owner or admin; an owner role, or replacing an owner's link, needs an owner`}
+  -> PERMISSION_DENIED    # not an owner or admin; replacing an owner's link that still works needs an owner`}
     lang="bash"
   />
   <p>
@@ -743,7 +745,7 @@ RestoreTenantMember(tenant_id, user_id)
     <code>display_name</code> (plain text, at most 100 characters) is its name.
     The account is created waiting to be set up, with no password, and the
     link is mailed, saying that it works once, when it expires (in days for a
-    lifetime of whole days) and that the company's admin sent it to that
+    lifetime of whole days) and that the tenant, by name, had it sent to that
     address: its token goes only into the email, so a server without
     mail refuses. Asking again for one of the tenant's accounts that has not
     been set up sends a new link, to the new <code>email</code> if it changed,
@@ -810,7 +812,8 @@ RestoreTenantMember(tenant_id, user_id)
     <code>PERMISSION_DENIED</code>. A replaced, revoked, used or expired link,
     or a domain no longer verified, is <code>FAILED_PRECONDITION</code>; a
     link whose issuer is no longer an owner or admin of the tenant, or an
-    account removed from it, is <code>PERMISSION_DENIED</code>. The
+    account removed from it, is <code>PERMISSION_DENIED</code> (a link
+    <a href="#setting-a-tenant-up">an operator sent</a> depends on no issuer). The
     first set-up emits <code>user.created</code>, and every set-up is audited
     as <code>managed_account_set_up</code>.
     <code>AcceptTenantInvitation</code> never redeems a set-up link: once it
@@ -899,7 +902,8 @@ RestoreTenantMember(tenant_id, user_id)
     address and is audited as <code>managed_account_deleted</code>. It emits
     no <code>user.deleted</code>: an account never set up was never announced
     with <code>user.created</code>, which comes at its first set-up. Only an
-    owner may revoke an owner's link. A used link is
+    owner may revoke an owner's link that still works; an admin may once it has
+    expired. A used link is
     <code>FAILED_PRECONDITION</code>: remove the member instead.
     <code>ListTenantInvitations</code> shows each link's
     <code>is_managed_setup</code>, <code>account_address</code> and
@@ -917,7 +921,8 @@ RestoreTenantMember(tenant_id, user_id)
     header (<code>GATEWAY_ADMIN_API_SECRET</code>) rather than a user token,
     or with a <a href="#tenant-operator-credential">credential for one
     Project's tenants</a>. They return the tenant's own record, never its
-    members, domains or policy:
+    members, domains (<a href="#setting-a-tenant-up"><code>AdminListTenantDomains</code></a>
+    does) or policy:
   </p>
   <Code
     code={`AdminGetTenant(project_id, tenant_id)
@@ -1063,7 +1068,8 @@ Both:
     provisions one Project's tenants can hold a
     <code>tenant_operator</code> credential of that Project instead, which an
     operator mints with the secret. Whoever holds one can also create the
-    Project's tenants, appoint their first owners, and add any signed-up
+    Project's tenants, appoint their first owners, set up the ones nobody
+    governs yet, and add any signed-up
     human of the Project as a member of any of its tenants, including
     tenants with owners of their own, so mint it only for a service trusted
     with that:
@@ -1076,12 +1082,16 @@ Both:
   <p>
     The service presents <code>raw_key</code> in the
     <code>X-Tenant-Operator-Key</code> header, in place of
-    <code>X-Admin-Secret</code>, on nine calls:
+    <code>X-Admin-Secret</code>, on thirteen calls:
     <code>AdminGetTenant</code>, <code>AdminListTenants</code>,
     <code>AdminSuspendTenant</code>, <code>AdminRestoreTenant</code>,
     <code>AdminRecoverTenantOwnership</code>,
     <code>AdminCreateTenant</code>, <code>AdminAddTenantAdmin</code>,
-    <code>AdminAddTenantMember</code> and <code>GetLoginPolicy</code>. Each must name the credential's own
+    <code>AdminAddTenantMember</code>,
+    <code>AdminRegisterTenantDomain</code>,
+    <code>AdminVerifyTenantDomain</code>,
+    <code>AdminListTenantDomains</code>,
+    <code>AdminCreateTenantInvitation</code> and <code>GetLoginPolicy</code>. Each must name the credential's own
     <code>project_id</code>. No other call accepts it: creating Projects or
     credentials, and writing or deleting a login policy, still take the
     admin secret.
@@ -1175,6 +1185,10 @@ All three:
       <code>credential:&lt;credential_id&gt;</code>: the
       <code>tenant_created</code>, <code>tenant_admin_added</code>,
       <code>tenant_member_added</code>,
+      <code>tenant_domain_registered</code>,
+      <code>tenant_domain_verified</code>,
+      <code>managed_account_created</code>,
+      <code>managed_account_setup_resent</code>,
       <code>tenant_suspended</code>, <code>tenant_restored</code> and
       <code>tenant_ownership_recovered</code> records, and the
       <code>tenant_member_restored</code> of a suspension a recovery or a
@@ -1191,7 +1205,7 @@ All three:
     <li>
       Calls that present it share one budget per client IP,
       <code>GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP</code> (default 120) per
-      <code>GATEWAY_RATE_LIMIT_WINDOW_SECONDS</code> window, across the nine
+      <code>GATEWAY_RATE_LIMIT_WINDOW_SECONDS</code> window, across the thirteen
       calls and across HTTP and native gRPC, so a guessed secret cannot be
       tried at line rate. Calls made with the admin secret alone are not
       counted. The setting is shared with the <code>LookupUsers</code>
@@ -1199,13 +1213,73 @@ All three:
       raising it raises those too.
     </li>
     <li>
-      An empty <code>GATEWAY_ADMIN_API_SECRET</code> does not close these nine
+      An empty <code>GATEWAY_ADMIN_API_SECRET</code> does not close these thirteen
       calls: they keep accepting every live <code>tenant_operator</code>
       credential. To cut the credentials off, revoke them with
       <code>AdminRevokeProjectCredential</code>, which takes the secret: set
       it again first if it was emptied.
     </li>
   </ul>
+
+  <h3 id="setting-a-tenant-up">Setting a tenant up before it has an owner</h3>
+  <p>
+    A tenant's owner proves its domains and creates its
+    <a href="#managed-accounts">managed accounts</a>. For a tenant an operator
+    created for a company, there is no owner yet, and the first one may be a
+    managed account too. Until somebody governs it, the operator does those
+    steps, with the admin secret, a platform admin's token or a
+    <code>tenant_operator</code> credential:
+  </p>
+  <Code
+    code={`AdminRegisterTenantDomain(project_id, tenant_id, domain="acme.example.com")
+  -> { domain: { domain: { id, status: "pending", ... },
+                 dns_txt_name, dns_txt_value } }   # publish this TXT record;
+                               #   asked again, the same registration
+AdminVerifyTenantDomain(project_id, tenant_id, domain_id)
+  -> { domain: { domain: { status: "verified", ... }, ... } }
+  -> FAILED_PRECONDITION  DOMAIN_RECORD_NOT_FOUND    # not published yet, or DNS did not
+                               #   answer: try again later
+  -> NOT_FOUND                 # not one of the tenant's domains
+AdminCreateTenantInvitation(project_id, tenant_id, email: "ann@example.net", role: "owner",
+                            account_username: "ann", account_domain: "acme.example.com",
+                            display_name: "Ann Lee")
+  -> { invitation: { is_managed_setup: true, invited_by: "operator", ... }, email_send_status }
+                               #   refused as CreateTenantInvitation is for a
+                               #   managed account
+Registering and verifying:
+  -> ALREADY_EXISTS       DOMAIN_VERIFIED_ELSEWHERE  # another tenant proved it; which is not said
+All three:
+  -> FAILED_PRECONDITION  STILL_GOVERNED   # the tenant has an owner or admin who can sign in
+  -> FAILED_PRECONDITION  NOT_CLAIMED      # the tenant is latent or suspended
+  -> NOT_FOUND                             # the Project holds no such tenant
+  -> RESOURCE_EXHAUSTED                    # past a limit of the tenant's
+  -> UNAVAILABLE                           # its members were being changed: try again
+AdminListTenantDomains(project_id, tenant_id)
+  -> { domains: [{ domain, dns_txt_name, dns_txt_value }, ...] }   # newest first, at any time`}
+    lang="bash"
+  />
+  <p>
+    The reasons named here are in a <code>TenantSetupRefusedDetails</code>.
+    <strong>The three writes stop once somebody governs the tenant</strong>,
+    whoever calls, the admin secret included: that is, once an owner or admin
+    who is a human can sign in and holds an active membership. The rule is
+    checked again in the transaction that writes, so an owner who arrives
+    during the call wins. If the tenant loses everyone who can govern it, the
+    calls open again.
+  </p>
+  <p>
+    <code>role: "owner"</code> is allowed here alone: every other invitation
+    that would give ownership is <code>INVALID_ARGUMENT</code>.
+    A verification makes nobody a member. The set-up link of
+    <code>AdminCreateTenantInvitation</code> goes only into its email. It keeps
+    working after the first owner arrives, so several people can be invited at
+    once, until it expires, an owner or admin revokes it with
+    <code>RevokeTenantInvitation</code> (an owner's link that still works takes an owner), or a
+    newer link replaces it. Revoking the credential that sent it does not stop
+    it. Show a new owner the tenant's open invitations
+    (<code>ListTenantInvitations</code>), so they can revoke one they do not
+    expect.
+  </p>
 
   <p>
     See <a href="/identity/docs/concepts/auth-model">Auth model</a> for how the Project

@@ -1261,7 +1261,8 @@ func scanInvitation(row pgx.Row) (*service.TenantInvitation, error) {
 // covers it: one tenant reaching it never stops another inviting the address.
 //
 // The locks are always taken in that order — tenant, then inviter — so two
-// creates never wait on each other's locks in opposite orders.
+// creates never wait on each other's locks in opposite orders. The tenants
+// row is locked before both.
 func (s *InvitationStore) CreateInvitation(ctx context.Context, inv *service.TenantInvitation, limits service.InvitationLimits) (string, error) {
 	if inv == nil {
 		return "", errors.New("postgres: CreateInvitation: nil invitation")
@@ -1300,6 +1301,13 @@ func (s *InvitationStore) CreateInvitation(ctx context.Context, inv *service.Ten
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// The insert's foreign key takes the tenants row FOR KEY SHARE. An
+	// operator's CreateManagedSetup holds that row (holdUngoverned) when it
+	// asks for the invitation locks, so the row comes first here too.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tenants WHERE project_id = $1 AND id = $2 FOR KEY SHARE`,
+		inv.ProjectID, inv.TenantID); err != nil {
+		return "", wrapPgErr("CreateInvitation(tenant)", err)
+	}
 	key := service.FoldEmail(inv.Email)
 	if err := lockInvitationWriters(ctx, tx, "CreateInvitation", inv.ProjectID, inv.TenantID, inv.InvitedBy); err != nil {
 		return "", err

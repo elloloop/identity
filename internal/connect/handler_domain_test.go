@@ -26,6 +26,8 @@ type connectDomainStore struct {
 	attemptErr error
 	// verified is what GetVerifiedDomain answers for every domain.
 	verified *service.Domain
+	// ungovernedErr is the store's answer to an operator's write.
+	ungovernedErr error
 }
 
 func newConnectDomainStore() *connectDomainStore {
@@ -37,6 +39,23 @@ func (s *connectDomainStore) CreateDomain(_ context.Context, d *service.Domain) 
 	cp := *d
 	s.byID[d.ID] = &cp
 	return d.ID, nil
+}
+
+func (s *connectDomainStore) CreateDomainUngoverned(ctx context.Context, d *service.Domain) (string, error) {
+	if s.ungovernedErr != nil {
+		return "", s.ungovernedErr
+	}
+	return s.CreateDomain(ctx, d)
+}
+
+func (s *connectDomainStore) SetDomainStatusUngoverned(ctx context.Context, projectID, _, domainID, status string) (*service.Domain, bool, error) {
+	if s.ungovernedErr != nil {
+		return nil, false, s.ungovernedErr
+	}
+	if err := s.SetDomainStatus(ctx, projectID, domainID, status, 0); err != nil {
+		return nil, false, err
+	}
+	return s.byID[domainID], true, nil
 }
 
 func (s *connectDomainStore) GetDomain(_ context.Context, _, domainID string) (*service.Domain, error) {

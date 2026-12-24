@@ -15,8 +15,10 @@ var (
 	// signed-up human, or its email is unverified. Mapped to
 	// CodeFailedPrecondition.
 	ErrIneligibleTenantOwner = errors.New("this account cannot own a tenant")
-	// ErrTenantStillGoverned is returned by AdminRecoverTenantOwnership,
-	// and by a tenant_operator credential's AdminAddTenantAdmin, while the
+	// ErrTenantStillGoverned is returned by AdminRecoverTenantOwnership, by
+	// a tenant_operator credential's AdminAddTenantAdmin, and by the
+	// operator's set-up of a tenant (AdminRegisterTenantDomain,
+	// AdminVerifyTenantDomain, AdminCreateTenantInvitation), while the
 	// tenant still has an owner or admin who is a human, can sign in and
 	// holds an active membership: an owner transfers the ownership,
 	// and an admin invites a new owner, instead. A suspended tenant refuses
@@ -367,9 +369,15 @@ func (s *ControlPlaneAdminService) liftSuspension(ctx context.Context, op operat
 	return true, nil
 }
 
+// CanGovern reports whether u, holding an active owner or admin membership
+// of a tenant, can act on it: a permanent human whose account can sign in
+// (statusCanSignIn, the rule sign-in itself applies).
+func CanGovern(u *User) bool {
+	return isPermanentHuman(u) && statusCanSignIn(u.Status)
+}
+
 // governorsWhoCanSignIn returns the tenant's active owner and admin
-// memberships whose account can still sign in (statusCanSignIn, the rule
-// sign-in itself applies) and is a permanent human's. An owner or admin
+// memberships whose account can act on them (CanGovern). An owner or admin
 // whose account was deleted has no membership left; one deactivated or
 // merged away keeps a membership nobody can use.
 func (s *ControlPlaneAdminService) governorsWhoCanSignIn(ctx context.Context, projectID, tenantID string) ([]*TenantMembership, error) {
@@ -386,7 +394,7 @@ func (s *ControlPlaneAdminService) governorsWhoCanSignIn(ctx context.Context, pr
 		if err != nil {
 			return nil, err
 		}
-		if isPermanentHuman(u) && statusCanSignIn(u.Status) {
+		if CanGovern(u) {
 			governors = append(governors, m)
 		}
 	}

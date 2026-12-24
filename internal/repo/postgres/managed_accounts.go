@@ -152,7 +152,8 @@ func revokePendingSetupLinks(ctx context.Context, tx pgx.Tx, projectID, userID s
 // (governorOutranks), so such a link must not outlive the account's becoming
 // one. Every write that makes an account an owner runs it in its own
 // transaction, after the membership is written, so a link and an ownership
-// cannot both stand.
+// cannot both stand. The link that gives the ownership, an operator's, is
+// used up before that write.
 func revokeSetupLinksBelowOwner(ctx context.Context, tx pgx.Tx, projectID, tenantID, userID string) error {
 	_, err := tx.Exec(ctx, `UPDATE tenant_invitations i SET status = 'revoked'
 		WHERE i.project_id = $1 AND i.tenant_id = $2 AND i.user_id = $3 AND i.status = 'pending'
@@ -282,8 +283,9 @@ func governorOf(held map[string]*service.TenantMembership, by string) (*service.
 // ── ManagedSetupStore ───────────────────────────────────────────────────
 
 // managedSetupRole checks setup's required fields and returns the role its
-// link grants: setup.Role, member by default, and only member or admin. No
-// link gives ownership: it moves only by TransferOwnership.
+// link grants: setup.Role, member by default. Only an operator's link, which
+// brings a tenant its first owner (admitSetupInviter), gives ownership; past
+// that it moves only by TransferOwnership.
 func managedSetupRole(setup service.ManagedSetup) (string, error) {
 	if setup.ProjectID == "" || setup.TenantID == "" || setup.Address == "" || setup.Domain == "" ||
 		setup.DeliveryEmail == "" || setup.InvitedBy == "" || setup.TokenHash == "" || setup.ExpiresAtMs == 0 {
@@ -298,6 +300,9 @@ func managedSetupRole(setup service.ManagedSetup) (string, error) {
 	case service.RoleMember, service.RoleAdmin:
 		return setup.Role, nil
 	case service.RoleOwner:
+		if service.IsOperatorInviter(setup.InvitedBy) {
+			return setup.Role, nil
+		}
 		return "", fmt.Errorf("%w: a set-up link cannot give ownership", service.ErrInvalidArgument)
 	}
 	return "", fmt.Errorf("%w: role %q", service.ErrInvalidArgument, setup.Role)
@@ -306,7 +311,9 @@ func managedSetupRole(setup service.ManagedSetup) (string, error) {
 // CreateManagedSetup implements service.ManagedSetupStore. The address's
 // lock (addressLockKey), which every write of an account's email or a
 // recovery email takes, comes before the users row, so no account or
-// recovery email can take the address between the check and the insert.
+// recovery email can take the address between the check and the insert. An
+// operator's link is admitted by holdUngoverned in the place an owner's or
+// admin's is by its inviter's membership.
 func (s *InvitationStore) CreateManagedSetup(ctx context.Context, setup service.ManagedSetup) (*service.ManagedSetupIssued, error) {
 	const op = "CreateManagedSetup"
 	role, err := managedSetupRole(setup)
@@ -335,18 +342,8 @@ func (s *InvitationStore) CreateManagedSetup(ctx context.Context, setup service.
 	if !verified {
 		return nil, service.ErrManagedDomainUnverified
 	}
-	claimed, err := tenantClaimed(ctx, tx, setup.ProjectID, setup.TenantID)
+	mayReplaceOwners, err := admitSetupInviter(ctx, tx, op, setup)
 	if err != nil {
-		return nil, wrapPgErr(op+"(tenant)", err)
-	}
-	if !claimed {
-		return nil, fmt.Errorf("%w: the tenant cannot take members", service.ErrPermissionDenied)
-	}
-	held, err := lockGovernorsAnd(ctx, tx, setup.ProjectID, setup.TenantID, setup.InvitedBy)
-	if err != nil {
-		return nil, wrapPgErr(op+"(lock)", err)
-	}
-	if _, err := governorOf(held, setup.InvitedBy); err != nil {
 		return nil, err
 	}
 	if holderRefusal != nil {
@@ -357,6 +354,14 @@ func (s *InvitationStore) CreateManagedSetup(ctx context.Context, setup service.
 	if created {
 		if account, err = createManagedAccount(ctx, tx, setup, now); err != nil {
 			return nil, err
+		}
+	} else if !mayReplaceOwners {
+		replacesOwnersLink, err := ownersLinkOpen(ctx, tx, setup.ProjectID, account.ID, now)
+		if err != nil {
+			return nil, wrapPgErr(op+"(pending role)", err)
+		}
+		if replacesOwnersLink {
+			return nil, fmt.Errorf("%w: only an owner may replace an owner's set-up link", service.ErrPermissionDenied)
 		}
 	}
 	if !created {
@@ -385,6 +390,46 @@ func (s *InvitationStore) CreateManagedSetup(ctx context.Context, setup service.
 		return nil, wrapPgErr(op+"(commit)", err)
 	}
 	return &service.ManagedSetupIssued{User: account, Invitation: issued, Created: created, PreviousDeliveryEmail: previousDelivery}, nil
+}
+
+// ownersLinkOpen reports whether the account has an owner's link that still
+// works at now. One that has expired protects nobody, so it does not keep an
+// admin from the account.
+func ownersLinkOpen(ctx context.Context, tx pgx.Tx, projectID, userID string, now int64) (bool, error) {
+	var open bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tenant_invitations
+		WHERE project_id = $1 AND user_id = $2 AND status = 'pending' AND role = 'owner'
+			AND (expires_at_ms = 0 OR expires_at_ms >= $3))`,
+		projectID, userID, now).Scan(&open)
+	return open, err
+}
+
+// admitSetupInviter refuses a set-up link whose inviter may not issue one
+// for the tenant now, holding what it decided on until tx ends: an operator
+// needs a tenant nobody governs (holdUngoverned), anybody else to be an
+// active owner or admin of a claimed tenant. It reports whether the inviter
+// may replace an owner's link, which an operator or an owner may.
+func admitSetupInviter(ctx context.Context, tx pgx.Tx, op string, setup service.ManagedSetup) (mayReplaceOwners bool, err error) {
+	if service.IsOperatorInviter(setup.InvitedBy) {
+		err := holdUngoverned(ctx, tx, op, setup.ProjectID, setup.TenantID)
+		return err == nil, err
+	}
+	claimed, err := tenantClaimed(ctx, tx, setup.ProjectID, setup.TenantID)
+	if err != nil {
+		return false, wrapPgErr(op+"(tenant)", err)
+	}
+	if !claimed {
+		return false, fmt.Errorf("%w: the tenant cannot take members", service.ErrPermissionDenied)
+	}
+	held, err := lockGovernorsAnd(ctx, tx, setup.ProjectID, setup.TenantID, setup.InvitedBy)
+	if err != nil {
+		return false, wrapPgErr(op+"(lock)", err)
+	}
+	inviter, err := governorOf(held, setup.InvitedBy)
+	if err != nil {
+		return false, err
+	}
+	return inviter.Role == service.RoleOwner, nil
 }
 
 // lockAddressHolder returns the managed account of setup.TenantID at
@@ -510,11 +555,19 @@ func governorOutranks(by, target *service.TenantMembership) error {
 // active owner or admin of its tenant, as an ordinary invitation's open read
 // refuses one, one whose issuer no longer outranks the account
 // (governorOutranks: the account may have become an owner since the link was
-// issued), and a link that would grant ownership, whoever issued it: no
-// link gives it (migration 0081 revoked those issued before). A grant is the
-// link's role only where the account holds no membership yet; a managed
-// owner's reset link keeps the owner's own membership and grants nothing.
+// issued), and one that would grant ownership, which only an operator's link
+// gives. A grant is the link's role only where the account holds no
+// membership yet; a managed owner's reset link keeps the owner's own
+// membership and grants nothing.
+//
+// An operator's link stands on its own: it was issued while nobody governed
+// the tenant, and an owner or admin who does not want it revokes it. It never
+// meets an account that has become an owner since: that revoked it
+// (revokeSetupLinksBelowOwner).
 func issuerStillMayIssue(held map[string]*service.TenantMembership, link *service.TenantInvitation, accountID string) error {
+	if service.IsOperatorInviter(link.InvitedBy) {
+		return nil
+	}
 	issuer, err := governorOf(held, link.InvitedBy)
 	if err != nil {
 		return fmt.Errorf("%w: the link's issuer may no longer invite", service.ErrPermissionDenied)
@@ -570,8 +623,11 @@ func keepOrGrantMembership(ctx context.Context, tx pgx.Tx, op string, link *serv
 		return held, nil
 	}
 	role, grantedBy := link.Role, link.InvitedBy
-	if held != nil {
+	switch {
+	case held != nil:
 		role, grantedBy = held.Role, held.RoleGrantedBy
+	case service.IsOperatorInviter(link.InvitedBy):
+		grantedBy = service.OperatorActorID
 	}
 	if err := clearRemoval(ctx, tx, op, link.ProjectID, link.TenantID, link.UserID, service.MembershipSourceInvited); err != nil {
 		return nil, err
@@ -626,8 +682,10 @@ func (s *InvitationStore) CompleteManagedSetup(ctx context.Context, c service.Ma
 	if err != nil {
 		return nil, wrapPgErr(op+"(lock)", err)
 	}
-	governed := false
-	if claimed {
+	// An operator's link brings a tenant its first owner or admin, so it needs
+	// no other.
+	governed := claimed && service.IsOperatorInviter(link.InvitedBy)
+	if claimed && !governed {
 		if governed, err = hasGovernorBesides(ctx, tx, c.ProjectID, link.TenantID, link.UserID); err != nil {
 			return nil, wrapPgErr(op+"(governors)", err)
 		}
@@ -656,10 +714,8 @@ func (s *InvitationStore) CompleteManagedSetup(ctx context.Context, c service.Ma
 		RETURNING `+userColumns, c.ProjectID, account.ID, c.PasswordHash, service.StatusActive, now)); err != nil {
 		return nil, wrapPgErr(op+"(account)", err)
 	}
-	membership, err := keepOrGrantMembership(ctx, tx, op, link, held[account.ID])
-	if err != nil {
-		return nil, err
-	}
+	// Used up before the membership is written: becoming an owner revokes the
+	// account's links that are still pending (revokeSetupLinksBelowOwner).
 	accepted, err := scanInvitation(tx.QueryRow(ctx, `UPDATE tenant_invitations SET status = 'accepted', accepted_at_ms = $3
 		WHERE project_id = $1 AND id = $2 AND status = 'pending' AND setup_epoch = $4
 		RETURNING `+invitationColumns, c.ProjectID, link.ID, now, link.SetupEpoch))
@@ -668,6 +724,10 @@ func (s *InvitationStore) CompleteManagedSetup(ctx context.Context, c service.Ma
 	}
 	if err != nil {
 		return nil, wrapPgErr(op+"(accept)", err)
+	}
+	membership, err := keepOrGrantMembership(ctx, tx, op, link, held[account.ID])
+	if err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, wrapPgErr(op+"(commit)", err)
@@ -714,13 +774,9 @@ func (s *InvitationStore) RevokeManagedSetup(ctx context.Context, projectID, ten
 	if link, err = lockInvitationRow(ctx, tx, projectID, link.ID); err != nil {
 		return nil, wrapPgErr(op+"(lock link)", err)
 	}
-	ownersLink := link.Role == service.RoleOwner
-	if !ownersLink {
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tenant_invitations
-			WHERE project_id = $1 AND user_id = $2 AND status = 'pending' AND role = 'owner')`,
-			projectID, link.UserID).Scan(&ownersLink); err != nil {
-			return nil, wrapPgErr(op+"(pending role)", err)
-		}
+	ownersLink, err := ownersLinkOpen(ctx, tx, projectID, link.UserID, nowMs())
+	if err != nil {
+		return nil, wrapPgErr(op+"(pending role)", err)
 	}
 	if ownersLink && governor.Role != service.RoleOwner {
 		return nil, fmt.Errorf("%w: only an owner may revoke an owner's set-up link", service.ErrPermissionDenied)

@@ -75,6 +75,13 @@ the tenant's owners and admins made. A tenant records what authorized the
 restore a suspended tenant a credential created even when nobody governs it
 ([Suspension](#suspension)).
 
+**Amended** (2026-12-24): an operator, with the credential or the secret, may
+set a claimed tenant up before anybody governs it: register and verify its
+domains, and create its first managed accounts, an owner's included, the one
+link that gives ownership. Each call is
+refused, for the secret too, once an owner or admin who can sign in governs
+the tenant ([Setting a tenant up](#setting-a-tenant-up)).
+
 **Amended** (2026-11-24): an owner or admin can set a member's role.
 `SetTenantMemberRole` makes a member an admin or an admin a member, audited,
 never an owner's role, and never so that the tenant is left with no active
@@ -351,7 +358,7 @@ ways, both audited; neither changes any other member's role.
   away. A tenant whose owners cannot sign in has no owner, but it is still
   governed while an admin both can sign in and holds an active membership:
   that admin governs it, though it cannot make an owner, since no invitation
-  gives ownership. Once no owner or admin both can
+  of its gives ownership. Once no owner or admin both can
   sign in and holds an active membership, nobody can invite, register a
   domain or transfer.
   `AdminRecoverTenantOwnership(project_id, tenant_id, user_id, reason)`,
@@ -412,11 +419,83 @@ retry, like the losing call of two racing transfers, is refused as the
 caller not being an owner; a client that lost the response reads the
 tenant's members to see where ownership stands.
 
-No invitation, and no managed account's set-up, gives ownership, whoever
-sends it (`INVALID_ARGUMENT`): ownership moves only by
-`TransferTenantOwnership`. Either gives at most the role the inviter holds in
+No invitation, and no managed account's set-up, that a tenant's owner or
+admin sends gives ownership (`INVALID_ARGUMENT`): ownership moves only by
+`TransferTenantOwnership`. The one link that gives it is an operator's, for a
+tenant nobody governs ([Setting a tenant up](#setting-a-tenant-up)). An
+invitation or a set-up gives at most the role the inviter holds in
 the tenant, and a non-human identity gives only the member role. That an
 admin can remove an owner who is not the last is still open (issue #657).
+
+### Setting a tenant up
+
+A tenant an operator creates for a company starts with no people, and a
+managed account ([ADR-0021](0021-tenant-managed-accounts.md)) needs a domain
+verified for its tenant. `CreateDomain`, `VerifyDomain` and
+`CreateTenantInvitation` need an owner or admin, so the company's first owner
+could not itself have a managed account. An operator now does those three
+steps for a claimed tenant nobody governs:
+
+- `AdminRegisterTenantDomain` and `AdminVerifyTenantDomain` prove a domain by
+  its DNS TXT record. A verification makes nobody a member and never changes
+  the tenant's status.
+- `AdminCreateTenantInvitation` creates a managed account and mails its
+  set-up link, under every rule and limit `CreateTenantInvitation` has except
+  one: the role may be `owner`.
+- `AdminListTenantDomains` reads the tenant's domains, governed or not.
+
+**The three writes end when somebody governs.** "Governs" is recovery's rule:
+an owner or admin who is a human, can sign in and holds an active
+membership. It binds the admin secret too, unlike `AdminAddTenantAdmin`: there
+is no provisioning these calls would do for a governed tenant that its own
+people cannot. It is decided twice, before anything is counted or looked up,
+and in the transaction that writes, which holds the tenant's row and every
+membership of it. An owner whose appointment, set-up or acceptance commits
+first is seen, and one that comes later waits. A member removal takes the same
+locks in the other order, so the operator's write waits less than a second for
+them and is then `UNAVAILABLE`, to be tried again.
+
+**An operator's link may give ownership.** Every other link that would is
+refused, because ownership moves by a transfer from an owner who can be asked
+and audited. A tenant nobody governs has no such owner, and an account must be
+able to sign in before `AdminAddTenantAdmin` can appoint it, so without this a
+company whose people all have managed accounts would get an admin first. That
+admin would then govern it, and the operator could appoint no owner. The link
+goes to an account the tenant manages, and past it ownership moves only by
+transfer. An owner's link pending when a first admin arrives stays: only an
+owner replaces or revokes it until it expires. After that an admin may, or
+nobody could reach the account.
+
+**A link outlives the arrival of the first owner.** An owner's or admin's link
+stops working when they stop governing. An operator never governs, and a
+company's first accounts are invited together, so tying the links to "nobody
+governs yet" would end all the others when the first person signs in. An
+operator's link therefore stands on its own until it expires, an owner or
+admin revokes it, or a newer one replaces it. Its inviter is recorded as the
+operator, and the API shows `invited_by` as `operator`.
+
+**What a leaked credential could do with this.** These calls reach no other
+project and write nothing to a tenant somebody governs. They prove no domain
+without the TXT record, whose value names the project and the tenant. They
+never return a link. While a tenant is ungoverned the holder can mail an
+owner's link, on a domain that tenant has verified, to an address of their
+choosing, and that link still works after the first owner arrives. This adds a
+delayed way in to one the credential had already: `AdminAddTenantAdmin`
+appoints any account of the project to such a tenant. The holder can also use
+up the tenant's daily domain attempts and invitations before its first owner
+arrives. The answer to a leak
+is to revoke the credential, find its `managed_account_created` and
+`managed_account_setup_resent` records, whose actor is the credential, and
+have the tenant's owner revoke the links not yet used and remove the members
+who should not be there. Where only an admin governs, nobody may revoke an
+owner's link, and suspending the tenant until it expires stops it. A deployment that provisions tenants this way should
+show a new owner the open invitations.
+
+Three alternatives were rejected. Letting an operator's link give `admin` at
+most would leave such a company with no owner, as above. Letting an operator verify a domain without
+DNS would make the credential enough to claim any company's domain. Ending
+every open link when the first owner arrives would break the ordinary case,
+several people invited at once, to stop one the owner can stop by revoking it.
 
 ### Joining by domain
 

@@ -77,9 +77,12 @@ type ManagedSetup struct {
 	DeliveryEmail string
 	// Role is the role the account takes in TenantID at set-up.
 	Role string
-	// InvitedBy must hold an active owner or admin membership of TenantID
-	// when the link is written, and an owner one when Role is RoleOwner or
-	// the link replaces an owner-role link.
+	// InvitedBy is the user who invites, who must hold an active owner or
+	// admin membership of TenantID when the link is written, and an owner one
+	// when it replaces an owner-role link that still works (pending and not
+	// past its expiry); or an operator (operatorInviter),
+	// who needs a claimed tenant that nobody governs then, and is the only
+	// inviter whose link may take RoleOwner.
 	InvitedBy   string
 	TokenHash   string
 	ExpiresAtMs int64
@@ -206,8 +209,12 @@ type ManagedSetupStore interface {
 	// the domain and the inviter have passed, so they reveal nothing to a
 	// caller who could not use the address. A domain not verified for the
 	// tenant is ErrManagedDomainUnverified; an inviter who is not an active
-	// owner or admin is ErrPermissionDenied; a role other than member or admin is
-	// ErrInvalidArgument, since no link gives ownership; limits refuse as
+	// owner or admin is ErrPermissionDenied; an operator's setup is
+	// ErrTenantStillGoverned while the tenant has an active owner or admin
+	// who can sign in (CanGovern), ErrTenantStatusConflict while it is not
+	// claimed, and ErrUnavailable when its members were being changed at the
+	// same moment; a role other than member or admin is ErrInvalidArgument,
+	// since only an operator's link gives ownership; limits refuse as
 	// CreateInvitation's do.
 	CreateManagedSetup(ctx context.Context, setup ManagedSetup) (*ManagedSetupIssued, error)
 	// CompleteManagedSetup sets the account's password from its pending,
@@ -223,9 +230,11 @@ type ManagedSetupStore interface {
 	// longer verifies ErrManagedDomainUnverified, and a tenant that is not
 	// claimed or has no other active owner or admin ErrPermissionDenied. The
 	// link's issuer must still be an active owner or admin of the tenant, as
-	// an ordinary invitation's must, and a link that would grant the owner
-	// role is refused whoever issued it (ErrPermissionDenied): no link gives
-	// ownership. An account removed from the tenant is
+	// an ordinary invitation's must, and its link that would grant the owner
+	// role is refused (ErrPermissionDenied): only an operator's gives
+	// ownership. An operator's link (IsOperatorInviter) needs neither another
+	// owner or admin nor its issuer: it brings a tenant its first. An account
+	// removed from the tenant is
 	// ErrRemovedFromTenant: an old link never brings it back. A TokenHash
 	// that is not the link's is ErrNotFound.
 	CompleteManagedSetup(ctx context.Context, c ManagedSetupCompletion) (*ManagedSetupCompleted, error)
@@ -233,9 +242,9 @@ type ManagedSetupStore interface {
 	// invitationID, if pending, and, at any status of the link, deletes its
 	// account while that account is still invited and has never been set up,
 	// revoking its other pending links. by must be an active owner or admin of
-	// tenantID where the revoke is written, and an owner when the link, or
-	// the account's pending link, grants the owner role
-	// (ErrPermissionDenied). An accepted
+	// tenantID where the revoke is written, and an owner while a link that
+	// gives the account the owner role still works: pending and not past its
+	// expiry (ErrPermissionDenied). An accepted
 	// link is ErrInvitationUsed; an id that is not one of the tenant's managed
 	// set-up links is ErrNotFound.
 	RevokeManagedSetup(ctx context.Context, projectID, tenantID, invitationID, by string) (*ManagedSetupRevoked, error)

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -27,12 +28,23 @@ func asTenantOperator(rawKey string) OperatorCredentials {
 // written under, holding a tenant_operator key of "proj", the recovery
 // fixture's tenant t-1 there, which a human created, t-2, a claimed tenant
 // nobody governs yet, as an operator's new tenant is, and "aide", an account
-// of "proj" that belongs to no tenant.
+// of "proj" that belongs to no tenant. t-2 has registered west.example,
+// whose DNS TXT record is published. "proj" admits managed accounts, whose
+// set-up links are written through setups, held in made, and mailed through
+// mailer.
 type tenantOperatorFixture struct {
 	*adminFixture
 	records *projectAuditWriter
 	key     *MintedCredential
+	domains *fakeDomainStore
+	scopes  *fakeConsoleProjects
+	setups  *managedSetupsMock
+	made    []ManagedSetup
+	mailer  *recordingMailer
 }
+
+// westDomainID is t-2's registration of west.example in the fixture.
+const westDomainID = "dom-west"
 
 func newTenantOperatorFixture(t *testing.T, adminSecret string) *tenantOperatorFixture {
 	t.Helper()
@@ -45,7 +57,45 @@ func newTenantOperatorFixture(t *testing.T, adminSecret string) *tenantOperatorF
 	auditLog, records := newProjectScopedAuditLog()
 	f.svc = NewControlPlaneAdminService(adminSecret, false, testAdminSecretsKey(), f.projects, f.tenants, f.members, f.users,
 		f.policies, f.admins, f.dns, auditLog, zap.NewNop())
-	return &tenantOperatorFixture{adminFixture: f, records: records, key: key}
+	out := &tenantOperatorFixture{
+		adminFixture: f, records: records, key: key, domains: newFakeDomainStore(), mailer: &recordingMailer{},
+		scopes: &fakeConsoleProjects{byID: map[string]*ResolvedProject{
+			"proj": {
+				ID: "proj", Access: ProjectAccessConfig{Mode: AccessModeOpen, AdmitManagedAccounts: true},
+				Links: hostLinksChoice, EmailDelivery: testHostMail,
+			},
+		}},
+	}
+	out.setups = &managedSetupsMock{create: func(s ManagedSetup) (*ManagedSetupIssued, error) {
+		out.made = append(out.made, s)
+		return issuedFor(s, true, ""), nil
+	}}
+	out.seedDomain(t, westDomainID, "west.example")
+	out.publish("proj", "t-2", "west.example")
+	cfg := &config.Config{ManagedAccountsEnabled: true}
+	f.svc.WithTenantSetup(
+		NewDomainService(out.domains, f.tenants, f.members, f.dns, cfg, nil),
+		NewMembershipService(newFakeInvitationStore(), f.members, f.tenants, f.users, out.mailer, true, cfg, nil).
+			WithManagedSetups(out.setups).WithAudit(auditLog),
+		out.scopes)
+	return out
+}
+
+// seedDomain registers domain on t-2 under id, to be verified.
+func (f *tenantOperatorFixture) seedDomain(t *testing.T, id, domain string) {
+	t.Helper()
+	_, err := f.domains.CreateDomain(context.Background(), &Domain{
+		ID: id, ProjectID: "proj", TenantID: "t-2", Domain: domain,
+		VerificationMethod: DomainVerificationDNSTXT, Status: DomainStatusPending,
+	})
+	require.NoError(t, err)
+}
+
+// publish puts the DNS TXT record of tenantID's registration of domain in
+// the fixture's DNS.
+func (f *tenantOperatorFixture) publish(projectID, tenantID, domain string) {
+	name, value := dnsTXTChallenge(projectID, tenantID, domain)
+	f.dns.records[name] = append(f.dns.records[name], value)
 }
 
 func (f *tenantOperatorFixture) actor() string {
@@ -53,8 +103,9 @@ func (f *tenantOperatorFixture) actor() string {
 }
 
 // tenantOperations are the operator calls a tenant_operator key authorizes,
-// each made on tenant t-1 of project, but for the grant of t-2's first
-// admin and the creation of a tenant. AdminAddTenantMember adds aide to t-1.
+// each made on tenant t-1 of project, but for the set-up of t-2, which comes
+// before the grant of its first admin, and the creation of a tenant.
+// AdminAddTenantMember adds aide to t-1.
 var tenantOperations = []struct {
 	name string
 	call func(svc *ControlPlaneAdminService, caller OperatorCredentials, project string) error
@@ -87,6 +138,25 @@ var tenantOperations = []struct {
 		_, err := svc.AdminCreateTenant(context.Background(), caller, project, "Acme East", "east.example", testOperatorIP, testOperatorUA)
 		return err
 	}},
+	{"AdminRegisterTenantDomain", func(svc *ControlPlaneAdminService, caller OperatorCredentials, project string) error {
+		_, err := svc.AdminRegisterTenantDomain(context.Background(), caller, project, "t-2", "north.example", testOperatorIP, testOperatorUA)
+		return err
+	}},
+	{"AdminVerifyTenantDomain", func(svc *ControlPlaneAdminService, caller OperatorCredentials, project string) error {
+		_, err := svc.AdminVerifyTenantDomain(context.Background(), caller, project, "t-2", westDomainID, testOperatorIP, testOperatorUA)
+		return err
+	}},
+	{"AdminListTenantDomains", func(svc *ControlPlaneAdminService, caller OperatorCredentials, project string) error {
+		_, err := svc.AdminListTenantDomains(context.Background(), caller, project, "t-2")
+		return err
+	}},
+	{"AdminCreateTenantInvitation", func(svc *ControlPlaneAdminService, caller OperatorCredentials, project string) error {
+		_, err := svc.AdminCreateTenantInvitation(context.Background(), caller, project, ManagedAccountRequest{
+			TenantID: "t-2", Username: "ann", Domain: "west.example", DisplayName: "Ann Lee",
+			DeliveryEmail: "ann@home.example", Role: RoleOwner,
+		}, testOperatorIP, testOperatorUA)
+		return err
+	}},
 	{"AdminAddTenantAdmin", func(svc *ControlPlaneAdminService, caller OperatorCredentials, project string) error {
 		_, err := svc.AdminAddTenantAdmin(context.Background(), caller, project, "t-2", "aide", RoleAdmin, testOperatorIP, testOperatorUA)
 		return err
@@ -98,7 +168,8 @@ var tenantOperations = []struct {
 }
 
 // requireNothingCreated fails unless the fixture still holds only the
-// tenants it was given, n of them, and "aide" holds no membership.
+// tenants it was given, n of them, "aide" holds no membership, t-2's one
+// domain is still to be verified and no set-up link was made or mailed.
 func (f *tenantOperatorFixture) requireNothingCreated(t *testing.T, n int, msgAndArgs ...any) {
 	t.Helper()
 	assert.Len(t, f.tenants.byID, n, msgAndArgs...)
@@ -106,6 +177,12 @@ func (f *tenantOperatorFixture) requireNothingCreated(t *testing.T, n int, msgAn
 		m, _ := f.members.GetMembership(context.Background(), "proj", tenant, "aide")
 		assert.Nil(t, m, msgAndArgs...)
 	}
+	require.Len(t, f.domains.byID, 1, msgAndArgs...)
+	west, _ := f.domains.GetDomain(context.Background(), "proj", westDomainID)
+	assert.Equal(t, DomainStatusPending, west.Status, msgAndArgs...)
+	assert.Empty(t, f.domains.attempts, msgAndArgs...)
+	assert.Empty(t, f.made, msgAndArgs...)
+	assert.Zero(t, f.mailer.count(), msgAndArgs...)
 }
 
 // A tenant_operator key of the project does each tenant operation, and the
@@ -138,6 +215,7 @@ func TestTenantOperator_AuthorizesTheTenantOperations(t *testing.T) {
 	for _, event := range []audit.EventType{
 		audit.EventTenantSuspended, audit.EventTenantRestored, audit.EventTenantOwnershipRecovered, audit.EventTenantMemberRestored,
 		audit.EventTenantCreated, audit.EventTenantAdminAdded, audit.EventTenantMemberAdded,
+		audit.EventTenantDomainRegistered, audit.EventTenantDomainVerified, audit.EventManagedAccountCreated,
 	} {
 		records := f.records.byEvent(string(event))
 		require.Len(t, records, 1, event)

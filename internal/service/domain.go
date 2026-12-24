@@ -92,13 +92,22 @@ func NewDomainService(
 	}
 }
 
-// CreatedDomain is the result of CreateDomain: the pending domain plus the
-// DNS TXT challenge the caller must publish before VerifyDomain succeeds.
-// TXTName/TXTValue are empty for the email method (verified out-of-band).
-type CreatedDomain struct {
+// DomainChallenge is a tenant's domain plus the DNS TXT challenge to publish
+// before it can be verified. TXTName/TXTValue are empty for the email method
+// (verified out-of-band).
+type DomainChallenge struct {
 	Domain   *Domain
 	TXTName  string
 	TXTValue string
+}
+
+// challengeOf returns d with its DNS TXT challenge.
+func challengeOf(d *Domain) *DomainChallenge {
+	out := &DomainChallenge{Domain: d}
+	if d.VerificationMethod == DomainVerificationDNSTXT {
+		out.TXTName, out.TXTValue = dnsTXTChallenge(d.ProjectID, d.TenantID, d.Domain)
+	}
+	return out
 }
 
 // CreateDomain registers a pending email domain on a tenant. callerID must
@@ -108,7 +117,7 @@ type CreatedDomain struct {
 // tenant's domain-attempt cap, refused or not, so the ALREADY_EXISTS answer
 // for a name another tenant verified cannot be used to sweep a project's
 // verified domains.
-func (s *DomainService) CreateDomain(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, domain, method string) (*CreatedDomain, error) {
+func (s *DomainService) CreateDomain(ctx context.Context, callerID string, signIn SessionSignIn, tenantID, domain, method string) (*DomainChallenge, error) {
 	projectID, err := s.requireProject(ctx)
 	if err != nil {
 		return nil, err
@@ -151,12 +160,7 @@ func (s *DomainService) CreateDomain(ctx context.Context, callerID string, signI
 		return nil, err
 	}
 	d.ID = id
-
-	out := &CreatedDomain{Domain: d}
-	if method == DomainVerificationDNSTXT {
-		out.TXTName, out.TXTValue = dnsTXTChallenge(projectID, tenantID, normDomain)
-	}
-	return out, nil
+	return challengeOf(d), nil
 }
 
 // VerifyDomain proves control of a pending domain and, on success, marks
@@ -215,19 +219,14 @@ func (s *DomainService) VerifyDomain(ctx context.Context, callerID string, signI
 		return nil, err
 	}
 
-	switch d.VerificationMethod {
-	case DomainVerificationDNSTXT:
-		// fall through to the DNS check below.
-	case DomainVerificationEmail:
-		return nil, fmt.Errorf("%w: email domain verification", ErrUnimplemented)
-	default:
-		return nil, fmt.Errorf("%w: verification method %q", ErrInvalidArgument, d.VerificationMethod)
+	if err := requireDNSMethod(d); err != nil {
+		return nil, err
 	}
 	if err := s.recordAttempt(ctx, projectID, t.ID); err != nil {
 		return nil, err
 	}
 
-	if err := s.checkDNSTXT(ctx, projectID, d); err != nil {
+	if !s.challengePublished(ctx, projectID, d) {
 		// A missing/mismatched challenge is a verification failure, not an
 		// infrastructure error: record it on an unverified claim and surface
 		// PermissionDenied.
@@ -236,7 +235,7 @@ func (s *DomainService) VerifyDomain(ctx context.Context, callerID string, signI
 				s.logger.Warn("domain_verify_set_failed", zap.String("domain_id", d.ID), zap.Error(setErr))
 			}
 		}
-		return nil, err
+		return nil, fmt.Errorf("%w: DNS TXT challenge not found for %s", ErrPermissionDenied, d.Domain)
 	}
 
 	if err := s.domains.SetDomainStatus(ctx, projectID, d.ID, DomainStatusVerified, 0); err != nil {
@@ -395,12 +394,23 @@ func (s *DomainService) adminCheck() tenantAdminCheck {
 	return c
 }
 
-// checkDNSTXT resolves the domain's TXT records and confirms the
-// registration's challenge is present: the one naming its tenant, or for a
-// legacy registration also the project-wide one it was given. An
-// absent/mismatched challenge is ErrPermissionDenied (a verification
-// failure, not an infra error).
-func (s *DomainService) checkDNSTXT(ctx context.Context, projectID string, d *Domain) error {
+// requireDNSMethod refuses to verify a domain registered with another method
+// than DNS-TXT: the email method is not implemented.
+func requireDNSMethod(d *Domain) error {
+	switch d.VerificationMethod {
+	case DomainVerificationDNSTXT:
+		return nil
+	case DomainVerificationEmail:
+		return fmt.Errorf("%w: email domain verification", ErrUnimplemented)
+	default:
+		return fmt.Errorf("%w: verification method %q", ErrInvalidArgument, d.VerificationMethod)
+	}
+}
+
+// challengePublished resolves the domain's TXT records and reports whether
+// the registration's challenge is present: the one naming its tenant, or for
+// a legacy registration also the project-wide one it was given.
+func (s *DomainService) challengePublished(ctx context.Context, projectID string, d *Domain) bool {
 	domain := d.Domain
 	_, tenantValue := dnsTXTChallenge(projectID, d.TenantID, domain)
 	want := map[string]bool{tenantValue: true}
@@ -414,14 +424,14 @@ func (s *DomainService) checkDNSTXT(ctx context.Context, projectID string, d *Do
 		// is not provably published — treat it as a verification failure
 		// the caller can retry, not an internal server fault.
 		s.logger.Info("domain_verify_lookup_failed", zap.String("domain", domain), zap.Error(err))
-		return fmt.Errorf("%w: DNS TXT challenge not found for %s", ErrPermissionDenied, domain)
+		return false
 	}
 	for _, rec := range records {
 		if want[strings.TrimSpace(rec)] {
-			return nil
+			return true
 		}
 	}
-	return fmt.Errorf("%w: DNS TXT challenge not found for %s", ErrPermissionDenied, domain)
+	return false
 }
 
 // requireProject resolves the caller's project, rejecting when none is in

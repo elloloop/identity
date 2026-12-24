@@ -354,8 +354,15 @@ func scanDomain(row pgx.Row) (*service.Domain, error) {
 // domain's auto-formation lock, so it cannot interleave with the auto-former
 // choosing a tenant for the domain or with a claim on it being verified.
 func (s *DomainStore) CreateDomain(ctx context.Context, d *service.Domain) (string, error) {
+	return s.createDomain(ctx, "CreateDomain", d, nil)
+}
+
+// createDomain is CreateDomain under the name op. admit, when set, may refuse
+// the registration once the domain's lock is held, in the transaction that
+// inserts it.
+func (s *DomainStore) createDomain(ctx context.Context, op string, d *service.Domain, admit func(tx pgx.Tx) error) (string, error) {
 	if d == nil {
-		return "", errors.New("postgres: CreateDomain: nil domain")
+		return "", fmt.Errorf("postgres: %s: nil domain", op)
 	}
 	if d.ProjectID == "" {
 		return "", fmt.Errorf("%w: missing project_id", service.ErrInvalidArgument)
@@ -388,11 +395,16 @@ func (s *DomainStore) CreateDomain(ctx context.Context, d *service.Domain) (stri
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return "", wrapPgErr("CreateDomain", err)
+		return "", wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockXact(ctx, tx, "CreateDomain", autoformLockKey(d.ProjectID, d.Domain)); err != nil {
+	if err := lockXact(ctx, tx, op, autoformLockKey(d.ProjectID, d.Domain)); err != nil {
 		return "", err
+	}
+	if admit != nil {
+		if err := admit(tx); err != nil {
+			return "", err
+		}
 	}
 	const q = `
 		INSERT INTO domains (
@@ -411,13 +423,13 @@ func (s *DomainStore) CreateDomain(ctx context.Context, d *service.Domain) (stri
 		d.VerifiedAtMs, d.CreatedAtMs, d.UpdatedAtMs,
 	)
 	if err != nil {
-		return "", wrapPgErr("CreateDomain", err)
+		return "", wrapPgErr(op, err)
 	}
 	if tag.RowsAffected() == 0 {
-		return "", fmt.Errorf("postgres: CreateDomain: verified by another tenant: %w", service.ErrAlreadyExists)
+		return "", fmt.Errorf("postgres: %s: verified by another tenant: %w", op, service.ErrAlreadyExists)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return "", wrapPgErr("CreateDomain(commit)", err)
+		return "", wrapPgErr(op+"(commit)", err)
 	}
 	d.ID = id
 	d.LegacyTXTChallenge = false
@@ -471,12 +483,25 @@ func (s *DomainStore) GetVerifiedDomain(ctx context.Context, projectID, domain s
 // failed check racing a successful one must not un-verify it, and a domain
 // stops being verified only by being removed. Verifying a domain another row
 // of the project has verified breaks the verified-domain unique index, which
-// surfaces service.ErrAlreadyExists; the verify runs under the domain's
+// surfaces service.ErrAlreadyExists; the write runs under the domain's
 // auto-formation lock, so it cannot interleave with the auto-former choosing a
 // tenant for the domain.
 func (s *DomainStore) SetDomainStatus(ctx context.Context, projectID, domainID, status string, verifiedAtMs int64) error {
+	_, _, err := s.setDomainStatus(ctx, "SetDomainStatus", projectID, domainID, status, verifiedAtMs, nil)
+	if errors.Is(err, service.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// setDomainStatus is SetDomainStatus under the name op, but for an unknown
+// id, which is service.ErrNotFound, and returns the domain as it stands after
+// it and whether this call changed it. admit, when set, may refuse the write
+// once the domain's auto-formation lock is held, in the transaction that
+// makes it.
+func (s *DomainStore) setDomainStatus(ctx context.Context, op, projectID, domainID, status string, verifiedAtMs int64, admit func(tx pgx.Tx) error) (d *service.Domain, changed bool, err error) {
 	if projectID == "" || domainID == "" {
-		return fmt.Errorf("%w: project_id and domain_id are required", service.ErrInvalidArgument)
+		return nil, false, fmt.Errorf("%w: project_id and domain_id are required", service.ErrInvalidArgument)
 	}
 	now := nowMs()
 	if status == service.DomainStatusVerified && verifiedAtMs == 0 {
@@ -484,37 +509,43 @@ func (s *DomainStore) SetDomainStatus(ctx context.Context, projectID, domainID, 
 	}
 	const q = `
 		UPDATE domains SET status = $3, verified_at_ms = $4, updated_at_ms = $5
-		WHERE project_id = $1 AND id = $2 AND status IS DISTINCT FROM $3`
-	if status != service.DomainStatusVerified {
-		if _, err := s.pool.Exec(ctx, q+` AND status <> 'verified'`, projectID, domainID, status, verifiedAtMs, now); err != nil {
-			return wrapPgErr("SetDomainStatus", err)
-		}
-		return nil
-	}
+		WHERE project_id = $1 AND id = $2 AND status IS DISTINCT FROM $3
+		  AND ($3 = 'verified' OR status <> 'verified')`
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return wrapPgErr("SetDomainStatus", err)
+		return nil, false, wrapPgErr(op, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var name string
-	err = tx.QueryRow(ctx, `SELECT domain FROM domains WHERE project_id = $1 AND id = $2`, projectID, domainID).Scan(&name)
-	if noRows(err) {
-		return nil
+	read := func() (*service.Domain, error) {
+		d, err := scanDomain(tx.QueryRow(ctx, `SELECT `+domainColumns+` FROM domains WHERE project_id = $1 AND id = $2`, projectID, domainID))
+		if noRows(err) {
+			return nil, fmt.Errorf("%w: domain", service.ErrNotFound)
+		}
+		return d, wrapPgErr(op+"(read)", err)
 	}
+	if d, err = read(); err != nil {
+		return nil, false, err
+	}
+	if err := lockXact(ctx, tx, op, autoformLockKey(projectID, d.Domain)); err != nil {
+		return nil, false, err
+	}
+	if admit != nil {
+		if err := admit(tx); err != nil {
+			return nil, false, err
+		}
+	}
+	written, err := tx.Exec(ctx, q, projectID, domainID, status, verifiedAtMs, now)
 	if err != nil {
-		return wrapPgErr("SetDomainStatus(read)", err)
+		return nil, false, wrapPgErr(op, err)
 	}
-	if err := lockXact(ctx, tx, "SetDomainStatus", autoformLockKey(projectID, name)); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, q, projectID, domainID, status, verifiedAtMs, now); err != nil {
-		return wrapPgErr("SetDomainStatus", err)
+	if d, err = read(); err != nil {
+		return nil, false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return wrapPgErr("SetDomainStatus(commit)", err)
+		return nil, false, wrapPgErr(op+"(commit)", err)
 	}
-	return nil
+	return d, written.RowsAffected() > 0, nil
 }
 
 // ListDomainsByTenant returns every domain bound to a tenant, newest first.

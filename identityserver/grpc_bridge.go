@@ -962,6 +962,34 @@ func (b *grpcBridge) AdminRecoverTenantOwnership(ctx context.Context, in *identi
 	return invoke(ctx, b, in, b.h.AdminRecoverTenantOwnership)
 }
 
+func (b *grpcBridge) AdminRegisterTenantDomain(ctx context.Context, in *identitypb.AdminRegisterTenantDomainRequest) (*identitypb.AdminRegisterTenantDomainResponse, error) {
+	if err := b.throttleTenantOperator(ctx, identityv1connect.IdentityServiceAdminRegisterTenantDomainProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminRegisterTenantDomain)
+}
+
+func (b *grpcBridge) AdminVerifyTenantDomain(ctx context.Context, in *identitypb.AdminVerifyTenantDomainRequest) (*identitypb.AdminVerifyTenantDomainResponse, error) {
+	if err := b.throttleTenantOperator(ctx, identityv1connect.IdentityServiceAdminVerifyTenantDomainProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminVerifyTenantDomain)
+}
+
+func (b *grpcBridge) AdminListTenantDomains(ctx context.Context, in *identitypb.AdminListTenantDomainsRequest) (*identitypb.AdminListTenantDomainsResponse, error) {
+	if err := b.throttleTenantOperator(ctx, identityv1connect.IdentityServiceAdminListTenantDomainsProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminListTenantDomains)
+}
+
+func (b *grpcBridge) AdminCreateTenantInvitation(ctx context.Context, in *identitypb.AdminCreateTenantInvitationRequest) (*identitypb.AdminCreateTenantInvitationResponse, error) {
+	if err := b.throttleTenantOperator(ctx, identityv1connect.IdentityServiceAdminCreateTenantInvitationProcedure); err != nil {
+		return nil, err
+	}
+	return invoke(ctx, b, in, b.h.AdminCreateTenantInvitation)
+}
+
 func (b *grpcBridge) AdminDeleteProjectOAuthProvider(ctx context.Context, in *identitypb.AdminDeleteProjectOAuthProviderRequest) (*identitypb.AdminDeleteProjectOAuthProviderResponse, error) {
 	return invoke(ctx, b, in, b.h.AdminDeleteProjectOAuthProvider)
 }
