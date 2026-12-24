@@ -686,6 +686,35 @@ func TestMembershipStore_TransferOwnership(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrInvalidArgument)
 }
 
+// TestMembershipStore_TransferOwnershipUnderRLS: the new owner's users row is
+// under forced row-level security, so the transfer binds itself to the
+// tenant's project. Bound to its own, a store of another project finds no
+// account, and refuses every transfer as one to someone who is not a member.
+func TestMembershipStore_TransferOwnershipUnderRLS(t *testing.T) {
+	dsn := os.Getenv("GATEWAY_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("GATEWAY_TEST_POSTGRES_DSN unset — skipping ownership transfer test")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	f := newJoinFixture(ctx, t, dsn)
+	_, err := f.ms.UpsertMembership(ctx, &service.TenantMembership{
+		ProjectID: f.projectID, TenantID: f.tenantID, UserID: f.user,
+		Source: service.MembershipSourceAdded, Role: service.RoleMember, Status: service.MembershipStatusActive,
+	})
+	require.NoError(t, err)
+
+	bound, err := New(ctx, Config{DSN: provisionRLSAppRole(ctx, t, dsn), MaxConns: 2, ConnTimeout: 5 * time.Second, ProjectID: "control-plane"})
+	require.NoError(t, err)
+	t.Cleanup(bound.Close)
+	from, to, err := NewMembershipStore(bound).TransferOwnership(ctx, f.projectID, f.tenantID, f.other, f.user)
+	require.NoError(t, err, "the transfer reads the new owner's row in the tenant's project")
+	require.Equal(t, f.other, from.UserID)
+	require.Equal(t, service.RoleAdmin, from.Role)
+	require.Equal(t, f.user, to.UserID)
+	require.Equal(t, service.RoleOwner, to.Role)
+}
+
 // TestMembershipStore_ConcurrentTransfers: transfers race safely. One owner
 // handing the tenant to the same member many times at once succeeds once;
 // two co-owners handing it to each other at once neither deadlock nor leave
