@@ -43,7 +43,7 @@ func (s *MembershipService) WithManagedSetups(store ManagedSetupStore) *Membersh
 // replaces the pending one, and mails the link to req.DeliveryEmail. callerID
 // must be an active owner or admin of a tenant that may be governed, asking
 // from a session no recovery hold binds; replacing an operator's owner link
-// needs an owner. The server, the project and the tenant must
+// that still works needs an owner. The server, the project and the tenant must
 // admit managed accounts, and the project must hold the address
 // (ErrManagedAccountsNotAdmitted); the address's domain must be verified for
 // the tenant (ErrManagedDomainUnverified); the address must be free or one

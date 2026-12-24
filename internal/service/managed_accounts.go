@@ -79,7 +79,8 @@ type ManagedSetup struct {
 	Role string
 	// InvitedBy is the user who invites, who must hold an active owner or
 	// admin membership of TenantID when the link is written, and an owner one
-	// when it replaces an owner-role link; or an operator (operatorInviter),
+	// when it replaces an owner-role link that still works (pending and not
+	// past its expiry); or an operator (operatorInviter),
 	// who needs a claimed tenant that nobody governs then, and is the only
 	// inviter whose link may take RoleOwner.
 	InvitedBy   string
@@ -241,9 +242,9 @@ type ManagedSetupStore interface {
 	// invitationID, if pending, and, at any status of the link, deletes its
 	// account while that account is still invited and has never been set up,
 	// revoking its other pending links. by must be an active owner or admin of
-	// tenantID where the revoke is written, and an owner when the link, or
-	// the account's pending link, grants the owner role
-	// (ErrPermissionDenied). An accepted
+	// tenantID where the revoke is written, and an owner while a link that
+	// gives the account the owner role still works: pending and not past its
+	// expiry (ErrPermissionDenied). An accepted
 	// link is ErrInvitationUsed; an id that is not one of the tenant's managed
 	// set-up links is ErrNotFound.
 	RevokeManagedSetup(ctx context.Context, projectID, tenantID, invitationID, by string) (*ManagedSetupRevoked, error)

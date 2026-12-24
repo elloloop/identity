@@ -76,7 +76,8 @@ tenant.
   `SetDomainStatusUngoverned`, which a custom store implements with the lock
   and refusals the postgres store's doc describes. A custom
   `ManagedSetupStore` must admit and redeem the links whose inviter
-  `IsOperatorInviter` reports.
+  `IsOperatorInviter` reports, and refuse an admin who replaces or revokes an
+  owner's link only until it has expired.
 - `CreatedDomain`, which `DomainService.CreateDomain` returns, is renamed
   `DomainChallenge`.
 - `app.TenantOperatorProcedures` lists the four calls.

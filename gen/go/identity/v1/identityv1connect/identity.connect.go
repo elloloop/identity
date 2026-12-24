@@ -1825,10 +1825,10 @@ type IdentityServiceClient interface {
 	// does not deliver email.
 	//
 	// The link works until it expires, an owner or admin of the tenant revokes
-	// it (RevokeTenantInvitation, an owner's link only by an owner), or a
-	// newer one replaces it. Unlike an owner's or admin's link it does not
-	// depend on who made it: it still works after the tenant's first owner
-	// arrives, and after the credential is revoked. Recorded as
+	// it (RevokeTenantInvitation; only an owner while an owner's link still
+	// works), or a newer one replaces it. Unlike an owner's or admin's link it
+	// does not depend on who made it: it still works after the tenant's first
+	// owner arrives, and after the credential is revoked. Recorded as
 	// managed_account_created or managed_account_setup_resent.
 	AdminCreateTenantInvitation(context.Context, *connect.Request[v1.AdminCreateTenantInvitationRequest]) (*connect.Response[v1.AdminCreateTenantInvitationResponse], error)
 	// Makes the staff project's first platform admin, with the admin secret
@@ -6934,10 +6934,10 @@ type IdentityServiceHandler interface {
 	// does not deliver email.
 	//
 	// The link works until it expires, an owner or admin of the tenant revokes
-	// it (RevokeTenantInvitation, an owner's link only by an owner), or a
-	// newer one replaces it. Unlike an owner's or admin's link it does not
-	// depend on who made it: it still works after the tenant's first owner
-	// arrives, and after the credential is revoked. Recorded as
+	// it (RevokeTenantInvitation; only an owner while an owner's link still
+	// works), or a newer one replaces it. Unlike an owner's or admin's link it
+	// does not depend on who made it: it still works after the tenant's first
+	// owner arrives, and after the credential is revoked. Recorded as
 	// managed_account_created or managed_account_setup_resent.
 	AdminCreateTenantInvitation(context.Context, *connect.Request[v1.AdminCreateTenantInvitationRequest]) (*connect.Response[v1.AdminCreateTenantInvitationResponse], error)
 	// Makes the staff project's first platform admin, with the admin secret

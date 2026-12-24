@@ -734,7 +734,7 @@ RestoreTenantMember(tenant_id, user_id)
   -> FAILED_PRECONDITION  DOMAIN_UNVERIFIED        # the domain is not verified for tenant_id
   -> FAILED_PRECONDITION  POLICY                   # not admitted, the project's account domain, or denied
   -> FAILED_PRECONDITION  email_delivery_disabled  # the server or project sends no mail
-  -> PERMISSION_DENIED    # not an owner or admin; an owner role, or replacing an owner's link, needs an owner`}
+  -> PERMISSION_DENIED    # not an owner or admin; replacing an owner's link that still works needs an owner`}
     lang="bash"
   />
   <p>
@@ -902,7 +902,8 @@ RestoreTenantMember(tenant_id, user_id)
     address and is audited as <code>managed_account_deleted</code>. It emits
     no <code>user.deleted</code>: an account never set up was never announced
     with <code>user.created</code>, which comes at its first set-up. Only an
-    owner may revoke an owner's link. A used link is
+    owner may revoke an owner's link that still works; an admin may once it has
+    expired. A used link is
     <code>FAILED_PRECONDITION</code>: remove the member instead.
     <code>ListTenantInvitations</code> shows each link's
     <code>is_managed_setup</code>, <code>account_address</code> and
