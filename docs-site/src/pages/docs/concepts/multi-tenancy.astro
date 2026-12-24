@@ -745,7 +745,7 @@ RestoreTenantMember(tenant_id, user_id)
     <code>display_name</code> (plain text, at most 100 characters) is its name.
     The account is created waiting to be set up, with no password, and the
     link is mailed, saying that it works once, when it expires (in days for a
-    lifetime of whole days) and that the company's admin sent it to that
+    lifetime of whole days) and that the tenant, by name, had it sent to that
     address: its token goes only into the email, so a server without
     mail refuses. Asking again for one of the tenant's accounts that has not
     been set up sends a new link, to the new <code>email</code> if it changed,
@@ -1274,7 +1274,7 @@ AdminListTenantDomains(project_id, tenant_id)
     <code>AdminCreateTenantInvitation</code> goes only into its email. It keeps
     working after the first owner arrives, so several people can be invited at
     once, until it expires, an owner or admin revokes it with
-    <code>RevokeTenantInvitation</code> (an owner's link takes an owner), or a
+    <code>RevokeTenantInvitation</code> (an owner's link that still works takes an owner), or a
     newer link replaces it. Revoking the credential that sent it does not stop
     it. Show a new owner the tenant's open invitations
     (<code>ListTenantInvitations</code>), so they can revoke one they do not

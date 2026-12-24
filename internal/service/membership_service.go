@@ -554,7 +554,7 @@ func (s *MembershipService) RevokeTenantInvitation(ctx context.Context, callerID
 	case errors.Is(err, ErrInvitationUsed):
 		return refuse("accepted", err)
 	case errors.Is(err, ErrPermissionDenied):
-		// Only an owner revokes an owner's set-up link.
+		// Only an owner revokes an owner's set-up link that still works.
 		return refuse("not_permitted", err)
 	case err != nil:
 		return refuse("store_error", err)
