@@ -864,9 +864,13 @@ func TestInvitationToProto_ManagedSetupLink(t *testing.T) {
 	if !got.GetIsManagedSetup() || got.GetEmail() != "ann@example.net" || got.GetAccountAddress() != "ann@acme.example.com" || got.GetUserId() != "u" {
 		t.Fatalf("managed = %+v", got)
 	}
-	plain := invitationToProto(&service.TenantInvitation{ID: "inv", TenantID: "t", Email: "bob@example.com"})
-	if plain.GetIsManagedSetup() || plain.GetEmail() != "bob@example.com" || plain.GetAccountAddress() != "" || plain.GetUserId() != "" {
+	plain := invitationToProto(&service.TenantInvitation{ID: "inv", TenantID: "t", Email: "bob@example.com", InvitedBy: "u-ann"})
+	if plain.GetIsManagedSetup() || plain.GetEmail() != "bob@example.com" || plain.GetAccountAddress() != "" || plain.GetUserId() != "" || plain.GetInvitedBy() != "u-ann" {
 		t.Fatalf("ordinary = %+v", plain)
+	}
+	operators := invitationToProto(&service.TenantInvitation{ID: "inv", TenantID: "t", Email: "ann@acme.example.com", InvitedBy: "operator:credential:cred-1"})
+	if operators.GetInvitedBy() != "operator" {
+		t.Fatalf("invited_by = %q, want no credential named", operators.GetInvitedBy())
 	}
 }
 

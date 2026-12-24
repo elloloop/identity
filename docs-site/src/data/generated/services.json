@@ -1549,7 +1549,7 @@
           "response": "AdminGetTenantResponse",
           "group": "Platform operator \u0026 control plane",
           "auth": "admin secret / platform admin / tenant_operator key",
-          "description": "Returns one tenant's own record, in any status: never its members, domains or login policy. Operator-only, and one of the tenant operations (with AdminListTenants, AdminSuspendTenant, AdminRestoreTenant, AdminRecoverTenantOwnership, AdminCreateTenant, AdminAddTenantAdmin, AdminAddTenantMember and GetLoginPolicy) that also accept a tenant_operator project credential, \"\u003cpublic id\u003e.\u003csecret\u003e\", in the X-Tenant-Operator-Key header in place of the admin secret. The credential authorizes these alone, and only on its own project: project_id must name it. It is checked on every call, so a revocation holds from the next one, and works whether or not GATEWAY_ADMIN_API_SECRET is set. When X-Admin-Secret is presented it alone is checked. What a credential does is recorded with it as the actor (\"credential:\u003cid\u003e\"); a refusal of one that exists is recorded as tenant_operator_refused. Calls that present the credential share one budget per client IP, GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP per window; calls made with the admin secret alone are not counted. Over the limit the call is refused before the RPC runs: over HTTP with status 429 and a Retry-After header of the window in seconds, which Connect clients surface as UNAVAILABLE; over the native gRPC registration with RESOURCE_EXHAUSTED and the same value in the \"retry-after\" response metadata. UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset and the call presents X-Admin-Secret or no tenant_operator credential, PERMISSION_DENIED for a wrong secret or a credential refused for any reason. INVALID_ARGUMENT for a blank project_id or tenant_id, and NOT_FOUND when the project holds no such tenant."
+          "description": "Returns one tenant's own record, in any status: never its members, domains or login policy. Operator-only, and one of the tenant operations (with AdminListTenants, AdminSuspendTenant, AdminRestoreTenant, AdminRecoverTenantOwnership, AdminCreateTenant, AdminAddTenantAdmin, AdminAddTenantMember, AdminRegisterTenantDomain, AdminVerifyTenantDomain, AdminListTenantDomains, AdminCreateTenantInvitation and GetLoginPolicy) that also accept a tenant_operator project credential, \"\u003cpublic id\u003e.\u003csecret\u003e\", in the X-Tenant-Operator-Key header in place of the admin secret. The credential authorizes these alone, and only on its own project: project_id must name it. It is checked on every call, so a revocation holds from the next one, and works whether or not GATEWAY_ADMIN_API_SECRET is set. When X-Admin-Secret is presented it alone is checked. What a credential does is recorded with it as the actor (\"credential:\u003cid\u003e\"); a refusal of one that exists is recorded as tenant_operator_refused. Calls that present the credential share one budget per client IP, GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP per window; calls made with the admin secret alone are not counted. Over the limit the call is refused before the RPC runs: over HTTP with status 429 and a Retry-After header of the window in seconds, which Connect clients surface as UNAVAILABLE; over the native gRPC registration with RESOURCE_EXHAUSTED and the same value in the \"retry-after\" response metadata. UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset and the call presents X-Admin-Secret or no tenant_operator credential, PERMISSION_DENIED for a wrong secret or a credential refused for any reason. INVALID_ARGUMENT for a blank project_id or tenant_id, and NOT_FOUND when the project holds no such tenant."
         },
         {
           "name": "AdminListTenants",
@@ -1586,6 +1586,42 @@
           "group": "Platform operator \u0026 control plane",
           "auth": "admin secret / platform admin / tenant_operator key",
           "description": "AdminRecoverTenantOwnership appoints an owner to a tenant nobody can govern: no owner or admin of it is a human who both can sign in and holds an active membership. An account deleted, deactivated or merged away cannot sign in, and a suspended membership is not active. While such an owner or admin remains it is FAILED_PRECONDITION: an owner transfers, an admin invites a new owner, after an operator restores the tenant if it is suspended. An account pending deletion can still sign in, so it counts. When user_id is already an owner who can sign in, with an active membership, it returns that membership unchanged and records nothing, before judging the account, so a retry gets the first answer. Otherwise user_id must be an account of the project (else NOT_FOUND) that is an active, signed-up human's with a verified email (else FAILED_PRECONDITION); a membership it holds, a suspended one included, becomes an active owner one and keeps a source other than the domain's, and lifting a suspension is audited as a restore when it lands. A latent tenant has never had an owner and is FAILED_PRECONDITION. Records the operator's reason, IP and user agent in the audit trail when it appoints; a refusal is not recorded. Operator-only, authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id. INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500 characters or holds a control or invisible formatting character."
+        },
+        {
+          "name": "AdminRegisterTenantDomain",
+          "procedure": "/identity.v1.IdentityService/AdminRegisterTenantDomain",
+          "request": "AdminRegisterTenantDomainRequest",
+          "response": "AdminRegisterTenantDomainResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "Setting a tenant up before anybody governs it. AdminRegisterTenantDomain, AdminVerifyTenantDomain and AdminCreateTenantInvitation do for a claimed tenant what its owner does with CreateDomain, VerifyDomain and CreateTenantInvitation, while it has no owner or admin who is a human, can sign in and holds an active membership. Once it has one they are FAILED_PRECONDITION, whoever calls: the tenant's own people decide from then on. The rule is checked again where each writes, so a first owner who arrives during the call wins. Operator-only, authorized like AdminGetTenant: the admin secret, or a tenant_operator credential of project_id. NOT_FOUND when the project holds no such tenant. A refusal that has one carries its reason in TenantSetupRefusedDetails. AdminRegisterTenantDomain registers a domain on the tenant, to be proved by a DNS TXT record, and returns it with the record to publish. A domain the tenant already registered is returned as it stands. ALREADY_EXISTS when another tenant of the project has verified it; which one is not said. Counts against the tenant's limit on registrations and verifications (RESOURCE_EXHAUSTED), and is recorded as tenant_domain_registered, when it registers one."
+        },
+        {
+          "name": "AdminVerifyTenantDomain",
+          "procedure": "/identity.v1.IdentityService/AdminVerifyTenantDomain",
+          "request": "AdminVerifyTenantDomainRequest",
+          "response": "AdminVerifyTenantDomainResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "AdminVerifyTenantDomain looks the domain's DNS TXT record up and marks the domain verified when it is published. Unlike VerifyDomain it makes nobody a member. A domain already verified is returned as it stands, without a look-up. FAILED_PRECONDITION when the record is not found, or DNS did not answer: the domain's status is then \"failed\", and a later call may still verify it. ALREADY_EXISTS when another tenant of the project has verified the domain, NOT_FOUND when the tenant has no such domain, UNIMPLEMENTED for one registered with another method. Each look-up counts against the same limit as a registration, and a verification is recorded as tenant_domain_verified."
+        },
+        {
+          "name": "AdminListTenantDomains",
+          "procedure": "/identity.v1.IdentityService/AdminListTenantDomains",
+          "request": "AdminListTenantDomainsRequest",
+          "response": "AdminListTenantDomainsResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "AdminListTenantDomains returns the tenant's domains, newest first, each with its DNS TXT record. A read: it is allowed whatever the tenant's status and whoever governs it. Operator-only, authorized like AdminGetTenant."
+        },
+        {
+          "name": "AdminCreateTenantInvitation",
+          "procedure": "/identity.v1.IdentityService/AdminCreateTenantInvitation",
+          "request": "AdminCreateTenantInvitationRequest",
+          "response": "AdminCreateTenantInvitationResponse",
+          "group": "Platform operator \u0026 control plane",
+          "auth": "admin secret / platform admin / tenant_operator key",
+          "description": "AdminCreateTenantInvitation creates an account the tenant manages and emails its set-up link, as CreateTenantInvitation does for account_username, and with \"owner\" too, which no owner's or admin's invitation gives: a tenant nobody governs has no owner to transfer it. For an account that has not been set up yet it sends a new link, which replaces the earlier one. The same rules and refusals hold (ManagedAccountRefusedDetails), and the same limits, counted for the credential in the inviter's place. The link is never in the response, and FAILED_PRECONDITION answers a server or project that does not deliver email. The link works until it expires, an owner or admin of the tenant revokes it (RevokeTenantInvitation, an owner's link only by an owner), or a newer one replaces it. Unlike an owner's or admin's link it does not depend on who made it: it still works after the tenant's first owner arrives, and after the credential is revoked. Recorded as managed_account_created or managed_account_setup_resent."
         },
         {
           "name": "CreateFirstPlatformAdmin",

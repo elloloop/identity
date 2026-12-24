@@ -16,7 +16,7 @@ type TenantInvitationView struct {
 	// TenantName is the name the invitation email shows (tenantDisplayName).
 	TenantName string
 	// InviterName and InviterEmail are the inviting account's, "" once it
-	// no longer exists.
+	// no longer exists and for an operator's set-up link.
 	InviterName  string
 	InviterEmail string
 	Email        string
@@ -95,7 +95,7 @@ func (s *MembershipService) GetTenantInvitation(ctx context.Context, rawToken st
 		Status:      invitationStatusAt(inv, s.nowFunc().UnixMilli()),
 		Note:        inv.Note,
 	}
-	if inv.InvitedBy != "" {
+	if inv.InvitedBy != "" && !IsOperatorInviter(inv.InvitedBy) {
 		inviter, err := s.users.GetUserInProject(ctx, projectID, inv.InvitedBy)
 		if err != nil {
 			return nil, err

@@ -470,7 +470,7 @@ Postgres uses a partial unique index on the open status as defense-in-depth).
 | `tenant_id` | TEXT | N | **FK** → `tenants(id)` ON DELETE CASCADE. |
 | `token_hash` | TEXT | N | **U** per `(project_id, token_hash)`. sha256 of the invite token. |
 | `email` | TEXT | N | Invitee email (canonical/lowercased). |
-| `invited_by` | TEXT | N | Default `''`. Free-text provenance — the inviting user's id. NOT an FK (matches `users.invited_by` in `0001_init`), so deleting the inviter never blocks or rewrites the audit trail. |
+| `invited_by` | TEXT | N | Default `''`. Free-text provenance — the inviting user's id, or `operator:<audit actor>` for a set-up link `AdminCreateTenantInvitation` made (`operator:admin_secret` for the admin secret). NOT an FK (matches `users.invited_by` in `0001_init`), so deleting the inviter never blocks or rewrites the audit trail. |
 | `role` | TEXT | N | `CHECK IN ('member','admin','owner')`. Default `member`. |
 | `status` | TEXT | N | `CHECK IN ('pending','accepted','revoked','expired')`. Default `pending`. |
 | `expires_at_ms` | BIGINT | N | |

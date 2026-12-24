@@ -38,6 +38,11 @@ type fakeDomainStore struct {
 	// SetDomainAllowJoin.
 	verifiedErr  error
 	allowJoinErr error
+	// refuseUngoverned, when set, is what the store's own check of an
+	// operator's write answers, as when a first owner arrives during the
+	// call; onCreate runs before CreateDomainUngoverned writes.
+	refuseUngoverned error
+	onCreate         func()
 }
 
 func newFakeDomainStore() *fakeDomainStore {
@@ -135,6 +140,38 @@ func (f *fakeDomainStore) SetDomainStatus(_ context.Context, projectID, domainID
 		d.VerifiedAtMs = verifiedAtMs
 	}
 	return nil
+}
+
+// CreateDomainUngoverned and SetDomainStatusUngoverned mirror the postgres
+// store's outcomes; whether the tenant is governed is refuseUngoverned's.
+func (f *fakeDomainStore) CreateDomainUngoverned(ctx context.Context, d *Domain) (string, error) {
+	if f.onCreate != nil {
+		f.onCreate()
+	}
+	if f.refuseUngoverned != nil {
+		return "", f.refuseUngoverned
+	}
+	id, err := f.CreateDomain(ctx, d)
+	if err == nil {
+		d.ID = id
+	}
+	return id, err
+}
+
+func (f *fakeDomainStore) SetDomainStatusUngoverned(ctx context.Context, projectID, tenantID, domainID, status string) (*Domain, bool, error) {
+	if f.refuseUngoverned != nil {
+		return nil, false, f.refuseUngoverned
+	}
+	d, ok := f.byID[f.key(projectID, domainID)]
+	if !ok || d.TenantID != tenantID {
+		return nil, false, ErrNotFound
+	}
+	before := d.Status
+	if err := f.SetDomainStatus(ctx, projectID, domainID, status, 0); err != nil {
+		return nil, false, err
+	}
+	out := *d
+	return &out, out.Status != before, nil
 }
 
 func (f *fakeDomainStore) ListDomainsByTenant(_ context.Context, projectID, tenantID string) ([]*Domain, error) {

@@ -1,5 +1,79 @@
 # Upgrade guide
 
+## Next — v7.1.0: an operator sets a tenant up before it has an owner: `AdminRegisterTenantDomain`, `AdminVerifyTenantDomain`, `AdminListTenantDomains`, `AdminCreateTenantInvitation` (no migration; **existing `tenant_operator` credentials gain the four calls**; additive RPCs, error detail `TenantSetupRefusedDetails` and audit events `tenant_domain_registered` and `tenant_domain_verified`; `DomainStore.CreateDomainUngoverned`, `DomainStore.SetDomainStatusUngoverned`, `ControlPlaneAdminService.WithTenantSetup` (Go API))
+
+An operator could create a tenant for a company and appoint an account that
+already existed as its first owner. Proving the company's domain and creating
+its managed accounts took an owner, so the first owner could not have a
+managed account. The operator can now do both, until somebody governs the
+tenant.
+
+- **Credentials already minted gain the four calls on upgrade**, on their own
+  project alone. Before upgrading, review which services hold a
+  `tenant_operator` credential, and revoke with `AdminRevokeProjectCredential`
+  any whose holder should not set tenants up. An empty
+  `GATEWAY_ADMIN_API_SECRET` does not close the calls, as it closes none of
+  the tenant operations. They share the tenant operations' per-IP budget
+  (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`) on HTTP and native gRPC.
+- **The three writes work only while nobody governs the tenant**: it is
+  claimed, and has no owner or admin who is a human, can sign in and holds an
+  active membership. Otherwise they are `FAILED_PRECONDITION`, with the
+  reason in `TenantSetupRefusedDetails`, for the admin secret and a platform
+  admin too. The store checks again under the tenant's lock, so a first owner
+  who arrives during a call wins. A call that meets a change of the tenant's
+  members gives way within a second and is `UNAVAILABLE`: try it again.
+- **`AdminRegisterTenantDomain(project_id, tenant_id, domain)`** registers a
+  domain and returns the DNS TXT record to publish, and
+  **`AdminVerifyTenantDomain(project_id, tenant_id, domain_id)`** looks the
+  record up. Registering a domain twice returns the first registration, and
+  verifying a verified one returns it without a look-up. A verification makes
+  nobody a member, unlike `VerifyDomain`. Both count against
+  `GATEWAY_TENANT_DOMAIN_ATTEMPTS_MAX_PER_TENANT`. **`AdminListTenantDomains(project_id,
+  tenant_id)`** returns a tenant's domains and their records at any time.
+- **`AdminCreateTenantInvitation(project_id, tenant_id, email, role,
+  account_username, account_domain, display_name)`** creates a managed account
+  and mails its set-up link, as `CreateTenantInvitation` does, under the same
+  switches (`GATEWAY_MANAGED_ACCOUNTS_ENABLED`,
+  `access.admit_managed_accounts`), refusals and limits.
+  `GATEWAY_TENANT_INVITATION_MAX_PER_INVITER` counts a credential's
+  invitations as one inviter's.
+- **An operator's link is the one link that may give ownership**, with role
+  `owner`: a tenant nobody governs has no owner to transfer it. An owner's or
+  admin's invitation still gives `admin` or `member` only, and past the first
+  owner ownership moves by `TransferTenantOwnership`. Only an owner revokes or
+  replaces a pending owner's link; an admin is `PERMISSION_DENIED`.
+- **An operator's link outlives the first owner's arrival.** It works until it
+  expires, an owner or admin revokes it, or a newer one replaces it, whether
+  or not the credential that sent it is still live. If a credential leaks,
+  revoke it, then have the owners of the tenants its audit records name revoke
+  the links they do not expect.
+- **`TenantInvitation.invited_by` is `operator` on such a link**, where it was
+  always a user's id. A client that looks the inviter up must expect it.
+- **Replicas of an earlier release refuse an operator's link**
+  (`PERMISSION_DENIED`), since its inviter is nobody they can find governing
+  the tenant. Finish the roll before calling `AdminCreateTenantInvitation`. After
+  a roll back the links stay refused until this release runs again.
+- **Audited** with the operator as the actor (`credential:<credential id>`,
+  the platform admin's id, or none for the admin secret):
+  `tenant_domain_registered` and `tenant_domain_verified`, both new, and
+  `managed_account_created` and `managed_account_setup_resent`. A call that
+  changes nothing records nothing.
+
+### Go API
+
+- New: the four methods and `WithTenantSetup` on `ControlPlaneAdminService`,
+  `service.ErrDomainRecordNotFound`, `service.ErrDomainVerifiedElsewhere`,
+  `service.IsOperatorInviter`, `service.CanGovern`,
+  `audit.EventTenantDomainRegistered` and `audit.EventTenantDomainVerified`.
+- `DomainStore` gains `CreateDomainUngoverned` and
+  `SetDomainStatusUngoverned`, which a custom store implements with the lock
+  and refusals the postgres store's doc describes. A custom
+  `ManagedSetupStore` must admit and redeem the links whose inviter
+  `IsOperatorInviter` reports.
+- `CreatedDomain`, which `DomainService.CreateDomain` returns, is renamed
+  `DomainChallenge`.
+- `app.TenantOperatorProcedures` lists the four calls.
+
 ## Next — v7.0.0: opt-in OpenTelemetry observability (`OTEL_*`), `stdout` JSON logs, OTLP metrics & linked traces (no migration; removes `GATEWAY_OTEL_ENABLED` and sibling legacy OTel settings; adds `GATEWAY_TRACE_TRUSTED_CALLERS` / `GATEWAY_TRACE_TRUST_ALL_CALLERS`; additive telemetry & OTLP export off by default)
 
 OpenTelemetry tracing, metrics, and logs are now configured with the standard

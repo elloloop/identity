@@ -40,6 +40,14 @@ func (f *lpDomainStore) GetVerifiedDomain(_ context.Context, projectID, domain s
 // the interface so the fake is assignable to LoginGovernance.Domains.
 func (f *lpDomainStore) CreateDomain(context.Context, *Domain) (string, error) { return "", nil }
 
+func (f *lpDomainStore) CreateDomainUngoverned(context.Context, *Domain) (string, error) {
+	return "", nil
+}
+
+func (f *lpDomainStore) SetDomainStatusUngoverned(context.Context, string, string, string, string) (*Domain, bool, error) {
+	return nil, false, nil
+}
+
 func (f *lpDomainStore) GetDomain(context.Context, string, string) (*Domain, error) {
 	return nil, nil
 }

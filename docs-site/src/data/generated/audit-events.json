@@ -133,6 +133,8 @@
   "tenant_admin_added",
   "tenant_admin_refused",
   "tenant_created",
+  "tenant_domain_registered",
+  "tenant_domain_verified",
   "tenant_invitation_revoked",
   "tenant_joined_by_domain",
   "tenant_member_added",

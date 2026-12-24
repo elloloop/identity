@@ -313,6 +313,7 @@ var sentinelCodes = []sentinelCode{
 			service.ErrLastOwner,
 			service.ErrTenantStatusConflict,
 			service.ErrTenantStillGoverned,
+			service.ErrDomainRecordNotFound,
 			service.ErrIneligibleTenantOwner,
 			service.ErrIneligibleTenantMember,
 			service.ErrMemberRefusedByTenant,

@@ -280,7 +280,9 @@ itself, from the same per-IP budgets the HTTP surface uses:
   counts whichever surface the call arrives on.
 - The tenant operations (`AdminGetTenant`, `AdminListTenants`,
   `AdminSuspendTenant`, `AdminRestoreTenant`, `AdminRecoverTenantOwnership`,
-  `AdminCreateTenant`, `AdminAddTenantAdmin`, `AdminAddTenantMember` and
+  `AdminCreateTenant`, `AdminAddTenantAdmin`, `AdminAddTenantMember`,
+  `AdminRegisterTenantDomain`, `AdminVerifyTenantDomain`,
+  `AdminListTenantDomains`, `AdminCreateTenantInvitation` and
   `GetLoginPolicy`) when the call presents `X-Tenant-Operator-Key`, one
   budget across them all (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`). A call made
   with the admin secret alone is not counted.

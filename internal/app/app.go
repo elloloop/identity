@@ -357,6 +357,10 @@ var TenantOperatorProcedures = []string{
 	identityconnectgen.IdentityServiceAdminSuspendTenantProcedure,
 	identityconnectgen.IdentityServiceAdminRestoreTenantProcedure,
 	identityconnectgen.IdentityServiceAdminRecoverTenantOwnershipProcedure,
+	identityconnectgen.IdentityServiceAdminRegisterTenantDomainProcedure,
+	identityconnectgen.IdentityServiceAdminVerifyTenantDomainProcedure,
+	identityconnectgen.IdentityServiceAdminListTenantDomainsProcedure,
+	identityconnectgen.IdentityServiceAdminCreateTenantInvitationProcedure,
 	identityconnectgen.IdentityServiceAdminCreateTenantProcedure,
 	identityconnectgen.IdentityServiceAdminAddTenantAdminProcedure,
 	identityconnectgen.IdentityServiceAdminAddTenantMemberProcedure,
@@ -1060,6 +1064,9 @@ func New(deps Deps) (*Built, error) {
 		return nil, err
 	}
 	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
+	if controlAdminSvc != nil {
+		controlAdminSvc.WithTenantSetup(domainSvc, membershipSvc, deps.ProjectScopes)
+	}
 	configureStaff(controlAdminSvc, deps, repo, logger)
 	configureNonHumanIdentityOperator(controlAdminSvc, authSvc, membershipSvc, deps)
 	oidcProvider, err := buildOIDCProvider(deps, authSvc, groupsSvc, membershipSvc, controlAdminSvc)

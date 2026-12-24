@@ -551,6 +551,21 @@ const (
 	// active member records nothing.
 	EventTenantMemberAdded EventType = "tenant_member_added"
 
+	// EventTenantDomainRegistered records an operator registering a domain on
+	// a tenant nobody governs (AdminRegisterTenantDomain): actor the
+	// tenant_operator credential ("credential:<id>"), the platform admin, or
+	// none for the admin secret, the operator's IP address and user agent,
+	// and the project id, the tenant id, the domain and its id in the
+	// details. A call that finds the domain already registered on the tenant
+	// records nothing.
+	EventTenantDomainRegistered EventType = "tenant_domain_registered"
+
+	// EventTenantDomainVerified records an operator verifying a domain of a
+	// tenant nobody governs, by its DNS TXT record (AdminVerifyTenantDomain),
+	// with EventTenantDomainRegistered's actor and details. A failed check,
+	// and a call that finds the domain already verified, record nothing.
+	EventTenantDomainVerified EventType = "tenant_domain_verified"
+
 	// EventSignupAdmittedByInvitation records an invite project having
 	// created an account because a pending tenant invitation names the address
 	// its owner proved (access.admit_tenant_invitations), by a provider, an
@@ -689,14 +704,18 @@ const (
 
 	// EventManagedAccountCreated records a tenant owner or admin creating an
 	// account the tenant manages (CreateTenantInvitation with
-	// account_username): actor the caller and target the new account, with
+	// account_username), or an operator doing so for a tenant nobody governs
+	// (AdminCreateTenantInvitation): actor the caller, for an operator the
+	// tenant_operator credential ("credential:<id>"), the platform admin, or
+	// none for the admin secret, and target the new account, with
 	// the project and tenant ids, the role its set-up link grants and the
 	// link's invitation id in the details. No address is recorded.
 	EventManagedAccountCreated EventType = "managed_account_created"
 
-	// EventManagedAccountSetupResent records a tenant owner or admin sending
-	// a new set-up link to a managed account that has not been set up, which
-	// replaces its pending one: actor the caller and target the account, with
+	// EventManagedAccountSetupResent records a tenant owner or admin, or an
+	// operator, sending a new set-up link to a managed account that has not
+	// been set up, which replaces its pending one: actor as for
+	// EventManagedAccountCreated and target the account, with
 	// the project and tenant ids, the role, the new link's invitation id and
 	// delivery_changed, whether the link went to another address than the
 	// link it replaced, in the details.
@@ -870,6 +889,8 @@ var validEventTypes = map[EventType]struct{}{
 	EventTenantRestored:                           {},
 	EventTenantOwnershipTransferred:               {},
 	EventTenantOwnershipRecovered:                 {},
+	EventTenantDomainRegistered:                   {},
+	EventTenantDomainVerified:                     {},
 	EventDomainJoinSet:                            {},
 	EventTenantJoinedByDomain:                     {},
 	EventTenantMemberRemoved:                      {},

@@ -300,6 +300,12 @@ type ControlPlaneAdminService struct {
 	// samlKeys generates and rotates projects' SAML signing keys
 	// (WithSAMLSigningKeys); nil leaves that RPC ErrUnimplemented.
 	samlKeys *SAMLSigningKeys
+	// setupDomains, setupMembers and setupScopes set a tenant up before
+	// anybody governs it (WithTenantSetup); nil makes those RPCs return
+	// ErrUnimplemented.
+	setupDomains *DomainService
+	setupMembers *MembershipService
+	setupScopes  ProjectScopeReader
 	// staff is what admits a platform admin's token (WithStaff); zero leaves
 	// the operator RPCs to the admin secret and tenant_operator credentials.
 	staff StaffAccess

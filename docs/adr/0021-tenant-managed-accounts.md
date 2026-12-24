@@ -21,7 +21,8 @@ them as workspace administrators do.
 
 An account may be **managed by exactly one tenant**: its address,
 `<username>@<domain>`, is on a domain verified for that tenant; an owner or
-admin creates it before its first sign-in; it belongs to that tenant only
+admin, or an operator while the tenant has neither, creates it before its
+first sign-in; it belongs to that tenant only
 (`users.managed_by_tenant_id`). Personal accounts and invitations by email
 are unchanged, and no managed account exists before its domain is verified
 for the tenant.
@@ -35,6 +36,11 @@ for the tenant.
   link with a password only: the account becomes active with its email
   verified, joins the tenant, and the link is accepted, in one transaction.
   Revoking a link deletes an account that was never set up.
+- **An operator creates a tenant's first accounts.**
+  `AdminCreateTenantInvitation` does the same, for an owner too, for a claimed
+  tenant no owner or admin who can sign in governs
+  ([ADR-0018](0018-self-service-tenants-and-tenant-selection.md), "Setting a
+  tenant up").
 - **Refusals are typed.** `ManagedAccountRefusedDetails` says
   `MANAGED_BY_THIS_TENANT`, `ADDRESS_UNAVAILABLE`, `DOMAIN_UNVERIFIED` or
   `POLICY`. A holder outside the caller's tenant is never named, and an
@@ -82,7 +88,8 @@ for the tenant.
   refuses another account, and a link still pending, with `PERMISSION_DENIED`,
   and for an accepted link only restores its own account's membership. It is
   never revoked as an ordinary invitation, works only while its issuer may
-  still issue it, and never brings back a member the tenant removed.
+  still issue it (an operator's works until it is revoked, replaced or
+  expires), and never brings back a member the tenant removed.
 - **Purge order.** Purging a managed account revokes its pending set-up
   links first, in their own transaction, and then runs the erasure cascade.
   The order is intended: it fails safe, as a failure between the two leaves

@@ -280,6 +280,8 @@ func TestToConnectErrorSelfServiceTenants(t *testing.T) {
 		service.ErrInvitationRecipientLimited: connect.CodeResourceExhausted,
 		service.ErrDomainAttemptsLimited:      connect.CodeResourceExhausted,
 		service.ErrTenantStillGoverned:        connect.CodeFailedPrecondition,
+		service.ErrDomainRecordNotFound:       connect.CodeFailedPrecondition,
+		service.ErrDomainVerifiedElsewhere:    connect.CodeAlreadyExists,
 		service.ErrIneligibleTenantOwner:      connect.CodeFailedPrecondition,
 		service.ErrIneligibleTenantMember:     connect.CodeFailedPrecondition,
 		service.ErrMemberRefusedByTenant:      connect.CodeFailedPrecondition,

@@ -253,7 +253,10 @@ non-human identity. Its tenant invitations, which go only to the invitee's
 mailbox, grant member alone.
 
 **No invitation grants ownership, or more than its inviter holds.** Ownership
-moves only by transfer. An invitation's role is at most the inviter's own,
+moves only by transfer, and a tenant nobody governs gets its first owner from
+the operator, who is never a non-human identity
+([ADR-0018](0018-self-service-tenants-and-tenant-selection.md), "Setting a
+tenant up"). An invitation's role is at most the inviter's own,
 in the tenant and in the project alike.
 
 **An admin role holds only while it is allowed.** While the project's

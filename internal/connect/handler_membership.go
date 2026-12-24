@@ -265,7 +265,8 @@ func (h *IdentityHandler) SetTenantMemberRole(
 // invitationToProto converts a service-layer TenantInvitation to the proto
 // wire message. The token hash is never exposed. A managed account's set-up
 // link carries the account's address as account_address and where the link
-// was sent as email.
+// was sent as email. One an operator made names "operator" as its inviter,
+// never which.
 func invitationToProto(inv *service.TenantInvitation) *identitypb.TenantInvitation {
 	if inv == nil {
 		return nil
@@ -281,6 +282,9 @@ func invitationToProto(inv *service.TenantInvitation) *identitypb.TenantInvitati
 		AcceptedAt: msToTimestamp(inv.AcceptedAtMs),
 		CreatedAt:  msToTimestamp(inv.CreatedAtMs),
 		Note:       inv.Note,
+	}
+	if service.IsOperatorInviter(inv.InvitedBy) {
+		out.InvitedBy = "operator"
 	}
 	if inv.IsManagedSetup() {
 		out.IsManagedSetup = true

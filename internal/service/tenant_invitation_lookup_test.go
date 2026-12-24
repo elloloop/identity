@@ -79,6 +79,20 @@ func TestGetTenantInvitation_DescribesAPendingInvitation(t *testing.T) {
 	}, view)
 }
 
+// An operator's link names nobody as its inviter, and asks for no account.
+func TestGetTenantInvitation_AnOperatorsLinkNamesNobody(t *testing.T) {
+	f := newInvitationLookupFixture(true)
+	token := f.seed("inv-1", InvitationStatusPending, 24*time.Hour)
+	f.invitations.byID[f.invitations.key(mTestProject, "inv-1")].InvitedBy = "operator:credential:cred-1"
+	f.users.getErr = errors.New("read")
+
+	view, err := f.svc.GetTenantInvitation(withProject(mTestProject), token)
+	require.NoError(t, err)
+	require.Empty(t, view.InviterName)
+	require.Empty(t, view.InviterEmail)
+	require.Equal(t, "Acme", view.TenantName)
+}
+
 // Each status reads as stored, except a pending invitation past its expiry,
 // which reads expired without being marked so.
 func TestGetTenantInvitation_ReportsEachStatusAndChangesNothing(t *testing.T) {

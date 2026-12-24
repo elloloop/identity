@@ -233,6 +233,19 @@ type DomainStore interface {
 	// being removed. Verifying a domain another row of the project has
 	// already verified is ErrAlreadyExists.
 	SetDomainStatus(ctx context.Context, projectID, domainID, status string, verifiedAtMs int64) error
+	// CreateDomainUngoverned is CreateDomain for a tenant nobody governs, an
+	// operator's registration: in the transaction that inserts the domain,
+	// ErrTenantStillGoverned while the tenant has an active owner or admin who
+	// can sign in (CanGovern), ErrTenantStatusConflict unless it is claimed,
+	// ErrNotFound when the project has no such tenant, and ErrUnavailable
+	// when its members were being changed at the same moment.
+	CreateDomainUngoverned(ctx context.Context, d *Domain) (string, error)
+	// SetDomainStatusUngoverned is SetDomainStatus on one of tenantID's
+	// domains while nobody governs tenantID, refused as
+	// CreateDomainUngoverned is; a domain that is not tenantID's is
+	// ErrNotFound. It returns the domain as it stands after the write, and
+	// whether this call changed its status.
+	SetDomainStatusUngoverned(ctx context.Context, projectID, tenantID, domainID, status string) (d *Domain, changed bool, err error)
 	// ListDomainsByTenant returns every domain bound to a tenant, newest
 	// first.
 	ListDomainsByTenant(ctx context.Context, projectID, tenantID string) ([]*Domain, error)
