@@ -2,11 +2,11 @@
 
 {{end}}Hi {{.UserName}},
 
-{{if .TenantName}}{{.TenantName}}{{else}}Your organization{{end}} has created an account for you: {{.AccountAddress}}, as a {{.Role}}. Use the link below to choose its password and sign in.
+{{if .TenantName}}{{.TenantName}}{{else}}Your organization{{end}} has created an account for you: {{.AccountAddress}}, with the role {{.Role}}. Use the link below to choose its password and sign in.
 
 {{.Link}}
 
-This link works once and expires in {{.ExpiresIn}}. Your company admin sent your account's set-up link to this address. If you weren't expecting it, you can safely ignore this email.
+This link works once and expires in {{.ExpiresIn}}. {{if .TenantName}}{{.TenantName}}{{else}}Your organization{{end}} had it sent to this address. If you weren't expecting it, you can safely ignore this email.
 {{if .SupportEmail}}
 Need help? Contact {{.SupportEmail}}.
 {{end}}

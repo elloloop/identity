@@ -193,7 +193,7 @@ func TestRenderManagedAccountSetup(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Acme", "ann@acme.example.com", "member", "7 days", "https://example.com/invite?t=baz",
-		"This link works once", "Your company admin sent your account's set-up link to this address.",
+		"with the role member", "This link works once", "Acme had it sent to this address.",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html missing %q", want)
@@ -213,7 +213,7 @@ func TestRenderManagedAccountSetup(t *testing.T) {
 		t.Fatalf("Render without a tenant name: %v", err)
 	}
 	for name, body := range map[string]string{"html": html, "text": text} {
-		if !strings.Contains(body, "Your organization has created an account for you") {
+		if !strings.Contains(body, "Your organization has created an account for you") || !strings.Contains(body, "Your organization had it sent to this address.") {
 			t.Errorf("%s does not fall back to the organization: %s", name, body)
 		}
 	}

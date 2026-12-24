@@ -486,7 +486,8 @@ arrives. The answer to a leak
 is to revoke the credential, find its `managed_account_created` and
 `managed_account_setup_resent` records, whose actor is the credential, and
 have the tenant's owner revoke the links not yet used and remove the members
-who should not be there. A deployment that provisions tenants this way should
+who should not be there. Where only an admin governs, nobody may revoke an
+owner's link, and suspending the tenant until it expires stops it. A deployment that provisions tenants this way should
 show a new owner the open invitations.
 
 Three alternatives were rejected. Letting an operator's link give `admin` at

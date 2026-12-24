@@ -277,12 +277,7 @@ func (f *managedFixture) whileUncommitted(ctx context.Context, t *testing.T, wri
 	require.NoError(t, err)
 	done := make(chan error, 1)
 	go func() { done <- write() }()
-	require.Eventually(t, func() bool {
-		var waiting int
-		require.NoError(t, f.accounts.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting))
-		return waiting > 0
-	}, 5*time.Second, 5*time.Millisecond, "the write waits for the change it could contradict")
+	f.requireLockWaiters(ctx, t, 1)
 	require.NoError(t, tx.Commit(ctx))
 	return <-done
 }
@@ -328,12 +323,7 @@ func TestOperatorWrites_GiveWayToARemoval(t *testing.T) {
 		require.NoError(t, err)
 		done := make(chan error, 1)
 		go func() { done <- write() }()
-		require.Eventually(t, func() bool {
-			var waiting int
-			require.NoError(t, f.accounts.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-				WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting))
-			return waiting > 0
-		}, 5*time.Second, 5*time.Millisecond)
+		f.requireLockWaiters(ctx, t, 1)
 		_, err = tx.Exec(ctx, `SELECT 1 FROM tenants WHERE project_id = $1 AND id = $2 FOR KEY SHARE`, f.projectID, f.tenantID)
 		require.NoError(t, err, name)
 		require.NoError(t, tx.Commit(ctx))
@@ -364,6 +354,49 @@ func TestOperatorWrites_RaceRemovals(t *testing.T) {
 			require.ErrorIs(t, errWrite, service.ErrUnavailable)
 		}
 	}
+}
+
+// An ordinary invitation locks the tenant's row before its invitations, as
+// an operator's set-up link does, so neither waits for the other in the
+// opposite order: both go through.
+func TestOperatorWrites_BesideAnInvitation(t *testing.T) {
+	ctx, f := newUngovernedFixture(t)
+	tx, err := f.ms.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	require.NoError(t, lockInvitationWriters(ctx, tx, "test", f.projectID, f.tenantID, ""))
+	start := func(write func() error, waiters int) chan error {
+		done := make(chan error, 1)
+		go func() { done <- write() }()
+		f.requireLockWaiters(ctx, t, waiters)
+		return done
+	}
+	invited := start(func() error {
+		_, err := f.is.CreateInvitation(ctx, &service.TenantInvitation{
+			ProjectID: f.projectID, TenantID: f.tenantID, Email: "dee@example.com", InvitedBy: f.user,
+			TokenHash: managedToken(), ExpiresAtMs: time.Now().Add(time.Hour).UnixMilli(),
+		}, generousLimits())
+		return err
+	}, 1)
+	setUp := start(func() error {
+		_, err := f.is.CreateManagedSetup(ctx, f.setup("ann@acme.com", "home@example.com", operatorInviter))
+		return err
+	}, 2)
+	require.NoError(t, tx.Commit(ctx))
+	require.NoError(t, <-invited)
+	require.NoError(t, <-setUp)
+}
+
+// requireLockWaiters waits until n statements of the test's database wait
+// for a lock.
+func (f *managedFixture) requireLockWaiters(ctx context.Context, t *testing.T, n int) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var waiting int
+		require.NoError(t, f.accounts.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting))
+		return waiting >= n
+	}, 5*time.Second, 5*time.Millisecond, "%d writes wait for a lock", n)
 }
 
 // Of an operator's write and a first owner setting up their account, one

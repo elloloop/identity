@@ -20,8 +20,9 @@ tenant.
   active membership. Otherwise they are `FAILED_PRECONDITION`, with the
   reason in `TenantSetupRefusedDetails`, for the admin secret and a platform
   admin too. The store checks again under the tenant's lock, so a first owner
-  who arrives during a call wins. A call that meets a change of the tenant's
-  members gives way within a second and is `UNAVAILABLE`: try it again.
+  who arrives during a call wins. A call that meets a member's removal or
+  change gives way within a second and is `UNAVAILABLE`: try it again. One
+  that meets a member being added waits for it.
 - **`AdminRegisterTenantDomain(project_id, tenant_id, domain)`** registers a
   domain and returns the DNS TXT record to publish, and
   **`AdminVerifyTenantDomain(project_id, tenant_id, domain_id)`** looks the
@@ -46,7 +47,12 @@ tenant.
   expires, an owner or admin revokes it, or a newer one replaces it, whether
   or not the credential that sent it is still live. If a credential leaks,
   revoke it, then have the owners of the tenants its audit records name revoke
-  the links they do not expect.
+  the links they do not expect and remove members who should not be there.
+  Where only an admin governs, nobody can revoke an owner's link: suspend the
+  tenant with `AdminSuspendTenant`, which stops its links, until the link has
+  expired.
+- **The set-up email no longer says that a company admin sent it**, since an
+  operator may have: it names the tenant instead.
 - **`TenantInvitation.invited_by` is `operator` on such a link**, where it was
   always a user's id. A client that looks the inviter up must expect it.
 - **Replicas of an earlier release refuse an operator's link**
