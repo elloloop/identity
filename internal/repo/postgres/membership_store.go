@@ -1056,7 +1056,9 @@ func (s *MembershipStore) TransferOwnership(ctx context.Context, projectID, tena
 	if fromUserID == toUserID {
 		return nil, nil, fmt.Errorf("%w: ownership cannot pass to the same user", service.ErrInvalidArgument)
 	}
-	tx, err := s.pool.Begin(ctx)
+	// toUserID's account is under row-level security, so the transaction is
+	// bound to the tenant's project, not to this store's own.
+	tx, err := s.pool.forProject(projectID).Begin(ctx)
 	if err != nil {
 		return nil, nil, wrapPgErr("TransferOwnership", err)
 	}

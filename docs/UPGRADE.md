@@ -81,6 +81,16 @@ tenant.
   `DomainChallenge`.
 - `app.TenantOperatorProcedures` lists the four calls.
 
+## Next — `TransferTenantOwnership` works in every project again (postgres; no migration; no configuration)
+
+Since v6.0.0, on postgres with a role bound by row-level security (which
+[postgres-rls.md](postgres-rls.md) requires), `TransferTenantOwnership`
+answered `NOT_FOUND` ("the new owner is not an active member of the tenant")
+for every tenant outside the server's default project, whoever the new owner
+was: it read their account bound to the default project. It now reads it in
+the tenant's own project. A refused transfer changed nothing, so there is
+nothing to repair: the owner makes the transfer again.
+
 ## Next — v7.0.0: opt-in OpenTelemetry observability (`OTEL_*`), `stdout` JSON logs, OTLP metrics & linked traces (no migration; removes `GATEWAY_OTEL_ENABLED` and sibling legacy OTel settings; adds `GATEWAY_TRACE_TRUSTED_CALLERS` / `GATEWAY_TRACE_TRUST_ALL_CALLERS`; additive telemetry & OTLP export off by default)
 
 OpenTelemetry tracing, metrics, and logs are now configured with the standard
