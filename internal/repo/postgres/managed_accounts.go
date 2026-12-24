@@ -356,13 +356,11 @@ func (s *InvitationStore) CreateManagedSetup(ctx context.Context, setup service.
 			return nil, err
 		}
 	} else if !mayReplaceOwners {
-		var replacesOwnerLink bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tenant_invitations
-			WHERE project_id = $1 AND user_id = $2 AND status = 'pending' AND role = 'owner')`,
-			setup.ProjectID, account.ID).Scan(&replacesOwnerLink); err != nil {
+		replacesOwnersLink, err := ownersLinkOpen(ctx, tx, setup.ProjectID, account.ID, now)
+		if err != nil {
 			return nil, wrapPgErr(op+"(pending role)", err)
 		}
-		if replacesOwnerLink {
+		if replacesOwnersLink {
 			return nil, fmt.Errorf("%w: only an owner may replace an owner's set-up link", service.ErrPermissionDenied)
 		}
 	}
@@ -392,6 +390,18 @@ func (s *InvitationStore) CreateManagedSetup(ctx context.Context, setup service.
 		return nil, wrapPgErr(op+"(commit)", err)
 	}
 	return &service.ManagedSetupIssued{User: account, Invitation: issued, Created: created, PreviousDeliveryEmail: previousDelivery}, nil
+}
+
+// ownersLinkOpen reports whether the account has an owner's link that still
+// works at now. One that has expired protects nobody, so it does not keep an
+// admin from the account.
+func ownersLinkOpen(ctx context.Context, tx pgx.Tx, projectID, userID string, now int64) (bool, error) {
+	var open bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tenant_invitations
+		WHERE project_id = $1 AND user_id = $2 AND status = 'pending' AND role = 'owner'
+			AND (expires_at_ms = 0 OR expires_at_ms >= $3))`,
+		projectID, userID, now).Scan(&open)
+	return open, err
 }
 
 // admitSetupInviter refuses a set-up link whose inviter may not issue one
@@ -764,13 +774,9 @@ func (s *InvitationStore) RevokeManagedSetup(ctx context.Context, projectID, ten
 	if link, err = lockInvitationRow(ctx, tx, projectID, link.ID); err != nil {
 		return nil, wrapPgErr(op+"(lock link)", err)
 	}
-	ownersLink := link.Role == service.RoleOwner
-	if !ownersLink {
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tenant_invitations
-			WHERE project_id = $1 AND user_id = $2 AND status = 'pending' AND role = 'owner')`,
-			projectID, link.UserID).Scan(&ownersLink); err != nil {
-			return nil, wrapPgErr(op+"(pending role)", err)
-		}
+	ownersLink, err := ownersLinkOpen(ctx, tx, projectID, link.UserID, nowMs())
+	if err != nil {
+		return nil, wrapPgErr(op+"(pending role)", err)
 	}
 	if ownersLink && governor.Role != service.RoleOwner {
 		return nil, fmt.Errorf("%w: only an owner may revoke an owner's set-up link", service.ErrPermissionDenied)

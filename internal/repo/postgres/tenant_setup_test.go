@@ -251,6 +251,40 @@ func TestManagedSetup_AnAdminLeavesAnOperatorsOwnerLinkAlone(t *testing.T) {
 	assert.Equal(t, service.RoleOwner, f.membership(ctx, t, owner.User.ID).Role)
 }
 
+// Once the owner's link an operator sent has expired, an admin who governs
+// alone may send the account a link of its own role, or cancel it: otherwise
+// nobody could, since the operator is refused in a governed tenant.
+func TestManagedSetup_AnAdminTakesOverAnExpiredOwnerLink(t *testing.T) {
+	ctx, f := newUngovernedFixture(t)
+	expired := map[string]*service.ManagedSetupIssued{}
+	for _, address := range []string{"ann@acme.com", "cat@acme.com"} {
+		s := f.setup(address, "sent-"+address, operatorInviter)
+		s.Role = service.RoleOwner
+		expired[address] = f.create(ctx, t, s)
+	}
+	s := f.setup("bob@acme.com", "bob@example.com", operatorInviter)
+	s.Role = service.RoleAdmin
+	admin := f.create(ctx, t, s)
+	_, err := f.complete(ctx, admin.Invitation)
+	require.NoError(t, err)
+	tag, err := f.ms.pool.forProject(f.projectID).Exec(ctx,
+		`UPDATE tenant_invitations SET expires_at_ms = 1 WHERE project_id = $1 AND tenant_id = $2 AND role = 'owner'`, f.projectID, f.tenantID)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, tag.RowsAffected())
+
+	resent := f.create(ctx, t, f.setup("ann@acme.com", "bob@example.com", admin.User.ID))
+	require.Equal(t, expired["ann@acme.com"].User.ID, resent.User.ID)
+	_, err = f.complete(ctx, resent.Invitation)
+	require.NoError(t, err)
+	assert.Equal(t, service.RoleMember, f.membership(ctx, t, resent.User.ID).Role, "the admin's link gives what an admin may")
+
+	cancelled := expired["cat@acme.com"]
+	revoked, err := f.is.RevokeManagedSetup(ctx, f.projectID, f.tenantID, cancelled.Invitation.ID, admin.User.ID)
+	require.NoError(t, err)
+	assert.True(t, revoked.Changed)
+	assert.Nil(t, f.readUser(ctx, t, cancelled.User.ID))
+}
+
 // An operator's link still needs the tenant claimed, and its own token.
 func TestManagedSetup_AnOperatorsLinkNeedsAClaimedTenant(t *testing.T) {
 	ctx, f := newUngovernedFixture(t)

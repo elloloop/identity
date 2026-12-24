@@ -463,7 +463,8 @@ company whose people all have managed accounts would get an admin first. That
 admin would then govern it, and the operator could appoint no owner. The link
 goes to an account the tenant manages, and past it ownership moves only by
 transfer. An owner's link pending when a first admin arrives stays: only an
-owner replaces or revokes it, and it expires.
+owner replaces or revokes it until it expires. After that an admin may, or
+nobody could reach the account.
 
 **A link outlives the arrival of the first owner.** An owner's or admin's link
 stops working when they stop governing. An operator never governs, and a

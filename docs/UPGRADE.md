@@ -42,7 +42,8 @@ tenant.
   `owner`: a tenant nobody governs has no owner to transfer it. An owner's or
   admin's invitation still gives `admin` or `member` only, and past the first
   owner ownership moves by `TransferTenantOwnership`. Only an owner revokes or
-  replaces a pending owner's link; an admin is `PERMISSION_DENIED`.
+  replaces an owner's link that still works; an admin is `PERMISSION_DENIED`
+  until it has expired.
 - **An operator's link outlives the first owner's arrival.** It works until it
   expires, an owner or admin revokes it, or a newer one replaces it, whether
   or not the credential that sent it is still live. If a credential leaks,
