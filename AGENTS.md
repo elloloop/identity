@@ -212,13 +212,13 @@ against a confidential-terms list:
     caught, and a later commit cannot clear an earlier one: rewrite the
     branch without it, force-push, and tell a maintainer, since the
     replaced commit stays public by SHA until GitHub purges it. It reads
-    a file the API gives no diff for (binary or too large) whole, and
+    a commit whole, whatever its size and binary files included, and
     skips a merge commit's files (they are the branch's own commits, read
     one by one, or the base branch's). A PR past what the API lists (250
-    commits, a shorter list than the PR's count, or 3000 files in one
-    commit) fails rather than pass unread. Every run reads every commit,
-    including one for an edit of the title: each run reports the check on
-    the head anew. It reads all of that through the API and never checks
+    commits, or a shorter list than the PR's count) fails rather than pass
+    unread. Every run reads every commit, including one for an edit of the
+    title: each run reports the check on the head anew. It fetches the
+    commits as data, into a bare repository of their own, and never checks
     out or runs PR code.
   - In the merge queue it checks what lands on `main`. The queue
     squashes, so that is each queued PR's squash commit message and net
@@ -286,13 +286,13 @@ against a confidential-terms list:
 - **Known gaps.**
   - The workflows do not read the commits a force-push replaced (the
     review gate does).
-  - A merge commit's files are not read (the commits API diffs it against
-    the base branch's side), so what a merge adds itself, such as a
-    conflict resolution, is read only if it survives into the squash the
-    merge queue checks.
+  - A merge commit's files are not read (against its first parent, the
+    base branch's changes would show as the PR's), so what a merge adds
+    itself, such as a conflict resolution, is read only if it survives
+    into the squash the merge queue checks.
   - Every run spends the hourly API request budget that every workflow in
-    the repository shares: a permission lookup plus one call per commit
-    and per patchless file. Anyone can spend it, an outsider's fork PRs
+    the repository shares: a permission lookup, and the list of the PR's
+    commits, a page at a time. Anyone can spend it, an outsider's fork PRs
     included; a run that runs out fails, and is re-run, rather than pass.
 
 `scripts/disclosure-collect.sh` decides what an event carries and whose it

@@ -13,14 +13,14 @@
 #   issue           title and description
 #   comment         an issue or PR conversation comment
 #
-# Everything is read as data: the event through jq, the rest through
-# `gh api`. Nothing from the event is ever run.
+# Everything is read as data: the event through jq, the list of commits
+# through `gh api`, the commits themselves through git, in a repository of
+# their own. Nothing from the event or a commit is ever checked out or run.
 #
 # Commits are read one by one rather than as the PR's net diff, so a term
 # added in one commit and removed in a later one is still found: the earlier
-# commit stays public under refs/pull/<n>/head. A file the API returns no
-# patch for (binary, or too large to diff) is read whole at that commit
-# instead of being skipped.
+# commit stays public under refs/pull/<n>/head. A commit is read whole, a
+# binary file and any number of files included.
 #
 # Only items whose author has write access to the repository (admin,
 # maintain or write) are collected: the PR's, issue's or comment's author,
@@ -45,7 +45,7 @@
 #
 # The statuses past 2 are ones jq and gh never return, so a tool failure
 # cannot pass for one of them. AGENTS.md §13 says what each means for a
-# contributor. Needs bash, jq, gh and tr.
+# contributor. Needs bash, jq, gh, git, awk and tr.
 
 set -euo pipefail
 
@@ -54,10 +54,9 @@ readonly outside=10 too_big=11
 # Seconds to wait before the one retry of a failed permission lookup.
 readonly retry_after=1
 
-# The pull request commits API lists at most 250 commits, and a commit's
-# file list stops at 3000 files; at either cap, part of it may go unread.
+# The pull request commits API lists at most 250 commits; past them, part of
+# a PR would go unread.
 readonly max_commits=250
-readonly max_files=3000
 
 die() {
   echo "disclosure-collect: $*" >&2
@@ -114,48 +113,47 @@ require_writer() {
 }
 
 # commits_text prints, for the commits listed (as {sha, message, parents}
-# objects) on stdin: every message, then each commit's changed file names and
-# added lines, and the whole content, at that commit, of each file the API
-# gives no patch for.
+# objects) on stdin: every message, then for each commit the name of every
+# file it changed and every line it added.
 #
-# A merge commit's files are not read. The commits API diffs it against its
-# first parent, so merging the base branch in would read all of the base
-# branch's changes as this PR's; and what it brings is either the branch's
-# own commits, read one by one here, or the base branch's, checked when they
-# landed. What it adds itself (a conflict resolution) is read only if it
-# survives into the net diff the merge queue's run sees; §13 lists that gap.
+# The commits come through git, as the commits API lists 3000 files of a
+# commit at most and leaves out the lines of a large one. They are fetched
+# into a bare repository, so nothing of them is checked out and no hook or
+# attribute of theirs applies.
+#
+# A merge commit's files are not read. Against its first parent, merging the
+# base branch in would read all of the base branch's changes as this PR's;
+# and what it brings is either the branch's own commits, read one by one
+# here, or the base branch's, checked when they landed. What it adds itself
+# (a conflict resolution) is read only if it survives into the net diff the
+# merge queue's run sees; §13 lists that gap.
 commits_text() {
-  local commits shas files count patchless sha path n
+  local commits shas sha store
   commits="$(cat)"
   jq -r '.message' <<<"$commits" || die "could not read the commit messages"
   shas="$(jq -r 'select(.parents < 2) | .sha' <<<"$commits")" || die "could not read the commit list"
+  [[ -n "$shas" ]] || return 0
+  store="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/disclosure.XXXXXX")" || die "could not make a repository"
+  git init --quiet --bare "$store" || die "could not make a repository"
+  # Depth 2: each commit, and the one before it to compare it with.
+  # shellcheck disable=SC2086 # One argument for each commit.
+  git -C "$store" fetch --quiet --no-tags --depth=2 "${GITHUB_SERVER_URL:-https://github.com}/$repo" $shas ||
+    die "could not fetch the commits"
   for sha in $shas; do
-    files="$(gh api "repos/$repo/commits/$sha" --paginate --jq '.files[]')" || die "could not read commit $sha"
-    count="$(jq -s 'length' <<<"$files")" || die "could not count the files of commit $sha"
-    if ((count >= max_files)); then
-      echo "disclosure-collect: commit $sha lists $count files, the API's cap; the rest would go unread" >&2
-      exit "$too_big"
-    fi
-    # The files API patch starts at the first "@@" hunk: it has no "+++"
-    # file header, so every line that starts with "+" is an added line.
-    jq -r '.filename, ((.patch // "") | split("\n")[] | select(startswith("+")) | .[1:])' <<<"$files" ||
-      die "could not read the files of commit $sha"
-    patchless="$(jq -r 'select(.patch == null and .status != "removed") | .filename' <<<"$files")" ||
-      die "could not read the files of commit $sha"
-    n=0
-    while IFS= read -r path; do
-      [[ -n "$path" ]] || continue
-      n=$((n + 1))
-      path="$(jq -rn --arg p "$path" '$p | split("/") | map(@uri) | join("/")')"
-      # NULs would cut the matcher's lines short; nothing in them is text.
-      # The error names the file by its place, never its path, and gh's own
-      # error, which quotes the URL, is dropped: the masks are not
-      # registered until the check step.
-      gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$path?ref=$sha" 2>/dev/null | tr -d '\000' ||
-        die "could not read patchless file $n of commit $sha"
-      echo
-    done <<<"$patchless"
+    changes_of "$sha" --name-only -z | tr '\000' '\n' || die "could not read the file names of commit $sha"
+    # NULs would cut the matcher's lines short; nothing in them is text. Only
+    # a line after a file's first "@@" is one of its lines: the "+++" before
+    # it is the diff's own.
+    changes_of "$sha" --patch --text --unified=0 --no-color --no-ext-diff --no-textconv | tr -d '\000' |
+      LC_ALL=C awk '/^diff --git /{head = 1} /^@@ /{head = 0} !head && /^\+/{print substr($0, 2)}' ||
+      die "could not read the lines of commit $sha"
   done
+}
+
+# changes_of prints what the commit $1 changed, in the form the options after
+# it ask for. A renamed file is a new one here, so it is read whole.
+changes_of() {
+  git -C "$store" diff-tree --root -r --no-commit-id --no-renames "${@:2}" "$1"
 }
 
 # listing is the jq that turns a commit list into commits_text's input.

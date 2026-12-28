@@ -24,8 +24,9 @@ name: Disclosure
 # pull_request_target runs this file from the BASE branch with the base
 # repository's token and secrets, so a fork PR whose author has write access
 # is checked too. That is safe only because no PR code is ever checked out or
-# run: the PR's text, commit messages and added lines are read through the
-# API as data, and the only checkout is the base branch's own copy of the
+# run: the PR's text and commit messages are read through the API, its file
+# names and added lines through git in a bare repository of their own, all of
+# it as data, and the only checkout is the base branch's own copy of the
 # scripts. A merge_group run takes this file and the scripts from the queued
 # commit. Nothing queues a PR automatically (no auto-merge; every PR runs the
 # review gate and is queued by someone with write access), and that is what
@@ -83,11 +84,11 @@ jobs:
             0) echo "check=true" >> "$GITHUB_OUTPUT" ;;
             10) echo "::notice::Not checked: the item's author has no write access. See AGENTS.md §13 for what covers it instead." ;;
             11)
-              echo "::error::There are more commits, or a commit has more files, than the GitHub API lists, so not all of it can be checked. Split it into smaller PRs or commits."
+              echo "::error::There are more commits than the GitHub API lists, so not all of them can be checked. Split it into smaller PRs, or squash some of its commits."
               exit 1
               ;;
             2)
-              echo "::error::A GitHub API read failed (often the hourly request limit), so nothing was checked. Re-run this check."
+              echo "::error::A read from GitHub failed (often the hourly API request limit), so nothing was checked. Re-run this check."
               exit 1
               ;;
             *) exit "$status" ;;
