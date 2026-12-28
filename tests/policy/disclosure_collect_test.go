@@ -154,7 +154,7 @@ func serve(t *testing.T) served {
 // git runs git in the repository with stdin, and returns what it printed.
 func (s served) git(stdin string, args ...string) string {
 	s.t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", args...) //nolint:gosec // G204: git, with arguments this file writes itself
 	cmd.Dir = s.dir
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Env = append(withoutEnv(os.Environ(), "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"),
