@@ -68,7 +68,7 @@ func (m Message) Validate() error {
 		return fmt.Errorf("%w: to is required", ErrInvalidMessage)
 	}
 	if !looksLikeE164(to) {
-		return fmt.Errorf("%w: to %q is not E.164", ErrInvalidMessage, m.To)
+		return fmt.Errorf("%w: to is not E.164", ErrInvalidMessage)
 	}
 	if strings.TrimSpace(m.Body) == "" {
 		return fmt.Errorf("%w: body is required", ErrInvalidMessage)

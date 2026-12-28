@@ -6,290 +6,251 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Account kinds and addresses">
   <h1>Account kinds and addresses</h1>
   <p>
-    A project can issue every account an <strong>account address</strong> on a
-    domain the project owns. People keep signing up with whatever they have, an
-    email at any provider or a username, and each account also gets an address
-    on your domain: a project-unique handle for every account. Identity issues
-    and stores the address; it does not deliver mail. A project that runs mail
-    for the domain routes it by reading <code>account_address</code> from its
-    users. A released address can be issued again straight away, so a mail
-    system should key mailboxes on the user id.
+    A project says which accounts it has, and who makes them. It can also give every
+    account an address on a domain of its own, for a mail service or as a name to show.
   </p>
 
-  <h2>Which accounts a project has, and who creates them</h2>
+  <h2 id="which-accounts">Which accounts a project has, and who makes them</h2>
   <p>
-    A project has two kinds of sign-in account, and chooses for each who
-    creates it (<a href="/identity/docs/users/non-human-identities">non-human identities</a>,
-    which cannot sign in, are created by their owner):
+    An account is made with a name: an email address, a phone number, an account at a
+    provider, or a username. Two settings say who may make one.
   </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Who makes accounts">
+    <table>
+      <thead>
+        <tr><th scope="col">Setting</th><th scope="col">What it is about</th><th scope="col">Starts as</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>accounts.email_signup</code></td><td>Accounts that begin with an address, a phone or a provider</td><td><code>self</code></td></tr>
+        <tr><td><code>accounts.username_signup</code></td><td>Accounts that begin with a username and a password, and have no address</td><td><code>off</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Each is one of three:</p>
   <ul>
+    <li><code>self</code>: people make their own.</li>
     <li>
-      <strong>Email accounts</strong>, identified by an email at any provider:
-      <code>accounts.email_signup</code>.
+      <code>admin</code>: an admin makes them, with <code>CreateUser</code>, or{" "}
+      <code>InviteUser</code> for an address. Nobody signs up alone.
     </li>
     <li>
-      <strong>Username accounts</strong>, identified by a username and a
-      password, with no email: <code>accounts.username_signup</code>.
+      <code>off</code>: nobody makes one, an admin and a{" "}
+      <a href="/identity/docs/operations/scim">tenant's directory</a> included. Accounts
+      that are there go on signing in.
     </li>
   </ul>
-  <p>Each setting takes one of three values:</p>
-  <ul>
-    <li>
-      <code>self</code>: people create their own. This is the default for email
-      accounts.
-    </li>
-    <li>
-      <code>admin</code>: only an admin creates them, through
-      <code>CreateUser</code> (and <code>InviteUser</code> for email accounts).
-      People sign in to the account an admin made, and self-signup is refused
-      as invitation-only. Sign-in codes go only to addresses that already have
-      an account.
-    </li>
-    <li>
-      <code>off</code>: the project has no accounts of this kind to create, and
-      both self-signup and admin creation are refused. This is the default for
-      username accounts. Accounts of the kind that already exist keep signing
-      in.
-    </li>
-  </ul>
-  <Code lang="json" code={`{
+  <p>A product for everybody, where people may also choose a username:</p>
+  <Code
+    lang="json"
+    title="settings of a project"
+    code={`{
   "access": { "mode": "open" },
   "accounts": {
     "domain": "accounts.example.com",
     "email_signup": "self",
     "username_signup": "self"
   }
-}`} />
-  <p>A workplace:</p>
-  <Code lang="json" code={`{
+}`}
+  />
+  <p>A workplace, where an admin gives everybody a username:</p>
+  <Code
+    lang="json"
+    title="settings of a project"
+    code={`{
   "access": { "mode": "invite" },
   "accounts": {
     "domain": "example.com",
     "email_signup": "off",
     "username_signup": "admin"
   }
-}`} />
+}`}
+  />
   <p>
-    A consumer product keeps email self-signup and, if it wants handles, turns
-    on username self-signup. A workplace sets <code>email_signup</code> to
-    <code>off</code> and <code>username_signup</code> to <code>admin</code>, so
-    every account is one its admins made, with an address on its domain. The
-    default project takes these from
-    <code>GATEWAY_DEFAULT_PROJECT_EMAIL_SIGNUP</code> and
-    <code>GATEWAY_DEFAULT_PROJECT_USERNAME_SIGNUP</code>. Managed child accounts
-    are a guardian's to create and are not governed by these settings.
+    The host's main project has these in{" "}
+    <code>GATEWAY_DEFAULT_PROJECT_EMAIL_SIGNUP</code> and{" "}
+    <code>GATEWAY_DEFAULT_PROJECT_USERNAME_SIGNUP</code>.
   </p>
   <p>
-    The access mode still gates username <em>self-signup</em>. A username has
-    no email for an allowlist or a deny-list to match, so username self-signup
-    works only in <code>open</code> mode: <code>invite</code> refuses it as
-    invitation-only, and <code>allowlist</code> and <code>closed</code> refuse
-    it, as does any configured deny layer.
-  </p>
-  <p>
-    Signing in to a username account, and refreshing its session, follow one
-    rule: <code>open</code> and <code>invite</code> admit it, and
-    <code>allowlist</code> and <code>closed</code> refuse it, so closing a
-    project stops every username account too. Managed child accounts are the
-    exception: they sign in under every mode, because their guardian settled
-    whether they may exist. That makes <code>invite</code> the mode for a
-    workplace: nobody signs themselves up, and the accounts admins make sign in.
-    <code>CreateUser</code> refuses a username account under
-    <code>allowlist</code> and <code>closed</code>, where it could never sign
-    in. A username account that has also added an email is judged by that
-    email, like any email account.
-  </p>
-  <p>
-    SCIM provisioning is an identity provider's admin channel: with
-    <code>email_signup</code> <code>off</code> it refuses to create an account
-    (<code>403</code>), as admin creation is refused; under <code>self</code> and
-    <code>admin</code> it provisions as before. The hosted sign-in page
-    (<code>/auth/</code>) follows these settings: it offers email sign-up only
-    under <code>email_signup: self</code>, username sign-up only where
-    <code>UsernameSignup</code> would accept it, and takes a username at sign-in
-    where the project allows username accounts (<code>username_signup</code> is
-    not <code>off</code>). A sign-up identifier with an <code>@</code> creates an
-    email account; one without creates a username account.
+    Three kinds of account are not covered by them.{" "}
+    <a href="/identity/docs/users/managed-minors">A child's account</a> is made by a
+    guardian, an <a href="/identity/docs/tenants/members#without-a-mailbox">account of a
+    tenant's own</a> by that tenant, and a{" "}
+    <a href="/identity/docs/users/non-human-identities">non-human identity</a> by its
+    owner.
   </p>
 
-  <h3>Username accounts</h3>
+  <h3 id="access-mode">Usernames and the access mode</h3>
+  <p>
+    A username has no address that a list could name, so <code>access.mode</code>{" "}
+    decides alone:
+  </p>
+  <table>
+    <thead>
+      <tr><th scope="col">Mode</th><th scope="col">Sign up with a username</th><th scope="col">Sign in with one</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>open</code></td><td>Yes, unless the project blocks addresses or domains</td><td>Yes</td></tr>
+      <tr><td><code>invite</code></td><td>No, an admin makes the account</td><td>Yes</td></tr>
+      <tr><td><code>allowlist</code>, <code>closed</code></td><td>No</td><td>No</td></tr>
+    </tbody>
+  </table>
+  <p>
+    A child is let in by their guardian, and signs in under every mode.
+  </p>
+
+  <h3 id="username-accounts">Username accounts</h3>
   <ul>
     <li>
-      People sign up with <code>UsernameSignup</code> (username, password, and
-      optionally a name, date of birth and market) and sign in with
-      <code>PasswordLogin</code>, using the username as the identifier.
+      A person makes one with <code>UsernameSignup</code>, and signs in with{" "}
+      <code>StartProof</code> and <code>FinishProof</code> by{" "}
+      <a href="/identity/docs/auth/password"><code>WAY_PASSWORD</code></a>, with the
+      username in <code>address</code>.
     </li>
     <li>
-      An admin creates one with <code>CreateUser</code>, setting
-      <code>username</code> instead of <code>email</code>. The response carries
-      a temporary password to hand to the human.
+      An admin makes one with <code>CreateUser</code> and <code>username</code> in place
+      of <code>email</code>. The answer has a password to hand over, once. It opens one
+      sign-in, and is replaced there: see{" "}
+      <a href="/identity/docs/auth/invitations#first-sign-in">First sign-in</a>.
     </li>
     <li>
-      A username is 3–32 lowercase letters, digits, <code>_</code>,
-      <code>-</code> and <code>.</code>. It may not contain <code>-at-</code>,
-      start or end with <code>.</code>, contain <code>..</code>, be a reserved
-      role name, or end in <code>-</code> and eight hex digits (the tag a
-      clashing account's fallback address carries).
+      A username has 3 to 32 letters, digits, <code>_</code>, <code>-</code> and{" "}
+      <code>.</code>, in small letters. It has no <code>-at-</code> in it, no dot at
+      either end and no two dots in a row, and is none of the words that speak for a
+      domain, such as <code>admin</code>, <code>support</code> or{" "}
+      <code>postmaster</code>.
     </li>
     <li>
-      A username account that adds an email (an email change) becomes an email
-      account, so it may only where <code>email_signup</code> is
-      <code>self</code>.
+      It is public, so a taken one is said to be taken. One network is told so 5 times a
+      minute (<code>GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP</code>), and is then asked to
+      wait, whichever name it tries. Many people behind one address share the count, so
+      raise it for a school.
     </li>
     <li>
-      A username is a public handle, so a taken one is reported as taken. This
-      tells a caller whether a username exists in the project, managed child
-      usernames included. Three limits bound how much anyone can learn: the
-      per-IP sign-up limit (shared with <code>PasswordSignup</code>), a
-      per-username throttle, and a per-IP budget of "taken" answers
-      (<code>GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP</code>, default 5 per rate-limit
-      window, counted per server replica and per exact address; <code>0</code>
-      turns it off). Once an IP has spent that budget, every
-      <code>UsernameSignup</code> from it answers
-      <code>RESOURCE_EXHAUSTED</code> until the window ends, whether the name
-      is free or not. Many people behind one shared address (a school or office
-      NAT) share one budget; raise it there if they hit it.
+      Nobody can mail a new password to an account without an address. Ask the person to{" "}
+      <a href="/identity/docs/users/ways-in#adding-one">add an address or a phone</a>,
+      which then opens the account too.
     </li>
     <li>
-      Reserved role names (see below) may not be usernames.
-    </li>
-    <li>
-      A date of birth in the child band is refused. A child's account is made by
-      their guardian, with consent, as a managed child account.
-    </li>
-    <li>
-      A username account has no email, so it has no email-based password reset.
-      An admin resets its password with <code>ResetUserPassword</code>. The
-      temporary password from either RPC signs in only to be replaced: see
-      <a href="/identity/docs/auth/invitations#first-sign-in">First sign-in
-      with a temporary password</a>.
+      Somebody whose age makes them a child does not sign up with a username. Their
+      parent makes the account.
     </li>
   </ul>
 
-  <h2>Turning on addresses</h2>
+  <h2 id="only-the-invited">A product only for the invited</h2>
   <p>
-    Set <code>accounts.domain</code> in the project's config. The default
-    project takes it from <code>GATEWAY_DEFAULT_EMAIL_DOMAIN</code>. Leaving it
-    empty, the default, issues no addresses.
+    Under the mode <code>invite</code> an account is made only for whoever was asked
+    for: an admin invites an address with <code>InviteUser</code>. The project's owner
+    may let the tenants of the product bring people too.
   </p>
-  <Code lang="json" code={`{
-  "accounts": {
-    "domain": "accounts.example.com"
-  }
-}`} />
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Whom tenants may bring">
+    <table>
+      <thead>
+        <tr><th scope="col">Setting</th><th scope="col">Whom it lets in</th><th scope="col">Starts as</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>access.admit_tenant_invitations</code></td><td>Whoever a tenant's admins invited, at the address they invited</td><td><code>false</code></td></tr>
+        <tr><td><code>access.admit_domain_join</code></td><td>Whoever proves an address on a domain that its tenant lets people join by</td><td><code>false</code></td></tr>
+        <tr><td><code>access.admit_managed_accounts</code></td><td>Whoever a tenant's admins, or its directory, make an account for</td><td><code>false</code></td></tr>
+        <tr><td><code>access.admit_managed_accounts_self_service</code></td><td>The same, for tenants that somebody made for themselves</td><td><code>false</code></td></tr>
+      </tbody>
+    </table>
+  </div>
   <p>
-    The domain is stored lower-cased, without a trailing dot and IDN-punycoded,
-    and must be a fully qualified name. A domain that fails these checks fails
-    the config write. Mail reaches the addresses only if the domain's MX records
-    point at a mail system that delivers them. Issuing an address does not set
-    up mail.
-  </p>
-  <p>
-    Usernames take the domain's plain addresses
-    (<code>bob@accounts.example.com</code>), first come first served. With
-    username self-signup on, use a domain dedicated to account addresses, such
-    as <code>accounts.example.com</code>, not one whose mailboxes belong to real
-    people, or a stranger could take a real mailbox's address. A workplace whose
-    username accounts only its admins create (<code>username_signup:
-    admin</code>) can use its own domain, since the admins choose every
-    username.
+    The first two need <code>accounts.email_signup</code> to be <code>self</code>, and
+    they never hold for a tenant that somebody made for themselves. Anybody can make
+    one, and would so let in whom the project keeps out.
   </p>
 
-  <h2>How an address is formed</h2>
+  <h2 id="turning-on">Turning on addresses</h2>
+  <p>
+    Name the domain in <code>accounts.domain</code>. The host's main project has it in{" "}
+    <code>GATEWAY_DEFAULT_EMAIL_DOMAIN</code>. Without one, no account gets an address.
+  </p>
+  <Code
+    lang="json"
+    title="settings of a project"
+    code={`{ "accounts": { "domain": "accounts.example.com" } }`}
+  />
+  <p>
+    <strong>The service gives out addresses and carries no mail.</strong> Mail reaches
+    them only where the domain's MX records name a mail system that knows them.
+  </p>
+  <p>
+    Where people choose their own usernames, take a domain that is used for nothing
+    else. A stranger called <code>bob</code> gets <code>bob@</code> your domain, and that
+    must not be the mailbox of a Bob who works for you.
+  </p>
+
+  <h2 id="how-formed">How an address is formed</h2>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="How an address is formed">
+    <table>
+      <thead>
+        <tr><th scope="col">The account has</th><th scope="col">Its address</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>The username <code>bob</code></td><td><code>bob@accounts.example.com</code></td></tr>
+        <tr><td>The address <code>alice@acme.example</code>, proved</td><td><code>alice-at-acme.example@accounts.example.com</code></td></tr>
+        <tr><td>The same as an account before it</td><td>The same with <code>-2</code>, <code>-3</code> and so on before the <code>@</code></td></tr>
+        <tr><td>Neither, such as an account with a phone alone</td><td><code>user-</code>, the account's id, and the domain</td></tr>
+      </tbody>
+    </table>
+  </div>
   <ul>
     <li>
-      <strong>Username accounts</strong> get <code>&lt;username&gt;@&lt;domain&gt;</code>:
-      <code>bob</code> becomes <code>bob@accounts.example.com</code>.
+      Every sign that is no letter, digit, <code>.</code>, <code>_</code> or{" "}
+      <code>-</code> becomes <code>-</code>. What is longer than 64 signs is cut, and ends
+      in eight signs worked out from the whole.
     </li>
     <li>
-      <strong>Email accounts</strong> keep their whole email, with the
-      <code>@</code> written as <code>-at-</code>:
-      <code>bob@mail.example</code> becomes
-      <code>bob-at-mail.example@accounts.example.com</code>. Two people named Bob
-      at different providers get different addresses, and the plain
-      <code>bob@accounts.example.com</code> stays free for a username account.
-      An email already on the account domain takes the same form: the plain
-      namespace belongs to usernames, so a username and an email never claim
-      the same address.
+      An address nobody proved gives none, as the account's holder may not be its owner.
+      An anonymous account has none before it is upgraded.
     </li>
     <li>
-      Letters are lower-cased. Every character other than <code>a–z</code>,
-      <code>0–9</code>, <code>.</code>, <code>_</code> and <code>-</code>
-      becomes <code>-</code>, and runs of dots collapse, so the address is
-      always valid. That includes <code>+</code>: mail systems that use
-      subaddressing would deliver <code>bob+news-at-…</code> to
-      <code>bob</code>. Different identifiers can therefore map to the same
-      address; the later account takes a suffix.
-    </li>
-    <li>
-      If the part before the <code>@</code> is longer than 64 characters (the
-      limit for an email address), it keeps its first characters and ends in
-      eight hex digits of a hash of the whole value. The same account always
-      gets the same address.
-    </li>
-    <li>
-      If the address is already taken, the account gets the next free suffix:
-      <code>-2</code>, <code>-3</code> and so on. After twenty, a suffix
-      derived from the account's id ends the search.
-    </li>
-    <li>
-      New usernames may not contain <code>-at-</code>, so no new username can
-      take the address another human's email derives to. Usernames created
-      before this rule keep working as they are.
-    </li>
-    <li>Anonymous accounts get no address until they are upgraded.</li>
-    <li>
-      Role names that speak for a domain, such as <code>admin</code>,
-      <code>postmaster</code>, <code>hostmaster</code>, <code>abuse</code> and
-      <code>webmaster</code>, are never issued. New usernames may not be one,
-      and a username stored earlier that is one gets an address with a suffix
-      derived from the account's id instead.
-    </li>
-    <li>
-      An email-derived address contains the human's email. Treat it with the
-      same visibility rules as the email, and never as proof of it.
+      The address spells the person's own one. Show it only to whom you would show that.
     </li>
   </ul>
-
-  <h2>When it is issued</h2>
   <p>
-    A username account gets its address when it is created: by its own
-    sign-up, by an admin, or by a guardian for a managed child. An email account gets its address once its email is verified:
-    at sign-up when the sign-up proves the address (OAuth, passkey, an emailed
-    code), otherwise at the first sign-in or session refresh after
-    verification. That includes accounts an admin invites and accounts SCIM
-    provisions. An address spells the email, so it is never issued for an
-    email nobody has proven they own. An account that existed before the
-    project set a domain gets its address at its next sign-in or session
-    refresh, once its email is verified.
-  </p>
-  <p>
-    An address is written only to an account that has none, so it is never
-    replaced behind the account's back, and changing the project's domain
-    leaves issued addresses as they were. An address does follow a change of
-    the identifier it came from, so it never goes on spelling out a name or
-    mailbox the human gave up: an email account's follows a change of email
-    the human confirmed; one SCIM writes to another mailbox releases the
-    address, and the account gets the new one at its first session after the
-    new email is verified; and a managed child's follows
-    its guardian's rename. A project
-    that stops issuing addresses keeps the ones it issued. An address released
-    by an email change can later be issued to another account, so treat the
-    address as a handle and key on the user id. Failing to
-    store an address never blocks a sign-in: the server logs it and tries again
-    at the next sign-in.
-  </p>
-  <p>
-    An <a href="/identity/docs/users/non-human-identities">non-human identity</a> never
-    gets an address: it has no email or username to spell one from, and it
-    never signs in.
+    An account gets its address when it is made, or when its first address is proved. One
+    that was there before the project named a domain gets it at the next sign-in. It
+    keeps it from then on: another main address changes nothing. It gets a new one only
+    when its username is changed, or when the address it was made of is taken back by a
+    tenant. The old one may then be given to another account.
   </p>
 
-  <h2>Where it appears</h2>
+  <h2 id="where-it-appears">Where it appears</h2>
   <p>
-    <code>User.account_address</code> carries it on every <code>User</code> the
-    API returns: sign-up, sign-in and refresh, <code>GetCurrentUser</code>, the
-    admin user reads, a guardian's view of a managed child, and the data
-    export.
+    <code>account_address</code> of <code>User</code> has it, wherever a{" "}
+    <code>User</code> is answered. It is no way to sign in, and it is not among what{" "}
+    <code>ListIdentifiers</code> answers. A{" "}
+    <a href="/identity/docs/auth/app-passwords">password for a mail app</a> may be made
+    for it, and then goes with it.
+  </p>
+  <p>
+    <strong>Nothing is decided by it.</strong> A mail service keeps its mailboxes by the
+    id of the account, as an address can go to somebody else.
+  </p>
+  <p>
+    The same goes for <code>email</code>, <code>phone_number</code> and{" "}
+    <code>username</code> of <code>User</code>: they are one name of each kind, for
+    showing. An app that has to know which names a person has reads all of them:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ListIdentifiers \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{}'`}
+  />
+  <Code
+    lang="json"
+    code={`{
+  "identifiers": [
+    { "id": "5a0e", "kind": "IDENTIFIER_KIND_EMAIL", "value": "alice@example.com", "main": true },
+    { "id": "91d4", "kind": "IDENTIFIER_KIND_USERNAME", "value": "alice" }
+  ]
+}`}
+  />
+  <p>
+    What each entry says is on <a href="/identity/docs/users/ways-in">Ways in</a>.
   </p>
 </DocsLayout>

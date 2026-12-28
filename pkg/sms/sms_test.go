@@ -34,6 +34,9 @@ func TestMessageValidate(t *testing.T) {
 			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
 				t.Fatalf("Validate: want %v, got %v", tc.wantErr, err)
 			}
+			if to := strings.TrimPrefix(tc.msg.To, "+"); err != nil && to != "" && strings.Contains(err.Error(), to) {
+				t.Fatalf("Validate: %v says the number, and errors are logged", err)
+			}
 		})
 	}
 }

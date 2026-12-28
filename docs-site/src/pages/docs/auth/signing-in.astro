@@ -1,0 +1,479 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Signing In">
+  <h1>Signing In</h1>
+  <p>
+    Three calls sign a person in, whatever they use to show who they are. The
+    same calls prove one thing more later on: a second step, another address, or
+    a second account of the same person.
+  </p>
+
+  <h2 id="three-calls">Three calls</h2>
+  <ol>
+    <li><code>FindWays</code> lists the ways that would do, each ready to show as a button.</li>
+    <li><code>StartProof</code> begins one. It sends the code, or answers with what the app has to show.</li>
+    <li><code>FinishProof</code> takes the person's answer, and gives a session or says what comes next.</li>
+  </ol>
+  <p>
+    Alice signs in with a code sent by mail. The app asks which ways there are
+    for the address they typed:
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FindWays \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "address": "alice@acme.example" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "options": [
+    { "way": "WAY_EMAIL_CODE" },
+    { "way": "WAY_PASSWORD" },
+    { "way": "WAY_PASSKEY" },
+    { "way": "WAY_PROVIDER", "provider": "google", "name": "Google" }
+  ]
+}`}
+    lang="json"
+  />
+  <p>They press the first one, and the app begins the proof:</p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "use": "PROOF_USE_SIGN_IN", "way": "WAY_EMAIL_CODE", "address": "alice@acme.example" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "proofId": "b1f4c2d8",
+  "expiresAt": "2026-03-02T09:10:00Z",
+  "codeSent": {
+    "shown": "alice@acme.example",
+    "digits": 6,
+    "sendAgainAt": "2026-03-02T09:01:00Z",
+    "from": "hello@example.com"
+  }
+}`}
+    lang="json"
+  />
+  <p>They type the code from the mail:</p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "b1f4c2d8", "code": "482913" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "signedIn": {
+    "user": { "id": "7c10", "name": "Alice", "email": "alice@acme.example", "status": "USER_STATUS_ACTIVE" },
+    "accessToken": "eyJhbGciOiJSUzI1NiJ9.example",
+    "refreshToken": "rt_example",
+    "expiresIn": 900,
+    "opens": "SESSION_OPENS_ACCOUNT",
+    "ownWays": 1
+  }
+}`}
+    lang="json"
+  />
+  <p>The same with the Connect client, made from the contract:</p>
+  <Code
+    code={`import { createClient } from "@connectrpc/connect";
+import { createConnectTransport } from "@connectrpc/connect-web";
+import { IdentityService, ProofUse, Way } from "./gen/identity/v1/identity_pb";
+
+const identity = createClient(IdentityService, createConnectTransport({
+  baseUrl: "https://auth.example.com",
+}));
+
+// Keep the id of the proof in the tab or the app that asked, and nowhere else.
+const { proofId } = await identity.startProof({
+  use: ProofUse.SIGN_IN,
+  way: Way.EMAIL_CODE,
+  address: "alice@acme.example",
+});
+
+const { result } = await identity.finishProof({
+  proofId,
+  answer: { case: "code", value: typedCode },
+});
+
+if (result.case === "signedIn") {
+  keepSession(result.value.accessToken, result.value.refreshToken);
+}`}
+    lang="typescript"
+  />
+  <p>
+    These pages name a field as the contract does (<code>proof_id</code>). In JSON
+    the server writes it as <code>proofId</code> and reads both.
+  </p>
+  <p>
+    Nothing before the proof says whether an account exists. The ways listed
+    depend on the project and on the address's domain, and an address nobody holds
+    gets the same answers in the same time. The first who learns more is whoever
+    proved the address.
+  </p>
+
+  <h2 id="the-ways">The ways</h2>
+  <p>
+    A project says which ways it takes in <code>ways.allowed</code>. Every way
+    begins with <code>StartProof</code>, with <code>use</code> and{" "}
+    <code>way</code>, and what this table names beside them.
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="The ways">
+    <table>
+      <thead><tr><th>Way</th><th><code>StartProof</code> takes</th><th>The app shows</th><th><code>FinishProof</code> takes</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>WAY_EMAIL_CODE</code><br /><a href="/identity/docs/auth/passwordless">A mailed code</a></td>
+          <td><code>address</code>, and <code>redirect_uri</code> for a link in the mail</td>
+          <td>A field for the code, with <code>code_sent.from</code> as the sender to look for</td>
+          <td><code>code</code>, or <code>link_secret</code> from the link</td>
+        </tr>
+        <tr>
+          <td><code>WAY_PHONE_CODE</code><br /><a href="/identity/docs/auth/phone-verification">A code to a phone</a></td>
+          <td><code>address</code>, a number such as <code>+15550100</code></td>
+          <td>A field for the code</td>
+          <td><code>code</code></td>
+        </tr>
+        <tr>
+          <td><code>WAY_PASSWORD</code><br /><a href="/identity/docs/auth/password">A password</a></td>
+          <td><code>address</code>: an address, a number or a username</td>
+          <td>A field for the password</td>
+          <td><code>password</code>. With <code>start</code> in place of a <code>proof_id</code>, one call does both.</td>
+        </tr>
+        <tr>
+          <td><code>WAY_PASSKEY</code><br /><a href="/identity/docs/auth/passkey">A passkey</a></td>
+          <td>Nothing more</td>
+          <td>The device's own prompt, from <code>passkey_options_json</code></td>
+          <td><code>passkey_json</code></td>
+        </tr>
+        <tr>
+          <td><code>WAY_PROVIDER</code><br /><a href="/identity/docs/auth/oauth">A provider</a></td>
+          <td><code>provider</code>, and <code>redirect_uri</code> in a browser</td>
+          <td>The page at <code>redirect_url</code>, or the provider's own kit with <code>native_nonce</code></td>
+          <td><code>redirect</code> with what came back, or <code>id_token</code> from the kit</td>
+        </tr>
+        <tr>
+          <td><code>WAY_COMPANY</code><br /><a href="/identity/docs/tenants/sign-in-connections">A tenant's own sign-in</a></td>
+          <td><code>connection_id</code> and <code>redirect_uri</code></td>
+          <td>The page at <code>redirect_url</code></td>
+          <td><code>redirect</code> with what came back</td>
+        </tr>
+        <tr>
+          <td><code>WAY_AUTHENTICATOR</code><br /><a href="/identity/docs/auth/totp">An authenticator app</a>, as a second step only</td>
+          <td><code>after_proof_id</code></td>
+          <td>A field for six digits</td>
+          <td><code>code</code></td>
+        </tr>
+        <tr>
+          <td><code>WAY_RECOVERY_CODE</code><br /><a href="/identity/docs/auth/totp#recovery-codes">A recovery code</a>, as a second step only</td>
+          <td><code>after_proof_id</code></td>
+          <td>A field for the code</td>
+          <td><code>code</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    <code>use</code> says what the proof is for, and it serves nothing else:
+  </p>
+  <ul>
+    <li><code>PROOF_USE_SIGN_IN</code> opens a session. It is the only one that needs no session.</li>
+    <li>
+      <code>PROOF_USE_SESSION</code> adds to the session the caller has: what a
+      tenant asks for, or a sign-in recent enough for a call that changes how the
+      account is opened.
+    </li>
+    <li>
+      <code>PROOF_USE_ONE_CALL</code> serves one call that takes a{" "}
+      <code>proof_id</code>: <a href="/identity/docs/users/ways-in#adding-one"><code>AddIdentifier</code></a>{" "}
+      or <a href="/identity/docs/users/merging-accounts"><code>MergeAccounts</code></a>.
+      It adds to the session too.
+    </li>
+  </ul>
+  <p>
+    A <code>proof_id</code> belongs to the app that asked. It is in no mail and in
+    no address, so whoever reads a redirect or a forwarded mail cannot finish the
+    proof. A mail has a code, and a link where the app gave{" "}
+    <code>redirect_uri</code>. The link works only in the app that asked, and the
+    code can be typed there from any device.
+  </p>
+  <p>
+    Five wrong answers end a proof, or as many as the project says. A proof lives
+    for <code>ways.times.proof_seconds</code>, ten minutes at first.
+  </p>
+
+  <h2 id="what-comes-back">What comes back</h2>
+  <p>
+    <code>FinishProof</code> answers with one of five results, and with the{" "}
+    <code>proof_id</code> the result is about.
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="What FinishProof answers">
+    <table>
+      <thead><tr><th>Result</th><th>What it says</th><th>What the app does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>signed_in</code></td>
+          <td>The person is in. <code>tenants</code> lists every tenant they belong to, and in <code>steps</code> what each still asks for.</td>
+          <td>Keeps the two tokens, and shows the first screen without another call.</td>
+        </tr>
+        <tr>
+          <td><code>next</code></td>
+          <td>A second step is needed. Any way in <code>any_of</code> will do.</td>
+          <td>Starts the next proof with <code>after_proof_id</code> set to this <code>proof_id</code>.</td>
+        </tr>
+        <tr>
+          <td><code>proved</code></td>
+          <td>The caller's session has the proof now. This answers the other two uses.</td>
+          <td>Sends the <code>proof_id</code> with the one call it is for, before <code>use_before</code>.</td>
+        </tr>
+        <tr>
+          <td><code>unheld</code></td>
+          <td>The address is proved, and it is not clear whose account it should open.</td>
+          <td>Asks the person, then sends <code>FinishProof</code> again with <code>make_account</code>, or signs them in to the account they have.</td>
+        </tr>
+        <tr>
+          <td><code>pick</code></td>
+          <td>What was proved opens more than one account of the person's.</td>
+          <td>Asks which one, then sends <code>FinishProof</code> again with <code>pick_user_id</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="signed-in">Signed in</h3>
+  <p>
+    <code>opens</code> says what the session is good for.{" "}
+    <code>SESSION_OPENS_ACCOUNT</code> is the person's own space, and every tenant
+    whose rule it meets. <code>SESSION_OPENS_TENANTS</code> is tenants alone:
+    everything used so far belongs to a tenant, and the account has another way
+    that does not. <code>own_steps</code> then says what would open the rest.
+  </p>
+  <p>
+    Send <code>tenant_id</code> with <code>StartProof</code> to come back with a
+    token for that tenant. Where its{" "}
+    <a href="/identity/docs/tenants/rule">rule</a> asks for more, the person is
+    signed in all the same and <code>steps</code> says what is missing.
+  </p>
+  <p>
+    When the answer gets lost on the way, send the same <code>FinishProof</code>{" "}
+    again within a minute. The app that holds the <code>proof_id</code> gets the
+    same session.
+  </p>
+
+  <h3 id="a-second-step">A second step</h3>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "b1f4c2d8", "code": "482913" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "next": {
+    "anyOf": [ { "way": "WAY_PASSKEY" }, { "way": "WAY_AUTHENTICATOR" }, { "way": "WAY_RECOVERY_CODE" } ]
+  },
+  "proofId": "b1f4c2d8"
+}`}
+    lang="json"
+  />
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "use": "PROOF_USE_SIGN_IN", "way": "WAY_AUTHENTICATOR", "afterProofId": "b1f4c2d8" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{ "proofId": "e90a77c1", "expiresAt": "2026-03-02T09:12:00Z" }`}
+    lang="json"
+  />
+  <p>
+    The next <code>FinishProof</code> takes the six digits with the new{" "}
+    <code>proof_id</code>.
+  </p>
+
+  <h3 id="a-new-account">A new account</h3>
+  <p>
+    A sign-in with an address nobody holds makes an account at once, where the
+    project lets people sign up, and <code>new_account</code> is set in{" "}
+    <code>signed_in</code>. <code>unheld</code> asks first, in three cases:
+  </p>
+  <ul>
+    <li>
+      The address came through a tenant's own sign-in, and that tenant has people
+      who belong by other addresses. The person may be one of them.
+    </li>
+    <li>
+      An account holds the address from before its tenant came
+      (<code>held_from_before</code>). Proving one of that account's own ways
+      (<code>own_steps</code>, with <code>after_proof_id</code>) opens it. The app
+      may offer a new account only where <code>joiner_waits</code> is set.
+    </li>
+    <li>
+      The proof came with an <a href="/identity/docs/tenants/members">invitation to a tenant</a>{" "}
+      (<code>invited</code>). The person may have an account under another address.
+    </li>
+  </ul>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "b1f4c2d8", "makeAccount": true }'`}
+    lang="bash"
+  />
+
+  <h3 id="which-account">Which account</h3>
+  <p>
+    One phone may open a person's own account and an account a tenant made for
+    them. <code>pick.accounts</code> lists them with their names and the tenant
+    that made each, and <code>pick_user_id</code> opens one.{" "}
+    <a href="/identity/docs/users/attached-logins#one-phone-two-accounts">Attached logins</a>{" "}
+    shows the exchange.
+  </p>
+
+  <h2 id="another-device">On another device</h2>
+  <p>
+    Somebody who is signed in on their phone can let in a laptop or a television,
+    without typing an address or a password there. The new device asks for a code
+    to show:
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/InitiateQrLogin \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "deviceInfo": "Television in the living room" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "sessionId": "0c4d",
+  "qrUrl": "https://app.example.com/qr-login/0c4d",
+  "expiresIn": 300,
+  "pollSecret": "ps_example",
+  "number": "47"
+}`}
+    lang="json"
+  />
+  <p>
+    It draws <code>qr_url</code> as a QR code, shows the two digits of{" "}
+    <code>number</code> beside it, and keeps <code>poll_secret</code> to itself. The
+    address is <code>/qr-login/</code> and the id, under the project's{" "}
+    <code>look.link_base</code>: a page of yours. Without a{" "}
+    <code>look.link_base</code> the call is <code>FAILED_PRECONDITION</code>.
+  </p>
+  <p>
+    Scanned on the phone, that page shows what <code>GetQrLoginSession</code> says of
+    the new device, asks the person for the number on its screen, and sends it:
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ApproveQrLogin \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "sessionId": "0c4d", "approve": true, "number": "47" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{ "status": "QR_LOGIN_STATUS_APPROVED" }`}
+    lang="json"
+  />
+  <p>
+    The number shows that the person has the new device before them, and not a code
+    that somebody sent them. So let them type it, and never fill it in. One wrong
+    number ends the request, and the new device starts again. To turn a device away,
+    leave <code>approve</code> out.
+  </p>
+  <p>
+    Whoever approves has signed in on the phone within the project's{" "}
+    <code>recent_seconds</code>. If they have not, the call is{" "}
+    <code>FAILED_PRECONDITION</code> with the steps that will do, as{" "}
+    <code>MoreProofNeededDetails</code> has them. The number has not been looked at
+    then, so the same call may be sent again after the proof. Turning a device away
+    asks for nothing.
+  </p>
+  <p>Meanwhile the new device asks every few seconds whether it may come in:</p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/PollQrLogin \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "sessionId": "0c4d", "pollSecret": "ps_example" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "status": "QR_LOGIN_STATUS_APPROVED",
+  "user": { "id": "7c10", "name": "Alice", "status": "USER_STATUS_ACTIVE" },
+  "accessToken": "eyJhbGciOiJSUzI1NiJ9.example",
+  "refreshToken": "rt_example",
+  "expiresIn": 900,
+  "opens": "SESSION_OPENS_ACCOUNT"
+}`}
+    lang="json"
+  />
+  <p>
+    Until then <code>status</code> is <code>QR_LOGIN_STATUS_PENDING</code>. The new
+    session opens what the phone's session opens and no more, and{" "}
+    <code>opens</code> says what that is. It counts as no recent
+    sign-in, so a call that asks for one asks the person to prove who they are there.
+    A session in a{" "}
+    <a href="/identity/docs/auth/recovery-emails#the-hold">recovery hold</a> lets no
+    other device in.
+  </p>
+
+  <h2 id="refusals">When it is refused</h2>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Refusals">
+    <table>
+      <thead><tr><th>Code</th><th>Why</th><th>What the app does</th></tr></thead>
+      <tbody>
+        <tr><td><code>UNAUTHENTICATED</code></td><td>The answer was wrong, or the proof ran out, was used, or took too many wrong ones. A right password for a locked account reads the same.</td><td>Lets the person try again, or start again.</td></tr>
+        <tr><td><code>RESOURCE_EXHAUSTED</code></td><td>A code went out a moment ago, or this name had too many wrong answers.</td><td>Waits for the <code>RetryInfo</code> of the error, where it has one.</td></tr>
+        <tr><td><code>FAILED_PRECONDITION</code> with <code>MoreProofNeededDetails</code></td><td>The address is on a tenant's domain, and that tenant takes other ways for it.</td><td>Offers the ways in <code>steps</code>.</td></tr>
+        <tr><td><code>FAILED_PRECONDITION</code> with <code>AddressUnreachableDetails</code></td><td>Mail to the address came back.</td><td>Offers another way until <code>try_again_at</code>.</td></tr>
+        <tr><td><code>PERMISSION_DENIED</code></td><td>The proof is good, and the account is not active, or the project makes no account for this address. Or the password is locked for a while after too many wrong ones.</td><td>Shows the message. For a locked password it offers the other ways, which go on working.</td></tr>
+        <tr><td><code>UNAVAILABLE</code></td><td>The provider, the mail or the texts cannot be reached.</td><td>Offers another way, or tries later. It counts as no wrong answer.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Any later call that needs more than the session has proved is refused with{" "}
+    <code>MoreProofNeededDetails</code>, and <code>steps</code> names what to
+    prove. Do it with <code>PROOF_USE_SESSION</code>, then send the call again as
+    it was.
+  </p>
+
+  <h2 id="older-calls">The older calls</h2>
+  <p>
+    These 24 calls come from before the three above. They stay, and answer as
+    ever, until the release that takes them away. Start nothing new with them.
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="The older calls">
+    <table class="older">
+      <thead><tr><th>Older call</th><th>What takes its place</th></tr></thead>
+      <tbody>
+        <tr><td><code>PasswordLogin</code></td><td><code>FinishProof</code> with <code>start</code>, or <code>StartProof</code> with <code>WAY_PASSWORD</code> and then <code>FinishProof</code></td></tr>
+        <tr><td><code>VerifyTotp</code></td><td><code>StartProof</code> with <code>WAY_AUTHENTICATOR</code> or <code>WAY_RECOVERY_CODE</code> and <code>after_proof_id</code>, then <code>FinishProof</code></td></tr>
+        <tr><td><code>BeginPasskeyLogin</code></td><td><code>StartProof</code> with <code>WAY_PASSKEY</code></td></tr>
+        <tr><td><code>CompletePasskeyLogin</code></td><td><code>FinishProof</code> with <code>passkey_json</code></td></tr>
+        <tr><td><code>BeginOAuthLogin</code></td><td><code>StartProof</code> with <code>WAY_PROVIDER</code> and <code>redirect_uri</code></td></tr>
+        <tr><td><code>OAuthLogin</code></td><td><code>FinishProof</code> with <code>redirect</code></td></tr>
+        <tr><td><code>RedeemOAuthCode</code></td><td><code>FinishProof</code> with <code>redirect</code>, at the app's own callback</td></tr>
+        <tr><td><code>NativeOAuthLogin</code></td><td><code>StartProof</code> with <code>WAY_PROVIDER</code> for the nonce, then <code>FinishProof</code> with <code>id_token</code></td></tr>
+        <tr><td><code>RequestEmailLoginCode</code></td><td><code>StartProof</code> with <code>WAY_EMAIL_CODE</code></td></tr>
+        <tr><td><code>VerifyEmailLoginCode</code></td><td><code>FinishProof</code> with <code>code</code></td></tr>
+        <tr><td><code>SendEmailVerification</code></td><td><code>StartProof</code> with <code>PROOF_USE_SESSION</code> and the address's <code>identifier_id</code></td></tr>
+        <tr><td><code>VerifyEmail</code></td><td><code>FinishProof</code> with <code>code</code> or <code>link_secret</code></td></tr>
+        <tr><td><code>RequestEmailChange</code></td><td><code>StartProof</code> with <code>PROOF_USE_ONE_CALL</code> and the new address</td></tr>
+        <tr><td><code>ConfirmEmailChange</code></td><td><code>AddIdentifier</code> with <code>main</code>, or <code>UpdateIdentifier</code> for an address the account has</td></tr>
+        <tr><td><code>RequestPhoneVerification</code></td><td><code>StartProof</code> with <code>WAY_PHONE_CODE</code> and <code>PROOF_USE_ONE_CALL</code></td></tr>
+        <tr><td><code>VerifyPhoneCode</code></td><td><code>FinishProof</code>, then <code>AddIdentifier</code></td></tr>
+        <tr><td><code>RemovePhone</code></td><td><code>RemoveIdentifier</code></td></tr>
+        <tr><td><code>RequestRecoveryEmail</code></td><td><code>StartProof</code> with <code>WAY_EMAIL_CODE</code> and <code>PROOF_USE_ONE_CALL</code></td></tr>
+        <tr><td><code>VerifyRecoveryEmail</code></td><td><code>FinishProof</code>, then <code>AddIdentifier</code> with <code>IDENTIFIER_USE_RECOVERY</code></td></tr>
+        <tr><td><code>ListRecoveryEmails</code></td><td><code>ListIdentifiers</code></td></tr>
+        <tr><td><code>RemoveRecoveryEmail</code></td><td><code>RemoveIdentifier</code></td></tr>
+        <tr><td><code>LinkIdentity</code>, in the session that called <code>BeginOAuthLogin</code></td><td><code>AddIdentifier</code> with the proof of a provider</td></tr>
+        <tr><td><code>ListLinkedIdentities</code></td><td><code>ListIdentifiers</code></td></tr>
+        <tr><td><code>UnlinkIdentity</code></td><td><code>RemoveIdentifier</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</DocsLayout>

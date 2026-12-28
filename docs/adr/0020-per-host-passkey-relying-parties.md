@@ -75,7 +75,7 @@ from receiving the global relying party, which belongs to some other product.
   the relying-party hash and is reported as a failed sign-in.
 - An operator who sets the variable must list every host that runs a ceremony.
   An omitted one fails closed rather than minting credentials under the wrong
-  domain, and logs `passkey_relying_party_unavailable` naming the host.
+  domain, and logs `passkeys_unavailable` naming the host.
 - A call through an embedder's native gRPC server carries no host and no project
   scope, so its passkey ceremonies are refused once the variable is set.
 - The `Host` header is client-supplied. It selects the relying party that issues

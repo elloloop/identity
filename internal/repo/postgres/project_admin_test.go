@@ -36,7 +36,7 @@ func runControlPlaneAdminSmoke(t *testing.T, dsn string) {
 	store := newProjectStore(ctx, t, dsn)
 
 	// CreateProject through the service-typed adapter writes the id back.
-	proj := &service.AdminProject{StorageScopeID: "scope-admin", Name: "Admin Co"}
+	proj := &service.AdminProject{StorageScopeID: "scope-admin", Name: "Admin Co", ConfigJSON: `{"access": {"mode": "open"}}`}
 	projID, err := store.CreateProject(ctx, proj)
 	require.NoError(t, err)
 	require.NotEmpty(t, projID)
@@ -47,6 +47,7 @@ func runControlPlaneAdminSmoke(t *testing.T, dsn string) {
 	require.NotNil(t, got)
 	require.Equal(t, "scope-admin", got.StorageScopeID)
 	require.Equal(t, "Admin Co", got.Name)
+	require.JSONEq(t, proj.ConfigJSON, got.ConfigJSON, "it is stored with the configuration it is given")
 
 	// CreateProjectCredential through the adapter stores only the secret hash;
 	// the public_id resolves the project via the resolver.

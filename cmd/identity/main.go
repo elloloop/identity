@@ -44,6 +44,7 @@ func main() {
 
 	// `identity migrate` runs pending Postgres migrations and exits,
 	// without starting the server (the deploy-step path); `identity migrate
+	// check` says what they would meet and changes nothing; `identity migrate
 	// force <version>` clears a failed migration's dirty flag. It flushes the
 	// logger explicitly because os.Exit skips deferred calls.
 	if migrateRequested(os.Args) {
@@ -57,21 +58,10 @@ func main() {
 		closeLogger()
 		os.Exit(code)
 	}
-	if repairEmailsRequested(os.Args) {
-		apply, err := parseRepairEmailsCommand(os.Args)
-		if err != nil {
-			logger.Error("identity_repair_emails_bad_arguments", zap.Error(err), zap.String("usage", repairEmailsUsage))
-			closeLogger()
-			os.Exit(2)
-		}
-		code := runRepairEmails(opts, apply, logger)
-		closeLogger()
-		os.Exit(code)
-	}
 	if unknownSubcommand(os.Args) {
 		logger.Error("identity_unknown_subcommand",
 			zap.String("arg", os.Args[1]),
-			zap.String("usage", "identity [migrate [force <version>] | "+repairEmailsSubcommand+" ["+repairEmailsApplyArg+"]]"))
+			zap.String("usage", "identity [migrate ["+migrateCheckArg+" | "+migrateForceArg+" <version>]]"))
 		closeLogger()
 		os.Exit(2)
 	}
@@ -84,7 +74,6 @@ func main() {
 		"identity_service_starting",
 		zap.Int("connect_port", cfg.ConnectPort),
 		zap.Int("metrics_port", cfg.MetricsPort),
-		zap.String("repo_driver", cfg.RepoDriver),
 		zap.String("tenant", cfg.DefaultTenantID),
 	)
 

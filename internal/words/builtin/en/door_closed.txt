@@ -1,0 +1,13 @@
+Subject: How you come in to {tenant} has changed
+
+Hello {name},
+
+{tenant} changed how people come in to it. The way you came in by does not open it any more.
+
+When: {asked_at}
+
+To come in now, open {product} and choose {tenant}. You see there which ways open it.
+
+You are still in {tenant}, and nothing of yours was deleted.
+
+If you cannot come in, ask an admin of {tenant}.

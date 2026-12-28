@@ -60,7 +60,7 @@ func TestValidate_AgeGate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &Config{}
 			tc.mutate(cfg)
-			err := cfg.Validate()
+			err := validated(cfg)
 			if tc.wantErr && err == nil {
 				t.Fatal("Validate() = nil; want error")
 			}
@@ -74,7 +74,7 @@ func TestValidate_AgeGate(t *testing.T) {
 // A disabled deployment must never be rejected for nonsensical thresholds.
 func TestValidate_AgeGateDisabledIgnoresThresholds(t *testing.T) {
 	cfg := &Config{AgeGateEnabled: false, AgeGateChildMaxAge: 99, AgeGateAdultAge: 1}
-	if err := cfg.Validate(); err != nil {
+	if err := validated(cfg); err != nil {
 		t.Fatalf("Validate() = %v; want nil when age-gate disabled", err)
 	}
 }

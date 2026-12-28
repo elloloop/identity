@@ -67,11 +67,6 @@ type keySnapshot struct {
 type parsedKey struct {
 	pub jwt.PublicKey
 
-	// priv is the RSA private key. Always non-nil — keys without a
-	// private key cannot sign and would never be written to this
-	// store; the parser rejects them.
-	priv *rsa.PrivateKey
-
 	// signKey is the jwx jwk.Key precomputed with kid + RS256 headers
 	// so SignAccessToken / SignClaims don't pay the FromRaw conversion
 	// per request.
@@ -93,12 +88,20 @@ type Signer struct {
 // Options tunes how the Signer reads the file. Zero values give the
 // production defaults.
 type Options struct {
-	// Now overrides time.Now() for tests. Production wiring leaves
-	// this nil; the signer falls back to time.Now().UTC().
+	// Now is the clock keys are in force by and tokens are dated and
+	// checked by. nil is the machine's, in UTC.
 	Now func() time.Time
 
 	// Logf is a hook for logging Reload outcomes. nil disables logging.
 	Logf func(format string, args ...any)
+}
+
+// clock is Now, or the machine's clock in UTC where there is none.
+func (o Options) clock() func() time.Time {
+	if o.Now != nil {
+		return o.Now
+	}
+	return func() time.Time { return time.Now().UTC() }
 }
 
 // New constructs a Signer by reading the keys file at path. Returns an
@@ -108,11 +111,8 @@ type Options struct {
 func New(path string, opts Options) (*Signer, error) {
 	s := &Signer{
 		path:   path,
-		now:    opts.Now,
+		now:    opts.clock(),
 		logger: opts.Logf,
-	}
-	if s.now == nil {
-		s.now = func() time.Time { return time.Now().UTC() }
 	}
 	if err := s.Reload(); err != nil {
 		return nil, err
@@ -154,6 +154,10 @@ func (s *Signer) Reload() error {
 	}
 	return nil
 }
+
+// Now is the time on the signer's clock, which the tokens it signs are
+// checked by.
+func (s *Signer) Now() time.Time { return s.now() }
 
 // ActiveKID returns the kid the signer will stamp on new tokens.
 func (s *Signer) ActiveKID() string {
@@ -206,14 +210,6 @@ func (s *Signer) SignOIDCLogoutTicket(ctx context.Context, t jwt.OIDCLogoutTicke
 	return s.signClaims(ctx, t.ClaimsMap(), jwt.OIDCLogoutTicketType)
 }
 
-func (s *Signer) SignDelegatedAccessToken(ctx context.Context, claims jwt.DelegatedAccessClaims) (string, error) {
-	m, err := claims.ClaimsMap()
-	if err != nil {
-		return "", err
-	}
-	return s.signClaims(ctx, m, jwt.DelegatedAccessTokenType)
-}
-
 func (s *Signer) signClaims(_ context.Context, claims map[string]any, profile string) (string, error) {
 	snap := s.snap.Load()
 	if snap == nil {
@@ -261,7 +257,8 @@ func GenerateInMemory(kid string, validFor time.Duration, opts Options) (*Signer
 		return nil, fmt.Errorf("generating RSA key: %w", err)
 	}
 
-	now := time.Now().UTC()
+	clock := opts.clock()
+	now := clock().UTC()
 	notBefore := now.Add(-time.Minute)
 	var expiresAt time.Time
 	if validFor > 0 {
@@ -286,7 +283,6 @@ func GenerateInMemory(kid string, validFor time.Duration, opts Options) (*Signer
 			NotBefore: notBefore,
 			ExpiresAt: expiresAt,
 		},
-		priv:    priv,
 		signKey: signKey,
 	}
 	snap := &keySnapshot{
@@ -296,11 +292,8 @@ func GenerateInMemory(kid string, validFor time.Duration, opts Options) (*Signer
 	}
 
 	s := &Signer{
-		now:    opts.Now,
+		now:    clock,
 		logger: opts.Logf,
-	}
-	if s.now == nil {
-		s.now = func() time.Time { return time.Now().UTC() }
 	}
 	s.snap.Store(snap)
 	return s, nil
@@ -322,7 +315,7 @@ func GenerateAndWrite(path, kid string, validFor time.Duration, opts Options) (*
 		Type:  "RSA PRIVATE KEY",
 		Bytes: x509.MarshalPKCS1PrivateKey(priv),
 	})
-	now := time.Now().UTC()
+	now := opts.clock()().UTC()
 	entry := fileEntry{
 		KID:           kid,
 		NotBefore:     now.Add(-time.Minute).Format(time.RFC3339),
@@ -403,7 +396,6 @@ func parseSnapshot(doc keysFile, now time.Time) (*keySnapshot, error) {
 				NotBefore: notBefore,
 				ExpiresAt: expiresAt,
 			},
-			priv:    priv,
 			signKey: signKey,
 		}
 		snap.byKID[entry.KID] = pk

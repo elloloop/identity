@@ -80,15 +80,18 @@ jobs:
 
 
   # ---------------------------------------------------------------------------
-  # Build per-architecture image digests natively in parallel with verified +
-  # vuln, without publishing any mutable tag until both gates pass.
+  # Build per-architecture digests of both images natively in parallel with
+  # verified + vuln, without publishing any mutable tag until both pass. The
+  # server's image is the repository's name, and the gate's adds a suffix.
   # ---------------------------------------------------------------------------
   build-arch:
-    name: Build (${{ matrix.arch }})
+    name: Build ${{ matrix.target }} (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
+        target: [server, gate]
+        arch: [amd64, arm64]
         include:
           - arch: amd64
             platform: linux/amd64
@@ -96,6 +99,8 @@ jobs:
           - arch: arm64
             platform: linux/arm64
             runner: ubuntu-24.04-arm
+          - target: gate
+            suffix: -gate
     permissions:
       contents: read
       packages: write
@@ -121,7 +126,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}${{ matrix.suffix }}
 
       - name: Build and push digest
         id: build
@@ -129,7 +134,7 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
-          target: server
+          target: ${{ matrix.target }}
           labels: ${{ steps.meta.outputs.labels }}
           # Reuses main CI's warm amd64 layer cache without evicting it.
           cache-from: ${{ matrix.arch == 'amd64' && 'type=gha,scope=ci-docker' || '' }}
@@ -138,7 +143,7 @@ jobs:
           build-args: |
             VERSION=${{ github.ref_name }}
             COMMIT=${{ github.sha }}
-          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}${{ matrix.suffix }},push-by-digest=true,name-canonical=true,push=true
 
       - name: Record image digest
         run: |
@@ -147,32 +152,40 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: digest-${{ matrix.arch }}
+          name: digest-${{ matrix.target }}-${{ matrix.arch }}
           path: digests/${{ matrix.arch }}.txt
           if-no-files-found: error
           retention-days: 1
 
   # ---------------------------------------------------------------------------
   # Merge per-arch digests into multi-arch semver tags and sign once verified +
-  # vuln pass.
+  # vuln pass. Each image is a job of its own, and one that fails does not stop
+  # the other between its tags and its signature.
   # ---------------------------------------------------------------------------
   build-and-push:
-    name: Publish and Sign Multi-Arch Image
+    name: Publish and Sign Multi-Arch Image (${{ matrix.target }})
     runs-on: ubuntu-latest
     needs: [verified, vuln, build-arch]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: server
+          - target: gate
+            suffix: -gate
     permissions:
       contents: read
       packages: write
       id-token: write   # cosign keyless OIDC
     outputs:
-      digest: ${{ steps.merge.outputs.digest }}
-      tags: ${{ steps.meta.outputs.tags }}
+      server: ${{ steps.merge.outputs.server }}
+      gate: ${{ steps.merge.outputs.gate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: digest-*
+          pattern: digest-${{ matrix.target }}-*
           merge-multiple: true
           path: digests
 
@@ -190,7 +203,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}${{ matrix.suffix }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -201,7 +214,8 @@ jobs:
       - name: Create multi-arch manifest
         id: merge
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}${{ matrix.suffix }}
+          TARGET: ${{ matrix.target }}
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           set -euo pipefail
@@ -215,6 +229,7 @@ jobs:
           first_tag="$(printf '%s\n' "$TAGS" | head -n1)"
           digest="sha256:$(docker buildx imagetools inspect --raw "$first_tag" | sha256sum | awk '{print $1}')"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "$TARGET=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -223,7 +238,7 @@ jobs:
 
       - name: Sign published image (keyless OIDC)
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}${{ matrix.suffix }}
           DIGEST: ${{ steps.merge.outputs.digest }}
         run: |
           # Every tag resolves to DIGEST in the same repository; signing the
@@ -231,29 +246,29 @@ jobs:
           cosign sign --yes "${IMAGE}@${DIGEST}"
 
   # ---------------------------------------------------------------------------
-  # Post-publish vulnerability scan. Tag is already published; this fails the
-  # release run if HIGH/CRITICAL CVEs are found in the image, so the operator
+  # Post-publish vulnerability scan. The tags are already published; this fails
+  # the release run if HIGH/CRITICAL CVEs are found in an image, so the operator
   # is alerted before users pull it.
   # ---------------------------------------------------------------------------
   scan-image:
-    name: Scan published image (Trivy)
+    name: Scan published image (Trivy, ${{ matrix.target }})
     runs-on: ubuntu-latest
     needs: [build-and-push]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: server
+            category: trivy-image
+          - target: gate
+            suffix: -gate
+            category: trivy-image-gate
     permissions:
       contents: read
       packages: read
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Pick first tag for scanning
-        id: tag
-        env:
-          TAGS: ${{ needs.build-and-push.outputs.tags }}
-        run: |
-          # All tags point to the same digest; pick the first.
-          first_tag="$(echo "$TAGS" | head -n1)"
-          echo "image=${first_tag}" >> "$GITHUB_OUTPUT"
 
       # The gate and the report are SEPARATE scans on purpose. With
       # format:sarif the action scans all severities including unfixed
@@ -269,7 +284,7 @@ jobs:
         # SHA pin defends against future tag retargeting.
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ steps.tag.outputs.image }}
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}${{ matrix.suffix }}@${{ needs.build-and-push.outputs[matrix.target] }}
           format: table
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -280,7 +295,7 @@ jobs:
         if: always()
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ steps.tag.outputs.image }}
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}${{ matrix.suffix }}@${{ needs.build-and-push.outputs[matrix.target] }}
           format: sarif
           output: trivy-results.sarif
           exit-code: '0'
@@ -291,11 +306,11 @@ jobs:
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           sarif_file: trivy-results.sarif
-          category: trivy-image
+          category: ${{ matrix.category }}
 
   # ---------------------------------------------------------------------------
   # Publish the proto sources as versioned archives on the GitHub Release,
-  # alongside a reference to the just-published container image. Consumers
+  # alongside a reference to the just-published container images. Consumers
   # who want to codegen against a specific identity version can download
   # `identity-protos-<version>.tar.gz` instead of vendoring a git ref.
   # ---------------------------------------------------------------------------
@@ -328,19 +343,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ github.ref_name }}
           IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          DIGEST: ${{ needs.build-and-push.outputs.digest }}
+          DIGEST: ${{ needs.build-and-push.outputs.server }}
+          GATE_DIGEST: ${{ needs.build-and-push.outputs.gate }}
         run: |
           set -euo pipefail
           VER="${VERSION#v}"
           notes_file="$(mktemp)"
           {
-            echo "## Container image"
+            echo "## Container images"
             echo
-            echo "\`${IMAGE}:${VER}\`"
+            echo "- The server: \`${IMAGE}:${VER}\`, digest \`${DIGEST}\`"
+            echo "- The gate for tools that cannot sign anybody in: \`${IMAGE}-gate:${VER}\`, digest \`${GATE_DIGEST}\`"
             echo
-            echo "Digest: \`${DIGEST}\`"
-            echo
-            echo "Signed via cosign keyless OIDC and scanned with Trivy (HIGH/CRITICAL gate)."
+            echo "Both are signed via cosign keyless OIDC and scanned with Trivy (HIGH/CRITICAL gate)."
             echo
             echo "## Proto bundle"
             echo

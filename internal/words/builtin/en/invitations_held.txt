@@ -1,0 +1,11 @@
+Subject: Invitations to {tenant} are stopped for now
+
+Hello {name},
+
+{product} sends no new invitations to {tenant} for now, because several people said that they did not expect one.
+
+When it stopped: {asked_at}
+
+Everybody who accepted an invitation stays in {tenant}.
+
+You can invite people again after a while, and you do not have to do anything for that. Tell people first that an invitation is coming.

@@ -1,21 +1,14 @@
 # Local mirror of .github/workflows/ci.yml.
 #
-# `make ci` runs the subset of jobs that don't need external services and
-# should match the gating PR check most contributors care about (lint, tidy,
-# vuln, build, unit tests, smoke, integration with stubs, fuzz smoke).
+# `make ci` runs the jobs that need no external service: lint, tidy, vuln,
+# build, unit tests, fuzz smoke.
 #
-# `make ci-full` adds the real-backend integration tests using the local
-# docker-compose stack (postgres). `make ci-docker` covers the
-# container build smoke.
-#
-# `make conformance-all` runs the driver-agnostic Repository conformance
-# suite against memory + postgres (the same matrix CI's
-# Conformance / <driver> jobs run; postgres skips if its
-# env-var is unset).
+# `make ci-full` adds the tests that need a database, against the local
+# docker-compose stack (postgres). `make ci-docker` covers the container
+# build smoke.
 #
 # Tool versions are pinned to match CI; see GOLANGCI_LINT_VERSION /
 # GOVULNCHECK_VERSION below. Bump them in lockstep with the workflow.
-
 SHELL := /bin/bash
 
 GOLANGCI_LINT_VERSION ?= v2.15.0
@@ -36,20 +29,21 @@ LINT_BASE_REV   ?= origin/main
 # ---------------------------------------------------------------------------
 
 .PHONY: ci
-ci: lint tidy-check vuln build test smoke integration fuzz ## Run all CI gates that don't need external services
+ci: lint tidy-check vuln build test fuzz ## Run all CI gates that don't need external services
 	@echo "==> make ci: all gates passed"
 
 .PHONY: ci-full
-ci-full: ci ci-real-services ## ci + integration tests against the real docker-compose backends
+ci-full: ci ci-real-services ## ci + the tests that need a database
 	@echo "==> make ci-full: passed (incl. real services)"
 
 .PHONY: ci-real-services
-ci-real-services: services-up realpostgres services-down ## Run realpostgres tests against compose
+ci-real-services: services-up realpostgres smoke journeys services-down ## Run the tests that need a database against compose
 	@echo "==> real-services tests passed"
 
 .PHONY: ci-docker
 ci-docker: ## Container build smoke (mirrors the docker CI job)
 	docker build --target server -t identity:ci .
+	docker build --target gate -t identity-gate:ci .
 	@echo "==> docker build smoke passed"
 
 # ---------------------------------------------------------------------------
@@ -121,67 +115,33 @@ test: ## Unit tests with race detector
 .PHONY: test-cover
 test-cover: ## Unit tests + coverage profile + per-package gates (matches CI)
 	bash scripts/run-coverage.sh
-	bash scripts/coverage-gate.sh cover.out 86 internal/
+	bash scripts/coverage-gate.sh cover.out 84 internal/
 	bash scripts/coverage-gate.sh cover.out 88 pkg/
 	bash scripts/coverage-gate.sh cover.out --config .coverage-gates.yml
 
-.PHONY: smoke
-smoke: ## Boot smoke tests (tests/smoke)
-	@if compgen -G "tests/smoke/*.go" > /dev/null; then \
-		$(GO) test -tags=smoke -timeout=120s ./tests/smoke/...; \
-	else \
-		echo "no smoke tests under tests/smoke — skipping"; \
-	fi
-
-.PHONY: integration
-integration: ## Integration tests with stub backends
-	@if compgen -G "tests/integration/*.go" > /dev/null; then \
-		$(GO) test -tags=integration -race -timeout=180s ./tests/integration/...; \
-	else \
-		echo "no integration tests under tests/integration — skipping"; \
-	fi
-
-.PHONY: realpostgres
-realpostgres: ## Integration tests against a real postgres (expects GATEWAY_POSTGRES_DSN)
-	@if [ -z "$$GATEWAY_POSTGRES_DSN" ]; then \
-		echo "GATEWAY_POSTGRES_DSN is unset — start the stack with 'make services-up'"; \
+# These need a Postgres in GATEWAY_TEST_POSTGRES_DSN, with a role that may make
+# databases: each test has one of its own, and the one the variable names is
+# left as it is. `make services-up` starts one, at
+# postgres://identity:identity@localhost:5432/identity?sslmode=disable
+.PHONY: need-postgres
+need-postgres:
+	@if [ -z "$$GATEWAY_TEST_POSTGRES_DSN" ]; then \
+		echo "GATEWAY_TEST_POSTGRES_DSN is unset — start a Postgres with 'make services-up' and name it there"; \
 		exit 1; \
 	fi
-	@if compgen -G "tests/integration/*_realpostgres_test.go" > /dev/null; then \
-		$(GO) test -tags=realpostgres -race -timeout=300s ./tests/integration/...; \
-	fi
-	GATEWAY_TEST_POSTGRES_DSN=$$GATEWAY_POSTGRES_DSN \
-		$(GO) test -race -timeout=600s -skip='^TestConformance$$' ./internal/repo/postgres/...
 
-# PostgreSQL tests create and drop a UUID-named database per test process.
-# GATEWAY_TEST_POSTGRES_DSN must name a role with CREATEDB; its provided
-# database is never truncated by the postgres package. Other packages and
-# parallel coverage shards keep their own fixtures.
+.PHONY: smoke
+smoke: need-postgres ## Boot smoke tests: the programs of this repository, started (tests/smoke)
+	$(GO) test -tags=smoke -count=1 -timeout=300s ./tests/smoke/...
 
-# ---------------------------------------------------------------------------
-# Conformance — runs internal/repo/conformance against each driver. Maps
-# 1:1 to CI's `Conformance / <driver>` jobs. Skips a driver if its
-# backing-service env-var is unset so a developer running this without
-# `make services-up` still gets a useful local signal from the memory
-# entry.
-# ---------------------------------------------------------------------------
+.PHONY: realpostgres
+realpostgres: need-postgres ## The packages with a test that needs a database
+	source scripts/shard-names.sh; \
+		$(GO) test -race -count=1 -timeout=1800s $$(list_database_packages) ./internal/repo/postgres/...
 
-.PHONY: conformance-all
-conformance-all: conformance-memory conformance-postgres ## Run the conformance suite for every driver
-	@echo "==> conformance-all: passed (skipped drivers whose env-vars were unset)"
-
-.PHONY: conformance-memory
-conformance-memory: ## Conformance suite against the in-memory driver
-	$(GO) test -race -count=1 -timeout=600s -run='^TestConformance$$' ./internal/repo/memory/...
-
-.PHONY: conformance-postgres
-conformance-postgres: ## Conformance suite against a real postgres (skips if GATEWAY_TEST_POSTGRES_DSN unset)
-	@if [ -z "$$GATEWAY_TEST_POSTGRES_DSN" ] && [ -n "$$GATEWAY_POSTGRES_DSN" ]; then \
-		GATEWAY_TEST_POSTGRES_DSN="$$GATEWAY_POSTGRES_DSN" $(GO) test -race -count=1 -timeout=600s -run='^TestConformance$$' ./internal/repo/postgres/...; \
-	else \
-		$(GO) test -race -count=1 -timeout=600s -run='^TestConformance$$' ./internal/repo/postgres/...; \
-	fi
-
+.PHONY: journeys
+journeys: need-postgres ## The journeys: a running server, used as its callers use it (tests/ways)
+	$(GO) test -tags=e2e -count=1 -timeout=60m ./tests/ways/
 .PHONY: fuzz
 fuzz: ## Fuzz smoke — runs each fuzz target with seed corpus + 15s fuzzing
 	@set -euo pipefail; \

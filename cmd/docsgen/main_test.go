@@ -4,11 +4,14 @@ import (
 	"go/ast"
 	"go/format"
 	"go/parser"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/elloloop/identity/internal/identity"
 )
 
 // TestIsConditionalAntecedent covers both antecedent shapes of a conditional
@@ -533,7 +536,7 @@ func TestScanRequired_HostDefaultVariablesAreOptional(t *testing.T) {
 
 func TestGenerateServices_CoversAllProtoRPCsAndHTTPRoutes(t *testing.T) {
 	root := filepath.Join("..", "..")
-	got, err := generateServices(root)
+	got, err := generateServices(root, identity.Asks)
 	if err != nil {
 		t.Fatalf("generateServices: %v", err)
 	}
@@ -550,5 +553,147 @@ func TestGenerateServices_CoversAllProtoRPCsAndHTTPRoutes(t *testing.T) {
 		if r.Name == "" || r.Auth == "" || r.Group == "" || r.Request == "" || r.Response == "" {
 			t.Fatalf("incomplete RPC doc entry: %+v", r)
 		}
+	}
+}
+
+// TestServicesKnowWhoMayCall holds the reference to the table that the server itself asks before each call: every call is
+// in it with what its own row asks, and a call without a row stops the generator.
+func TestServicesKnowWhoMayCall(t *testing.T) {
+	root := filepath.Join("..", "..")
+	got, err := generateServices(root, identity.Asks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := got.Services[0].RPCs
+	if len(calls) != len(identity.Asks) {
+		t.Errorf("the reference has %d calls and the table %d", len(calls), len(identity.Asks))
+	}
+	for _, call := range calls {
+		rule := identity.Asks[call.Name]
+		who, err := whoMayMake(call.Name, rule)
+		if err != nil {
+			t.Error(err)
+		}
+		if call.Asks != string(rule.Ask) || call.Auth != who || call.RunsAs != rule.As {
+			t.Errorf("%s is listed as asking %q (%s) and running as %q; its row says %+v", call.Name, call.Asks, call.Auth, call.RunsAs, rule)
+		}
+	}
+
+	asks := maps.Clone(identity.Asks)
+	delete(asks, "StartProof")
+	if _, err := generateServices(root, asks); err == nil || !strings.Contains(err.Error(), "StartProof") {
+		t.Errorf("a call without a row gave %v", err)
+	}
+}
+
+func TestClassifyRPCAuth(t *testing.T) {
+	for _, c := range []struct {
+		rule identity.Rule
+		want string
+	}{
+		{identity.Rule{Ask: identity.AskNothing}, "Anybody. The call is public, or carries its own proof."},
+		{identity.Rule{Ask: identity.AskNothing, Ticket: "enrolment"}, "Anybody. The call is public, or carries its own proof. Or an enrolment ticket."},
+		{identity.Rule{Ask: identity.AskSession}, "Anybody signed in."},
+		{identity.Rule{Ask: identity.AskTenant}, "Anybody with a place in the tenant."},
+		{
+			identity.Rule{Ask: identity.AskTenant, Role: "admin", Duty: "domains", Recent: true, Staff: true},
+			"An admin or owner of the tenant. An admin with duties needs the domains duty. A person needs two steps proved a short while ago. The product's staff may too.",
+		},
+		{identity.Rule{Ask: identity.AskTenant, Role: "owner", Human: true}, "An owner of the tenant. No non-human identity may."},
+		{identity.Rule{Ask: identity.AskItsOwner}, "Whoever owns the non-human identity."},
+		{identity.Rule{Ask: identity.AskOwnSpace, NoChild: true}, "Somebody signed in, for their own account. Not an account in a guardian's care."},
+		{identity.Rule{Ask: identity.AskOwnSpaceRecent}, "Somebody signed in who proved a way of theirs a short while ago."},
+		{identity.Rule{Ask: identity.AskProject, ProjectRole: "owner"}, "The owner of the project."},
+		{
+			identity.Rule{Ask: identity.AskProject, ProjectRole: "admin", Credential: "directory_reader"},
+			"An admin or the owner of the project. Or the project's directory_reader credential.",
+		},
+		{identity.Rule{Ask: identity.AskOperator}, "The staff who run the server."},
+	} {
+		got, err := whoMayMake("AnyCall", c.rule)
+		if err != nil || got != c.want {
+			t.Errorf("%+v is said as %q (%v), want %q", c.rule, got, err, c.want)
+		}
+	}
+	if got, err := whoMayMake("NewCall", identity.Rule{Ask: "somebody"}); err == nil || !strings.Contains(err.Error(), "NewCall") {
+		t.Errorf("a kind of asking without words gave %q, %v", got, err)
+	}
+}
+
+func TestClassifyRPCGroup(t *testing.T) {
+	under, older := map[string][]string{}, 0
+	for name, rule := range identity.Asks {
+		group, err := groupOf(name, rule)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		under[group] = append(under[group], name)
+		if rule.As != "" {
+			older++
+		}
+	}
+	for _, group := range callGroups {
+		if len(under[group.name]) == 0 {
+			t.Errorf("no call stands under %q", group.name)
+		}
+	}
+	if older == 0 || len(under[olderCallsGroup]) != older {
+		t.Errorf("%d of the %d older calls stand together", len(under[olderCallsGroup]), older)
+	}
+	if last := callGroups[len(callGroups)-1].name; last != olderCallsGroup {
+		t.Errorf("the last heading is %q", last)
+	}
+
+	for name, want := range map[string]string{
+		"AdminCreateTenant":             staffCallsGroup,
+		"CreateProjectNonHumanIdentity": "Non-human identities",
+		"GetQrLoginSession":             "Signing in and signing up",
+		"ListProjectPrograms":           "Programs that act for a person",
+		"SendProjectUserPasswordReset":  "Projects",
+		"UpsertProjectConfig":           staffCallsGroup,
+	} {
+		if got, err := groupOf(name, identity.Asks[name]); err != nil || got != want {
+			t.Errorf("%s stands under %q (%v), want %q", name, got, err, want)
+		}
+	}
+	for name, want := range map[string]string{"Frobnicate": "no heading", "EndSurfaceSession": "two headings"} {
+		if got, err := groupOf(name, identity.Rule{}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s stands under %q (%v), want it to stop the generator: %s", name, got, err, want)
+		}
+	}
+}
+
+func TestTheReferenceHasTheAddressesOfPrograms(t *testing.T) {
+	types := filepath.Join("..", "..", "internal", "grant", "types.go")
+	routes, err := programRoutes(types)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, route := range routes {
+		if route.Surface != "Programs" {
+			t.Errorf("%s is listed under %q", route.Path, route.Surface)
+		}
+		paths = append(paths, route.Path)
+	}
+	want := []string{
+		"/.well-known/oauth-authorization-server", "/oauth/register", "/oauth/authorize", "/oauth/device_authorization",
+		"/oauth/token", "/oauth/introspect", "/oauth/revoke", "/oauth/consent", "/oauth/device",
+	}
+	if strings.Join(paths, " ") != strings.Join(want, " ") {
+		t.Errorf("the reference has %v, want %v", paths, want)
+	}
+
+	source, err := os.ReadFile(types)
+	if err != nil {
+		t.Fatal(err)
+	}
+	without := filepath.Join(t.TempDir(), "types.go")
+	if err := os.WriteFile(without, []byte(strings.Replace(string(source), "MetadataPath", "movedPath", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := programRoutes(without); err == nil || !strings.Contains(err.Error(), "MetadataPath") {
+		t.Errorf("an address that is gone gave %v", err)
 	}
 }

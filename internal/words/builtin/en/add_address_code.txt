@@ -1,0 +1,10 @@
+Subject: Your code to add this email address to an account in {product}
+Button: Or add it here
+
+Use this code to add this email address to the account {account} in {product}:
+
+{code}
+
+It works for {expires_in}.
+
+{link}

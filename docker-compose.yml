@@ -9,7 +9,7 @@
 #
 # Quick start:
 #   docker compose up -d --build
-#   curl http://localhost:8080/health
+#   curl http://localhost:8080/readyz
 #   curl http://localhost:8080/.well-known/jwks.json | jq .
 #   docker compose logs -f identity
 #   docker compose down -v        # stop and wipe the postgres volume
@@ -48,16 +48,22 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      GATEWAY_REPO_DRIVER: postgres
       GATEWAY_POSTGRES_DSN: postgres://identity:identity@postgres:5432/identity?sslmode=disable
       # Pending migrations are applied automatically on first connect.
       GATEWAY_POSTGRES_AUTO_MIGRATE: "true"
-      GATEWAY_DEFAULT_TENANT_ID: local
-      GATEWAY_APP_BASE_URL: http://localhost:8080
       # Encrypts per-project OAuth provider secrets at rest (base64 32-byte
-      # AES key). Required with the postgres control plane. DEV-ONLY all-zero
-      # key — generate and set a real one in production: openssl rand -base64 32
+      # AES key). DEV-ONLY all-zero key — generate and set a real one in
+      # production: openssl rand -base64 32
       GATEWAY_PROJECT_SECRETS_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      # Anybody may sign up, and with an address that is not proved, as this
+      # server sends no mail.
+      GATEWAY_DEFAULT_PROJECT_ACCESS_MODE: open
+      GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL: "false"
+      # The project of the people who run the server, and the secret that
+      # makes the first of them (CreateFirstPlatformAdmin). DEV-ONLY.
+      GATEWAY_STAFF_PROJECT_ID: staff
+      GATEWAY_REVOCATION_MODE: session
+      GATEWAY_ADMIN_API_SECRET: secret-for-local-use
       # SMTP_* intentionally unset — falls back to LogOnly transport.
       # OAuth provider configs intentionally unset — those RPCs return
       # CodeUnavailable until you wire them up via env vars.

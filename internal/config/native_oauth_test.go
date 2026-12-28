@@ -2,9 +2,6 @@ package config
 
 import (
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestValidateNativeOAuth(t *testing.T) {
@@ -162,43 +159,12 @@ func TestValidate_NativeOAuth_ThroughValidate(t *testing.T) {
 			NativeOAuthGoogleAudiences: "web-client",
 		}
 	}
-	if err := base().Validate(); err != nil {
+	if err := validated(base()); err != nil {
 		t.Fatalf("valid native config should pass Validate: %v", err)
 	}
 	bad := base()
 	bad.NativeOAuthProductProjects = "malformed-no-equals"
-	if err := bad.Validate(); err == nil {
+	if err := validated(bad); err == nil {
 		t.Fatal("enabled native oauth with a malformed product map should fail Validate")
 	}
-}
-
-// The product map is read once to claim selectors in the control plane, which
-// only the postgres driver has; a deployment without one is refused at boot
-// rather than left routing nothing.
-func TestValidateNativeOAuth_ProductMapNeedsTheControlPlane(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		driver  string
-		wantErr bool
-	}{
-		{driver: "postgres"},
-		{driver: ""},
-		{driver: "sqlite", wantErr: true},
-		{driver: "memory", wantErr: true},
-	} {
-		t.Run("driver="+tc.driver, func(t *testing.T) {
-			t.Parallel()
-			c := Config{RepoDriver: tc.driver, NativeOAuthProductProjects: "acme=proj_a"}
-			err := c.validateNativeOAuth()
-			if !tc.wantErr {
-				require.NoError(t, err)
-				return
-			}
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), EnvNativeOauthProductProjects)
-			assert.Contains(t, err.Error(), EnvRepoDriver)
-		})
-	}
-	// No map, no requirement.
-	require.NoError(t, (&Config{RepoDriver: "sqlite"}).validateNativeOAuth())
 }

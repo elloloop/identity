@@ -13,6 +13,7 @@ import (
 	"time"
 
 	hostconfig "github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/settings"
 )
 
 func mustCatalog(t *testing.T) *ProjectSettingsCatalog {
@@ -293,10 +294,10 @@ var settingContexts = []struct{ prefix, config string }{
 	{"oauth.apple.", `{"oauth":{"apple":{"client_id":"id","team_id":"team","key_id":"key","private_key_enc":"enc"}}}`},
 	{"oauth.github.", `{"oauth":{"github":{"client_id":"id","client_secret_enc":"enc"}}}`},
 	{"oauth.oidc.", `{"oauth":{"oidc":{"client_id":"id","client_secret_enc":"enc","issuer":"https://idp.example.com"}}}`},
+	{"oauth.x.", `{"oauth":{"x":{"client_id":"id","client_secret_enc":"enc"}}}`},
 	{"oauth.hosts.", `{"oauth":{"hosts":{"signin.example.com":{"google":{"client_id":"id","client_secret_enc":"enc"}}}}}`},
 	{"assurance.ios.", `{"assurance":{"ios":{"team_id":"TEAM","bundle_id":"com.example.app"}}}`},
 	{"assurance.android.", `{"assurance":{"android":{"package_name":"com.example.app","cert_sha256_digests":["digest"],"service_account_key_enc":"enc"}}}`},
-	{"phone.reassign_after_seconds", `{"phone":{"unique":true}}`},
 	{"phone.channels", `{"phone":{"message_template":"sign_in_code"}}`},
 	{"phone.whatsapp.source", `{"phone":{"whatsapp":{"phone_number_id":"1","access_token_enc":"enc"}}}`},
 	{"email_delivery.", `{"email_delivery":{"smtp":{"host":"smtp.example.com","port":587,"username":"mailer","from":"no-reply@example.com","password_enc":"enc"}}}`},
@@ -380,6 +381,11 @@ func asValue(s ProjectSetting, element string) any {
 	return element
 }
 
+// checkedWhenSaved reports whether what s may be is asked by the settings
+// package when a config is saved, with the project's rows beside it, and not
+// by the parser. That package checks its rows against its own tests.
+func checkedWhenSaved(s ProjectSetting) bool { return slices.Contains(wholeSections, s.Section) }
+
 // typedValue is a value of the setting's JSON type, valid or not.
 func typedValue(s ProjectSetting) any {
 	switch s.Kind {
@@ -401,7 +407,7 @@ func TestProjectSettingsCatalog_AllowedValuesAreWhatTheParserTakes(t *testing.T)
 	const outside = "not-an-allowed-value"
 	checked := 0
 	for _, s := range mustCatalog(t).Settings {
-		if len(s.AllowedValues) == 0 {
+		if len(s.AllowedValues) == 0 || checkedWhenSaved(s) {
 			continue
 		}
 		checked++
@@ -471,6 +477,9 @@ func TestProjectSettingsCatalog_BoundsAreWhatTheParserEnforces(t *testing.T) {
 	t.Parallel()
 	checked := 0
 	for _, s := range mustCatalog(t).Settings {
+		if checkedWhenSaved(s) {
+			continue
+		}
 		parses := func(v int64) bool {
 			_, err := ParseProjectConfig(inContext(t, s, v))
 			return err == nil
@@ -504,7 +513,7 @@ func TestProjectSettingsCatalog_MaxLengthIsWhatTheParserEnforces(t *testing.T) {
 	t.Parallel()
 	checked := 0
 	for _, s := range mustCatalog(t).Settings {
-		if s.MaxLength == 0 {
+		if s.MaxLength == 0 || checkedWhenSaved(s) {
 			continue
 		}
 		checked++
@@ -557,7 +566,7 @@ func TestProjectSettingsCatalog_FormatsAreWhatTheWritePathEnforces(t *testing.T)
 	t.Parallel()
 	used := map[SettingFormat]bool{}
 	for _, s := range mustCatalog(t).Settings {
-		if s.Format == SettingFormatNone {
+		if s.Format == SettingFormatNone || checkedWhenSaved(s) {
 			continue
 		}
 		used[s.Format] = true
@@ -648,34 +657,26 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		return string(encoded)
 	}
 	inForce := map[string]string{
-		"accounts.email_signup":                  strconv.Quote(ProjectAccountsConfig{}.emailSignup()),
-		"accounts.username_signup":               strconv.Quote(ProjectAccountsConfig{}.usernameSignup()),
-		"recovery_emails.max":                    strconv.Itoa(ProjectRecoveryEmailsConfig{}.max()),
-		"recovery_emails.reauth_max_age_seconds": seconds(ProjectRecoveryEmailsConfig{}.reauthMaxAge()),
-		"recovery_emails.hold_seconds":           seconds(ProjectRecoveryEmailsConfig{}.hold()),
-		"phone.channels":                         list(ProjectPhoneConfig{}.channels()),
-		"phone.enabled":                          jsonNull,
-		"phone.whatsapp.source":                  strconv.Quote(ProjectPhoneWhatsAppConfig{}.source()),
-		"email_delivery.source":                  strconv.Quote(ProjectEmailDeliveryConfig{}.source()),
-		"email_delivery.smtp.tls_mode":           strconv.Quote(ProjectSMTPConfig{}.tlsMode()),
-		"phone.sms.source":                       strconv.Quote(ProjectPhoneSMSConfig{}.source()),
-		"assurance.web.source":                   strconv.Quote(ProjectAssuranceWeb{}.source()),
-		"assurance.web.score_threshold_percent":  strconv.Itoa(int(ProjectAssuranceWeb{}.scoreThreshold() * percentOfOne)),
-		"branding.source":                        strconv.Quote(ProjectBrandingConfig{}.source()),
-		"return_urls.source":                     strconv.Quote(ProjectReturnURLsConfig{}.source()),
-		"saml_idp.key_source":                    strconv.Quote(IntegrationSourceNone),
-		"links.source":                           strconv.Quote(ProjectLinksConfig{}.source()),
-		"assurance.ios.env":                      strconv.Quote(assuranceIOSEnvs[0]),
-		"idv.required_source":                    strconv.Quote(ProjectIDVConfig{}.requiredSource()),
-		"idv.source":                             strconv.Quote(ProjectIDVConfig{}.providerSource(nil, "acme")),
+		"accounts.email_signup":                 strconv.Quote(ProjectAccountsConfig{}.emailSignup()),
+		"accounts.username_signup":              strconv.Quote(ProjectAccountsConfig{}.usernameSignup()),
+		"phone.channels":                        list(ProjectPhoneConfig{}.channels()),
+		"phone.whatsapp.source":                 strconv.Quote(ProjectPhoneWhatsAppConfig{}.source()),
+		"email_delivery.source":                 strconv.Quote(ProjectEmailDeliveryConfig{}.source()),
+		"email_delivery.smtp.tls_mode":          strconv.Quote(ProjectSMTPConfig{}.tlsMode()),
+		"phone.sms.source":                      strconv.Quote(ProjectPhoneSMSConfig{}.source()),
+		"assurance.web.source":                  strconv.Quote(ProjectAssuranceWeb{}.source()),
+		"assurance.web.score_threshold_percent": strconv.Itoa(int(ProjectAssuranceWeb{}.scoreThreshold() * percentOfOne)),
+		"return_urls.source":                    strconv.Quote(ProjectReturnURLsConfig{}.source()),
+		"saml_idp.key_source":                   strconv.Quote(IntegrationSourceNone),
+		"assurance.ios.env":                     strconv.Quote(assuranceIOSEnvs[0]),
+		"idv.required_source":                   strconv.Quote(ProjectIDVConfig{}.requiredSource()),
+		"idv.source":                            strconv.Quote(ProjectIDVConfig{}.providerSource(nil, "acme")),
 
 		"non_human_identities.who_may_create":                    strconv.Quote(ProjectNonHumanIdentitiesConfig{}.whoMayCreate()),
 		"non_human_identities.max_per_owner":                     strconv.Itoa(ProjectNonHumanIdentitiesConfig{}.maxPerOwner()),
-		"non_human_identities.key_max_lifetime_days":             strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.keyMaxLifetime()/(24*time.Hour)), 10),
 		"non_human_identities.self_rotation":                     strconv.FormatBool(ProjectNonHumanIdentitiesConfig{}.selfRotation()),
 		"non_human_identities.rotation_overlap_hours":            strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.rotationOverlap()/time.Hour), 10),
 		"non_human_identities.enrollment_reauth_max_age_seconds": seconds(ProjectNonHumanIdentitiesConfig{}.enrollmentReauthMaxAge()),
-		"non_human_identities.delegation_reauth_max_age_seconds": seconds(ProjectNonHumanIdentitiesConfig{}.delegationReauthMaxAge()),
 		"non_human_identities.access_token_seconds":              seconds(ProjectNonHumanIdentitiesConfig{}.accessTokenLifetime()),
 		"non_human_identities.dormant_suspend_days":              strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.sweepPolicy().Dormant/(24*time.Hour)), 10),
 		"non_human_identities.orphan_grace_days":                 strconv.FormatInt(int64(ProjectNonHumanIdentitiesConfig{}.sweepPolicy().OrphanGrace/(24*time.Hour)), 10),
@@ -683,12 +684,11 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 		"oidc_provider.sign_in_max_age_seconds":  seconds(ProjectOIDCProviderConfig{}.signInMaxAge()),
 		"oidc_provider.max_access_token_seconds": strconv.FormatInt(ProjectOIDCProviderConfig{}.maxAccessTokenSeconds(), 10),
 
-		"console.max_projects_per_account":         strconv.Itoa(ProjectConsoleConfig{}.maxProjectsPerAccount()),
-		"console.reauthentication_max_age_seconds": seconds(ProjectConsoleConfig{}.reauthenticationMaxAge()),
-		"console.owner_admission":                  list(consoleAdmissions(ProjectConsoleConfig{})),
-		"console.owner_user_actions":               list(ProjectConsoleConfig{}.allowedUserActions()),
-		"console.owner_integrations":               list(consoleIntegrations(ProjectConsoleConfig{})),
-		"console.owner_editable_settings":          list(ProjectConsoleConfig{}.editableSettings()),
+		"console.max_projects_per_account": strconv.Itoa(ProjectConsoleConfig{}.maxProjectsPerAccount()),
+		"console.owner_admission":          list(consoleAdmissions(ProjectConsoleConfig{})),
+		"console.owner_user_actions":       list(ProjectConsoleConfig{}.allowedUserActions()),
+		"console.owner_integrations":       list(consoleIntegrations(ProjectConsoleConfig{})),
+		"console.owner_editable_settings":  list(ProjectConsoleConfig{}.editableSettings()),
 
 		"console.owner_non_human_identity_actions": list(ProjectConsoleConfig{}.allowedNonHumanIdentityActions()),
 	}
@@ -704,9 +704,17 @@ func TestProjectSettingsCatalog_DefaultsAreWhatTheCodeUses(t *testing.T) {
 	for _, section := range []string{"login", "sessions", "lifetimes", "cooldowns"} {
 		inForce[section+".source"] = strconv.Quote(IntegrationSourceNone)
 	}
+	for _, row := range settings.Rows() {
+		start, err := settings.Default(row.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inForce[row.Path] = string(start)
+	}
 	for _, s := range mustCatalog(t).Settings {
 		want, stated := inForce[s.Path]
-		if !stated {
+		// A secret is never shown, so it has no default to state.
+		if !stated && !s.Secret {
 			want = zeroJSON[s.Kind]
 		}
 		if s.DefaultJSON != want {
@@ -853,19 +861,19 @@ func TestProjectSettingsCatalog_SecretsAreWhatTheRedactingReadsWithhold(t *testi
 		t.Fatalf("the probe config is not valid: %v\n%s", err, config)
 	}
 
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
-	projectID, err := f.svc.AdminCreateProject(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, "Acme", "scope-acme")
+	projectID, err := f.svc.AdminCreateProject(asOperator(ctx), "Acme", "scope-acme")
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.projects.configs[projectID] = config
 
-	providers, hostClients, err := f.svc.AdminListProjectOAuthProviders(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID)
+	providers, hostClients, err := f.svc.AdminListProjectOAuthProviders(asOperator(ctx), projectID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assurance, err := f.svc.GetProjectAssurance(ctx, OperatorCredentials{AdminSecret: policyAdminSecret}, projectID)
+	assurance, err := f.svc.GetProjectAssurance(asOperator(ctx), projectID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -940,7 +948,8 @@ func TestProjectSettingsCatalog_DescriptorsAreWellFormed(t *testing.T) {
 		if s.Kind != SettingKindInteger && (s.Minimum != nil || s.Maximum != nil) {
 			t.Errorf("%s: bounds are for integers", s.Path)
 		}
-		if s.Kind != SettingKindString && s.MaxLength != 0 {
+		// In ways and look the bound holds for each element of a list as well.
+		if bounded := s.Kind == SettingKindString || s.Kind == SettingKindStringList && checkedWhenSaved(s); !bounded && s.MaxLength != 0 {
 			t.Errorf("%s: a length bound is for strings", s.Path)
 		}
 		if s.Minimum != nil && s.Maximum != nil && *s.Minimum > *s.Maximum {
@@ -952,7 +961,10 @@ func TestProjectSettingsCatalog_DescriptorsAreWellFormed(t *testing.T) {
 		if s.Secret && s.MemberEditable {
 			t.Errorf("%s: a secret is member-editable", s.Path)
 		}
-		if !json.Valid([]byte(s.DefaultJSON)) {
+		if s.Secret != (s.DefaultJSON == "") {
+			t.Errorf("%s: secret %v with default_json %q: a secret alone has none", s.Path, s.Secret, s.DefaultJSON)
+		}
+		if !s.Secret && !json.Valid([]byte(s.DefaultJSON)) {
 			t.Errorf("%s: default_json %q is not JSON", s.Path, s.DefaultJSON)
 		}
 
@@ -999,24 +1011,14 @@ func TestProjectSettingsCatalog_DoesNotShareTheValidatorsLists(t *testing.T) {
 func TestAdminDescribeProjectSettings_Authorization(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 
-	catalog, err := f.svc.AdminDescribeProjectSettings(ctx, asAdmin(policyAdminSecret))
+	catalog, err := f.svc.AdminDescribeProjectSettings(asOperator(ctx))
 	if err != nil || len(catalog.Settings) == 0 || len(catalog.Sections) == 0 {
 		t.Fatalf("the operator gets %+v, err %v", catalog, err)
 	}
-	for name, caller := range map[string]OperatorCredentials{
-		"wrong secret":        asAdmin("wrong"),
-		"no secret":           {},
-		"tenant operator key": asTenantOperator("ok_public.secret"),
-	} {
-		if _, err := f.svc.AdminDescribeProjectSettings(ctx, caller); !errors.Is(err, ErrPermissionDenied) {
-			t.Errorf("%s: err = %v, want ErrPermissionDenied", name, err)
-		}
-	}
-	disabled := newAdminFixture("")
-	if _, err := disabled.svc.AdminDescribeProjectSettings(ctx, asAdmin("anything")); !errors.Is(err, ErrUnimplemented) {
-		t.Errorf("no secret configured: err = %v, want ErrUnimplemented", err)
+	if _, err := f.svc.AdminDescribeProjectSettings(gateAdmitted(ctx, "DescribeProjectSettings", "bob", false)); !errors.Is(err, ErrPermissionDenied) {
+		t.Errorf("somebody who is no operator: err = %v, want ErrPermissionDenied", err)
 	}
 }
 
@@ -1033,8 +1035,7 @@ func TestSettingValueLists(t *testing.T) {
 		"minimum age bands":   {minimumAgeBands, []string{"child", "teen", "adult"}},
 		"ios environments":    {assuranceIOSEnvs, []string{"production", "development"}},
 		"phone channels":      {phoneChannels, []string{"sms", "message"}},
-		"login methods":       {loginMethods, []string{"email_otp", "password", "oauth", "passkey", "sso"}},
-		"oauth provider keys": {oauthProviderKeys, []string{"apple", "github", "google", "microsoft", "oidc"}},
+		"oauth provider keys": {oauthProviderKeys, []string{"apple", "github", "google", "microsoft", "oidc", "x"}},
 	} {
 		if !slices.Equal(tc.got, tc.want) {
 			t.Errorf("%s = %v, want %v", name, tc.got, tc.want)
@@ -1042,27 +1043,6 @@ func TestSettingValueLists(t *testing.T) {
 	}
 	if want := map[string]int{"child": 1, "teen": 2, "adult": 3}; !reflect.DeepEqual(minimumAgeBandRank, want) {
 		t.Errorf("minimumAgeBandRank = %v, want %v", minimumAgeBandRank, want)
-	}
-}
-
-// A refusal names the values the setting takes.
-func TestSettingValueLists_RefusalsNameTheValues(t *testing.T) {
-	t.Parallel()
-	for config, want := range map[string]string{
-		`{"access":{"mode":"sometimes"}}`:                                             `access.mode "sometimes" must be one of "open", "allowlist", "invite", "closed"`,
-		`{"products":{"acme":{"minimum_age_band":"toddler"}}}`:                        `products.acme.minimum_age_band "toddler" must be one of "child", "teen", "adult"`,
-		`{"accounts":{"email_signup":"maybe"}}`:                                       `accounts.email_signup: "maybe" is not one of "self", "admin" or "off"`,
-		`{"jurisdictions":{"thresholds":{"IN":{"child_max_age":-1,"adult_age":18}}}}`: `jurisdictions.thresholds.IN.child_max_age=-1 must be >= 0`,
-		`{"assurance":{"ios":{"team_id":"T","bundle_id":"b","env":"staging"}}}`:       `assurance.ios.env must be production or development, got "staging"`,
-		`{"phone":{"channels":["carrier_pigeon"]}}`:                                   `phone.channels: unknown channel "carrier_pigeon" (want "sms" or "message")`,
-	} {
-		_, err := ParseProjectConfig(config)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: err = %v, want it to say %q", config, err, want)
-		}
-	}
-	if _, err := normalizeAllowedMethods("password,telepathy"); !errors.Is(err, ErrInvalidArgument) || !strings.Contains(err.Error(), `unknown login method "telepathy"`) {
-		t.Errorf("normalizeAllowedMethods: err = %v", err)
 	}
 }
 

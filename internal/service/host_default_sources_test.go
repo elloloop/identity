@@ -14,7 +14,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/pkg/agegate"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -23,142 +22,13 @@ import (
 // host_default. These tests pin each of them, and the writes and the upgrade
 // that put a project on one.
 
-func hostScope(source string) context.Context {
-	return WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID:     "project-a",
-		AgeGate:       ProjectAgeGateConfig{Source: source},
-		Jurisdictions: ProjectJurisdictionsConfig{Source: source},
-		Guardian:      ProjectGuardianConfig{Source: source},
-		Passkey:       ProjectPasskeyConfig{Source: source},
-	})
-}
-
 // ── Age gate: date of birth ──────────────────────────────────────────────
-
-func TestRequiresDateOfBirth_TheServersRuleReachesOnlyAProjectThatTookIt(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		env  bool
-		ctx  context.Context
-		want bool
-	}{
-		"server asks, project did not opt in":   {true, hostScope(""), false},
-		"server asks, project chose none":       {true, hostScope(IntegrationSourceNone), false},
-		"server asks, project has its own":      {true, hostScope(IntegrationSourceProject), false},
-		"server asks, project took the default": {true, hostScope(IntegrationSourceHostDefault), true},
-		"server does not ask, project took it":  {false, hostScope(IntegrationSourceHostDefault), false},
-		"server asks, no project in scope":      {true, context.Background(), true},
-		"server does not ask, no project":       {false, context.Background(), false},
-		"project asks for itself":               {false, WithProjectScope(context.Background(), &ProjectScope{AgeGate: ProjectAgeGateConfig{RequireDOB: true}}), true},
-		"project asks for itself over the env":  {true, WithProjectScope(context.Background(), &ProjectScope{AgeGate: ProjectAgeGateConfig{RequireDOB: true}}), true},
-	} {
-		svc := newTestAuthService(t, newFakeRepo())
-		svc.cfg.AgeGateRequireDOB = tc.env
-		assert.Equal(t, tc.want, svc.requiresDateOfBirth(tc.ctx), name)
-	}
-}
 
 // ── Age gate: thresholds ─────────────────────────────────────────────────
 
-// The host's tuned thresholds classify only the projects that took them;
-// every other project classifies with the compiled-in pair.
-func TestDeterminerForUser_HostThresholdsReachOnlyAProjectThatTookThem(t *testing.T) {
-	t.Parallel()
-	const hostChildMax, hostAdult = 15, 21
-	hostBands, err := agegate.NewThreshold(hostChildMax, hostAdult)
-	require.NoError(t, err)
-	svc := newTestAuthService(t, newFakeRepo())
-	enableAgeGate(t, svc, false)
-	svc.ageGate = hostBands
-
-	// At 14 the host's bands say child; the compiled-in 12/18 say teen.
-	const age = 14
-	for name, tc := range map[string]struct {
-		ctx  context.Context
-		want agegate.AgeBand
-	}{
-		"took the host default":      {hostScope(IntegrationSourceHostDefault), agegate.BandChild},
-		"did not opt in":             {hostScope(""), agegate.BandTeen},
-		"chose none":                 {hostScope(IntegrationSourceNone), agegate.BandTeen},
-		"no project in scope":        {context.Background(), agegate.BandChild},
-		"own thresholds win":         {jurisdictionScope(t, `{"access":{"mode":"open"},"jurisdictions":{"default":"US","thresholds":{"US":{"child_max_age":10,"adult_age":18}}}}`), agegate.BandTeen},
-		"own thresholds, host taken": {withOwnThresholdsAndHostDefault(t), agegate.BandTeen},
-	} {
-		got := bandAt(tc.ctx, t, svc, &User{Market: "US"}, age)
-		assert.Equal(t, tc.want, got, name)
-	}
-}
-
-func withOwnThresholdsAndHostDefault(t *testing.T) context.Context {
-	t.Helper()
-	cfg, err := ParseProjectConfig(`{"access":{"mode":"open"},"jurisdictions":{"source":"host_default","default":"US","thresholds":{"US":{"child_max_age":10,"adult_age":18}}}}`)
-	require.NoError(t, err)
-	return WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-a", Jurisdictions: cfg.Jurisdictions})
-}
-
-func TestDefaultAgeBands_AreTheCompiledInPair(t *testing.T) {
-	t.Parallel()
-	const (
-		child = config.DefaultAgeGateChildMaxAge
-		adult = config.DefaultAgeGateAdultAge
-	)
-	d := defaultAgeBands
-	require.True(t, d.Enabled())
-	assert.Equal(t, agegate.BandChild, d.Determine(new(dobAgeMs(child)), ageGateNow).Band)
-	assert.Equal(t, agegate.BandTeen, d.Determine(new(dobAgeMs(child+1)), ageGateNow).Band)
-	assert.Equal(t, agegate.BandAdult, d.Determine(new(dobAgeMs(adult)), ageGateNow).Band)
-}
-
 // ── Age gate: data minimization ──────────────────────────────────────────
 
-func TestMinorDataMinimizer_TheServersFlagReachesOnlyAProjectThatTookIt(t *testing.T) {
-	t.Parallel()
-	child := &User{DateOfBirthMs: new(dobAgeMs(8))}
-	own := WithProjectScope(context.Background(), &ProjectScope{AgeGate: ProjectAgeGateConfig{MinorDataMinimization: true}})
-	for name, tc := range map[string]struct {
-		serverFlag bool
-		ctx        context.Context
-		want       bool
-	}{
-		"server on, project did not opt in":  {true, hostScope(""), false},
-		"server on, project chose none":      {true, hostScope(IntegrationSourceNone), false},
-		"server on, project took the host":   {true, hostScope(IntegrationSourceHostDefault), true},
-		"server off, project took the host":  {false, hostScope(IntegrationSourceHostDefault), false},
-		"server on, no project in scope":     {true, context.Background(), true},
-		"server off, project asks itself":    {false, own, true},
-		"server on, project asks itself":     {true, own, true},
-		"server off, project did not ask":    {false, hostScope(""), false},
-		"project's own over the host's none": {true, own, true},
-	} {
-		m := childMinimizer(t, tc.serverFlag)
-		assert.Equal(t, tc.want, m.BlocksChildFor(tc.ctx, child), name)
-	}
-}
-
 // ── Guardian ─────────────────────────────────────────────────────────────
-
-func TestGuardianMayActWithoutPassword_TheServersExceptionReachesOnlyAProjectThatTookIt(t *testing.T) {
-	t.Parallel()
-	strict := WithProjectScope(context.Background(), &ProjectScope{
-		Guardian: ProjectGuardianConfig{Source: IntegrationSourceHostDefault, RequireStepUp: true},
-	})
-	for name, tc := range map[string]struct {
-		env  bool
-		ctx  context.Context
-		want bool
-	}{
-		"server allows, project did not opt in": {true, hostScope(""), false},
-		"server allows, project chose none":     {true, hostScope(IntegrationSourceNone), false},
-		"server allows, project took it":        {true, hostScope(IntegrationSourceHostDefault), true},
-		"server allows, project requires proof": {true, strict, false},
-		"server does not allow":                 {false, hostScope(IntegrationSourceHostDefault), false},
-		"server allows, no project in scope":    {true, context.Background(), true},
-	} {
-		svc := newTestAuthService(t, newFakeRepo())
-		svc.cfg.GuardianStepUpAllowNoPassword = tc.env
-		assert.Equal(t, tc.want, svc.guardianMayActWithoutPassword(tc.ctx), name)
-	}
-}
 
 // ── Write-time validation of the new sources ─────────────────────────────
 
@@ -455,14 +325,14 @@ func TestHostDefaults_ComeFromTheServersValues(t *testing.T) {
 func TestHostDefaultAdoption_GivesEveryExistingProjectTheDefaultsTheHostHas(t *testing.T) {
 	f := newSecretsFixture(t)
 	ctx := context.Background()
-	second, err := f.svc.AdminCreateProject(ctx, f.creds, "Second", "scope-second")
+	second, err := f.svc.AdminCreateProject(asOperator(ctx), "Second", "scope-second")
 	require.NoError(t, err)
-	f.projects.configs[f.projectID] = `{"branding":{"product_name":"Acme"}}`
+	f.projects.configs[f.projectID] = `{"look":{"name":"Acme"}}`
 	f.projects.configs[second] = `{"passkey":{"rp_id":"second.example","origin":"https://second.example"}}`
 	f.projects.listed = []*ProjectSummary{{ID: f.projectID}, {ID: second}}
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
 	host := HostDefaults{CORSOrigins: true, Passkeys: true, AgeRules: true}
-	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	adopted, err := adoption.Run(ctx)
 	require.NoError(t, err)
@@ -470,7 +340,7 @@ func TestHostDefaultAdoption_GivesEveryExistingProjectTheDefaultsTheHostHas(t *t
 
 	first, err := ParseProjectConfig(f.projects.configs[f.projectID])
 	require.NoError(t, err)
-	assert.Equal(t, "Acme", first.Branding.ProductName, "the rest of the config survives")
+	assert.Equal(t, "Acme", first.Look.Name, "the rest of the config survives")
 	for _, path := range []string{"cors.source", "passkey.source", "age_gate.source"} {
 		assert.Equal(t, IntegrationSourceHostDefault, sourceAt(first, path), path)
 	}
@@ -492,7 +362,7 @@ func TestHostDefaultAdoption_GivesEveryExistingProjectTheDefaultsTheHostHas(t *t
 	assert.Contains(t, f.audit.details[0], "passkey.source")
 	assert.NotContains(t, f.audit.details[1], "passkey.source")
 
-	late, err := f.svc.AdminCreateProject(ctx, f.creds, "Late", "scope-late")
+	late, err := f.svc.AdminCreateProject(asOperator(ctx), "Late", "scope-late")
 	require.NoError(t, err)
 	again, err := adoption.Run(ctx)
 	require.NoError(t, err)
@@ -521,7 +391,7 @@ func TestHostDefaultAdoption_ADatabaseThatRanAnEarlierStepStillAdoptsTheLaterOne
 	const earlier = int64(1)
 	steps := &fakeUpgradeSteps{done: map[string]int64{adoptionStepName: earlier}}
 	host := HostDefaults{TemplateMessages: true, CORSOrigins: true}
-	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	adopted, err := adoption.Run(context.Background())
 	require.NoError(t, err)
@@ -546,7 +416,7 @@ func TestHostDefaultAdoption_EachSettingHasItsOwnCutoff(t *testing.T) {
 	f := newSecretsFixture(t)
 	ctx := context.Background()
 	between := f.projectID
-	after, err := f.svc.AdminCreateProject(ctx, f.creds, "After", "scope-after")
+	after, err := f.svc.AdminCreateProject(asOperator(ctx), "After", "scope-after")
 	require.NoError(t, err)
 	f.projects.configs[between] = `{}`
 	f.projects.configs[after] = `{}`
@@ -559,7 +429,7 @@ func TestHostDefaultAdoption_EachSettingHasItsOwnCutoff(t *testing.T) {
 		adoptionStepName:                     earlierBegan,
 		adoptionCutoffStep(adoptionStepName): earlierBegan,
 	}}
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{CORSOrigins: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{CORSOrigins: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 	adoption.nowFunc = func() time.Time { return time.UnixMilli(laterBegan) }
 
 	result, err := adoption.Run(ctx)
@@ -625,7 +495,7 @@ func TestCheckPasskeyWrite_ReadsTheProjectsDomainsOnlyForAnOwnRelyingParty(t *te
 	require.ErrorIs(t, checkPasskeyWrite(ctx, domains, nil, "other", `{}`, acmeRelyingPartyConfig), ErrInvalidArgument, "another project's domains are not this one's")
 	require.ErrorIs(t, checkPasskeyWrite(ctx, domains, nil, "p", `{}`, `{"passkey":`), ErrInvalidArgument)
 	broken := fakeAuthDomains{err: errors.New("store down")}
-	require.NoError(t, checkPasskeyWrite(ctx, broken, nil, "p", `{}`, `{"branding":{"product_name":"Acme"}}`), "no lookup when there is no own relying party")
+	require.NoError(t, checkPasskeyWrite(ctx, broken, nil, "p", `{}`, `{"look":{"name":"Acme"}}`), "no lookup when there is no own relying party")
 	require.Error(t, checkPasskeyWrite(ctx, broken, nil, "p", `{}`, acmeRelyingPartyConfig))
 	require.NoError(t, checkPasskeyWrite(ctx, broken, nil, "p", acmeRelyingPartyConfig, acmeRelyingPartyConfig), "an unchanged section is not rechecked")
 }
@@ -633,18 +503,18 @@ func TestCheckPasskeyWrite_ReadsTheProjectsDomainsOnlyForAnOwnRelyingParty(t *te
 func TestUpsertProjectConfig_RefusesARelyingPartyOnADomainTheProjectHasNotVerified(t *testing.T) {
 	f := newSecretsFixture(t)
 	ctx := context.Background()
-	_, _, err := f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, acmeRelyingPartyConfig, nil)
+	_, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, acmeRelyingPartyConfig, nil)
 	require.ErrorIs(t, err, ErrInvalidArgument, "no verified auth domain")
 
 	require.NoError(t, f.projects.EnsureAuthDomain(ctx, f.projectID, "Auth.Acme.Example", false, 0))
-	_, _, err = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, acmeRelyingPartyConfig, nil)
+	_, _, err = f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, acmeRelyingPartyConfig, nil)
 	require.ErrorIs(t, err, ErrInvalidArgument, "an unverified domain is not one")
 
 	require.NoError(t, f.projects.SetAuthDomainVerified(ctx, f.projectID, "Auth.Acme.Example", 1))
-	_, _, err = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, acmeRelyingPartyConfig, nil)
+	_, _, err = f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, acmeRelyingPartyConfig, nil)
 	require.NoError(t, err, "a verified domain, in any case")
 
-	_, _, err = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, `{"passkey":{"source":"host_default","rp_id":"acme.example","origin":"https://auth.acme.example"}}`, nil)
+	_, _, err = f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, `{"passkey":{"source":"host_default","rp_id":"acme.example","origin":"https://auth.acme.example"}}`, nil)
 	require.ErrorIs(t, err, ErrInvalidArgument, "the host default and an own relying party together")
 }
 
@@ -653,7 +523,7 @@ func TestUpdateProjectSettings_RefusesARelyingPartyOnADomainTheProjectHasNotVeri
 	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_editable_settings": ["passkey"]}}`
 	update := func() error {
 		_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject,
+		_, _, err := f.updateSettings(consoleCtx(), call.CallerID, testUsersProject,
 			`{"passkey":{"rp_id":"acme.example","origin":"https://auth.acme.example"}}`, version, "", "")
 		return err
 	}

@@ -1,0 +1,12 @@
+Subject: The company sign-in of {tenant} was changed
+
+Hello {name},
+
+Somebody changed the company sign-in of {tenant} in {product}. It may also have been turned on or off.
+
+Who did it: {who}
+When: {asked_at}
+
+The company sign-in is the one that {tenant} runs itself for its people.
+
+If you did not expect this, open {product}, look at the company sign-in of {tenant}, and ask the person who changed it.

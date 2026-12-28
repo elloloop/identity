@@ -5,11 +5,14 @@ import servicesData from "../../../data/generated/services.json";
 
 interface RpcDoc {
   name: string;
-  procedure: string;
   request: string;
   response: string;
   group: string;
+  // One of the eight words that say who may make a call, and the sentence for this one.
+  asks: string;
   auth: string;
+  // The call an older one runs as.
+  runsAs?: string;
   description?: string;
 }
 
@@ -20,113 +23,109 @@ interface HttpRouteDoc {
   description: string;
 }
 
-const rpcs = (servicesData.services[0]?.rpcs ?? []) as RpcDoc[];
-const httpRoutes = (servicesData.httpRoutes ?? []) as HttpRouteDoc[];
-
-const groupOrder = [
-  "Authentication, passwordless & recovery",
-  "Sessions & self-service profile",
-  "Passkey / WebAuthn",
-  "Two-factor (TOTP)",
-  "QR cross-device login",
-  "OAuth clients, OIDC & federated sign-in",
-  "Non-human identities & delegation",
-  "Client assurance",
-  "Phone & identity verification",
-  "Age gating, guardians & managed children",
-  "Groups",
-  "Tenants, domains & invitations",
-  "Users, directory & audit",
-  "Project console",
-  "Platform operator & control plane",
-];
-
-const byGroup = new Map<string, RpcDoc[]>();
-for (const r of rpcs) {
-  const list = byGroup.get(r.group) ?? [];
-  list.push(r);
-  byGroup.set(r.group, list);
-}
-
-const orderedGroups: Array<[string, RpcDoc[]]> = [];
-for (const g of groupOrder) {
-  const list = byGroup.get(g);
-  if (list && list.length > 0) {
-    orderedGroups.push([g, list]);
-    byGroup.delete(g);
-  }
-}
-for (const [g, list] of [...byGroup.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-  orderedGroups.push([g, list]);
-}
+const rpcs = servicesData.services[0].rpcs as RpcDoc[];
+const httpRoutes = servicesData.httpRoutes as HttpRouteDoc[];
+// The generator gives the groups in the order to show them in, the older calls last.
+const groups = (servicesData.groups as string[]).map((name) => ({
+  name,
+  calls: rpcs.filter((rpc) => rpc.group === name),
+}));
+const older = rpcs.filter((rpc) => rpc.runsAs);
 ---
 
 <DocsLayout title="gRPC Reference">
   <h1>gRPC Reference</h1>
   <p>
-    For the full, interactive per-RPC reference generated from the proto,
-    see the <a href="/identity/docs/api-reference/rest">API Reference (OpenAPI)</a>.
-    This page documents the wire transport and lists every RPC and non-proto
-    HTTP endpoint generated from source.
-  </p>
-  <p>
-    All {rpcs.length} RPCs live on <code>identity.v1.IdentityService</code>. The
-    wire transport is Connect-RPC over HTTP/JSON, gRPC, or gRPC-Web; the
-    underlying schema is protobuf at{" "}
-    <a href="https://github.com/elloloop/identity/blob/main/proto/identity/v1/identity.proto"><code>proto/identity/v1/identity.proto</code></a>.
-    Method paths take the shape{" "}
-    <code>/identity.v1.IdentityService/&lt;Method&gt;</code>.
+    <code>identity.v1.IdentityService</code> has {rpcs.length} calls. One address
+    takes each of them as Connect with JSON, as gRPC and as gRPC-Web:{" "}
+    <code>/identity.v1.IdentityService/&lt;Call&gt;</code>. This page lists them with
+    who may make each. Their messages are in the{" "}
+    <a href="/identity/docs/api-reference/proto">Proto Reference</a>, and{" "}
+    <a href="/identity/docs/api-reference/rest">API Reference</a> lets you try them.
   </p>
   <aside class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
-    <strong>Generated 1:1 from proto and handler source.</strong> The tables
-    below are emitted directly from <code>proto/identity/v1/identity.proto</code>{" "}
-    and Go handler auth checks by <code>make docs-gen</code>, and CI checks
-    that every RPC in the proto appears here. Do not hand-edit this list.
+    <strong>The lists are made from the source.</strong> <code>make docs-gen</code>{" "}
+    reads the contract, and the table the server itself asks before each call. So
+    what is said here of a call is what the server does.
   </aside>
 
+  <h2 id="calling">Calling Connect-RPC over JSON</h2>
+  <p>
+    Every call is a <code>POST</code> with the request as JSON. A call that asks for
+    somebody signed in takes the access token in <code>Authorization: Bearer</code>:
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "use": "PROOF_USE_SIGN_IN", "way": "WAY_EMAIL_CODE", "address": "alice@acme.example" }'`}
+    lang="bash"
+  />
+  <p>
+    A refusal has a code, a sentence and sometimes a detail that says what would
+    help. <a href="/identity/docs/auth/signing-in#refusals">Signing in</a> shows the
+    ones a sign-in may get.
+  </p>
+
+  <h2 id="field-naming">Field naming</h2>
+  <p>
+    These pages name a field as the contract does, such as <code>access_token</code>.
+    In JSON the server writes it as <code>accessToken</code> and reads both.
+  </p>
+
+  <h2 id="calls">The calls</h2>
+  <p>
+    The second column says who may make a call, with one of eight words and what this
+    call asks beside it. <a href="/identity/docs/concepts/auth-model#what-a-call-asks">Auth Model</a>{" "}
+    says what each word means. The last group has the {older.length} older calls.
+    They stay until the release that takes them away, and each runs as a newer one:
+    use that. <a href="/identity/docs/auth/signing-in#older-calls">Signing in</a> has
+    what takes the place of each.
+  </p>
   {
-    orderedGroups.map(([group, groupRPCs]) => (
+    groups.map((group) => (
       <section>
-        <h2>{group} ({groupRPCs.length})</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>RPC</th>
-              <th>Auth</th>
-              <th>Purpose</th>
-            </tr>
-          </thead>
-          <tbody>
-            {groupRPCs.map((rpc) => (
+        <h3>{group.name} ({group.calls.length})</h3>
+        <div class="table-scroll" tabindex="0" role="region" aria-label={group.name}>
+          <table>
+            <thead>
               <tr>
-                <td>
-                  <code>{rpc.name}</code>
-                  <div class="mt-0.5 text-xs text-muted-foreground">
-                    <code>{rpc.request}</code> → <code>{rpc.response}</code>
-                  </div>
-                </td>
-                <td><code>{rpc.auth}</code></td>
-                <td>{rpc.description ? rpc.description : <span class="text-muted-foreground">—</span>}</td>
+                <th>Call</th>
+                <th>Who may make it</th>
+                <th>What it does</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {group.calls.map((rpc) => (
+                <tr>
+                  <td>
+                    <code>{rpc.name}</code>
+                    <div class="mt-0.5 text-xs text-muted-foreground">
+                      <code>{rpc.request}</code> → <code>{rpc.response}</code>
+                    </div>
+                  </td>
+                  <td><code>{rpc.asks}</code><br />{rpc.auth}</td>
+                  <td>{rpc.runsAs && <strong>Older. </strong>}{rpc.description}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     ))
   }
 
-  <h2>Non-proto HTTP endpoints ({httpRoutes.length})</h2>
+  <h2 id="http">Non-proto HTTP endpoints ({httpRoutes.length})</h2>
   <p>
-    Protocol, probe, metrics, and hosted UI endpoints registered directly on the
-    Go HTTP mux rather than via protobuf RPCs:
+    These are not calls of the contract: the endpoints of OAuth, OpenID Connect, SAML
+    and SCIM, the server's own pages, and what a machine asks to see how it is.
   </p>
   <table>
     <thead>
       <tr>
         <th>Path</th>
         <th>Surface</th>
-        <th>Auth</th>
-        <th>Purpose</th>
+        <th>Who asks</th>
+        <th>What it is</th>
       </tr>
     </thead>
     <tbody>
@@ -134,23 +133,10 @@ for (const [g, list] of [...byGroup.entries()].sort(([a], [b]) => a.localeCompar
         <tr>
           <td><code>{route.path}</code></td>
           <td>{route.surface}</td>
-          <td><code>{route.auth}</code></td>
+          <td>{route.auth}</td>
           <td>{route.description}</td>
         </tr>
       ))}
     </tbody>
   </table>
-
-  <h2>Calling Connect-RPC over JSON</h2>
-  <Code code={`# Generic shape — every RPC is a POST to /identity.v1.IdentityService/<Method>
-curl -sX POST http://localhost/identity.v1.IdentityService/PasswordLogin \\
-  -H 'Content-Type: application/json' \\
-  -d '{"email":"alice@example.com","password":"..."}'`} lang="bash" />
-
-  <h2>Field naming</h2>
-  <p>
-    Connect's JSON codec uses camelCase by default:
-    <code>access_token</code> on the wire becomes
-    <code>accessToken</code> in JSON. Both forms are accepted on input.
-  </p>
 </DocsLayout>

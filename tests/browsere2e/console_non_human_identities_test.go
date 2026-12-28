@@ -20,9 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
-	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/middleware"
-	"github.com/elloloop/identity/internal/service"
 )
 
 // consoleTOTPPeriod is the length of a one-time code's period.
@@ -46,18 +44,18 @@ func (s *consoleServer) enrollTOTP(t *testing.T, email string) string {
 	ctx := context.Background()
 	login := connect.NewRequest(&identitypb.PasswordLoginRequest{Email: email, Password: consolePassword})
 	login.Header().Set(middleware.ProjectKeyHeader, s.developerKey)
-	signedIn, err := s.operator.PasswordLogin(ctx, login)
+	signedIn, err := s.api.PasswordLogin(ctx, login)
 	require.NoError(t, err)
 
 	begin := connect.NewRequest(&identitypb.BeginTotpSetupRequest{})
 	begin.Header().Set(middleware.ProjectKeyHeader, s.developerKey)
 	begin.Header().Set("Authorization", "Bearer "+signedIn.Msg.GetAccessToken())
-	begun, err := s.operator.BeginTotpSetup(ctx, begin)
+	begun, err := s.api.BeginTotpSetup(ctx, begin)
 	require.NoError(t, err)
 	verify := connect.NewRequest(&identitypb.VerifyTotpSetupRequest{Code: totpCodeAt(t, begun.Msg.GetSecret(), time.Now())})
 	verify.Header().Set(middleware.ProjectKeyHeader, s.developerKey)
 	verify.Header().Set("Authorization", "Bearer "+signedIn.Msg.GetAccessToken())
-	_, err = s.operator.VerifyTotpSetup(ctx, verify)
+	_, err = s.api.VerifyTotpSetup(ctx, verify)
 	require.NoError(t, err)
 	return begun.Msg.GetSecret()
 }
@@ -82,42 +80,19 @@ func publicKeyPEM(t *testing.T) (pemText, fingerprint string) {
 // suspend the identity, and reactivate it. Adding a key is the step the
 // second factor gates, which is why the account has one.
 func TestConsole_MemberManagesAProjectsNonHumanIdentities(t *testing.T) {
-	// Non-human identities need session revocation and an issuer for their
-	// assertions' audience, as config validation requires.
-	s := startConsoleServerWith(t, func(cfg *config.Config) {
-		cfg.NonHumanIdentitiesEnabled = true
-		cfg.RevocationMode = config.RevocationModeSession
-		cfg.JWTIssuer = "https://identity.example.test"
-	})
+	s := startConsoleServer(t)
 	member := uniqueEmail("console-member")
 	ownerEmail := uniqueEmail("console-human")
-	s.account(t, s.developerProject, member)
+	s.account(t, s.developerKey, member)
 	secret := s.enrollTOTP(t, member)
 	ctx := newBrowser(t)
 
-	require.NoError(t, chromedp.Run(ctx,
-		chromedp.Navigate(s.pageURL),
-		chromedp.WaitVisible("signin-form", chromedp.ByID),
-		chromedp.SendKeys("signin-email", member, chromedp.ByID),
-		chromedp.SendKeys("signin-password", consolePassword, chromedp.ByID),
-		chromedp.Click("signin-submit", chromedp.ByID),
-		chromedp.WaitVisible("code-form", chromedp.ByID),
-		// The next period's code: the setup used this one, and a code works once.
-		chromedp.SendKeys("code-input", totpCodeAt(t, secret, time.Now().Add(consoleTOTPPeriod)), chromedp.ByID),
-		chromedp.Click("code-submit", chromedp.ByID),
-		waitForText("#main", "No projects yet"),
-	), "sign in with a password and a one-time code")
-
-	require.NoError(t, chromedp.Run(ctx,
-		clickButton("#main", "New project"),
-		chromedp.WaitVisible("project-name", chromedp.ByID),
-		chromedp.SendKeys("project-name", "Acme Non-Human Identities", chromedp.ByID),
-		chromedp.Click("project-create", chromedp.ByID),
-		waitForText("#main", "Publishable key"),
-	), "create a project")
+	require.NoError(t, chromedp.Run(ctx, s.signsInWithTwoSteps(t, member, secret)), "sign in with a password and a one-time code")
+	require.NoError(t, chromedp.Run(ctx, makesProject("Acme Non-Human Identities")), "create a project")
 
 	memberID := s.memberProjectID(t, member)
-	human := s.account(t, memberID, ownerEmail)
+	s.open(t, s.staff(t), memberID, "Acme Non-Human Identities", nil)
+	human, _ := s.account(t, s.publicKey(t, memberID), ownerEmail)
 
 	require.NoError(t, chromedp.Run(ctx,
 		clickButton("#sidebar", "Users"),
@@ -150,37 +125,25 @@ func TestConsole_MemberManagesAProjectsNonHumanIdentities(t *testing.T) {
 		waitForText("#main", "Active"),
 	), "suspend the identity and reactivate it")
 
-	identity, err := s.accounts.WithProject(memberID).GetUser(context.Background(), s.onlyIdentity(t, memberID, human))
+	identity := s.onlyIdentity(t, memberID, human)
+	require.Equal(t, identitypb.UserStatus_USER_STATUS_ACTIVE, identity.GetStatus(), "the identity is active again")
+	keys, err := s.api.AdminListNonHumanIdentityKeys(context.Background(), with(&identitypb.AdminListNonHumanIdentityKeysRequest{
+		ProjectId: memberID,
+		Request:   &identitypb.ListNonHumanIdentityKeysRequest{NonHumanIdentityId: identity.GetId()},
+	}, s.staff(t)))
 	require.NoError(t, err)
-	require.Equal(t, service.StatusActive, identity.Status, "the identity is active again")
-	keys, err := s.accounts.WithProject(memberID).ListNonHumanIdentityKeys(context.Background(), identity.ID)
-	require.NoError(t, err)
-	require.Len(t, keys, 1, "the one key the page added")
-	require.Equal(t, "ci runner", keys[0].Name)
+	require.Len(t, keys.Msg.GetKeys(), 1, "the one key the page added")
+	require.Equal(t, "ci runner", keys.Msg.GetKeys()[0].GetName())
 }
 
-// memberProjectID is the id of the one project the console account at email
-// belongs to.
-func (s *consoleServer) memberProjectID(t *testing.T, email string) string {
+// onlyIdentity is the one non-human identity ownerID owns in projectID.
+func (s *consoleServer) onlyIdentity(t *testing.T, projectID, ownerID string) *identitypb.User {
 	t.Helper()
-	account, err := s.accounts.WithProject(s.developerProject).FindUserByEmail(context.Background(), email)
-	require.NoError(t, err)
-	require.NotNil(t, account)
-	projects, err := s.projects.ListMemberProjects(context.Background(), account.ID)
-	require.NoError(t, err)
-	require.Len(t, projects, 1)
-	return projects[0].ID
-}
-
-// onlyIdentity is the id of the one non-human identity ownerID owns in
-// projectID.
-func (s *consoleServer) onlyIdentity(t *testing.T, projectID, ownerID string) string {
-	t.Helper()
-	list, err := s.operator.AdminListNonHumanIdentities(context.Background(), asOperator(&identitypb.AdminListNonHumanIdentitiesRequest{
+	list, err := s.api.AdminListNonHumanIdentities(context.Background(), with(&identitypb.AdminListNonHumanIdentitiesRequest{
 		ProjectId: projectID,
 		Request:   &identitypb.ListNonHumanIdentitiesRequest{OwnerUserId: ownerID},
-	}))
+	}, s.staff(t)))
 	require.NoError(t, err)
 	require.Len(t, list.Msg.GetNonHumanIdentities(), 1)
-	return list.Msg.GetNonHumanIdentities()[0].GetId()
+	return list.Msg.GetNonHumanIdentities()[0]
 }

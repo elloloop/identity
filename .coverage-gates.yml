@@ -14,8 +14,6 @@ packages:
   internal/connect: 94
   internal/middleware: 98
   internal/repo: 82
-  internal/repo/conformance: 67
-  internal/repo/memory: 84
   internal/repo/postgres: 75
   internal/service: 92
   pkg/audit: 98

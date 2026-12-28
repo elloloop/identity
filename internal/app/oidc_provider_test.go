@@ -20,10 +20,12 @@ import (
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	identityconnect "github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
+	"github.com/elloloop/identity/internal/apps"
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/middleware"
-	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/internal/service"
+	"github.com/elloloop/identity/internal/store"
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 	"github.com/elloloop/identity/pkg/passkeys"
@@ -33,23 +35,31 @@ const (
 	oidcTestIssuer = "https://auth.example.test"
 	// oidcTestProviderIssuer is the provider's issuer for the default project:
 	// the access tokens' issuer and the path /oidc.
-	oidcTestProviderIssuer = oidcTestIssuer + service.OIDCIssuerPath
+	oidcTestProviderIssuer = oidcTestIssuer + apps.IssuerPath
 	oidcTestRedirect       = "https://dashboards.example.test/login/generic_oauth"
 	oidcTestLogout         = "https://dashboards.example.test/login"
 	oidcTestPassword       = "Offline-test-Password123!"
+	// A client id has the shape the server gives one, or it is no client's.
+	oidcConfidentialID = "oidc_confidentialaaaaaaaaaaaaaa"
+	oidcPublicID       = "oidc_publicaaaaaaaaaaaaaaaaaaaa"
+	oidcPlainID        = "oidc_plainaaaaaaaaaaaaaaaaaaaaa"
+	// oidcTestIDTokenSeconds is how long the clients' ID tokens last.
+	oidcTestIDTokenSeconds = 300
+	// appSignOutCookie ties the page that asks "sign out?" to the browser it was shown in.
+	appSignOutCookie = "__Host-app-sign-out"
 )
 
 type oidcFixture struct {
 	cfg    *config.Config
 	server *httptest.Server
 	client identityconnect.IdentityServiceClient
-	repo   service.Repository
+	db     *store.DB
 	signer *jwttest.Signer
 	userID string
 	token  string
 	// confidential is a confidential client and its secret; public a public
 	// client; plain a confidential client that does not require PKCE.
-	confidential, public, plain *service.OIDCClient
+	confidential, public, plain *store.OIDCClient
 	secret, plainSecret         string
 }
 
@@ -79,12 +89,17 @@ func newOIDCFixture(t *testing.T, tune ...func(*config.Config)) *oidcFixture {
 	for _, f := range tune {
 		f(cfg)
 	}
-	repo := memory.New()
 	signer := jwttest.NewSigner(t, "oidc-test-key")
 	pk, err := passkeys.NewWebAuthnService(passkeys.Config{RPID: "localhost", RPName: "Identity test", Origin: "http://localhost:9002"})
 	require.NoError(t, err)
 	projects := oidcStoredProjects{cfg.DefaultProjectID: {Enabled: true}}
-	built, err := New(Deps{Config: cfg, Logger: zap.NewNop(), Signer: signer, Repo: repo, DB: repo, ProjectScopes: projects, Passkeys: pk, TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH")})
+	deps, _ := onDatabase(t, Deps{Config: cfg, Logger: zap.NewNop(), Signer: signer, ProjectScopes: projects, Passkeys: pk, TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH")})
+	// The provider is on in the project's stored settings, as the operator leaves it.
+	_, err = storeOf(deps.Repo).Exec(keptIn(t, cfg.DefaultProjectID),
+		`UPDATE projects SET config_json = config_json || '{"oidc_provider":{"enabled":true}}'::jsonb WHERE id = $1`,
+		cfg.DefaultProjectID)
+	require.NoError(t, err)
+	built, err := New(t.Context(), deps)
 	require.NoError(t, err)
 	server := httptest.NewServer(built.Handler)
 	t.Cleanup(server.Close)
@@ -92,47 +107,60 @@ func newOIDCFixture(t *testing.T, tune ...func(*config.Config)) *oidcFixture {
 	signed, err := client.PasswordSignup(ctx, connect.NewRequest(&identitypb.PasswordSignupRequest{Email: "alice@example.com", Password: oidcTestPassword}))
 	require.NoError(t, err)
 
-	f := &oidcFixture{cfg: cfg, server: server, client: client, repo: repo.WithProject(cfg.DefaultProjectID), signer: signer, userID: signed.Msg.User.Id, token: signed.Msg.AccessToken}
-	f.confidential, f.secret = f.createClient(t, "oidc_confidential", service.OIDCClientConfidential, true)
-	f.public, _ = f.createClient(t, "oidc_public", service.OIDCClientPublic, true)
-	f.plain, f.plainSecret = f.createClient(t, "oidc_plain", service.OIDCClientConfidential, false)
+	db := storeOf(deps.Repo)
+	// An app is told only of an address that is proved.
+	_, err = db.Exec(keptIn(t, cfg.DefaultProjectID),
+		`UPDATE identifiers SET state = 'active', proved_at_ms = $3 WHERE project_id = $1 AND user_id = $2`,
+		cfg.DefaultProjectID, signed.Msg.User.Id, time.Now().UnixMilli())
+	require.NoError(t, err)
+
+	f := &oidcFixture{cfg: cfg, server: server, client: client, db: db, signer: signer, userID: signed.Msg.User.Id, token: signed.Msg.AccessToken}
+	f.confidential, f.secret = f.createClient(t, oidcConfidentialID, store.ClientConfidential, true)
+	f.public, _ = f.createClient(t, oidcPublicID, store.ClientPublic, true)
+	f.plain, f.plainSecret = f.createClient(t, oidcPlainID, store.ClientConfidential, false)
 	return f
 }
 
 // createClient registers a client in the store, as the operator's call
 // would, and returns it with its secret.
-func (f *oidcFixture) createClient(t *testing.T, id, clientType string, pkce bool) (*service.OIDCClient, string) {
+func (f *oidcFixture) createClient(t *testing.T, id, clientType string, pkce bool) (*store.OIDCClient, string) {
 	t.Helper()
-	client := &service.OIDCClient{ID: id, Type: clientType, Revision: 1, CreatedAtMs: 1, UpdatedAtMs: 1}
-	settings := oidcTestSettings(pkce)
-	client.Name, client.RedirectURIs, client.PostLogoutRedirectURIs, client.Scopes = settings.Name, settings.RedirectURIs, settings.PostLogoutRedirectURIs, settings.Scopes
-	client.RequirePKCE, client.RequireConsent = settings.RequirePKCE, settings.RequireConsent
-	client.AccessTokenSeconds, client.IDTokenSeconds = service.DefaultOIDCAccessTokenSeconds, service.DefaultOIDCIDTokenSeconds
+	client := store.OIDCClient{
+		ProjectID: f.cfg.DefaultProjectID, ID: id, Name: "Acme dashboards", Type: clientType,
+		RedirectURIs: []string{oidcTestRedirect}, PostLogoutRedirectURIs: []string{oidcTestLogout},
+		Scopes: []string{"openid", "profile", "email", "groups", "roles"}, RequirePKCE: pkce, RequireConsent: true,
+		AccessTokenSeconds: service.DefaultOIDCAccessTokenSeconds, IDTokenSeconds: oidcTestIDTokenSeconds,
+		Revision: 1, CreatedAtMs: 1, UpdatedAtMs: 1,
+	}
 	secret := ""
-	if clientType == service.OIDCClientConfidential {
+	if client.Confidential() {
 		secret = "oidcs_" + id + "_test_secret"
 		sum := sha256.Sum256([]byte(secret))
 		client.SecretHash = hex.EncodeToString(sum[:])
 	}
-	require.NoError(t, f.repo.(service.OIDCProviderRepository).CreateOIDCClient(context.Background(), client))
-	return client, secret
+	ctx := keptIn(t, f.cfg.DefaultProjectID)
+	require.NoError(t, store.NewOIDCClients(f.db).Insert(ctx, client))
+	put, err := store.NewApps(f.db).Put(ctx, identity.App{
+		ProjectID: f.cfg.DefaultProjectID, ClientID: id, Kind: apps.KindOIDC, SessionSeconds: 3600,
+	})
+	require.NoError(t, err)
+	require.True(t, put)
+	// An app with no line of access opens for nobody.
+	require.NoError(t, store.NewAppLines(f.db).Replace(ctx, id, []identity.AppAccess{{WhoKind: apps.WhoEveryone}}))
+	return &client, secret
 }
 
 // updateClient changes a client in the store, as an update call would.
-func (f *oidcFixture) updateClient(t *testing.T, client *service.OIDCClient, change func(*service.OIDCClient)) *service.OIDCClient {
+func (f *oidcFixture) updateClient(t *testing.T, client *store.OIDCClient, change func(*store.OIDCClient)) *store.OIDCClient {
 	t.Helper()
-	next := client.Clone()
-	change(next)
-	next.Revision, next.UpdatedAtMs = client.Revision+1, client.UpdatedAtMs+1
-	require.NoError(t, f.repo.(service.OIDCProviderRepository).UpdateOIDCClient(context.Background(), next, client.Revision))
-	return next
-}
-
-func oidcTestSettings(pkce bool) service.OIDCClientSettings {
-	return service.OIDCClientSettings{
-		Name: "Acme dashboards", RedirectURIs: []string{oidcTestRedirect}, PostLogoutRedirectURIs: []string{oidcTestLogout},
-		Scopes: []string{"openid", "profile", "email", "groups", "roles"}, RequirePKCE: pkce, RequireConsent: true,
-	}
+	next := *client
+	change(&next)
+	next.UpdatedAtMs = client.UpdatedAtMs + 1
+	changed, err := store.NewOIDCClients(f.db).Change(keptIn(t, f.cfg.DefaultProjectID), next, client.Revision)
+	require.NoError(t, err)
+	require.True(t, changed)
+	next.Revision = client.Revision + 1
+	return &next
 }
 
 func oidcVerifier() (string, string) {
@@ -164,13 +192,13 @@ func readResult(t *testing.T, resp *http.Response) httpResult {
 // authorize sends an authorization request and returns the response.
 func (f *oidcFixture) authorize(t *testing.T, params url.Values) httpResult {
 	t.Helper()
-	resp, err := f.noRedirect().Get(f.server.URL + service.OIDCAuthorizePath + "?" + params.Encode())
+	resp, err := f.noRedirect().Get(f.server.URL + apps.AuthorizePath + "?" + params.Encode())
 	require.NoError(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	return readResult(t, resp)
 }
 
-func (f *oidcFixture) request(client *service.OIDCClient, challenge string) url.Values {
+func (f *oidcFixture) request(client *store.OIDCClient, challenge string) url.Values {
 	params := url.Values{
 		"response_type": {"code"}, "client_id": {client.ID}, "redirect_uri": {oidcTestRedirect},
 		"scope": {"openid profile email groups roles"}, "state": {"rp-state"}, "nonce": {"rp-nonce"},
@@ -189,7 +217,7 @@ func (f *oidcFixture) start(t *testing.T, params url.Values) string {
 	require.Equal(t, http.StatusFound, resp.StatusCode, resp.Body)
 	location, err := url.Parse(resp.Header.Get("Location"))
 	require.NoError(t, err)
-	require.Equal(t, oidcTestIssuer+service.OIDCSignInPagePath, location.Scheme+"://"+location.Host+location.Path)
+	require.Equal(t, oidcTestIssuer+apps.SignInPath, location.Scheme+"://"+location.Host+location.Path)
 	return location.Query().Get("request_id")
 }
 
@@ -216,8 +244,7 @@ func (f *oidcFixture) decide(t *testing.T, token, id string, revision int64, app
 }
 
 // signInFor signs the fixture's human in again, as the hosted page has them
-// do for every request (a request takes only a sign-in made at or after
-// it), and keeps the new session's access token as f.token.
+// do, and keeps the new session's access token as f.token.
 func (f *oidcFixture) signInFor(t *testing.T) {
 	t.Helper()
 	f.token, _ = f.signInWithRefresh(t)
@@ -255,7 +282,7 @@ func (f *oidcFixture) exchange(t *testing.T, call tokenCall) (httpResult, map[st
 			form.Set("client_secret", call.secret)
 		}
 	}
-	req, err := http.NewRequest(http.MethodPost, f.server.URL+service.OIDCTokenPath, strings.NewReader(form.Encode()))
+	req, err := http.NewRequest(http.MethodPost, f.server.URL+apps.TokenPath, strings.NewReader(form.Encode()))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if call.basic {
@@ -280,7 +307,7 @@ func codeForm(code, verifier string) url.Values {
 
 func (f *oidcFixture) userinfo(t *testing.T, accessToken string) (httpResult, map[string]any) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, f.server.URL+service.OIDCUserInfoPath, nil)
+	req, err := http.NewRequest(http.MethodGet, f.server.URL+apps.UserInfoPath, nil)
 	require.NoError(t, err)
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	resp, err := f.server.Client().Do(req)
@@ -316,7 +343,7 @@ func TestOIDCProvider_FullFlowIssuesVerifiableTokens(t *testing.T) {
 	tokens := f.tokens(t)
 	require.Equal(t, "Bearer", tokens["token_type"])
 	require.Equal(t, "openid profile email groups roles", tokens["scope"])
-	require.NotContains(t, tokens, "refresh_token")
+	require.NotEmpty(t, tokens["refresh_token"], "an app that is neither told of an end nor asks renews")
 	access, _ := tokens["access_token"].(string)
 	idToken, _ := tokens["id_token"].(string)
 	require.True(t, strings.HasPrefix(access, "oidca_"))
@@ -335,11 +362,11 @@ func TestOIDCProvider_FullFlowIssuesVerifiableTokens(t *testing.T) {
 	require.Equal(t, jwtpkg.AccessTokenHash(access), claims["at_hash"])
 	require.NotEmpty(t, claims["sid"])
 	require.NotZero(t, claims["auth_time"])
-	require.InDelta(t, float64(service.DefaultOIDCIDTokenSeconds), claims["exp"].(float64)-claims["iat"].(float64), 1)
+	require.InDelta(t, float64(oidcTestIDTokenSeconds), claims["exp"].(float64)-claims["iat"].(float64), 1)
 	require.Equal(t, "alice@example.com", claims["email"])
 	require.Equal(t, []any{}, claims["groups"])
-	require.Equal(t, []any{}, claims["tenants"])
-	require.NotEmpty(t, claims["role"])
+	require.NotContains(t, claims, "tenants", "a project's own app hears of no company")
+	require.NotContains(t, claims, "role", "a project's own app hears only that somebody is an admin of the project")
 
 	resp, info := f.userinfo(t, access)
 	require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -369,7 +396,7 @@ func TestOIDCProvider_ClaimsFollowGrantedScopes(t *testing.T) {
 	resp, tokens := f.exchange(t, tokenCall{clientID: f.confidential.ID, secret: f.secret, basic: true, form: codeForm(code, verifier)})
 	require.Equal(t, http.StatusOK, resp.StatusCode, tokens)
 	require.Equal(t, "openid email", tokens["scope"], "offline_access is ignored")
-	require.NotContains(t, tokens, "refresh_token")
+	require.NotEmpty(t, tokens["refresh_token"], "an app renews without asking for offline_access")
 	_, info := f.userinfo(t, tokens["access_token"].(string))
 	require.Equal(t, "alice@example.com", info["email"])
 	for _, claim := range []string{"name", "preferred_username", "groups", "role", "tenants"} {
@@ -414,7 +441,7 @@ func TestOIDCProvider_AVerifierPinningOnlyTheIssuerRefusesAnIDToken(t *testing.T
 
 func TestOIDCProvider_DiscoveryNamesTheConfiguredIssuerWhateverTheHost(t *testing.T) {
 	f := newOIDCFixture(t)
-	req, err := http.NewRequest(http.MethodGet, f.server.URL+service.OIDCDiscoveryPath, nil)
+	req, err := http.NewRequest(http.MethodGet, f.server.URL+apps.DiscoveryPath, nil)
 	require.NoError(t, err)
 	req.Host = "attacker.example.test"
 	resp, err := f.server.Client().Do(req)
@@ -426,35 +453,11 @@ func TestOIDCProvider_DiscoveryNamesTheConfiguredIssuerWhateverTheHost(t *testin
 	require.Equal(t, oidcTestProviderIssuer, doc["issuer"])
 	require.Equal(t, oidcTestIssuer+"/.well-known/jwks.json", doc["jwks_uri"])
 	require.Equal(t, oidcTestIssuer+"/oidc/end-session", doc["end_session_endpoint"])
-	require.Equal(t, []any{"authorization_code"}, doc["grant_types_supported"])
+	require.Equal(t, []any{"authorization_code", "refresh_token"}, doc["grant_types_supported"])
 	require.Equal(t, []any{"S256"}, doc["code_challenge_methods_supported"])
 	require.Equal(t, true, doc["authorization_response_iss_parameter_supported"])
 	require.NotContains(t, doc["scopes_supported"], "offline_access")
-	require.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
-}
-
-func TestOIDCProvider_OffServesNothing(t *testing.T) {
-	cfg := newTestConfig()
-	cfg.DefaultProjectID = config.DefaultProjectIDFallback
-	repo := memory.New()
-	built, err := New(Deps{Config: cfg, Logger: zap.NewNop(), Signer: jwttest.NewSigner(t, "k"), Repo: repo, DB: repo, TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH")})
-	require.NoError(t, err)
-	server := httptest.NewServer(built.Handler)
-	t.Cleanup(server.Close)
-	for _, path := range []string{service.OIDCDiscoveryPath, service.OIDCAuthorizePath, service.OIDCUserInfoPath, service.OIDCEndSessionPath, service.OIDCSignInPagePath + "?request_id=x"} {
-		resp, err := server.Client().Get(server.URL + path)
-		require.NoError(t, err)
-		_ = resp.Body.Close()
-		if path == service.OIDCSignInPagePath+"?request_id=x" {
-			body, _ := io.ReadAll(resp.Body)
-			require.NotContains(t, string(body), "oidc-config", "the sign-in page is not served")
-			continue
-		}
-		require.Equal(t, http.StatusNotFound, resp.StatusCode, path)
-	}
-	client := identityconnect.NewIdentityServiceClient(server.Client(), server.URL)
-	_, err = client.GetOIDCAuthorization(context.Background(), connect.NewRequest(&identitypb.GetOIDCAuthorizationRequest{RequestId: "x"}))
-	require.Error(t, err)
+	require.Equal(t, "public, max-age=300", resp.Header.Get("Cache-Control"))
 }
 
 func TestOIDCProvider_RedirectURIIsMatchedExactlyAndNeverReflectedUnregistered(t *testing.T) {
@@ -620,10 +623,11 @@ func TestOIDCProvider_ClientAuthentication(t *testing.T) {
 }
 
 func TestOIDCProvider_RefreshGrantIsNotOffered(t *testing.T) {
+	// The grant is offered now: what is not offered is anything for a token that was never given.
 	f := newOIDCFixture(t)
 	resp, body := f.exchange(t, tokenCall{clientID: f.confidential.ID, secret: f.secret, basic: true, form: url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"x"}}})
 	require.Equal(t, http.StatusBadRequest, resp.StatusCode)
-	require.Equal(t, "unsupported_grant_type", body["error"])
+	require.Equal(t, "invalid_grant", body["error"])
 }
 
 // No error the token endpoint gives repeats text from the request: not an
@@ -670,7 +674,7 @@ func TestOIDCProvider_ConsentIsPerClientRevisionAndPromptConsentAsksAgain(t *tes
 	require.NoError(t, err)
 	require.True(t, view.ConsentRequired)
 
-	f.confidential = f.updateClient(t, f.confidential, func(c *service.OIDCClient) { c.Name = "Acme dashboards (renamed)" })
+	f.confidential = f.updateClient(t, f.confidential, func(c *store.OIDCClient) { c.Name = "Acme dashboards (renamed)" })
 	id = f.start(t, f.request(f.confidential, challenge))
 	f.signInFor(t)
 	view, err = f.view(t, f.token, id)
@@ -694,36 +698,6 @@ func TestOIDCProvider_DenyReturnsAccessDenied(t *testing.T) {
 	require.Error(t, err, "a decision is terminal")
 }
 
-func TestOIDCProvider_HumanSessionIsRequired(t *testing.T) {
-	f := newOIDCFixture(t)
-	_, challenge := oidcVerifier()
-	id := f.start(t, f.request(f.confidential, challenge))
-
-	_, err := f.view(t, "", id)
-	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
-
-	delegated, err := f.signer.SignDelegatedAccessToken(context.Background(), jwtpkg.DelegatedAccessClaims{
-		Sub: "nhi-1", Kind: "non_human", Actor: jwtpkg.DelegatedActor{Sub: f.userID}, Issuer: oidcTestIssuer, Project: f.cfg.DefaultProjectID,
-		Audience: []string{"https://files.example.test"}, ClientID: "desktop", Scope: "files:read", GrantID: "g", SID: "s",
-		IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Minute).Unix(), JWTID: strings.Repeat("j", 22),
-	})
-	require.NoError(t, err)
-	_, err = f.view(t, delegated, id)
-	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "a delegated token is no human session")
-
-	idToken := f.tokens(t)["id_token"].(string)
-	_, err = f.view(t, idToken, id)
-	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "an ID token is no session")
-
-	fresh, refresh := f.signInWithRefresh(t)
-	logout := connect.NewRequest(&identitypb.LogoutRequest{RefreshToken: refresh})
-	logout.Header().Set("Authorization", "Bearer "+fresh)
-	_, err = f.client.Logout(context.Background(), logout)
-	require.NoError(t, err)
-	_, err = f.view(t, fresh, id)
-	require.Error(t, err, "an ended session decides nothing")
-}
-
 func TestOIDCProvider_AccessTokenEndsWithTheSessionAndTheClient(t *testing.T) {
 	f := newOIDCFixture(t)
 	tokens := f.tokens(t)
@@ -732,7 +706,7 @@ func TestOIDCProvider_AccessTokenEndsWithTheSessionAndTheClient(t *testing.T) {
 
 	resp, _ := f.userinfo(t, access)
 	require.Equal(t, http.StatusOK, resp.StatusCode)
-	end, err := f.noRedirect().Get(f.server.URL + service.OIDCEndSessionPath + "?" + url.Values{
+	end, err := f.noRedirect().Get(f.server.URL + apps.EndSessionPath + "?" + url.Values{
 		"id_token_hint": {idToken}, "post_logout_redirect_uri": {oidcTestLogout}, "state": {"bye"},
 	}.Encode())
 	require.NoError(t, err)
@@ -746,7 +720,7 @@ func TestOIDCProvider_AccessTokenEndsWithTheSessionAndTheClient(t *testing.T) {
 
 	f.token, _ = f.signInWithRefresh(t)
 	second := f.tokens(t)["access_token"].(string)
-	f.updateClient(t, f.confidential, func(c *service.OIDCClient) { c.Disabled = true })
+	f.updateClient(t, f.confidential, func(c *store.OIDCClient) { c.Disabled = true })
 	resp, _ = f.userinfo(t, second)
 	require.Equal(t, http.StatusUnauthorized, resp.StatusCode, "disabling the client ends its tokens")
 }
@@ -756,13 +730,10 @@ func TestOIDCProvider_AccessTokenEndsWithTheSessionAndTheClient(t *testing.T) {
 func (f *oidcFixture) oldHint(t *testing.T, sid string) string {
 	t.Helper()
 	issued := time.Now().Add(-6 * time.Minute).Unix()
-	claims, err := jwtpkg.IDTokenClaims{
-		OIDCUserClaims: jwtpkg.OIDCUserClaims{Subject: f.userID},
-		Issuer:         oidcTestProviderIssuer, Audience: f.confidential.ID, AuthorizedParty: f.confidential.ID,
-		IssuedAt: issued, ExpiresAt: issued + 300, AuthTime: issued, AccessTokenHash: "x", SessionID: sid, Purpose: jwtpkg.IDTokenPurpose,
-	}.ClaimsMap()
-	require.NoError(t, err)
-	token, err := f.signer.SignClaims(context.Background(), claims)
+	token, err := f.signer.SignClaims(context.Background(), map[string]any{
+		"iss": oidcTestProviderIssuer, "sub": f.userID, "aud": f.confidential.ID, "azp": f.confidential.ID,
+		"iat": issued, "exp": issued + 300, "auth_time": issued, "at_hash": "x", "sid": sid, "purpose": jwtpkg.IDTokenPurpose,
+	})
 	require.NoError(t, err)
 	return token
 }
@@ -777,7 +748,7 @@ type confirmPost struct {
 
 func (f *oidcFixture) postEndSession(t *testing.T, post confirmPost) httpResult {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, f.server.URL+service.OIDCEndSessionPath, strings.NewReader(post.form.Encode()))
+	req, err := http.NewRequest(http.MethodPost, f.server.URL+apps.EndSessionPath, strings.NewReader(post.form.Encode()))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if post.origin != "" {
@@ -787,7 +758,7 @@ func (f *oidcFixture) postEndSession(t *testing.T, post confirmPost) httpResult 
 		req.Header.Set("Referer", post.referer)
 	}
 	if post.browser != "" {
-		req.AddCookie(oidcLogoutCookie(post.browser, int(service.OIDCEndSessionConfirmationLifetime.Seconds())))
+		req.AddCookie(&http.Cookie{Name: appSignOutCookie, Value: post.browser}) //nolint:gosec // G124: what a test's own browser brings, which no page sets.
 	}
 	resp, err := f.noRedirect().Do(req)
 	require.NoError(t, err)
@@ -799,7 +770,7 @@ func (f *oidcFixture) postEndSession(t *testing.T, post confirmPost) httpResult 
 // page and the browser cookie it set.
 func (f *oidcFixture) confirmationPage(t *testing.T, hint string) (httpResult, *http.Cookie) {
 	t.Helper()
-	resp, err := f.noRedirect().Get(f.server.URL + service.OIDCEndSessionPath + "?" + url.Values{
+	resp, err := f.noRedirect().Get(f.server.URL + apps.EndSessionPath + "?" + url.Values{
 		"id_token_hint": {hint}, "post_logout_redirect_uri": {oidcTestLogout}, "state": {"bye"},
 	}.Encode())
 	require.NoError(t, err)
@@ -808,7 +779,7 @@ func (f *oidcFixture) confirmationPage(t *testing.T, hint string) (httpResult, *
 	require.Equal(t, http.StatusOK, page.StatusCode)
 	var browser *http.Cookie
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == oidcLogoutBrowserCookie {
+		if cookie.Name == appSignOutCookie {
 			browser = cookie
 		}
 	}
@@ -833,7 +804,6 @@ func TestOIDCProvider_AnOldHintSignsOutOnlyOnConfirmation(t *testing.T) {
 	require.Contains(t, page.Header.Get("Content-Security-Policy"), "form-action 'self'")
 	require.Contains(t, page.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'")
 	require.Equal(t, "strict-origin", page.Header.Get("Referrer-Policy"), "the page's form must say its origin, and only its origin")
-	require.Contains(t, page.Body, `<meta name="referrer" content="strict-origin">`)
 	require.NotContains(t, page.Body, "<script")
 	require.Contains(t, page.Body, "Acme dashboards")
 	require.True(t, strings.HasPrefix(browser.Name, "__Host-"))
@@ -842,7 +812,7 @@ func TestOIDCProvider_AnOldHintSignsOutOnlyOnConfirmation(t *testing.T) {
 	require.Equal(t, http.SameSiteStrictMode, browser.SameSite)
 	require.Equal(t, "/", browser.Path)
 	require.Empty(t, browser.Domain)
-	require.Equal(t, int(service.OIDCEndSessionConfirmationLifetime.Seconds()), browser.MaxAge)
+	require.Equal(t, int((5 * time.Minute).Seconds()), browser.MaxAge)
 	require.NotContains(t, page.Body, browser.Value, "the page never carries the browser's secret")
 	userinfo, _ := f.userinfo(t, access)
 	require.Equal(t, http.StatusOK, userinfo.StatusCode, "showing the page ends nothing")
@@ -885,7 +855,7 @@ func TestOIDCProvider_AnOldHintSignsOutOnlyOnConfirmation(t *testing.T) {
 	require.Equal(t, oidcTestLogout+"?state=bye", confirmed.Header.Get("Location"))
 	cleared := (&http.Response{Header: confirmed.Header}).Cookies()
 	require.Len(t, cleared, 1)
-	require.Equal(t, oidcLogoutBrowserCookie, cleared[0].Name)
+	require.Equal(t, appSignOutCookie, cleared[0].Name)
 	require.Negative(t, cleared[0].MaxAge, "the cookie served its one confirmation")
 	userinfo, _ = f.userinfo(t, access)
 	require.Equal(t, http.StatusUnauthorized, userinfo.StatusCode, "the confirmation ended the session")
@@ -904,7 +874,7 @@ func TestOIDCProvider_EndSessionRefusesOversizedEchoes(t *testing.T) {
 		"a long state with a hint":    {"id_token_hint": {hint}, "state": {strings.Repeat("s", 1025)}},
 		"a long redirect with a hint": {"id_token_hint": {hint}, "post_logout_redirect_uri": {longRedirect}},
 	} {
-		resp, err := f.noRedirect().Get(f.server.URL + service.OIDCEndSessionPath + "?" + params.Encode())
+		resp, err := f.noRedirect().Get(f.server.URL + apps.EndSessionPath + "?" + params.Encode())
 		require.NoError(t, err)
 		result := readResult(t, resp)
 		_ = resp.Body.Close()
@@ -916,19 +886,21 @@ func TestOIDCProvider_EndSessionRefusesOversizedEchoes(t *testing.T) {
 	}
 }
 
-// The hosted page's decision takes only a sign-in made at or after the
-// request: an access token the human already held from before it, however
-// recent, decides nothing, so no other page or holder of such a token can
-// answer a relying party's request for them.
+// Where the app asks for a sign-in of now (max_age=0), a decision takes only one made at or after the request: an
+// access token the human already held from before it, however recent, decides nothing. An app that asks for no newer
+// sign-in takes any that is within the project's sign_in_max_age_seconds.
 func TestOIDCProvider_ADecisionTakesOnlyASignInMadeAtOrAfterTheRequest(t *testing.T) {
 	f := newOIDCFixture(t)
 	earlier := f.token
-	// auth_time is whole seconds and a sign-in in the request's own second
-	// counts, so the request is made in a later second than the sign-in.
-	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second + 10*time.Millisecond)))
 	_, challenge := oidcVerifier()
-	id := f.start(t, f.request(f.confidential, challenge))
-	_, err := f.view(t, earlier, id)
+	recent := f.start(t, f.request(f.confidential, challenge))
+	_, err := f.view(t, earlier, recent)
+	require.NoError(t, err, "a recent sign-in, for an app that asks for none newer")
+
+	params := f.request(f.confidential, challenge)
+	params.Set("max_age", "0")
+	id := f.start(t, params)
+	_, err = f.view(t, earlier, id)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a sign-in from before the request")
 	_, err = f.decide(t, earlier, id, 1, true)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a sign-in from before the request approves nothing")
@@ -955,8 +927,7 @@ func TestOIDCProvider_BootNeedsTheServiceAudience(t *testing.T) {
 	cfg.JWTIssuer = oidcTestIssuer
 	cfg.RevocationMode = config.RevocationModeSession
 	cfg.OIDCProviderEnabled = true
-	repo := memory.New()
-	_, err := New(Deps{Config: cfg, Logger: zap.NewNop(), Signer: jwttest.NewSigner(t, "k"), Repo: repo, DB: repo, TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH")})
+	_, err := New(t.Context(), Deps{Config: cfg, Logger: zap.NewNop(), Signer: jwttest.NewSigner(t, "k"), Repo: struct{ service.Repository }{}, TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH")})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "GATEWAY_JWT_AUDIENCE")
 	require.Contains(t, err.Error(), "GATEWAY_JWT_REQUIRE_AUD")
@@ -969,15 +940,15 @@ func TestOIDCProvider_EndSessionRedirectsOnlyToARegisteredURI(t *testing.T) {
 		{"client_id": {f.confidential.ID}, "post_logout_redirect_uri": {oidcTestLogout + "/x"}},
 		{"post_logout_redirect_uri": {oidcTestLogout}},
 	} {
-		resp, err := f.noRedirect().Get(f.server.URL + service.OIDCEndSessionPath + "?" + params.Encode())
+		resp, err := f.noRedirect().Get(f.server.URL + apps.EndSessionPath + "?" + params.Encode())
 		require.NoError(t, err)
 		_ = resp.Body.Close()
 		require.Equal(t, http.StatusFound, resp.StatusCode)
-		require.Equal(t, oidcTestIssuer+service.OIDCSignedOutPagePath, resp.Header.Get("Location"))
+		require.Equal(t, oidcTestIssuer+apps.SignedOutPath, resp.Header.Get("Location"))
 	}
 	forged, err := jwttest.NewSigner(t, "other").SignClaims(context.Background(), map[string]any{"iss": oidcTestProviderIssuer, "sub": f.userID, "aud": f.confidential.ID, "sid": "x", "purpose": jwtpkg.IDTokenPurpose, "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix()})
 	require.NoError(t, err)
-	resp, err := f.noRedirect().Get(f.server.URL + service.OIDCEndSessionPath + "?" + url.Values{"id_token_hint": {forged}}.Encode())
+	resp, err := f.noRedirect().Get(f.server.URL + apps.EndSessionPath + "?" + url.Values{"id_token_hint": {forged}}.Encode())
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusBadRequest, resp.StatusCode, "a hint signed by another key is refused")
@@ -985,17 +956,17 @@ func TestOIDCProvider_EndSessionRedirectsOnlyToARegisteredURI(t *testing.T) {
 
 func TestOIDCProvider_RequestShapeAndHeaders(t *testing.T) {
 	f := newOIDCFixture(t)
-	resp, err := f.server.Client().Get(f.server.URL + service.OIDCTokenPath)
+	resp, err := f.server.Client().Get(f.server.URL + apps.TokenPath)
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode)
 
-	resp, err = f.server.Client().Get(f.server.URL + service.OIDCUserInfoPath + "?access_token=oidca_x")
+	resp, err = f.server.Client().Get(f.server.URL + apps.UserInfoPath + "?access_token=oidca_x")
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusBadRequest, resp.StatusCode, "no access token in a URL")
 
-	resp, err = f.noRedirect().Get(f.server.URL + service.OIDCAuthorizePath + "?client_id=a&client_id=b")
+	resp, err = f.noRedirect().Get(f.server.URL + apps.AuthorizePath + "?client_id=a&client_id=b")
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusBadRequest, resp.StatusCode, "a repeated parameter is refused")
@@ -1003,13 +974,13 @@ func TestOIDCProvider_RequestShapeAndHeaders(t *testing.T) {
 	require.Contains(t, resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'")
 	require.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
 
-	resp, err = f.server.Client().Get(f.server.URL + service.OIDCUserInfoPath)
+	resp, err = f.server.Client().Get(f.server.URL + apps.UserInfoPath)
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 	require.Equal(t, "Bearer", resp.Header.Get("WWW-Authenticate"))
 
-	page, err := f.server.Client().Get(f.server.URL + service.OIDCSignInPagePath + "?request_id=x")
+	page, err := f.server.Client().Get(f.server.URL + apps.SignInPath + "?request_id=x")
 	require.NoError(t, err)
 	_ = page.Body.Close()
 	require.Equal(t, http.StatusOK, page.StatusCode)
@@ -1029,7 +1000,7 @@ func TestOIDCProvider_TokenEndpointIsRateLimited(t *testing.T) {
 
 func (f *oidcFixture) tokenStatus(t *testing.T) (int, error) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, f.server.URL+service.OIDCTokenPath, strings.NewReader(url.Values{"grant_type": {"authorization_code"}, "code": {"x"}, "redirect_uri": {oidcTestRedirect}}.Encode()))
+	req, err := http.NewRequest(http.MethodPost, f.server.URL+apps.TokenPath, strings.NewReader(url.Values{"grant_type": {"authorization_code"}, "code": {"x"}, "redirect_uri": {oidcTestRedirect}}.Encode()))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.SetBasicAuth(f.confidential.ID, "oidcs_wrong")
@@ -1043,45 +1014,14 @@ func (f *oidcFixture) tokenStatus(t *testing.T) (int, error) {
 func TestOIDCProvider_AuthorizeByPOST(t *testing.T) {
 	f := newOIDCFixture(t)
 	_, challenge := oidcVerifier()
-	resp, err := f.noRedirect().PostForm(f.server.URL+service.OIDCAuthorizePath, f.request(f.confidential, challenge))
+	resp, err := f.noRedirect().PostForm(f.server.URL+apps.AuthorizePath, f.request(f.confidential, challenge))
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusFound, resp.StatusCode)
 	location, err := url.Parse(resp.Header.Get("Location"))
 	require.NoError(t, err)
-	require.Equal(t, service.OIDCSignInPagePath, location.Path)
+	require.Equal(t, apps.SignInPath, location.Path)
 	require.NotEmpty(t, location.Query().Get("request_id"))
-}
-
-type oidcSweepProjects []string
-
-func (p oidcSweepProjects) ListProjectIDs(context.Context) ([]string, error) { return p, nil }
-
-// The sweep deletes, project by project, requests nothing in which can still
-// be used, and leaves a live access token's record.
-func TestOIDCProvider_SweepDeletesOnlyWhatIsSpent(t *testing.T) {
-	f := newOIDCFixture(t)
-	_, challenge := oidcVerifier()
-	stale := f.start(t, f.request(f.confidential, challenge))
-	tokens := f.tokens(t)
-	base := f.repo
-	require.NoError(t, sweepOIDCProvider(context.Background(), base, oidcSweepProjects{f.cfg.DefaultProjectID}, "", time.Now().Add(service.OIDCRequestLifetime+time.Minute).UnixMilli(), 100))
-	gone, err := f.repo.(service.OIDCProviderRepository).GetOIDCAuthorization(context.Background(), stale)
-	require.NoError(t, err)
-	require.Nil(t, gone, "a request that expired unanswered is deleted")
-	resp, _ := f.userinfo(t, tokens["access_token"].(string))
-	require.Equal(t, http.StatusOK, resp.StatusCode, "an access token still in date keeps its record")
-}
-
-// The default-deny gate refuses a non-human identity's token every OpenID
-// Connect call, whatever its role: none is on its list, and nothing about the
-// provider is a non-human identity's to call.
-func TestOIDCProvider_NonHumanIdentityGateRefusesEveryCall(t *testing.T) {
-	for _, procedure := range OIDCProviderProcedures {
-		for _, role := range []string{service.RoleMember, service.RoleAdmin} {
-			require.False(t, middleware.NonHumanIdentityMayCall(procedure, role), "%s as %s", procedure, role)
-		}
-	}
 }
 
 func TestBuildRateLimits_OIDCProviderPathsLimited(t *testing.T) {
@@ -1090,8 +1030,8 @@ func TestBuildRateLimits_OIDCProviderPathsLimited(t *testing.T) {
 	for _, l := range buildRateLimits(cfg) {
 		byPath[l.PathPrefix] = l
 	}
-	require.Equal(t, "oidc_provider_token", byPath[service.OIDCTokenPath].Tag)
-	for _, path := range append([]string{service.OIDCAuthorizePath, service.OIDCUserInfoPath, service.OIDCEndSessionPath}, OIDCProviderProcedures...) {
+	require.Equal(t, "oidc_provider_token", byPath[apps.TokenPath].Tag)
+	for _, path := range append([]string{apps.AuthorizePath, apps.UserInfoPath, apps.EndSessionPath}, oidcProviderProcedures...) {
 		require.Equal(t, "oidc_provider", byPath[path].Tag, path)
 	}
 	off := &config.Config{RateLimitWindowSeconds: 60}

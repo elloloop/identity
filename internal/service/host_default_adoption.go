@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -39,19 +37,12 @@ import (
 // name predates the other settings' steps.
 const adoptionStepName = "host_default_sources"
 
-// adoptionStepBranding is the record that the adoption of the email branding
-// finished.
-const adoptionStepBranding = "host_default_sources.branding"
-
 // adoptionStepOAuth is the step of the OAuth providers' sources. The five
 // providers' settings share it: they are one area, adopted together.
 const adoptionStepOAuth = "host_default_sources_oauth"
 
 // adoptionStepSAMLIDP is the step of the SAML signing key's source.
 const adoptionStepSAMLIDP = "host_default_sources_saml_idp"
-
-// adoptionStepLinks is the record that the adoption of the links finished.
-const adoptionStepLinks = "host_default_sources.links"
 
 // adoptionCutoffSuffix names, after a setting's AdoptionStep, the record of
 // when that setting's adoption first began.
@@ -91,11 +82,6 @@ type HostDefaults struct {
 	// project could verify its people with before providers became each
 	// project's own.
 	IDVProvider bool
-	// Branding: the host has branding for its projects' emails, or an
-	// authenticator issuer, to use (GATEWAY_EMAIL_BRAND_*,
-	// GATEWAY_EMAIL_LIST_UNSUBSCRIBE, GATEWAY_TOTP_ISSUER), which every
-	// project's email carried before branding became the project's own.
-	Branding bool
 	// CORSOrigins: the host lists allowed origins (GATEWAY_ALLOWED_ORIGINS).
 	CORSOrigins bool
 	// Passkeys: the host chose a relying party (GATEWAY_PASSKEY_*).
@@ -125,12 +111,6 @@ type HostDefaults struct {
 	// SAMLIDP: the host serves SAML and has a signing key of its own
 	// (GATEWAY_SAML_IDP_ENABLED and its key and certificate).
 	SAMLIDP bool
-	// Links: the host has an address for its projects' emailed links and QR
-	// codes to point at (GATEWAY_APP_BASE_URL, GATEWAY_EMAIL_LINK_BASE_URL,
-	// GATEWAY_TENANT_INVITATION_PAGE_URL, GATEWAY_TENANT_MEMBERS_PAGE_URL),
-	// which every project's links were built on before they became the
-	// project's own.
-	Links bool
 }
 
 // UpgradeStepStore records the data upgrades the server runs once at boot.
@@ -167,15 +147,14 @@ type HostDefaultAdoption struct {
 	steps   UpgradeStepStore
 	host    HostDefaults
 	audit   *audit.Logger
-	logger  *zap.Logger
 	nowFunc func() time.Time
 }
 
 // NewHostDefaultAdoption returns the adoption for a server whose host has the
 // defaults host names. store is the control-plane project store and steps the
 // record of upgrades already run.
-func NewHostDefaultAdoption(store ControlPlaneProjectStore, steps UpgradeStepStore, host HostDefaults, auditLog *audit.Logger, logger *zap.Logger) *HostDefaultAdoption {
-	return &HostDefaultAdoption{store: store, steps: steps, host: host, audit: auditLog, logger: logger, nowFunc: time.Now}
+func NewHostDefaultAdoption(store ControlPlaneProjectStore, steps UpgradeStepStore, host HostDefaults, auditLog *audit.Logger) *HostDefaultAdoption {
+	return &HostDefaultAdoption{store: store, steps: steps, host: host, audit: auditLog, nowFunc: time.Now}
 }
 
 // Run adopts the host defaults of every setting whose adoption an earlier
@@ -277,12 +256,6 @@ func (a *HostDefaultAdoption) pendingSettings(ctx context.Context) (pendingAdopt
 // errUnparseableConfig is a project config the adoption cannot read, or whose
 // adopted form would not validate: it is never written.
 var errUnparseableConfig = errors.New("the stored project config does not parse or validate")
-
-// ErrOAuthHubSharingWithoutProjects refuses the boot of a server that has
-// GATEWAY_OAUTH_HUB_SHARING on but no control plane: there are no projects to
-// share with, so the setting never meant anything there.
-var ErrOAuthHubSharingWithoutProjects = errors.New("GATEWAY_OAUTH_HUB_SHARING is on but this server has no control plane, " +
-	"so there are no projects to share the host's OAuth providers with; remove the setting")
 
 // OAuthHubSharingSpent reports whether the adoption of the OAuth providers'
 // sources was already recorded. The setting GATEWAY_OAUTH_HUB_SHARING is read by

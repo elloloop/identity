@@ -1,0 +1,344 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Ways In">
+  <h1>Ways In</h1>
+  <p>
+    An account has names, and it has ways to prove them. This page is about the
+    names of an account: how a person sees them, adds one, removes one, and which
+    of them a tenant has a say in.
+  </p>
+
+  <h2 id="names-and-ways">Names and ways</h2>
+  <p>
+    A name is an email address, a phone number, a username, or an account at a
+    provider such as Google. One account may have many. Each belongs to one
+    account of the project at a time, and any of them signs in to it. Passkeys, a
+    password and an authenticator are no names: they prove whose account it is
+    once a name has found it.
+  </p>
+  <p>
+    A name is something an account has, and never what the account is. Names come
+    and go, and an address may belong to somebody else next year. Keep{" "}
+    <code>User.id</code> in your product. The <code>email</code>,{" "}
+    <code>phone_number</code> and <code>username</code> of <code>User</code> are
+    for showing.
+  </p>
+  <p>
+    <code>ListIdentifiers</code> shows a person every name their account has, the
+    main one first.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ListIdentifiers \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" -d '{}'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "identifiers": [
+    {
+      "id": "5a0e",
+      "kind": "IDENTIFIER_KIND_EMAIL",
+      "value": "alice@example.com",
+      "use": "IDENTIFIER_USE_SIGN_IN",
+      "main": true,
+      "addedAt": "2025-04-11T08:20:00Z",
+      "lastUsedAt": "2026-03-02T09:01:00Z"
+    },
+    {
+      "id": "f1b8",
+      "kind": "IDENTIFIER_KIND_EMAIL",
+      "value": "alice@acme.example",
+      "use": "IDENTIFIER_USE_SIGN_IN",
+      "tenantId": "3f9c",
+      "tenantName": "Acme",
+      "addedAt": "2026-01-15T10:00:00Z"
+    },
+    {
+      "id": "9d27",
+      "kind": "IDENTIFIER_KIND_PROVIDER",
+      "provider": "google",
+      "value": "alice@example.com",
+      "use": "IDENTIFIER_USE_SIGN_IN",
+      "addedAt": "2025-04-11T08:20:00Z"
+    }
+  ]
+}`}
+    lang="json"
+  />
+  <p>What each field tells the page that shows them:</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="The fields of a name">
+    <table>
+      <thead><tr><th>Field</th><th>What it says</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td>What <code>UpdateIdentifier</code> and <code>RemoveIdentifier</code> name it by.</td></tr>
+        <tr><td><code>kind</code></td><td>An address, a phone, a username, an account at a provider, or the person at a tenant's own identity provider.</td></tr>
+        <tr><td><code>value</code></td><td>The address, the number or the username. For a provider it is the address the provider named. Empty where the project keeps only a digest of it.</td></tr>
+        <tr><td><code>provider</code>, <code>connection_id</code></td><td>Which provider, or which <a href="/identity/docs/tenants/sign-in-connections">connection of a tenant</a>.</td></tr>
+        <tr><td><code>use</code></td><td><code>IDENTIFIER_USE_SIGN_IN</code>, or <code>IDENTIFIER_USE_RECOVERY</code> for a <a href="/identity/docs/auth/recovery-emails">recovery address</a>, which only gets the account back.</td></tr>
+        <tr><td><code>main</code></td><td>The one the account's mail goes to.</td></tr>
+        <tr><td><code>tenant_id</code>, <code>tenant_name</code></td><td>The tenant that verified the address's domain. Its rule decides how the address is proved, and it can take the address back.</td></tr>
+        <tr><td><code>added_at</code>, <code>last_used_at</code></td><td>When it was added, and when it last signed in.</td></tr>
+        <tr><td><code>taken_back_at</code></td><td>The tenant took it back then. It signs nothing in.</td></tr>
+        <tr><td><code>findable</code></td><td>A phone by which people of the person's tenants, who already have the number, find them. Theirs to set, and off until they do.</td></tr>
+        <tr><td><code>offered</code></td><td>A tenant gave them this address and they have not taken it yet. It signs nothing in.</td></tr>
+        <tr><td><code>suspended</code></td><td>The tenant's directory has the person switched off. The address signs nothing in until the directory switches them on again.</td></tr>
+        <tr><td><code>from_before</code></td><td>They had the address before its tenant came and have not proved it since. It enters nothing of that tenant's. Prove it again, in a session that also has a way of the person's own, and this goes.</td></tr>
+        <tr><td><code>under_tenant_id</code></td><td>The name was added while only that tenant's ways could open the account, so it counts as that tenant's way. See <a href="#what-a-tenant-controls">what a tenant controls</a>.</td></tr>
+        <tr><td><code>release_asked</code></td><td>The person has asked that tenant to let the account become their own.</td></tr>
+        <tr><td><code>attached</code></td><td>A phone or an address of the person's own on an account a tenant made. See <a href="/identity/docs/users/attached-logins">Attached Logins</a>.</td></tr>
+        <tr><td><code>stops_at</code></td><td>When an attached one stops signing in unless it is used before then.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Beside the list, <code>recovery_hold_until</code> is set while a session that a
+    recovery address opened <a href="/identity/docs/auth/recovery-emails#the-hold">may change nothing</a>.
+  </p>
+
+  <h2 id="adding-one">Adding one</h2>
+  <p>
+    A name is added with a proof of it. The person is signed in and has shown who
+    they are within the last few minutes. Then the app proves the new name for one
+    call, and gives that proof to <code>AddIdentifier</code>. Alice adds a second
+    address:
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "use": "PROOF_USE_ONE_CALL", "way": "WAY_EMAIL_CODE", "address": "alice@acme.example" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "proofId": "b1f4c2d8",
+  "expiresAt": "2026-03-02T09:10:00Z",
+  "codeSent": { "shown": "alice@acme.example", "digits": 6, "sendAgainAt": "2026-03-02T09:01:00Z", "from": "hello@example.com" }
+}`}
+    lang="json"
+  />
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "b1f4c2d8", "code": "482913" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "proofId": "b1f4c2d8",
+  "proved": { "useBefore": "2026-03-02T09:16:00Z" }
+}`}
+    lang="json"
+  />
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/AddIdentifier \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "b1f4c2d8" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "identifier": {
+    "id": "f1b8",
+    "kind": "IDENTIFIER_KIND_EMAIL",
+    "value": "alice@acme.example",
+    "use": "IDENTIFIER_USE_SIGN_IN",
+    "tenantId": "3f9c",
+    "tenantName": "Acme",
+    "addedAt": "2026-03-02T09:02:00Z"
+  }
+}`}
+    lang="json"
+  />
+  <ul>
+    <li>
+      A phone is added the same way with <code>WAY_PHONE_CODE</code>, and an account
+      at a provider with <code>WAY_PROVIDER</code>. A provider that vouches for an
+      address adds that address too, unless somebody else has it.
+    </li>
+    <li>
+      Leave <code>use</code> of <code>AddIdentifier</code> empty for a name that
+      signs in, and send <code>IDENTIFIER_USE_RECOVERY</code> for a{" "}
+      <a href="/identity/docs/auth/recovery-emails">recovery address</a>.
+    </li>
+    <li>
+      Every other address and number the account has is told. The same proof sent
+      again answers as the first time, so a lost answer costs no second code.
+    </li>
+    <li>
+      A project says how many addresses, phones and providers an account may have, in{" "}
+      <code>ways.max_emails</code>, <code>ways.max_phones</code> and{" "}
+      <code>ways.max_providers</code>. What a tenant gave does not count.
+    </li>
+    <li>
+      An anonymous account gets no name this way. It is{" "}
+      <a href="/identity/docs/auth/anonymous#upgrading">upgraded</a> instead.
+    </li>
+  </ul>
+  <p>
+    <strong>When another account has it.</strong> The answer is{" "}
+    <code>ALREADY_EXISTS</code> with <code>IdentifierHeldDetails</code>. Only
+    whoever has proved the name is told. There are two ways on: the other account
+    is theirs too, and they <a href="/identity/docs/users/merging-accounts">merge
+    the two</a> with the <code>proof_id</code> of the details, or they stop, and
+    both accounts stay as they are. No call moves a name out of an account whose
+    holder did not take part. An address that somebody only typed and never proved
+    is in nobody's way.
+  </p>
+
+  <h2 id="the-main-one">The main one</h2>
+  <p>
+    One address, number or username is the main one. When it is an address, the
+    account's mail goes there, <code>User.email</code> shows it and a token for no
+    tenant carries it. <code>UpdateIdentifier</code> makes another one main.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/UpdateIdentifier \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "identifierId": "f1b8", "main": true }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "identifier": {
+    "id": "f1b8",
+    "kind": "IDENTIFIER_KIND_EMAIL",
+    "value": "alice@acme.example",
+    "use": "IDENTIFIER_USE_SIGN_IN",
+    "main": true,
+    "tenantId": "3f9c",
+    "tenantName": "Acme",
+    "addedAt": "2026-03-02T09:02:00Z"
+  }
+}`}
+    lang="json"
+  />
+  <p>
+    Send <code>main</code> with <code>AddIdentifier</code> to do both at once: that
+    is how somebody changes the address of their account, and they remove the old
+    one afterwards if they like. When the main one is taken back or removed, the
+    mail goes to another address of the account.
+  </p>
+  <p>The same call changes the rest a person decides about a name of theirs:</p>
+  <table>
+    <tr><th>Field</th><th>What it does</th></tr>
+    <tr><td><code>accept</code></td><td>Takes an address a tenant <code>offered</code>. From then on it signs in.</td></tr>
+    <tr><td><code>use</code></td><td>Keeps an address or a number for signing in, or only for getting the account back.</td></tr>
+    <tr><td><code>findable</code></td><td>Lets people of the person's tenants find them by this phone, or no longer.</td></tr>
+    <tr><td><code>ask_release</code></td><td>Asks the tenant to <a href="#getting-free">let the account go</a>.</td></tr>
+  </table>
+
+  <h2 id="removing-one">Removing one</h2>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/RemoveIdentifier \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "identifierId": "9d27" }'`}
+    lang="bash"
+  />
+  <Code code={`{}`} lang="json" />
+  <p>
+    The name is free for another account at once. Its{" "}
+    <a href="/identity/docs/auth/app-passwords">app passwords</a> end, and so do the
+    sessions that only this name had opened. A code that was sent to it opens
+    nothing. Every address and number of the account is told, the removed one
+    included. On an <code>offered</code> address the call declines it, and nobody is
+    told.
+  </p>
+  <p>Three are refused with <code>FAILED_PRECONDITION</code>:</p>
+  <ul>
+    <li>
+      <strong>The last way in.</strong> An account always keeps one that signs in,
+      and a recovery address is none. Add another first.
+    </li>
+    <li>
+      <strong>An address a place in a tenant hangs on.</strong> The person moves the
+      place to another address of theirs with <code>SetMembershipAddress</code>, or
+      leaves the tenant, and removes it then. See{" "}
+      <a href="/identity/docs/tenants/members#the-address">the address a place hangs
+      on</a>.
+    </li>
+    <li>
+      <strong>A username</strong>, which stays with its account, and the address a
+      tenant gave an account it made.
+    </li>
+  </ul>
+
+  <h2 id="what-a-tenant-controls">What a tenant controls</h2>
+  <p>
+    A tenant that has <a href="/identity/docs/concepts/multi-tenancy#domains">verified
+    a domain</a> controls the addresses on it. Its rule says how such an address is
+    proved, and an owner or admin can take one back. Everything else on the account
+    is the person's own: a tenant sees it nowhere and changes nothing of it.
+  </p>
+  <p>
+    A name, a passkey or a password added while <em>only</em> that tenant's ways
+    could open the account counts as the tenant's way too. Otherwise somebody who
+    has a tenant's mailbox for a day could add an address of theirs and stay for
+    good. Such a name has <code>under_tenant_id</code>, and it goes when the tenant
+    takes its address back. The answer to every sign-in says how the account stands:
+  </p>
+  <table>
+    <tr><th>Field of <code>SignedIn</code></th><th>What it says</th><th>What the app does</th></tr>
+    <tr><td><code>own_ways</code></td><td>How many ways of the person's own the account has.</td><td>At 1, ask for a second, as losing that one would lose them the account. At 0 the tenant opens it: say so.</td></tr>
+    <tr><td><code>held_by_tenant_id</code></td><td>The one tenant whose ways are all the account has. Empty when the account is the person's.</td><td>Name that tenant.</td></tr>
+    <tr><td><code>marked_ways</code></td><td>How many ways count as the tenant's, though the person added them.</td><td>Once the person has a way of their own, ask them to add each again. Then it is theirs.</td></tr>
+  </table>
+  <h3 id="getting-free">Getting free</h3>
+  <p>
+    Somebody whose every way is a tenant's has two choices. They make an account of
+    their own under another address, and leave this one to the tenant. Or they ask
+    the tenant to let this one go:
+  </p>
+  <ol>
+    <li>They add an address of their own, one that is on no domain of that tenant.</li>
+    <li>
+      They call <code>UpdateIdentifier</code> with <code>ask_release</code> for it.
+      The session must have proved that address within the last few minutes.
+    </li>
+    <li>
+      An owner or admin sees who asks, and by which address, and says yes with{" "}
+      <code>ReleaseAccount</code>.
+    </li>
+    <li>
+      The address becomes the person's own way in. Every session of the account
+      ends and every address is told. The tenant keeps its own addresses, and any
+      other name that was added meanwhile is removed. Passkeys and a password count
+      as the tenant's until the person adds them again.
+    </li>
+  </ol>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/UpdateIdentifier \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "identifierId": "c4a1", "askRelease": true }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "identifier": {
+    "id": "c4a1",
+    "kind": "IDENTIFIER_KIND_EMAIL",
+    "value": "alice@example.com",
+    "use": "IDENTIFIER_USE_SIGN_IN",
+    "underTenantId": "3f9c",
+    "releaseAsked": true,
+    "addedAt": "2026-03-02T09:02:00Z"
+  }
+}`}
+    lang="json"
+  />
+  <p>
+    An account the tenant made itself is not let go. Its holder may be allowed to{" "}
+    <a href="/identity/docs/users/attached-logins">sign in to it with a phone or an
+    address of their own</a>, and that is something else: it stays the tenant's
+    account.
+  </p>
+</DocsLayout>

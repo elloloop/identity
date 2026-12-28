@@ -179,6 +179,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 .field .help { margin-top: 2px; }
 .field-heading { padding-top: 18px; border-top: 1px solid var(--line); }
 .field-heading + .field { padding-top: 10px; border-top: 0; }
+.field-group { border-top: 1px solid var(--line); }
+.field-group > summary { padding: 16px 0; font-weight: 600; cursor: pointer; }
 .field-split { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
 .field-text { min-width: 0; }
 .field-problem { margin-top: 6px; color: var(--danger); font-size: 13px; }
@@ -201,6 +203,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 .choice-text { color: var(--muted); font-size: 13px; }
 
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 10px 0 8px; }
+.app-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app-line .input { width: auto; flex: 1 1 140px; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--accent); }
 
@@ -322,7 +326,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       <div class="stack">
         <label class="field-label" for="code-input">Verification code</label>
         <input class="input" id="code-input" name="code" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" aria-describedby="code-help" required>
-        <p class="help" id="code-help">The 6-digit code from your authenticator app, or one of your recovery codes.</p>
+        <p class="help" id="code-help">The code mailed to you or shown by your authenticator app, or one of your recovery codes.</p>
       </div>
       <button class="btn btn-primary btn-block" id="code-submit" type="submit">Verify</button>
       <button class="btn btn-quiet btn-block" id="code-back" type="button">Use a different account</button>
@@ -432,6 +436,48 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   </div>
 </dialog>
 
+<dialog class="dialog" id="second-dialog" aria-labelledby="second-title" aria-describedby="second-text">
+  <form id="second-form" method="post" novalidate>
+    <div class="dialog-body">
+      <h2 id="second-title">Add a second step</h2>
+      <p id="second-text">A change here asks for two steps: your password, and a code from an authenticator app. Put this key into the app, then type the code it shows.</p>
+      <div id="second-values"></div>
+      <div class="stack">
+        <label class="field-label" for="second-code">Code from the app</label>
+        <input class="input" id="second-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div id="second-message" hidden></div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" id="second-cancel" type="button">Not now</button>
+      <button class="btn btn-primary" id="second-submit" type="submit">Turn it on</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="proof-dialog" aria-labelledby="proof-title" aria-describedby="proof-text">
+  <form id="proof-form" method="post" novalidate>
+    <div class="dialog-body">
+      <h2 id="proof-title">Confirm that it is you</h2>
+      <p id="proof-text"></p>
+      <div class="stack" id="proof-password-field">
+        <label class="field-label" for="proof-password">Password</label>
+        <input class="input" id="proof-password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="stack" id="proof-code-field">
+        <label class="field-label" for="proof-code">Code</label>
+        <input class="input" id="proof-code" name="code" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" aria-describedby="proof-code-help" required>
+        <p class="help" id="proof-code-help">The one your authenticator app shows, or one of your recovery codes.</p>
+      </div>
+      <div id="proof-message" hidden></div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" id="proof-cancel" type="button">Not now</button>
+      <button class="btn btn-primary" id="proof-submit" type="submit">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
 <template id="icon-check"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg></template>
 <template id="icon-close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></template>
 <template id="icon-plus"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10"/></svg></template>
@@ -493,20 +539,38 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   // Phrases the server puts in a refusal's message, which is all that tells
   // these refusals apart from others with the same code.
   const EMAIL_VERIFICATION_MARK = 'email verification required';
-  const PASSWORD_CHANGE_MARK = 'password_change_required';
-  const DATE_OF_BIRTH_MARK = 'dob_required';
   const HUMAN_CHECK_MARK = 'assurance';
-  const REAUTHENTICATION_MARK = 'reauthentication_required';
   const ACTION_OFF_MARK = 'owner_action_disabled';
-  const NO_MAIL_MARK = 'email_delivery_disabled';
-  const NO_RESET_MARK = 'password_reset_unavailable';
-  const MANAGED_ACCOUNT_MARK = 'managed_account';
-  const SECOND_FACTOR_MARK = 'second_factor_required';
+  const OWNERS_MARK = 'does not let the owners';
+  const NO_MAIL_MARK = 'no mail can be sent';
+  const NO_RESET_MARK = 'links that set a password';
+  const NO_RESET_ADDRESS_MARK = 'link that sets a password may go to';
+  const MANAGED_ACCOUNT_MARK = 'looks after it';
+
+  // Messages the server sends beside a refusal, by their types.
+  const DETAIL_MORE_PROOF = 'identity.v1.MoreProofNeededDetails';
+  const DETAIL_HOLD = 'identity.v1.RecoveryHoldDetails';
+  const DETAIL_PASSWORD_CHANGE = 'identity.v1.PasswordChangeRequiredDetails';
+  const DETAIL_DATE_OF_BIRTH = 'identity.v1.DOBRequiredDetails';
+
+  // How each way of proving who you are is said. A provider and a company's
+  // sign-in are called by the name the server gives.
+  const WAY_WORDS = Object.freeze({
+    WAY_EMAIL_CODE: 'a code sent to your email address',
+    WAY_PHONE_CODE: 'a code sent to your phone',
+    WAY_PASSWORD: 'your password',
+    WAY_PASSKEY: 'a passkey',
+    WAY_PROVIDER: 'your sign-in with another service',
+    WAY_COMPANY: "your organization's sign-in",
+    WAY_AUTHENTICATOR: 'a code from your authenticator app',
+    WAY_RECOVERY_CODE: 'a recovery code',
+  });
 
   class RpcError extends Error {
-    constructor(code, message) {
+    constructor(code, message, details) {
       super(message || '');
       this.code = code;
+      this.details = Array.isArray(details) ? details : [];
     }
   }
 
@@ -535,13 +599,27 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     }
     const code = isRecord(answer) && typeof answer.code === 'string' && answer.code;
     const text = isRecord(answer) && typeof answer.message === 'string' ? answer.message : '';
-    throw new RpcError(code || CODE_BY_STATUS[response.status] || Code.unknown, text);
+    const details = isRecord(answer) ? answer.details : [];
+    throw new RpcError(code || CODE_BY_STATUS[response.status] || Code.unknown, text, details);
   }
 
-  // A call as the signed-in account. An access token is short-lived, so a
+  // A call as the signed-in account. What a change asks for beyond the
+  // session is asked for on the page, and the call is sent again: the server
+  // did nothing of one it refused.
+  async function authed(method, message) {
+    const session = state.session;
+    try {
+      return await asSession(method, message);
+    } catch (err) {
+      if (!await provedHere(session, err)) throw err;
+    }
+    return asSession(method, message);
+  }
+
+  // A call with the session as it is. An access token is short-lived, so a
   // call the server answers unauthenticated is retried once with a fresh one;
   // when that does not help the session is over.
-  async function authed(method, message) {
+  async function asSession(method, message) {
     const session = state.session;
     if (!session) throw new RpcError(Code.sessionEnded);
     const used = session.accessToken;
@@ -568,8 +646,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     }
   }
 
-  // A refresh token works once, and presenting a spent one signs the account
-  // out everywhere, so calls that fail together share one refresh.
+  // A refresh token works once, and presenting a spent one ends the session,
+  // so calls that fail together share one refresh.
   function refreshSession(session) {
     if (!session.refreshing) {
       session.refreshing = rpc('RefreshToken', { refreshToken: session.refreshToken }).then((answer) => {
@@ -738,6 +816,52 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     return err.message.toLowerCase().includes(mark);
   }
 
+  // The message of a type sent beside a refusal, as JSON; null without one.
+  function detailOf(err, type) {
+    const found = (err.details || []).find((detail) => isRecord(detail) && detail.type === type);
+    if (!found) return null;
+    return isRecord(found.debug) ? found.debug : {};
+  }
+
+  // Every step is needed, and any one way of a step meets it.
+  function stepWords(step) {
+    const options = Array.isArray(step.anyOf) ? step.anyOf.filter(isRecord) : [];
+    const words = options.map((option) => {
+      const named = option.way === 'WAY_PROVIDER' || option.way === 'WAY_COMPANY';
+      return named && option.name ? String(option.name) : WAY_WORDS[option.way] || '';
+    });
+    return [...new Set(words.filter(Boolean))].join(' or ');
+  }
+
+  function proofProblem(detail) {
+    const steps = Array.isArray(detail.steps) ? detail.steps.filter(isRecord) : [];
+    const asked = steps.map(stepWords);
+    if (asked.includes('')) {
+      return state.session && !state.session.twoSteps
+        ? { title: 'Add a second step first', text: 'This asks for two steps, and this account has only one. Try again to add an authenticator app to it.' }
+        : { title: 'More proof is needed', text: 'Nothing this account has can prove that it is you for this. Ask an admin.' };
+    }
+    const ways = asked.length ? ' with ' + asked.join(', and with ') : '';
+    return { title: 'Confirm that it is you', text: 'This needs a fresh proof that it is you' + ways + '. Try again to give it here, or sign out and sign in again.' };
+  }
+
+  // The problem of a call that the session may not make as it is; null for
+  // any other.
+  function sessionProblem(err) {
+    if (err.code !== Code.failedPrecondition) return null;
+    const proof = detailOf(err, DETAIL_MORE_PROOF);
+    if (proof) return proofProblem(proof);
+    const hold = detailOf(err, DETAIL_HOLD);
+    if (!hold) return null;
+    const until = Number(hold.holdUntil);
+    return { title: 'This account is on hold', text: 'A recovery email signed in to this account lately. Nothing on it can be changed until ' + (until ? formatDate(until) : 'the hold ends') + '.' };
+  }
+
+  function ownersMayNot(err) {
+    if (err.code !== Code.failedPrecondition && err.code !== Code.permissionDenied) return false;
+    return mentions(err, ACTION_OFF_MARK) || mentions(err, OWNERS_MARK);
+  }
+
   function needsVerifiedEmail(err) {
     return err.code === Code.failedPrecondition && mentions(err, EMAIL_VERIFICATION_MARK);
   }
@@ -745,6 +869,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   // What to say for a failure that reads the same wherever it happens; null
   // when the caller has to say what it was doing.
   function commonProblem(err) {
+    const held = sessionProblem(err);
+    if (held) return held;
     if (err.code === Code.network) return { text: UNREACHABLE };
     if (err.code === Code.unavailable) return { text: 'The server is unavailable right now. Try again in a moment.' };
     if (err.code === Code.unimplemented) return { text: CONSOLE_OFF };
@@ -757,10 +883,10 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (err.code === Code.unauthenticated) return { text: 'That email address and password do not match an account.' };
     if (err.code === Code.resourceExhausted) return TOO_MANY;
     if (err.code === Code.unavailable) return { text: 'Signing in with a password is unavailable right now. Try again in a moment.' };
-    if (err.code === Code.failedPrecondition && mentions(err, PASSWORD_CHANGE_MARK)) {
+    if (detailOf(err, DETAIL_PASSWORD_CHANGE)) {
       return { text: 'This password was issued by an administrator and has to be replaced before it works here. Sign in to your app to choose a new one, then come back.' };
     }
-    if (err.code === Code.failedPrecondition && mentions(err, DATE_OF_BIRTH_MARK)) {
+    if (detailOf(err, DETAIL_DATE_OF_BIRTH)) {
       return { text: 'This account needs a date of birth before it can sign in. Sign in to your app to add one, then come back.' };
     }
     if (err.code === Code.permissionDenied && mentions(err, HUMAN_CHECK_MARK)) {
@@ -792,6 +918,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   function invitationProblem(err) {
+    if (detailOf(err, DETAIL_MORE_PROOF)) {
+      return { text: 'The invited address already has an account here, which has to prove it is yours once more. Sign in, then open the invitation link again.' };
+    }
     if (err.code === Code.failedPrecondition && !needsVerifiedEmail(err)) {
       return { text: 'This invitation has been used, has expired or was withdrawn. Ask whoever invited you for a new one.', detail: said(err) };
     }
@@ -817,40 +946,31 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function forgotProblem(err) {
     if (err.code === Code.invalidArgument) return { text: 'Check the email address.', detail: said(err) };
     if (err.code === Code.resourceExhausted) return TOO_MANY;
-    if (err.code === Code.permissionDenied && mentions(err, HUMAN_CHECK_MARK)) {
-      return { text: "This server asks for a check that you are human before it sends a reset link, and the console has no way to show one. Ask the server's operator how to reset your password." };
-    }
     return commonProblem(err) || { text: 'The reset link could not be sent.', detail: said(err) };
   }
 
   function resetProblem(err) {
     if (err.code === Code.invalidArgument) return { text: 'That password cannot be used.', detail: said(err) };
     if (err.code === Code.resourceExhausted) return TOO_MANY;
-    if (err.code === Code.permissionDenied && mentions(err, MANAGED_ACCOUNT_MARK)) {
-      return { text: 'An organization manages this account, so its password cannot be reset here.' };
-    }
     if (err.code === Code.permissionDenied) return { text: "This account's password cannot be reset here.", detail: said(err) };
     return commonProblem(err) || { text: 'The password was not changed.', detail: said(err) };
   }
 
   function verificationProblem(err) {
     if (err.code === Code.unauthenticated || err.code === Code.notFound) {
-      return { text: 'This verification link has been used, has expired, or was sent to an address the account no longer has. Sign in, and the console offers to send a new one.' };
+      return { text: 'This verification link has been used, has expired, or belongs to another account than this one. Send the message again to get a new one.' };
     }
     return commonProblem(err) || { text: 'Your email address could not be verified.', detail: said(err) };
   }
 
   function usersProblem(err) {
-    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
-      return { title: 'Sign in again first', text: 'Changing a project\'s users needs a recent sign-in. Sign out, sign in again, then repeat this.' };
-    }
-    if (err.code === Code.failedPrecondition && mentions(err, ACTION_OFF_MARK)) {
+    if (ownersMayNot(err)) {
       return { text: 'This server does not let a project\'s owners do this.' };
     }
     if (err.code === Code.failedPrecondition && mentions(err, NO_MAIL_MARK)) {
       return { text: 'This project does not send email, so the message could not be sent.' };
     }
-    if (err.code === Code.failedPrecondition && mentions(err, NO_RESET_MARK)) {
+    if (err.code === Code.failedPrecondition && (mentions(err, NO_RESET_MARK) || mentions(err, NO_RESET_ADDRESS_MARK))) {
       return { text: 'This account cannot be sent a reset link.', detail: said(err) };
     }
     if (err.code === Code.permissionDenied && mentions(err, MANAGED_ACCOUNT_MARK)) {
@@ -877,12 +997,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function saveProblem(err) {
     if (err.code === Code.invalidArgument) return { text: 'The server did not accept these settings.', detail: said(err) };
     if (err.code === Code.permissionDenied) return { text: "You are not allowed to change this project's settings.", detail: said(err) };
-    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
-      return { title: 'A second factor is needed', text: "Changing where a project's emailed links point needs a sign-in that used a second factor, such as a one-time code or a passkey. Sign out, sign in again with one, then save again. Your changes are still here." };
-    }
-    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
-      return { title: 'Sign in again first', text: "Changing where a project's emailed links point needs a recent sign-in. Sign out, sign in again, then save again. Your changes are still here." };
-    }
+    const held = sessionProblem(err);
+    if (held) return { title: held.title, text: held.text + ' Your changes are still here.' };
     if (err.code === Code.network) return { text: UNREACHABLE + ' Your changes are still here.' };
     const common = commonProblem(err);
     if (common) return common;
@@ -900,11 +1016,11 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   const KIND = Object.freeze({
     heading: 'heading', choice: 'choice', toggle: 'toggle', list: 'list',
-    number: 'number', methods: 'methods', json: 'json', select: 'select', text: 'text',
+    number: 'number', picks: 'picks', json: 'json', select: 'select', text: 'text',
   });
   const MODE = Object.freeze({ open: 'open', allowlist: 'allowlist', invite: 'invite', closed: 'closed' });
   const SIGNUP = Object.freeze({ self: 'self', admin: 'admin', off: 'off' });
-  const ENTRY = Object.freeze({ email: 'email', domain: 'domain', origin: 'origin', returnURL: 'return_url' });
+  const ENTRY = Object.freeze({ email: 'email', domain: 'domain', origin: 'origin', returnURL: 'return_url', any: 'any' });
   // Where a project's integration takes its settings from (ADR-0027): the
   // Return URLs section and the Message delivery page both read it.
   const SOURCE = Object.freeze({ none: 'none', project: 'project', hostDefault: 'host_default' });
@@ -1000,8 +1116,11 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     [ENTRY.domain]: { clean: (text) => text.toLowerCase(), refuse: refuseDomain },
     [ENTRY.origin]: { clean: (text) => text, refuse: refuseOrigin },
     [ENTRY.returnURL]: { clean: (text) => text, refuse: refuseReturnURL },
+    [ENTRY.any]: { clean: (text) => text, refuse: () => '' },
   });
 
+  // The sections drawn by hand, for the settings that need a sentence of their own. A section the page draws and the
+  // server does not have, or one of its settings, fails TestTheConsoleOffersWhatTheServerHas.
   const SECTIONS = Object.freeze({
     access: {
       title: 'Who can sign up and sign in',
@@ -1113,27 +1232,16 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
             { value: SIGNUP.admin, title: 'Only an admin creates them', text: 'People sign in to the account an admin made for them.' },
           ],
         },
+        {
+          key: 'domain', kind: KIND.text, max: 253, label: 'Domain for addresses of the project itself', placeholder: 'people.example.com', refuse: refuseDomain,
+          help: 'Every permanent account is given an address of its own on this domain. Leave it empty to give none.',
+        },
       ],
     },
     login: {
-      title: 'Sign-in methods',
-      summary: "These apply to people whose sign-in no organization (tenant) governs. An organization's own login policy replaces them for its members.",
+      title: 'Sign-up and passwords',
+      summary: 'Who may make an account for themselves, and how passwords behave. Which ways in there are is set under Ways in.',
       fields: [
-        {
-          key: 'allowed_methods', kind: KIND.methods, label: 'Allowed methods',
-          help: 'Tick the methods to allow. With none ticked there is no restriction.',
-          options: [
-            { value: 'password', title: 'Password' },
-            { value: 'email_otp', title: 'Emailed code or link' },
-            { value: 'passkey', title: 'Passkey' },
-            { value: 'oauth', title: 'Sign in with a provider (OAuth)' },
-            { value: 'sso', title: 'Single sign-on (SSO)' },
-          ],
-        },
-        {
-          key: 'require_2fa', kind: KIND.toggle, label: 'Require a second factor',
-          help: 'After the first step of signing in, everyone these settings apply to must also pass a second factor.',
-        },
         { kind: KIND.heading, label: 'Sign-up rules' },
         policySource('the switches, the password rule and the lockout'),
         policySwitch('require_verified_email', 'Require a verified email',
@@ -1171,31 +1279,15 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
           key: 'refresh_token_seconds', kind: KIND.number, seconds: true, ...policyRange('sessions.refresh_token_seconds'), label: 'Refresh token',
           help: 'How long a session lasts when it is not used again.',
         },
-        {
-          key: 'managed_access_token_seconds', kind: KIND.number, seconds: true, ...policyRange('sessions.managed_access_token_seconds'), label: 'Access token for managed accounts',
-          help: 'For accounts an organization manages.',
-        },
       ],
     },
     lifetimes: {
       title: 'Links and codes',
-      summary: 'How long the links and codes this project sends last, and how many wrong guesses a code takes.',
+      summary: 'How long links last, and how many wrong guesses a code takes. How long a code works is set under Ways in, with the other times.',
       fields: [
         policySource('the lifetimes'),
         {
-          key: 'email_token_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.email_token_seconds'), label: 'Email verification link',
-        },
-        {
           key: 'password_reset_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.password_reset_seconds'), label: 'Password reset link',
-        },
-        {
-          key: 'magic_link_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.magic_link_seconds'), label: 'Sign-in link',
-        },
-        {
-          key: 'email_code_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.email_code_seconds'), label: 'Emailed code',
-        },
-        {
-          key: 'phone_code_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.phone_code_seconds'), label: 'Phone code',
         },
         {
           key: 'qr_login_seconds', kind: KIND.number, seconds: true, ...policyRange('lifetimes.qr_login_seconds'), label: 'QR sign-in',
@@ -1231,42 +1323,10 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         },
       ],
     },
-    recovery_emails: {
-      title: 'Recovery emails',
-      summary: 'Extra addresses a human proves they control and keeps on their account.',
-      fields: [
-        {
-          key: 'enabled', kind: KIND.toggle, label: 'Let people add recovery emails',
-          help: 'Off by default. Turning it off later keeps the addresses people already hold, which they can still list and remove.',
-        },
-        {
-          key: 'max', kind: KIND.number, max: 20, fallback: 5, label: 'Recovery emails per account',
-          help: 'How many one account may hold.',
-        },
-        {
-          key: 'reauth_max_age_seconds', kind: KIND.number, seconds: true, max: 3600, fallback: 900,
-          label: 'Recent sign-in needed to change the list',
-          help: 'How long ago a human may have signed in and still add or remove an address. This check cannot be turned off.',
-        },
-        {
-          key: 'sign_in', kind: KIND.toggle, label: 'Let a recovery email sign in',
-          help: 'An emailed code or link sent to a recovery email signs in to the account that holds it. Off by default.',
-        },
-        {
-          key: 'hold_seconds', kind: KIND.number, seconds: true, max: 2592000, fallback: 604800,
-          label: 'Recovery hold',
-          help: "After a sign-in by a recovery email, that session cannot change the account's security settings, and the account cannot be merged, until this much time has passed. It cannot be turned off.",
-        },
-      ],
-    },
     tenants: {
-      title: 'Self-service organizations',
-      summary: 'An organization, called a tenant in the API, is a group of people inside your project, such as a company or a team.',
+      title: 'Organizations people create',
+      summary: 'An organization, called a tenant in the API, is a group of people inside your project, such as a company or a team. Who may create one is set under Ways in, as Companies.',
       fields: [
-        {
-          key: 'self_service', kind: KIND.toggle, label: 'Let people create their own organization',
-          help: "A signed-in person can create an organization (tenant) they own. Off by default. People can always see and select the organizations they already belong to, however those were made. How many one account may create is set below, within what the server operator allows.",
-        },
         {
           key: 'max_per_user', kind: KIND.number, host: true, max: 1000, label: 'Organizations one person may create per period',
           help: "Never more than the server operator allows.",
@@ -1386,6 +1446,13 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       summary: "Checks on an adult who acts for a child account. They can tighten the server's own rules, never loosen them.",
       fields: [
         {
+          key: 'source', kind: KIND.choice, unset: SOURCE.none, label: 'Guardians who have no password',
+          options: [
+            { value: SOURCE.none, title: 'This project only', text: 'The default. A guardian who has no password proves a passkey.' },
+            { value: SOURCE.hostDefault, title: "The server's as well", text: 'Whatever the operator configured. Only the operator may choose this, unless the server lets owners.' },
+          ],
+        },
+        {
           key: 'require_step_up', kind: KIND.toggle, label: 'Always make a guardian confirm who they are',
           help: 'Closes the server-wide exception that lets a guardian who has no password act for a child without confirming again.',
         },
@@ -1400,8 +1467,19 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       summary: 'Whether an account must have a date of birth on file.',
       fields: [
         {
+          key: 'source', kind: KIND.choice, unset: SOURCE.none, label: 'Where these rules come from',
+          options: [
+            { value: SOURCE.none, title: 'This project only', text: 'The default. Only what is set below applies.' },
+            { value: SOURCE.hostDefault, title: "The server's as well", text: 'Whatever the operator configured. Only the operator may choose this, unless the server lets owners.' },
+          ],
+        },
+        {
           key: 'require_dob', kind: KIND.toggle, label: 'Require a date of birth',
           help: 'Nobody is given a session until their account has a date of birth. Accounts made before you turn this on are asked for one the next time they sign in.',
+        },
+        {
+          key: 'minor_data_minimization', kind: KIND.toggle, label: 'Collect no optional data from children',
+          help: 'A phone number, a further address or a picture is not taken from an account whose date of birth makes it a child. It needs the age gate of the server.',
         },
       ],
     },
@@ -1416,6 +1494,13 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       },
       fields: [
         {
+          key: 'source', kind: KIND.choice, unset: SOURCE.none, label: 'Where the ages come from when no market is listed',
+          options: [
+            { value: SOURCE.none, title: 'This project only', text: 'The default. A child is 12 or under, and an adult 18 or over.' },
+            { value: SOURCE.hostDefault, title: "The server's as well", text: 'Whatever the operator configured. Only the operator may choose this, unless the server lets owners.' },
+          ],
+        },
+        {
           key: 'thresholds', kind: KIND.json, label: 'Thresholds', refuse: refuseThresholds,
           help: 'A JSON object keyed by market code. In each, child_max_age is the oldest age that still counts as a child and adult_age the youngest that counts as an adult. Ages in between are teens.',
           example: { US: { child_max_age: 12, adult_age: 18 }, IN: { child_max_age: 17, adult_age: 18 } },
@@ -1428,74 +1513,17 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
         },
       ],
     },
-    branding: {
-      title: 'Branding and legal pages',
-      summary: 'How the emails this project sends look and who they come from, the legal pages they link to, and the name authenticator apps show.',
-      fields: [
-        {
-          key: 'source', kind: KIND.choice, label: 'Where empty fields come from', unset: 'none',
-          options: [
-            { value: 'none', title: 'This project only', text: 'Fields you leave empty stay empty.' },
-            { value: 'host_default', title: "The server's defaults", text: "Fields you leave empty take the server's own branding. The server operator decides whether you may choose this." },
-          ],
-        },
-        { key: 'product_name', kind: KIND.text, max: 100, label: 'Product name', placeholder: 'Acme', help: 'Shown in the bodies of the emails.' },
-        {
-          key: 'email_from', kind: KIND.text, max: 254, label: 'From address', placeholder: 'no-reply@mail.example.com', refuse: refuseEmailAddress,
-          help: 'The bare address emails come from. Its domain must be one this project has verified as an auth domain, or a subdomain of one; the server refuses any other.',
-        },
-        { key: 'email_from_name', kind: KIND.text, max: 100, label: 'From name', placeholder: 'Acme', help: 'The display name shown beside the From address.' },
-        { key: 'logo_url', kind: KIND.text, max: 2048, label: 'Logo address', placeholder: 'https://example.com/logo.png', refuse: refuseHTTPSURL, help: 'Shown in HTML email.' },
-        { key: 'primary_color', kind: KIND.text, max: 32, label: 'Colour', placeholder: '#1a73e8', help: 'A CSS colour that tints HTML email.' },
-        {
-          key: 'support_email', kind: KIND.text, max: 254, label: 'Support address', placeholder: 'help@example.com', refuse: refuseEmailAddress,
-          help: 'Where replies go, and shown in email footers.',
-        },
-        {
-          key: 'list_unsubscribe', kind: KIND.text, max: 1024, label: 'List-Unsubscribe header', placeholder: '<mailto:unsubscribe@example.com>',
-          help: 'Up to three entries separated by commas, each a mailto address or a secure web address in angle brackets. The server checks the rest.',
-        },
-        { key: 'terms_url', kind: KIND.text, max: 2048, label: 'Terms of service', placeholder: 'https://example.com/terms', refuse: refuseHTTPSURL, help: 'Emails link to it.' },
-        { key: 'privacy_url', kind: KIND.text, max: 2048, label: 'Privacy policy', placeholder: 'https://example.com/privacy', refuse: refuseHTTPSURL, help: 'Emails link to it.' },
-        {
-          key: 'totp_issuer', kind: KIND.text, max: 64, label: 'Authenticator name', placeholder: 'Acme',
-          help: 'The issuer authenticator apps show beside the account. Empty uses the product name. It cannot contain a colon.',
-        },
-        {
-          key: 'email_link_base_url', kind: KIND.text, max: 2048, label: 'Reset and verification pages', placeholder: 'https://signin.example.com', refuse: refuseHTTPSURL,
-          help: 'Where the password-reset and email-verification links go, when your pages for them are not on the app address. Only an owner can change it, with a sign-in that used a second factor, and the other owners are told.',
-        },
-      ],
-    },
-    links: {
-      title: 'Links',
-      summary: 'The addresses this project\'s emails and cross-device sign-in QR code point at. Only an owner can change one, with a sign-in that used a second factor, and the other owners are told.',
-      fields: [
-        {
-          key: 'source', kind: KIND.choice, label: 'Where empty addresses come from', unset: 'none',
-          options: [
-            { value: 'none', title: 'This project only', text: 'An address you leave empty falls back to this project\'s own domain, and emails that have none are not sent.' },
-            { value: 'host_default', title: "The server's defaults", text: "An address you leave empty takes the server's own. The server operator decides whether you may choose this." },
-          ],
-        },
-        {
-          key: 'app_base_url', kind: KIND.text, max: 2048, label: 'App address', placeholder: 'https://app.example.com', refuse: refuseHTTPSURL,
-          help: 'Where links into your app go: magic links, email changes, account set-up, and the sign-in QR code. Empty uses the project\'s own domain.',
-        },
-        {
-          key: 'tenant_invitation_page_url', kind: KIND.text, max: 2048, label: 'Organization invitation page', placeholder: 'https://app.example.com/join', refuse: refuseHTTPSURL,
-          help: 'Where an organization invitation link goes, if your app takes them somewhere other than the app address.',
-        },
-        {
-          key: 'tenant_members_page_url', kind: KIND.text, max: 2048, label: 'Organization members page', placeholder: 'https://app.example.com/members', refuse: refuseHTTPSURL,
-          help: 'The page the Open Members button of a help notice goes to. Without one the notice has no button.',
-        },
-      ],
-    },
     cors: {
       title: 'Allowed web origins',
       summary: "A browser lets a web page call this server only from an origin listed here, or from one the server's operator allows for every project.",
       fields: [
+        {
+          key: 'source', kind: KIND.choice, unset: SOURCE.none, label: 'Origins that may call',
+          options: [
+            { value: SOURCE.none, title: 'This project only', text: 'The default. Only the origins below.' },
+            { value: SOURCE.hostDefault, title: "The server's as well", text: 'Whatever the operator configured. Only the operator may choose this, unless the server lets owners.' },
+          ],
+        },
         {
           key: 'allowed_origins', kind: KIND.list, entry: ENTRY.origin, label: 'Origins', placeholder: 'https://app.example.com',
           help: 'A scheme and host, with a port if it needs one and nothing after it. https://*.example.com covers every subdomain one level down. An app with its own scheme is listed as scheme://host.',
@@ -1526,6 +1554,79 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   });
 
   const PAGE_OVERVIEW = 'overview';
+  // ── Sections the server describes ────────────────────────────────────
+  //
+  // The ways in and the look hold far more settings than the sections above, and grow with the server. Their forms are
+  // made of what DescribeProjectSettings says of each setting: what it is for, what it may be and what it starts as.
+
+  const DESCRIBED = Object.freeze({ ways: 'Ways in', look: 'Name, look and sender' });
+
+  // A name the server gives a setting or a value, as words: two_steps reads "Two steps".
+  function spokenName(name) {
+    const words = name.replaceAll('_', ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  // A path of such names: members.two_steps reads "Members › Two steps".
+  function spokenPath(path) {
+    return path.split('.').map(spokenName).join(' › ');
+  }
+
+  const TEXT_FORMATS = Object.freeze({
+    SETTING_FORMAT_EMAIL: refuseEmailAddress, SETTING_FORMAT_DOMAIN: refuseDomain,
+    SETTING_FORMAT_HTTPS_URL: refuseHTTPSURL,
+  });
+  const LIST_FORMATS = Object.freeze({
+    SETTING_FORMAT_EMAIL: ENTRY.email, SETTING_FORMAT_DOMAIN: ENTRY.domain, SETTING_FORMAT_HOSTNAME: ENTRY.domain,
+    SETTING_FORMAT_ORIGIN: ENTRY.origin,
+  });
+  // Longer than any text the server takes: it says so itself where a setting has no bound of its own.
+  const LONGEST_TEXT = 2048;
+
+  // What a setting may be decides how it is drawn. A kind this page does not know is left out: its value rides along
+  // untouched, as every setting does that is not drawn.
+  const DRAW = Object.freeze({
+    SETTING_KIND_BOOLEAN: () => ({ kind: KIND.toggle }),
+    SETTING_KIND_INTEGER: (setting, starts) => ({
+      kind: KIND.number, exact: true, min: Number(setting.minimum), max: Number(setting.maximum), fallback: starts,
+      seconds: setting.path.endsWith('_seconds'),
+    }),
+    SETTING_KIND_STRING: (setting, starts, allowed) => (allowed.length ? {
+      kind: KIND.choice, unset: starts,
+      options: (starts === '' ? [{ value: '', title: 'Not set' }] : []).concat(allowed),
+    } : {
+      kind: KIND.text, max: setting.maxLength || LONGEST_TEXT,
+      refuse: TEXT_FORMATS[setting.format],
+    }),
+    SETTING_KIND_STRING_LIST: (setting, starts, allowed) => (allowed.length
+      ? { kind: KIND.picks, options: allowed }
+      : { kind: KIND.list, entry: LIST_FORMATS[setting.format] || ENTRY.any }),
+  });
+
+  function describedField(setting) {
+    const draw = DRAW[setting.kind];
+    if (!draw) return null;
+    const key = setting.path.slice(setting.section.length + 1);
+    const last = key.lastIndexOf('.') + 1;
+    const starts = JSON.parse(setting.defaultJson);
+    const allowed = (setting.allowedValues || []).map((value) => ({ value, title: spokenPath(value) }));
+    return Object.assign({
+      key, starts, label: spokenName(key.slice(last)), help: setting.description, group: last ? spokenPath(key.slice(0, last - 1)) : '',
+    }, draw(setting, starts, allowed));
+  }
+
+  function describedSections(answer) {
+    const drawn = {};
+    for (const section of answer.sections || []) {
+      if (!Object.hasOwn(DESCRIBED, section.name)) continue;
+      drawn[section.name] = {
+        title: DESCRIBED[section.name], summary: section.description,
+        fields: (answer.settings || []).filter((setting) => setting.section === section.name).map(describedField).filter(Boolean),
+      };
+    }
+    return drawn;
+  }
+
   const PAGE_ACCESS = 'access';
   const PAGE_USERS = 'users';
   const PAGE_SSO = 'sso';
@@ -1535,17 +1636,17 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const PAGES = Object.freeze([
     { id: PAGE_OVERVIEW, title: 'Overview', lead: 'What this project is and how an app reaches it.' },
     { id: PAGE_USERS, title: 'Users', lead: 'The accounts that sign in to this project, and its non-human identities.', users: true },
-    { id: PAGE_SSO, title: 'Single sign-on (OIDC)', lead: 'The applications that sign this project\'s people in with OpenID Connect.', sso: true },
+    { id: PAGE_SSO, title: 'Apps', lead: 'The applications this project\'s people open with their sign-in.', sso: true },
     { id: PAGE_DELIVERY, title: 'Message delivery', lead: 'Where this project sends email and phone codes from, and the credentials it sends them with.', delivery: true },
     { id: PAGE_INTEGRATIONS, title: 'Webhooks & SCIM', lead: 'Where this project\'s account events are sent, and the token an identity provider provisions its accounts with.', integrations: true },
     { id: PAGE_PROTECTION, title: 'Bot protection', lead: 'How this project tells people from bots on its sign-in pages, and which requests must prove it.', protection: true },
     { id: PAGE_ACCESS, title: 'Sign-up and access', lead: 'Who may create an account and sign in to this project.', sections: ['access', 'anonymous'] },
-    { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have, how they sign in and how they recover.', sections: ['accounts', 'login', 'recovery_emails'] },
+    { id: 'accounts', title: 'Accounts', lead: 'The kinds of account people have and how they sign in.', sections: ['accounts', 'login', 'ways'] },
     { id: 'security', title: 'Sessions and codes', lead: 'How long sessions, links and codes last, and the wait between messages.', sections: ['sessions', 'lifetimes', 'cooldowns'] },
     { id: 'organizations', title: 'Organizations', lead: 'Groups of people inside this project. The API calls an organization a tenant.', sections: ['tenants', 'invitations', 'managed_help'] },
     { id: 'limits', title: 'Limits and retention', lead: 'How many requests a person may make, and how long this project keeps what it holds about them.', sections: ['rate_limits', 'retention'] },
     { id: 'children', title: 'Child accounts', lead: 'Guardians, dates of birth and the ages that make someone a child.', sections: ['guardian', 'age_gate', 'jurisdictions'] },
-    { id: 'branding', title: 'Branding', lead: 'How this project\'s emails look, who they come from and where they link.', sections: ['branding', 'links'] },
+    { id: 'branding', title: 'Branding', lead: 'What people see of this project on its pages and in its messages, who a message comes from and where its links lead.', sections: ['look'] },
     { id: 'origins', title: 'Web origins', lead: 'The websites whose pages may call this project from a browser, and the apps its sign-ins may return to.', sections: ['cors', 'return_urls'] },
   ]);
 
@@ -1580,10 +1681,27 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function recordFor(projectId) {
     let record = state.records.get(projectId);
     if (!record) {
-      record = { status: LOAD.idle, failure: null, settings: {}, editable: null, version: ZERO_VERSION, savingSection: '', edits: {}, problems: {}, outcomes: {} };
+      record = { status: LOAD.idle, failure: null, settings: {}, editable: null, version: ZERO_VERSION, described: {}, savingSection: '', edits: {}, problems: {}, outcomes: {} };
       state.records.set(projectId, record);
     }
     return record;
+  }
+
+  // How a section is drawn: by hand, or as the server describes it.
+  function sectionDef(record, name) {
+    return SECTIONS[name] || record.described[name];
+  }
+
+  // A field's key is the way to its setting inside the section, so one that lies deeper names each step.
+  function valueAt(section, key) {
+    return key.split('.').reduce((inner, step) => (isRecord(inner) ? inner[step] : undefined), section);
+  }
+
+  // The section with one value changed. The one it is made from stays as the server gave it.
+  function withValue(section, key, value) {
+    const [step, ...rest] = key.split('.');
+    const inner = isRecord(section[step]) ? section[step] : {};
+    return Object.assign({}, section, { [step]: rest.length ? withValue(inner, rest.join('.'), value) : value });
   }
 
   function storedSection(record, name) {
@@ -1594,7 +1712,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   // human's unsaved edits over it. Fields the form does not draw ride along
   // untouched.
   function draftSection(record, name) {
-    return Object.assign({}, storedSection(record, name), record.edits[name]);
+    return Object.entries(record.edits[name] || {}).reduce(
+      (section, [key, value]) => withValue(section, key, value), storedSection(record, name));
   }
 
   function hasEdits(record, name) {
@@ -1610,7 +1729,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   function setEdit(record, name, field, value) {
-    const stored = KINDS[field.kind].plain(storedSection(record, name)[field.key], field);
+    const stored = KINDS[field.kind].plain(valueAt(storedSection(record, name), field.key), field);
     const edits = record.edits[name] || {};
     if (sameValue(value, stored)) delete edits[field.key];
     else edits[field.key] = value;
@@ -1647,7 +1766,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     if (Array.isArray(answer.editableSections)) record.editable = answer.editableSections;
     record.version = answer.version === undefined ? ZERO_VERSION : String(answer.version);
     for (const name of Object.keys(record.edits)) {
-      const fields = SECTIONS[name].fields;
+      const fields = sectionDef(record, name).fields;
       for (const key of Object.keys(record.edits[name])) {
         setEdit(record, name, fields.find((field) => field.key === key), record.edits[name][key]);
       }
@@ -1679,7 +1798,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   function sectionState(record, name) {
-    const def = SECTIONS[name];
+    const def = sectionDef(record, name);
     const settled = settle(def, draftSection(record, name));
     const problems = record.problems[name] || {};
     const blocked = def.fields.some((field) => field.key && !settled.hidden.has(field) && problems[field.key]);
@@ -1838,6 +1957,12 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   const HOST_VALUE = 'server value';
 
+  // What an empty box stands for: the server reads 0 as "not set" in the sections drawn by hand, and as none of the
+  // thing in those it describes.
+  function unsetNumber(field) {
+    return field.exact ? field.fallback : 0;
+  }
+
   function buildNumber(field, access) {
     const id = uid('field');
     const amount = (count) => (field.seconds ? count + ' seconds (' + spokenSeconds(count) + ')' : String(count));
@@ -1857,10 +1982,10 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       'aria-describedby': describedBy(id + '-help', id + '-hint', id + '-problem'),
       input: () => {
         const text = input.value.trim();
-        const count = Number(text);
+        const count = text === '' ? unsetNumber(field) : Number(text);
         // A browser reports text that is not a number as empty; badInput is
         // what tells that from a box the human cleared.
-        const bad = input.validity.badInput || !Number.isInteger(count) || count < 0 || count > field.max || (count !== 0 && count < floor);
+        const bad = input.validity.badInput || !Number.isInteger(count) || count < 0 || count > field.max || (count !== unsetNumber(field) && count < floor);
         showProblem(problem, input, bad ? 'Enter a whole number from ' + (floor || 0) + ' to ' + field.max + ', or leave it empty.' : '');
         access.setProblem(bad ? problem.textContent : '');
         if (!bad) access.set(count);
@@ -1870,7 +1995,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
     function describe() {
       const count = access.value();
-      if (count === 0) hint.textContent = field.host ? 'The server operator\'s value' : 'Default: ' + amount(field.fallback);
+      if (count === unsetNumber(field)) hint.textContent = field.host ? 'The server operator\'s value' : 'Default: ' + amount(field.fallback);
       else hint.textContent = field.seconds ? spokenSeconds(count) : '';
     }
 
@@ -1883,7 +2008,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       node,
       sync: (reset) => {
         if (reset || !access.problem()) {
-          input.value = access.value() ? String(access.value()) : '';
+          input.value = access.value() === unsetNumber(field) ? '' : String(access.value());
           showProblem(problem, input, '');
         }
         describe();
@@ -1891,43 +2016,28 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     };
   }
 
-  function buildMethods(field, access) {
+  function buildPicks(field, access) {
     const boxes = h('div', { class: 'checks' });
-    const summary = h('p', { class: 'help', role: 'status' });
-    let items = [];
-
-    function chosen() {
-      return access.value() ? access.value().split(',') : [];
-    }
-
-    function describe() {
-      summary.textContent = chosen().length ? 'Only the ticked methods are allowed.' : 'Every method is allowed.';
-    }
 
     function draw() {
-      const ticked = chosen();
+      const ticked = access.value();
       const known = field.options.map((option) => option.value);
-      // A method this page has no name for stays in the list, shown as the
-      // server spells it, so saving cannot drop it.
-      const others = ticked.filter((method) => !known.includes(method)).map((method) => ({ value: method, title: method }));
-      items = field.options.concat(others).map((option) => {
+      // A value this page has no name for stays in the list, shown as the server spells it, so saving cannot drop it.
+      const others = ticked.filter((value) => !known.includes(value)).map((value) => ({ value, title: value }));
+      const items = field.options.concat(others).map((option) => {
         const input = h('input', {
           type: 'checkbox', checked: ticked.includes(option.value),
-          change: () => {
-            access.set(items.filter((item) => item.input.checked).map((item) => item.option.value).join(','));
-            describe();
-          },
+          change: () => access.set(items.filter((item) => item.input.checked).map((item) => item.option.value)),
         });
         return { option, input, node: h('label', { class: 'check' }, input, h('span', { text: option.title })) };
       });
       boxes.replaceChildren(...items.map((item) => item.node));
-      describe();
     }
 
     const node = h('fieldset', null,
       h('legend', { class: 'field-label', text: field.label }),
       field.help && h('p', { class: 'help', text: field.help }),
-      boxes, summary);
+      boxes);
     return { node, sync: draw };
   }
 
@@ -2035,17 +2145,21 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     return { node, sync: fill, update: fill };
   }
 
+  function plainList(value, field) {
+    return (Array.isArray(value) ? value : field.starts || []).filter((item) => typeof item === 'string');
+  }
+
   // How each kind of field is drawn, and plain: its value in the one form
   // the page edits and compares, where unset and the default are the same.
   const KINDS = Object.freeze({
     [KIND.choice]: { build: buildChoice, plain: (value, field) => token(value) || field.unset || '' },
-    [KIND.toggle]: { build: buildToggle, plain: (value) => value === true },
-    [KIND.list]: { build: buildList, plain: (value) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []) },
-    [KIND.number]: { build: buildNumber, plain: (value) => (Number.isInteger(value) ? value : 0) },
-    [KIND.methods]: { build: buildMethods, plain: (value) => (typeof value === 'string' ? value.split(',').map(token).filter(Boolean).join(',') : '') },
+    [KIND.toggle]: { build: buildToggle, plain: (value, field) => (typeof value === 'boolean' ? value : field.starts === true) },
+    [KIND.list]: { build: buildList, plain: plainList },
+    [KIND.number]: { build: buildNumber, plain: (value, field) => (Number.isInteger(value) ? value : unsetNumber(field)) },
+    [KIND.picks]: { build: buildPicks, plain: plainList },
     [KIND.json]: { build: buildJSON, plain: (value) => (isRecord(value) ? value : {}) },
     [KIND.select]: { build: buildSelect, plain: (value, field) => field.clean(value) },
-    [KIND.text]: { build: buildText, plain: (value) => (typeof value === 'string' ? value : '') },
+    [KIND.text]: { build: buildText, plain: (value, field) => (typeof value === 'string' ? value : field.starts || '') },
   });
 
   // ── A section's card ─────────────────────────────────────────────────
@@ -2056,7 +2170,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     }
     const kind = KINDS[field.kind];
     const access = {
-      value: () => kind.plain(draftSection(record, name)[field.key], field),
+      value: () => kind.plain(valueAt(draftSection(record, name), field.key), field),
       draft: () => draftSection(record, name),
       problem: () => (record.problems[name] || {})[field.key] || '',
       set: (value) => {
@@ -2072,8 +2186,20 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     return { field, control, wrapper: h('div', { class: 'field' }, control.node) };
   }
 
+  // A long section is folded: the settings of one group open together.
+  function grouped(items) {
+    const groups = new Map();
+    for (const { field, wrapper } of items) {
+      const name = field.group || '';
+      groups.set(name, (groups.get(name) || []).concat(wrapper));
+    }
+    return Array.from(groups, ([name, wrappers]) => (name
+      ? [h('details', { class: 'field-group' }, h('summary', { text: name }), wrappers)]
+      : wrappers)).flat();
+  }
+
   function buildCard(record, projectId, name) {
-    const def = SECTIONS[name];
+    const def = sectionDef(record, name);
     // A problem belongs to text in a box that is gone once the card is
     // rebuilt, and would block saving with nothing to show for it.
     delete record.problems[name];
@@ -2089,7 +2215,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     const save = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save');
     const card = { name, record };
     const items = def.fields.map((field) => buildField(record, name, field, () => card.refresh()));
-    body.append(...items.map((item) => item.wrapper));
+    body.append(...grouped(items));
 
     card.node = h('form', {
       class: 'card', method: 'post', novalidate: true, 'aria-labelledby': titleId,
@@ -2171,7 +2297,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     delete record.outcomes[card.name];
     card.sync(true);
     refreshCards();
-    announce(SECTIONS[card.name].title + ': changes discarded.');
+    announce(sectionDef(record, card.name).title + ': changes discarded.');
   }
 
   function refreshCards() {
@@ -2224,7 +2350,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       if (card.record === record) card.sync(outcome.kind === OUTCOME.saved && card.name === name);
     }
     refreshCards();
-    if (outcome.kind === OUTCOME.saved) announce(SECTIONS[name].title + ' saved.');
+    if (outcome.kind === OUTCOME.saved) announce(sectionDef(record, name).title + ' saved.');
     // The fields were disabled while the save ran, which drops focus.
     if (focused && focused.isConnected && document.activeElement === document.body) focused.focus();
   }
@@ -2279,7 +2405,12 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     record.status = LOAD.loading;
     record.failure = null;
     try {
-      acceptSettings(record, await authed('GetProjectSettings', { projectId }));
+      const [settings, description] = await Promise.all([
+        authed('GetProjectSettings', { projectId }),
+        authed('DescribeProjectSettings', { projectId }),
+      ]);
+      record.described = describedSections(description);
+      acceptSettings(record, settings);
       record.status = LOAD.ready;
     } catch (err) {
       if (err.code === Code.sessionEnded) return;
@@ -2443,6 +2574,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       return statePage({ icon: 'lock', title: 'The console is not turned on', text: 'This server does not offer the project console. Its operator can turn it on.' });
     }
     if (needsVerifiedEmail(err)) return verifyEmailPage();
+    const held = sessionProblem(err);
+    if (held) return statePage({ icon: 'lock', title: held.title, text: held.text, actions: [again] });
     if (err.code === Code.permissionDenied || err.code === Code.failedPrecondition) {
       return statePage({
         icon: 'lock', title: 'This account cannot use the console',
@@ -2458,7 +2591,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   function verifyEmailPage() {
-    const status = h('p', { class: 'help', role: 'status' });
+    const status = h('p', { class: 'help', role: 'status', text: verification.problem ? verification.problem.text : '' });
     const send = h('button', {
       class: 'btn', type: 'button',
       click: async () => {
@@ -2940,13 +3073,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   function identityProblem(err) {
-    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
-      return { title: 'A second factor is needed', text: 'Adding a key needs a sign-in that used a second factor, such as a one-time code or a passkey. Sign out, sign in again with one, then repeat this.' };
-    }
-    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
-      return { title: 'Sign in again first', text: 'Changing a project\'s non-human identities needs a recent sign-in. Sign out, sign in again, then repeat this.' };
-    }
-    if (err.code === Code.failedPrecondition && mentions(err, ACTION_OFF_MARK)) {
+    if (ownersMayNot(err)) {
       return { text: 'This server does not let a project\'s owners do this.' };
     }
     if (err.code === Code.permissionDenied) return { text: 'You are not allowed to do this in this project.', detail: said(err) };
@@ -3359,28 +3486,17 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
 
   // ── Resource servers ────────────────────────────────────────────────
   //
-  // The APIs that accept the access tokens a project's non-human identities
-  // are delegated. Each checks a token at the introspection endpoint with a
-  // credential ID and a secret, which the server shows once and keeps only a
-  // fingerprint of.
+  // The APIs that accept the access tokens a program gets to act for a person.
+  // Each checks a token at the introspection endpoint with a credential ID and
+  // a secret, which the server shows once and keeps only a fingerprint of.
 
   const RESOURCE_SERVER_LIMIT = 64;
-  const RESOURCE_SERVERS_OFF_MARK = 'does not register resource servers per project';
   const RESOURCE_EXAMPLE = 'https://api.example.com';
-  // The server keeps no resource servers per project: the card is not shown.
-  const RESOURCE_SERVERS_OFF = 'off';
-
-  function resourceServersOff(err) {
-    return err.code === Code.failedPrecondition && mentions(err, RESOURCE_SERVERS_OFF_MARK);
-  }
 
   function resourceServerProblem(err) {
     if (err.code === Code.alreadyExists) return { text: 'This project already has a resource server for that resource.' };
     if (err.code === Code.resourceExhausted) return { text: 'This project already has the most resource servers it may have (' + RESOURCE_SERVER_LIMIT + ').' };
     if (err.code === Code.notFound) return { text: 'That resource server is no longer in this project.' };
-    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
-      return { title: 'A second factor is needed', text: 'A resource server\'s secret is a credential: changing one needs a sign-in that used a second factor. Sign out, sign in again with one, then repeat this.' };
-    }
     return identityProblem(err);
   }
 
@@ -3395,7 +3511,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       servers.status = LOAD.ready;
     } catch (err) {
       if (err.code === Code.sessionEnded) return;
-      servers.status = resourceServersOff(err) ? RESOURCE_SERVERS_OFF : LOAD.failed;
+      servers.status = LOAD.failed;
       servers.failure = err;
     }
     if (state.session === session && view.projectId === projectId && view.page === PAGE_USERS) renderMain();
@@ -3458,7 +3574,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       click: async () => {
         const sure = await confirm({
           title: 'Delete the resource server ' + server.resource + '?',
-          text: 'Its credential stops working at once, and no identity of this project can be delegated tokens for this resource until it is registered again.',
+          text: 'Its credential stops working at once, and no program can get a token for this resource until it is registered again.',
           accept: 'Delete',
         });
         if (sure) {
@@ -3477,7 +3593,6 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function resourceServersCard(project, identities, manage) {
     const servers = identities.servers;
     if (servers.status === LOAD.idle) loadResourceServers(project.projectId);
-    if (servers.status === RESOURCE_SERVERS_OFF) return null;
     if (servers.status === LOAD.failed) {
       return h('section', { class: 'card' }, h('h2', { text: 'Resource servers' }),
         alertBox('error', resourceServerProblem(servers.failure)));
@@ -3497,7 +3612,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     h('button', { class: 'btn', type: 'submit', disabled: identities.busy }, 'Register'));
     return h('section', { class: 'card' },
       h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Resource servers' }),
-        h('p', { text: 'The APIs that accept the access tokens this project\'s non-human identities are delegated. Each one checks a token at the introspection endpoint with its credential ID and secret.' }))),
+        h('p', { text: 'The APIs that accept the access tokens a program gets to act for a person. Each one checks a token at the introspection endpoint with its credential ID and secret.' }))),
       servers.items.length
         ? h('ul', { class: 'project-list' }, servers.items.map((server) => resourceServerRow(project, identities, server, manage)))
         : h('p', { text: servers.status === LOAD.ready ? 'No resource server is registered yet.' : 'Loading resource servers.' }),
@@ -3572,7 +3687,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     ];
   }
 
-  // ── Single sign-on (OpenID Connect) ──────────────────────────────────
+  // ── Apps ──────────────────────────────────
   //
   // The applications a project signs its people in to. A confidential
   // application holds a secret, which the server shows once, when it is made,
@@ -3593,7 +3708,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   ]);
   const OIDC_PAGE_SIZE = 50;
   const OIDC_CLIENT_LIMIT = 100;
-  const OIDC_DISABLED_MARK = 'openid connect provider is disabled';
+  const OIDC_DISABLED_MARK = 'does not open other apps';
   const OIDC_REDIRECT_EXAMPLE = 'https://grafana.example.com/login/generic_oauth';
   const OIDC_LOGOUT_EXAMPLE = 'https://grafana.example.com/login';
   const OIDC_CHANGE_NOTE = 'Saving any change asks people to agree to the application again the next time it signs them in, and ends the access tokens it holds now.';
@@ -3644,9 +3759,6 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   function oidcProblem(err) {
-    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
-      return { title: 'Sign in again first', text: 'Changing a project\'s applications needs a recent sign-in. Sign out, sign in again, then repeat this.' };
-    }
     if (oidcOff(err)) return { text: 'Single sign-on is not turned on for this project. The server\'s operator can turn it on.' };
     if (err.code === Code.aborted) return { text: 'This application changed since it was shown. Reload the list and try again.' };
     if (err.code === Code.resourceExhausted) return { text: 'This project already has the most applications it may have (' + OIDC_CLIENT_LIMIT + ').' };
@@ -3732,110 +3844,318 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     return /^[0-9]+$/.test(text) ? Number(text) : NaN;
   }
 
+  // What an app speaks, and the words for who a line of access lets in.
+  const APP_KIND = Object.freeze({ oidc: 'APP_KIND_OIDC', saml: 'APP_KIND_SAML', gate: 'APP_KIND_GATE' });
+  const APP_KIND_LABEL = Object.freeze({ [APP_KIND.oidc]: 'OpenID Connect', [APP_KIND.saml]: 'SAML', [APP_KIND.gate]: 'A gate in front of it' });
+  const APP_WHO = Object.freeze([
+    { value: 'everyone', label: 'Everyone' },
+    { value: 'role:admin', label: 'Admins and owners' },
+    { value: 'role:owner', label: 'Owners' },
+    { value: 'group', label: 'A group', names: 'group ID' },
+    { value: 'user', label: 'One person', names: 'account ID' },
+  ]);
+  // The roles only an app of a company has lines for.
+  const APP_WHO_OF_A_COMPANY = Object.freeze([
+    { value: 'role:member', label: 'Members and up' },
+    { value: 'role:guest', label: 'Guests and up' },
+  ]);
+  const APP_MOST_LINES = 32;
+  const APP_CLOSES_BY = Object.freeze({
+    told: 'It is told when a session ends',
+    asks: 'It asks whether a session stands',
+    renews: 'It renews, and gets nothing for an ended session',
+  });
+  const APP_KEEPS = 'It learns nothing: it would keep somebody who left';
+
+  function oidcApp(settings) {
+    return isRecord(settings.app) ? settings.app : {};
+  }
+
+  function oidcWho(line) {
+    if (line.everyone) return { who: 'everyone', named: '' };
+    if (line.leastRole) return { who: 'role:' + line.leastRole, named: '' };
+    if (line.groupId) return { who: 'group', named: line.groupId };
+    if (line.userId) return { who: 'user', named: line.userId };
+    return { who: 'everyone', named: '' };
+  }
+
+  function oidcLine(draft) {
+    const line = draft.who === 'everyone' ? { everyone: true }
+      : draft.who === 'group' ? { groupId: draft.named.trim() }
+      : draft.who === 'user' ? { userId: draft.named.trim() }
+      : { leastRole: draft.who.slice('role:'.length) };
+    return draft.appRole.trim() ? Object.assign(line, { appRole: draft.appRole.trim() }) : line;
+  }
+
+  // The ordered list of who opens an app: the first line that fits a person
+  // decides. It keeps what is typed, and gives the lines as the contract says
+  // them.
+  function oidcAccess(id, access, ofACompany) {
+    const drafts = (access || []).map((line) => Object.assign(oidcWho(line), { appRole: line.appRole || '' }));
+    const choices = ofACompany ? APP_WHO.concat(APP_WHO_OF_A_COMPANY) : APP_WHO;
+    const list = h('ol', { class: 'stack' });
+    const add = h('button', {
+      class: 'btn btn-small', type: 'button', id: id('add-line'),
+      click: () => { drafts.push({ who: 'everyone', named: '', appRole: '' }); draw(); add.focus(); },
+    }, 'Add a line');
+    const move = (from, to) => {
+      drafts.splice(to, 0, drafts.splice(from, 1)[0]);
+      draw();
+      add.focus();
+    };
+    const row = (draft, at) => {
+      const number = at + 1;
+      const who = h('select', { class: 'input', 'aria-label': 'Line ' + number + ', who' },
+        choices.map((choice) => h('option', { value: choice.value, text: choice.label })));
+      who.value = draft.who;
+      who.addEventListener('change', () => { draft.who = who.value; draft.named = ''; draw(); list.children[at].querySelector('select').focus(); });
+      const chosen = choices.find((choice) => choice.value === draft.who);
+      const named = chosen && chosen.names && h('input', { class: 'input', type: 'text', autocomplete: 'off', 'aria-label': 'Line ' + number + ', ' + chosen.names, placeholder: chosen.names, value: draft.named });
+      if (named) named.addEventListener('input', () => { draft.named = named.value; });
+      const appRole = h('input', { class: 'input', type: 'text', maxlength: '64', autocomplete: 'off', 'aria-label': 'Line ' + number + ', what they are there (optional)', placeholder: 'Role in the app', value: draft.appRole });
+      appRole.addEventListener('input', () => { draft.appRole = appRole.value; });
+      const button = (text, label, disabled, click) => h('button', { class: 'btn btn-small', type: 'button', 'aria-label': label, disabled, click }, text);
+      return h('li', { class: 'app-line' }, who, named, appRole,
+        button('Up', 'Move line ' + number + ' up', at === 0, () => move(at, at - 1)),
+        button('Down', 'Move line ' + number + ' down', at === drafts.length - 1, () => move(at, at + 1)),
+        button('Remove', 'Take line ' + number + ' away', false, () => { drafts.splice(at, 1); draw(); add.focus(); }));
+    };
+    const draw = () => {
+      list.replaceChildren(...(drafts.length ? drafts.map(row) : [h('li', { class: 'help', text: 'Nobody opens this app until a line says who.' })]));
+      add.disabled = drafts.length >= APP_MOST_LINES;
+    };
+    draw();
+    return {
+      node: h('fieldset', { class: 'stack' },
+        h('legend', { class: 'field-label', text: 'Who opens it, and as what' }),
+        h('p', { class: 'help', text: 'The first line that fits a person decides, so the strongest role comes first.' }),
+        list, h('div', { class: 'actions' }, add)),
+      lines: () => drafts.map(oidcLine),
+    };
+  }
+
   // The form that creates an application, or with client edits one. Its
-  // settings replace the application's whole; its type never changes.
+  // settings replace the application's whole, so what the form does not show
+  // goes back as it was read; its type never changes. A refusal leaves what was
+  // typed where it is.
   function oidcForm(project, oidc, client) {
     const editing = Boolean(client);
     const settings = editing ? oidcSettings(client) : {};
+    const app = oidcApp(settings);
+    const saml = isRecord(app.saml) ? app.saml : {};
     const prefix = editing ? 'oidc-edit' : 'oidc-create';
     const id = (name) => prefix + '-' + name;
-    const field = (name, label, control, help) => h('div', { class: 'stack' },
-      h('label', { class: 'field-label', for: id(name), text: label }), control,
-      help && h('p', { class: 'help', id: id(name) + '-help', text: help }));
+    // The controls by the name the server gives them in a refusal.
+    const controls = {};
+    const field = (name, label, control, help) => {
+      controls[name] = control;
+      if (help) control.setAttribute('aria-describedby', control.id + '-help');
+      return h('div', { class: 'stack' },
+        h('label', { class: 'field-label', for: control.id, text: label }), control,
+        help && h('p', { class: 'help', id: control.id + '-help', text: help }));
+    };
+    const line = (name, value, attrs) => h('input', Object.assign({ class: 'input', id: id(name), type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', value: value || '' }, attrs));
+    const area = (name, value, rows, placeholder) => h('textarea', { class: 'input', id: id(name), rows, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none', placeholder }, value || '');
+    const number = (name, value) => h('input', { class: 'input input-number', id: id(name), type: 'text', inputmode: 'numeric', autocomplete: 'off', value: value ? String(value) : '' });
+    const select = (name, choices, chosen) => {
+      const control = h('select', { class: 'input', id: id(name) }, choices.map(([value, text]) => h('option', { value, text })));
+      control.value = chosen;
+      return control;
+    };
     const check = (name, label, checked, disabled) => {
       const input = h('input', { id: id(name), type: 'checkbox', checked: Boolean(checked), disabled: Boolean(disabled) });
+      controls[name] = input;
       return { input, node: h('label', { class: 'check', for: id(name) }, input, h('span', { text: label })) };
     };
 
-    const name = h('input', { class: 'input', id: id('name'), type: 'text', maxlength: '200', autocomplete: 'off', required: true, value: settings.name || '' });
-    const type = !editing && h('select', { class: 'input', id: id('type') },
-      h('option', { value: OIDC_TYPE.confidential, text: 'Confidential: a server that keeps a secret' }),
-      h('option', { value: OIDC_TYPE.public, text: 'Public: an app that cannot keep a secret, signed in with PKCE' }));
-    const redirects = h('textarea', {
-      class: 'input', id: id('redirects'), rows: '3', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none',
-      placeholder: OIDC_REDIRECT_EXAMPLE, 'aria-describedby': id('redirects') + '-help',
-    }, (settings.redirectUris || []).join('\n'));
-    const logouts = h('textarea', {
-      class: 'input', id: id('logouts'), rows: '2', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none',
-      placeholder: OIDC_LOGOUT_EXAMPLE, 'aria-describedby': id('logouts') + '-help',
-    }, (settings.postLogoutRedirectUris || []).join('\n'));
+    const name = line('name', settings.name, { maxlength: '200', required: true, autocapitalize: null });
+    const kind = select('kind', Object.entries(APP_KIND_LABEL), app.kind || APP_KIND.oidc);
+    const type = !editing && select('type', [
+      [OIDC_TYPE.confidential, 'Confidential: a server that keeps a secret'],
+      [OIDC_TYPE.public, 'Public: an app that cannot keep a secret, signed in with PKCE'],
+    ], OIDC_TYPE.confidential);
+    const redirects = area('redirects', (settings.redirectUris || []).join('\n'), '3', OIDC_REDIRECT_EXAMPLE);
+    const logouts = area('logouts', (settings.postLogoutRedirectUris || []).join('\n'), '2', OIDC_LOGOUT_EXAMPLE);
     const chosen = editing ? (settings.scopes || []) : [OIDC_SCOPE_OPENID, 'profile', 'email'];
     const openid = check('scope-openid', 'openid: who someone is (always asked for)', true, true);
     const scopes = OIDC_SCOPES.map((scope) => Object.assign(check('scope-' + scope.value, scope.label, chosen.includes(scope.value), false), { value: scope.value }));
-    const isPublic = () => (editing ? client.type === OIDC_TYPE.public : type.value === OIDC_TYPE.public);
     const pkce = check('pkce', 'Require PKCE (S256)', editing ? settings.requirePkce : true, false);
     const consent = check('consent', 'Ask people to agree before the application signs them in', editing ? settings.requireConsent : true, false);
     const disabled = editing && check('disabled', 'Disabled: the application signs nobody in', settings.disabled, false);
-    const access = h('input', { class: 'input input-number', id: id('access'), type: 'text', inputmode: 'numeric', autocomplete: 'off', value: settings.accessTokenSeconds ? String(settings.accessTokenSeconds) : '', 'aria-describedby': id('access') + '-help' });
-    const idToken = h('input', { class: 'input input-number', id: id('id-token'), type: 'text', inputmode: 'numeric', autocomplete: 'off', value: settings.idTokenSeconds ? String(settings.idTokenSeconds) : '', 'aria-describedby': id('id-token') + '-help' });
-    const message = h('div', { id: id('message'), hidden: true });
+    const accessSeconds = number('access', settings.accessTokenSeconds);
+    const idSeconds = number('id-token', settings.idTokenSeconds);
+    const access = oidcAccess(id, app.access, Boolean(client && client.tenantId));
+    const twoSteps = check('two-steps', 'Ask for a passkey or two steps', app.twoSteps, false);
+    const fresh = number('fresh', app.freshSeconds);
+    const session = number('session', app.sessionSeconds);
+    const launch = line('launch', app.launchUrl, { inputmode: 'url' });
+    const logo = line('logo', app.logoUrl, { inputmode: 'url' });
+    const signOut = line('sign-out', app.signOutUrl, { inputmode: 'url' });
+    const entity = line('entity', saml.entityId);
+    const acs = area('acs', (saml.acsUrls || []).join('\n'), '2', 'https://wiki.example.com/saml/acs');
+    const nameId = select('name-id', [['id', "The account's ID"], ['address', 'Their email address']], saml.nameId || 'id');
+    const certificate = area('certificate', saml.certificatePem, '4', '-----BEGIN CERTIFICATE-----');
+    const message = h('div', { id: id('message') });
 
-    // A public application has no secret, so PKCE is what protects its
-    // codes: the server refuses one without it.
-    const syncPKCE = () => {
-      if (isPublic()) pkce.input.checked = true;
-      pkce.input.disabled = isPublic();
-    };
-    if (type) type.addEventListener('change', syncPKCE);
-    syncPKCE();
-
-    const submit = (event) => {
-      event.preventDefault();
-      const redirectList = oidcLines(redirects.value);
-      const accessSeconds = oidcSeconds(access);
-      const idSeconds = oidcSeconds(idToken);
-      if (!name.value.trim() || !redirectList.length) {
-        showIn(message, 'error', { text: 'Give the application a name and at least one redirect URI.' });
-        return;
-      }
-      if (Number.isNaN(accessSeconds) || Number.isNaN(idSeconds)) {
-        showIn(message, 'error', { text: 'Token lifetimes are whole numbers of seconds, or blank for the default.' });
-        return;
-      }
-      const next = {
-        name: name.value.trim(),
-        redirectUris: redirectList,
-        postLogoutRedirectUris: oidcLines(logouts.value),
-        scopes: [OIDC_SCOPE_OPENID].concat(scopes.filter((scope) => scope.input.checked).map((scope) => scope.value)),
-        requirePkce: isPublic() || pkce.input.checked,
-        requireConsent: consent.input.checked,
-        accessTokenSeconds: accessSeconds,
-        idTokenSeconds: idSeconds,
-        disabled: editing ? disabled.input.checked : false,
-      };
-      if (editing) {
-        actOnOIDC(project.projectId, 'UpdateProjectOIDCClient', { clientId: client.clientId, expectedRevision: client.revision || ZERO_VERSION, settings: next },
-          () => next.name + ' was saved.');
-      } else {
-        actOnOIDC(project.projectId, 'CreateProjectOIDCClient', { type: type.value, settings: next },
-          (answer) => (isRecord(answer.client) && oidcSettings(answer.client).name || next.name) + ' was added.');
-      }
-    };
-
-    return h('form', { class: editing ? 'detail-form' : 'detail-form card-pad', method: 'post', novalidate: true, submit },
-      field('name', 'Name people see when they sign in', name),
+    const oidcOnly = h('div', { class: 'stack' },
       type && field('type', 'Type', type),
-      field('redirects', 'Redirect URIs, one per line', redirects, 'Where the application receives people after they sign in. Each must match exactly: HTTPS, or HTTP on 127.0.0.1 or [::1], with no wildcard or fragment.'),
-      field('logouts', 'Post-logout redirect URIs, one per line (optional)', logouts, 'Where the application may send people back to after it signs them out. Each must match exactly.'),
+      field('redirect_uris', 'Redirect URIs, one per line', redirects, 'Where the application receives people after they sign in. Each must match exactly: HTTPS, or HTTP on 127.0.0.1 or [::1], with no wildcard or fragment.'),
+      field('post_logout_redirect_uris', 'Post-logout redirect URIs, one per line (optional)', logouts, 'Where the application may send people back to after it signs them out. Each must match exactly.'),
       h('fieldset', { class: 'stack' },
         h('legend', { class: 'field-label', text: 'What the application may ask for' }),
         h('div', { class: 'checks' }, openid.node, scopes.map((scope) => scope.node))),
       pkce.node,
       consent.node,
+      field('access_token_seconds', 'Access token lifetime in seconds (optional)', accessSeconds, 'Blank uses the server\'s default. An access token stops working when the person\'s session ends, whatever its lifetime.'),
+      field('id_token_seconds', 'ID token lifetime in seconds (optional)', idSeconds, 'Blank uses the server\'s default.'));
+    const samlOnly = h('div', { class: 'stack' },
+      field('saml.entity_id', 'Entity ID', entity, 'The app\'s name for itself, as its requests carry it.'),
+      field('saml.acs_urls', 'Addresses that take its answers, one per line', acs, 'Each is HTTPS and matched exactly.'),
+      field('saml.name_id', 'What the app knows a person by', nameId),
+      field('saml.certificate_pem', 'Certificate it signs its requests with (optional)', certificate, 'With one set, a request that is not signed is refused.'),
+      editing && client.samlMetadataUrl && h('div', { class: 'stack' },
+        h('p', { class: 'field-label', text: 'Metadata address to give to the app' }),
+        copyable(client.samlMetadataUrl, 'Copy metadata address')));
+
+    const isPublic = () => (editing ? client.type === OIDC_TYPE.public : type.value === OIDC_TYPE.public);
+    // Which fields an app has hangs on what it speaks. A public application
+    // has no secret, so PKCE is what protects its codes.
+    const sync = () => {
+      oidcOnly.hidden = kind.value === APP_KIND.saml;
+      samlOnly.hidden = kind.value !== APP_KIND.saml;
+      if (isPublic()) pkce.input.checked = true;
+      pkce.input.disabled = isPublic();
+    };
+    kind.addEventListener('change', sync);
+    if (type) type.addEventListener('change', sync);
+    sync();
+
+    const clear = () => {
+      message.replaceChildren();
+      for (const control of Object.values(controls)) {
+        if (control.getAttribute('aria-invalid') !== 'true') continue;
+        control.removeAttribute('aria-invalid');
+        const help = control.getAttribute('aria-describedby').split(' ').filter((one) => one !== id('message'));
+        if (help.length) control.setAttribute('aria-describedby', help.join(' '));
+        else control.removeAttribute('aria-describedby');
+      }
+    };
+    // A refusal that names a field is told beside it.
+    const refuse = (problem, about) => {
+      const control = controls[about];
+      const box = alertBox('error', problem);
+      message.replaceChildren(box);
+      if (control) {
+        control.setAttribute('aria-invalid', 'true');
+        control.setAttribute('aria-describedby', describedBy(control.getAttribute('aria-describedby'), id('message')));
+        control.parentNode.append(message);
+        control.focus();
+      } else {
+        actions.before(message);
+      }
+      announce(problem.detail || problem.text);
+    };
+
+    const submit = async (event) => {
+      event.preventDefault();
+      if (oidc.busy) return;
+      clear();
+      const isSaml = kind.value === APP_KIND.saml;
+      const numbers = [accessSeconds, idSeconds, fresh, session].map(oidcSeconds);
+      if (!name.value.trim()) {
+        refuse({ text: 'Give the application a name.' }, 'name');
+        return;
+      }
+      if (numbers.some(Number.isNaN)) {
+        refuse({ text: 'Lifetimes are whole numbers of seconds, or blank for the default.' }, '');
+        return;
+      }
+      const nextApp = Object.assign({}, app, {
+        kind: kind.value,
+        access: access.lines(),
+        launchUrl: launch.value.trim(),
+        logoUrl: logo.value.trim(),
+        signOutUrl: signOut.value.trim(),
+        twoSteps: twoSteps.input.checked,
+        freshSeconds: numbers[2],
+        sessionSeconds: numbers[3],
+      });
+      delete nextApp.saml;
+      if (isSaml) nextApp.saml = { entityId: entity.value.trim(), acsUrls: oidcLines(acs.value), nameId: nameId.value, certificatePem: certificate.value.trim() };
+      const next = Object.assign({}, settings, {
+        name: name.value.trim(),
+        redirectUris: isSaml ? [] : oidcLines(redirects.value),
+        postLogoutRedirectUris: isSaml ? [] : oidcLines(logouts.value),
+        scopes: [OIDC_SCOPE_OPENID].concat(isSaml ? [] : scopes.filter((scope) => scope.input.checked).map((scope) => scope.value)),
+        requirePkce: !isSaml && (isPublic() || pkce.input.checked),
+        requireConsent: consent.input.checked,
+        accessTokenSeconds: isSaml ? 0 : numbers[0],
+        idTokenSeconds: isSaml ? 0 : numbers[1],
+        disabled: editing ? disabled.input.checked : false,
+        app: nextApp,
+      });
+      const current = state.session;
+      oidc.busy = true;
+      save.disabled = true;
+      try {
+        const answer = editing
+          ? await authed('UpdateProjectOIDCClient', { projectId: project.projectId, clientId: client.clientId, expectedRevision: client.revision || ZERO_VERSION, settings: next })
+          : await authed('CreateProjectOIDCClient', { projectId: project.projectId, type: kind.value === APP_KIND.oidc ? type.value : OIDC_TYPE.confidential, settings: next });
+        if (state.session !== current) return;
+        oidc.notice = { kind: 'ok', problem: { text: next.name + (editing ? ' was saved.' : ' was added.') } };
+        oidc.editing = '';
+        announce(oidc.notice.problem.text);
+        if (typeof answer.clientSecret === 'string' && answer.clientSecret && isRecord(answer.client)) showSecret(answer.client, answer.clientSecret);
+        oidc.busy = false;
+        await loadOIDCClients(project.projectId, false);
+      } catch (err) {
+        if (err.code === Code.sessionEnded) return;
+        if (err.code === Code.aborted) {
+          message.replaceChildren(alertBox('error', { text: 'The app changed; read it again.', detail: 'Somebody else saved it since it was shown here.' },
+            [h('button', { class: 'btn', type: 'button', click: () => { loadOIDCClients(project.projectId, false); } }, 'Read it again')]));
+          actions.before(message);
+          announce('The app changed; read it again.');
+        } else {
+          const about = err.code === Code.invalidArgument ? /(?:^|\s)([a-z_]+(?:\.[a-z_]+)?):/.exec(err.message) : null;
+          refuse(oidcProblem(err), about ? about[1] : '');
+        }
+      } finally {
+        oidc.busy = false;
+        save.disabled = false;
+      }
+    };
+
+    const save = h('button', { class: 'btn btn-primary', type: 'submit', disabled: oidc.busy }, editing ? 'Save application' : 'Add application');
+    const actions = h('div', { class: 'actions' }, save,
+      editing && h('button', { class: 'btn', type: 'button', click: () => { oidc.editing = ''; renderMain(); } }, 'Cancel'));
+    return h('form', { class: editing ? 'detail-form' : 'detail-form card-pad', method: 'post', novalidate: true, submit },
+      field('name', 'Name people see when they sign in', name),
+      field('kind', 'What the app speaks', kind),
+      oidcOnly,
+      samlOnly,
+      access.node,
+      twoSteps.node,
+      field('fresh_seconds', 'How fresh a proof it asks, in seconds (optional)', fresh, 'Blank takes whatever the door takes.'),
+      field('session_seconds', 'How long a session lasts, in seconds (optional)', session, 'Blank uses an hour.'),
+      field('launch_url', 'Where the app starts (optional)', launch, 'Shown in people\'s list of apps.'),
+      field('logo_url', 'Its mark (optional)', logo, 'The address of a picture.'),
+      field('sign_out_url', 'Where the app is told that a session ended (optional)', signOut),
       disabled && disabled.node,
-      field('access', 'Access token lifetime in seconds (optional)', access, 'Blank uses the server\'s default. An access token stops working when the person\'s session ends, whatever its lifetime.'),
-      field('id-token', 'ID token lifetime in seconds (optional)', idToken, 'Blank uses the server\'s default.'),
       editing && h('p', { class: 'help', text: OIDC_CHANGE_NOTE }),
       message,
-      h('div', { class: 'actions' },
-        h('button', { class: 'btn btn-primary', type: 'submit', disabled: oidc.busy }, editing ? 'Save application' : 'Add application'),
-        editing && h('button', { class: 'btn', type: 'button', disabled: oidc.busy, click: () => { oidc.editing = ''; renderMain(); } }, 'Cancel')));
+      actions);
   }
 
   function oidcRow(project, oidc, client) {
     const settings = oidcSettings(client);
+    const app = oidcApp(settings);
+    const status = isRecord(client.status) ? client.status : {};
     const name = oidcName(client);
     const confidential = client.type === OIDC_TYPE.confidential;
+    const isSaml = app.kind === APP_KIND.saml;
+    const addresses = isSaml ? (isRecord(app.saml) && app.saml.acsUrls) || [] : settings.redirectUris || [];
+    const lines = (app.access || []).length;
+    const silentSince = Number(status.tellingFailsSinceMs);
     const toggle = h('button', {
       class: 'btn btn-small', type: 'button', disabled: oidc.busy,
       click: async () => {
@@ -3869,7 +4189,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       h('div', { class: 'user-row' },
         h('span', { class: 'project-main' },
           h('span', { class: 'project-name', text: name }),
-          h('span', { class: 'project-id', text: (settings.redirectUris || []).join(' · ') || client.clientId })),
+          h('span', { class: 'project-id', text: addresses.join(' · ') || client.clientId })),
+        h('span', { class: 'pill', text: APP_KIND_LABEL[app.kind] || 'OpenID Connect' }),
         h('span', { class: 'pill', text: OIDC_TYPE_LABEL[client.type] || 'Unknown type' }),
         settings.disabled && h('span', { class: 'pill', text: 'Disabled' }),
         h('span', { class: 'actions' },
@@ -3882,8 +4203,13 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       h('div', { class: 'identity-detail' },
         h('dl', { class: 'detail-facts' },
           fact('Client ID', copyable(client.clientId, 'Copy client ID')),
-          fact('Scopes', (settings.scopes || []).join(' ') || OIDC_SCOPE_OPENID),
-          fact('Consent', settings.requireConsent ? 'Asked for' : 'Not asked for'),
+          fact('Who opens it', lines ? lines + (lines === 1 ? ' line' : ' lines') : 'Nobody'),
+          fact('Open sessions', String(status.openSessions || 0)),
+          fact('When a session ends', APP_CLOSES_BY[status.closesBy] || APP_KEEPS),
+          silentSince > 0 && fact('Takes no word since', formatDate(silentSince)),
+          isSaml && client.samlMetadataUrl && fact('Metadata address', copyable(client.samlMetadataUrl, 'Copy metadata address')),
+          !isSaml && fact('Scopes', (settings.scopes || []).join(' ') || OIDC_SCOPE_OPENID),
+          !isSaml && fact('Consent', settings.requireConsent ? 'Asked for' : 'Not asked for'),
           confidential && fact('Secret issued', formatDate(Number(client.secretRotatedAtMs)) || 'Unknown')),
         editing && oidcForm(project, oidc, client)));
   }
@@ -3909,11 +4235,13 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       : h('section', { class: 'card empty' },
         h('span', { class: 'empty-mark' }, icon('lock')),
         h('h2', { text: 'No applications yet' }),
-        h('p', { text: 'Add an application to let it sign this project\'s people in with OpenID Connect.' }));
+        h('p', { text: 'Add an application to let it sign this project\'s people in.' }));
+    // One form at a time, so that each label names one field.
+    const editingOne = oidc.items.some((client) => client.clientId === oidc.editing);
     return [
       head,
       oidc.notice && alertBox(oidc.notice.kind, oidc.notice.problem),
-      h('section', { class: 'card' },
+      !editingOne && h('section', { class: 'card' },
         h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Add an application' }),
           h('p', { text: 'A confidential application gets a secret, shown to you once. People sign in to it on this server, under this project\'s sign-in rules.' }))),
         oidcForm(project, oidc, null)),
@@ -3967,9 +4295,6 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   function deliveryProblem(err) {
-    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
-      return { title: 'Sign in again first', text: 'Changing a project\'s delivery settings needs a recent sign-in. Sign out, sign in again, then repeat this.' };
-    }
     if (err.code === Code.invalidArgument) return { text: 'The server did not accept that.', detail: said(err) };
     if (err.code === Code.permissionDenied) return { text: 'You are not allowed to do this in this project.', detail: said(err) };
     const common = commonProblem(err);
@@ -4693,7 +5018,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   const WEBHOOK_URL_EXAMPLE = 'https://hooks.example.com/identity';
   const HTTPS_PROTOCOL = 'https:';
   const WEBHOOKS_OFF_MARK = 'does not deliver webhooks';
-  const SCIM_OFF_MARK = 'does not serve scim';
+  const SCIM_OFF_MARK = 'does not connect to directories';
   const SCIM_BASE_PATH = '/scim/v2';
   // Resolved against the page the way RPC_BASE is: the SCIM routes are the
   // server's, beside the RPCs.
@@ -4721,13 +5046,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   }
 
   function integrationProblem(err) {
-    if (err.code === Code.failedPrecondition && mentions(err, SECOND_FACTOR_MARK)) {
-      return { title: 'A second factor is needed', text: 'Issuing a webhook secret or a SCIM token needs a sign-in that used a second factor, such as a one-time code or a passkey. Sign out, sign in again with one, then repeat this.' };
-    }
-    if (err.code === Code.failedPrecondition && mentions(err, REAUTHENTICATION_MARK)) {
-      return { title: 'Sign in again first', text: 'Changing a project\'s webhooks or SCIM token needs a recent sign-in. Sign out, sign in again, then repeat this.' };
-    }
-    if (err.code === Code.failedPrecondition && mentions(err, ACTION_OFF_MARK)) {
+    if (ownersMayNot(err)) {
       return { text: 'This server keeps this integration to its operator: a project\'s owners can see it here but not change it.' };
     }
     if (webhooksOff(err)) return { text: 'This server does not deliver webhooks. Its operator can turn them on.' };
@@ -4908,11 +5227,6 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
           fact('Secret issued', formatDate(Number(sub.secretSetAtMs)) || 'Unknown'))));
   }
 
-  function partFailure(part, offText, isOff, again) {
-    if (isOff(part.failure)) return alertBox('info', { text: offText });
-    return alertBox('error', loadProblem(part.failure), [again]);
-  }
-
   function webhooksCard(project, integrations) {
     const webhooks = integrations.webhooks;
     const head = h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Webhooks' }),
@@ -4920,7 +5234,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     const again = h('button', { class: 'btn', type: 'button', click: () => { loadIntegrations(project.projectId); renderMain(); } }, 'Try again');
     if (webhooks.status === LOAD.failed) {
       return h('section', { class: 'card' }, head, h('div', { class: 'card-pad' },
-        partFailure(webhooks, 'This server does not deliver webhooks. Its operator turns them on.', webhooksOff, again)));
+        alertBox('error', loadProblem(webhooks.failure), [again])));
     }
     if (webhooks.status !== LOAD.ready) return h('section', { class: 'card' }, head, skeleton(2));
     return [
@@ -4942,7 +5256,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     const again = h('button', { class: 'btn', type: 'button', click: () => { loadIntegrations(project.projectId); renderMain(); } }, 'Try again');
     if (scim.status === LOAD.failed) {
       return h('section', { class: 'card' }, head, h('div', { class: 'card-pad' },
-        partFailure(scim, 'This server does not serve SCIM. Its operator turns it on.', scimOff, again)));
+        scimOff(scim.failure)
+          ? alertBox('info', { text: 'This server does not serve SCIM. Its operator turns it on.' })
+          : alertBox('error', loadProblem(scim.failure), [again])));
     }
     if (scim.status !== LOAD.ready) return h('section', { class: 'card' }, head, skeleton(2));
     const set = scim.token.set === true;
@@ -5057,21 +5373,175 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     confirmDialog.title.textContent = options.title;
     confirmDialog.text.textContent = options.text;
     confirmDialog.accept.textContent = options.accept;
-    confirmDialog.root.returnValue = '';
-    confirmDialog.root.showModal();
+    return untilClosed(confirmDialog.root);
+  }
+
+  // Opens a dialog, and says once it is closed whether it was accepted.
+  function untilClosed(root) {
+    root.returnValue = '';
+    root.showModal();
     return new Promise((resolve) => {
-      confirmDialog.root.addEventListener('close', () => resolve(confirmDialog.root.returnValue === DIALOG_ACCEPTED), { once: true });
+      root.addEventListener('close', () => resolve(root.returnValue === DIALOG_ACCEPTED), { once: true });
     });
+  }
+
+  // ── Proving it on the page ───────────────────────────────────────────
+
+  // A change asks for two steps of the account's own, both given lately: its
+  // password, and a code from an authenticator app. What is missing is asked
+  // for here, so nobody signs in again and loses what they typed.
+  const ONE_TIME_CODE = /^\d{6}$/;
+  const AUTHENTICATOR_LINK = 'otpauth://';
+  const secondDialog = {
+    root: byId('second-dialog'), form: byId('second-form'), values: byId('second-values'), code: byId('second-code'),
+    message: byId('second-message'), submit: byId('second-submit'), cancel: byId('second-cancel'),
+  };
+  const proofDialog = {
+    root: byId('proof-dialog'), form: byId('proof-form'), text: byId('proof-text'), message: byId('proof-message'),
+    passwordField: byId('proof-password-field'), password: byId('proof-password'),
+    codeField: byId('proof-code-field'), code: byId('proof-code'),
+    submit: byId('proof-submit'), cancel: byId('proof-cancel'), asked: null,
+  };
+
+  // What this page can ask for of the steps a refusal names: an app to add
+  // first, the password, a code. Null where a step takes none of them.
+  function askedHere(session, detail) {
+    const asked = { app: false, password: false, code: false };
+    for (const step of Array.isArray(detail.steps) ? detail.steps.filter(isRecord) : []) {
+      const ways = (Array.isArray(step.anyOf) ? step.anyOf.filter(isRecord) : []).map((option) => option.way);
+      if (!ways.length && !session.twoSteps) asked.app = true;
+      else if (ways.includes('WAY_AUTHENTICATOR') || ways.includes('WAY_RECOVERY_CODE')) asked.code = true;
+      else if (ways.includes('WAY_PASSWORD')) asked.password = true;
+      else return null;
+    }
+    return asked.app || asked.password || asked.code ? asked : null;
+  }
+
+  // Asks here for what a refused call misses, once for all that are refused
+  // at the same moment, and says whether it was given.
+  async function provedHere(session, err) {
+    const detail = session && detailOf(err, DETAIL_MORE_PROOF);
+    const asked = detail && askedHere(session, detail);
+    if (!asked) return false;
+    if (!session.proving) session.proving = askForProof(asked).finally(() => { session.proving = null; });
+    const proved = await session.proving;
+    if (state.session !== session) throw new RpcError(Code.sessionEnded);
+    return proved;
+  }
+
+  async function askForProof(asked) {
+    if (!asked.app) return confirmWith(asked, 'This asks for a fresh proof that it is you. What you typed stays as it is.');
+    const first = 'This asks for two steps, and your account has one. Adding the second asks for your password first.';
+    if (asked.password && !await confirmWith({ password: true }, first)) return false;
+    if (!await addSecondStep()) return false;
+    return confirmWith({ code: true }, 'Your second step is on. Now type the next code the app shows: the one you just used works only once.');
+  }
+
+  function confirmWith(asked, lead) {
+    proofDialog.asked = { password: asked.password === true, code: asked.code === true };
+    proofDialog.text.textContent = lead;
+    proofDialog.passwordField.hidden = !proofDialog.asked.password;
+    proofDialog.codeField.hidden = !proofDialog.asked.code;
+    showIn(proofDialog.message, '', null);
+    const closed = untilClosed(proofDialog.root);
+    (proofDialog.asked.password ? proofDialog.password : proofDialog.code).focus();
+    return closed;
+  }
+
+  // Shows the key of an authenticator app and the recovery codes, which the
+  // server tells once, and waits for the first code of the app.
+  async function addSecondStep() {
+    const setup = await asSession('BeginTotpSetup', {});
+    const link = String(setup.qrCodeUri || '');
+    const codes = Array.isArray(setup.recoveryCodes) ? setup.recoveryCodes : [];
+    secondDialog.values.replaceChildren(h('div', { class: 'stack' },
+      h('span', { class: 'field-label', text: 'Key' }),
+      copyable(String(setup.secret || ''), 'Copy key'),
+      link.startsWith(AUTHENTICATOR_LINK) && h('a', { href: link, text: 'Open the authenticator app on this device' }),
+      h('span', { class: 'field-label', text: 'Recovery codes' }),
+      h('p', { class: 'help', text: 'Each opens your account once if you lose the app. They are shown only now, so keep them somewhere safe.' }),
+      copyable(codes.join(' '), 'Copy codes')));
+    showIn(secondDialog.message, '', null);
+    const closed = untilClosed(secondDialog.root);
+    secondDialog.code.focus();
+    return closed;
+  }
+
+  async function submitSecond() {
+    const code = secondDialog.code.value.replace(/\s+/g, '');
+    if (!code) {
+      showIn(secondDialog.message, 'error', { text: 'Enter the code the app shows.' });
+      secondDialog.code.focus();
+      return;
+    }
+    const session = state.session;
+    setBusy(secondDialog.submit, true, 'Turning it on…');
+    showIn(secondDialog.message, '', null);
+    try {
+      await asSession('VerifyTotpSetup', { code });
+      session.twoSteps = true;
+      secondDialog.root.close(DIALOG_ACCEPTED);
+    } catch (err) {
+      if (err.code !== Code.sessionEnded) {
+        showIn(secondDialog.message, 'error', err.code === Code.invalidArgument
+          ? { text: 'That is not the code the app shows now. Check that the key went in whole, and that the clock of the device is right.' }
+          : commonProblem(err) || { text: 'The second step could not be turned on.', detail: said(err) });
+        secondDialog.code.value = '';
+        secondDialog.code.focus();
+      }
+    }
+    setBusy(secondDialog.submit, false);
+  }
+
+  // A wrong answer is refused as unauthenticated, and so is a session that is
+  // over. So a proof is begun as any call, which renews the session where that
+  // is due, and its answer is sent once and by itself.
+  async function proveStep(session, way, answer) {
+    const begun = await asSession('StartProof', { use: 'PROOF_USE_SESSION', ...way });
+    await rpc('FinishProof', { proofId: begun.proofId, ...answer }, session.accessToken);
+  }
+
+  async function submitProof() {
+    const session = state.session;
+    const asked = proofDialog.asked;
+    const password = proofDialog.password.value;
+    const code = proofDialog.code.value.replace(/\s+/g, '');
+    if ((asked.password && !password) || (asked.code && !code)) {
+      const first = asked.password && !password;
+      showIn(proofDialog.message, 'error', { text: first ? 'Enter your password.' : 'Enter the code.' });
+      (first ? proofDialog.password : proofDialog.code).focus();
+      return;
+    }
+    setBusy(proofDialog.submit, true, 'Confirming…');
+    showIn(proofDialog.message, '', null);
+    try {
+      if (asked.password) {
+        await proveStep(session, { way: 'WAY_PASSWORD', address: session.email }, { password });
+        // Once is enough: after a wrong code only the code is asked again.
+        asked.password = false;
+        proofDialog.passwordField.hidden = true;
+      }
+      if (asked.code) await proveStep(session, { way: ONE_TIME_CODE.test(code) ? 'WAY_AUTHENTICATOR' : 'WAY_RECOVERY_CODE' }, { code });
+      proofDialog.root.close(DIALOG_ACCEPTED);
+    } catch (err) {
+      if (err.code !== Code.sessionEnded) {
+        showIn(proofDialog.message, 'error', err.code === Code.unauthenticated
+          ? { text: 'That did not work. Check what you typed. A code works once, so wait for the next one if you just used it.' }
+          : commonProblem(err) || { text: 'That could not be checked.', detail: said(err) });
+        const wrong = asked.password ? proofDialog.password : proofDialog.code;
+        wrong.value = '';
+        wrong.focus();
+      }
+    }
+    setBusy(proofDialog.submit, false);
   }
 
   // ── Signing in and out ───────────────────────────────────────────────
 
-  // An emailed link names its token in the page's address and, unless it is
-  // an invitation's, the page the token is for: a password reset's or an
-  // email verification's.
+  // An emailed link opens this page at an address of the link's own, whose
+  // last part says what its token is for.
   const LINK_TOKEN_PARAM = 'token';
-  const LINK_PAGE_PARAM = 'page';
-  const LINK_PAGE = Object.freeze({ resetPassword: 'reset-password', verifyEmail: 'verify-email' });
+  const LINK_PAGE = Object.freeze({ invitation: 'accept-invitation', resetPassword: 'reset-password', verifyEmail: 'verify-email' });
   const SIGN_IN_TITLE = 'Sign in';
   const SIGN_IN_LEAD = 'Manage your projects, their settings and their users.';
   const CHECK_EMAIL = 'Check your email';
@@ -5086,14 +5556,13 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     return new URLSearchParams(location.search).get(name) || '';
   }
 
-  // Takes the link's token out of the address, so a reload, the history or a
-  // copied link does not carry it.
+  // Takes the link's page and token out of the address, so a reload, the
+  // history or a copied link does not carry them.
   function forgetLink() {
     const params = new URLSearchParams(location.search);
     params.delete(LINK_TOKEN_PARAM);
-    params.delete(LINK_PAGE_PARAM);
     const query = params.toString();
-    history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
+    history.replaceState(null, '', './' + (query ? '?' + query : '') + location.hash);
   }
 
   const signin = {
@@ -5145,13 +5614,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       const answer = await rpc('AcceptInvitation', { invitationToken: linkParam(LINK_TOKEN_PARAM), password, name: invite.name.value.trim() });
       invite.password.value = '';
       forgetLink();
-      if (answer.accessToken && answer.refreshToken) {
-        startSession(answer, '');
-      } else {
-        // The account was already set up: the invitation made it an owner
-        // and left its password alone.
-        showSignIn('ok', { text: 'The invitation is accepted. Sign in to open your project.' });
-      }
+      if (answer.accessToken && answer.refreshToken) startSession(answer, '');
+      else await enterInvited(isRecord(answer.user) ? answer.user.email : '', password);
     } catch (err) {
       showInvitationStep('error', invitationProblem(err));
     }
@@ -5183,7 +5647,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       await rpc('PasswordSignup', { email, password });
       signup.password.value = '';
       signin.email.value = email;
-      showPasswordStep('ok', { title: CHECK_EMAIL, text: 'A message is on its way to ' + email + '. Follow its link to verify your address, then sign in here.' });
+      showPasswordStep('ok', { title: CHECK_EMAIL, text: 'A message is on its way to ' + email + '. Sign in here: a code you are asked for is the one in that message.' });
     } catch (err) {
       showIn(signin.message, 'error', signUpProblem(err));
     }
@@ -5258,18 +5722,34 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     setBusy(reset.submit, false);
   }
 
-  // A verification link is spent the moment it is shown, so it is taken out
-  // of the address before the server is asked.
-  async function redeemVerification() {
-    const linkToken = linkParam(LINK_TOKEN_PARAM);
+  // A verification link proves the address of the account that is signed in,
+  // so its token waits here for the sign-in. It leaves the page's address at
+  // once.
+  const verification = { token: '', problem: null };
+
+  function holdVerification() {
+    verification.token = linkParam(LINK_TOKEN_PARAM);
     forgetLink();
-    showIn(signin.message, 'info', { text: 'Verifying your email address…' });
-    try {
-      await rpc('VerifyEmail', { token: linkToken });
-      showPasswordStep('ok', { text: 'Your email address is verified. Sign in to continue.' });
-    } catch (err) {
-      showPasswordStep('error', verificationProblem(err));
+    showPasswordStep('info', { text: 'Sign in to verify your email address. The link works together with your password.' });
+  }
+
+  async function openConsole() {
+    const session = state.session;
+    const token = verification.token;
+    verification.token = '';
+    verification.problem = null;
+    if (token) {
+      state.projects = null;
+      state.refusal = null;
+      render();
+      try {
+        await rpc('VerifyEmail', { token }, session.accessToken);
+        announce('Your email address is verified.');
+      } catch (err) {
+        verification.problem = verificationProblem(err);
+      }
     }
+    if (state.session === session) loadProjects();
   }
 
   // Opens what the page's address asks for: an emailed link's page, or the
@@ -5277,9 +5757,9 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function openFromAddress() {
     showSignIn('', null);
     if (!linkParam(LINK_TOKEN_PARAM)) return;
-    const page = linkParam(LINK_PAGE_PARAM);
-    if (!page) showInvitationStep('', null);
-    else if (page === LINK_PAGE.verifyEmail) redeemVerification();
+    const page = location.pathname.split('/').pop();
+    if (page === LINK_PAGE.invitation) showInvitationStep('', null);
+    else if (page === LINK_PAGE.verifyEmail) holdVerification();
     else if (page === LINK_PAGE.resetPassword) showResetStep('', null);
     else forgetLink();
   }
@@ -5296,7 +5776,7 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   function showCodeStep(challenge) {
     signin.challenge = challenge;
     showStep(signin.codeForm, SIGN_IN_TITLE, SIGN_IN_LEAD);
-    showIn(signin.message, 'info', { text: 'Your password is right. This account also asks for a verification code.' });
+    showIn(signin.message, 'info', { text: 'Your password is right. Now enter the code: the one mailed to you, or the one your authenticator app shows.' });
     signin.code.focus();
   }
 
@@ -5313,11 +5793,39 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
       showPasswordStep('error', { text: 'The server did not open a session for this account.' });
       return;
     }
-    state.session = { accessToken: answer.accessToken, refreshToken: answer.refreshToken, refreshing: null };
-    shell.account.textContent = (isRecord(answer.user) && answer.user.email) || email;
+    const user = isRecord(answer.user) ? answer.user : {};
+    state.session = {
+      accessToken: answer.accessToken, refreshToken: answer.refreshToken, refreshing: null, proving: null,
+      email: user.email || email, twoSteps: user.totpRequired === true,
+    };
+    shell.account.textContent = state.session.email;
     signin.root.hidden = true;
     shell.root.hidden = false;
-    loadProjects();
+    openConsole();
+  }
+
+  // Signs in with a password, and goes on to the code where one is asked for.
+  async function signInWith(email, password) {
+    const answer = await rpc('PasswordLogin', { email, password });
+    if (answer.totpRequired && answer.loginChallengeId) showCodeStep(answer.loginChallengeId);
+    else startSession(answer, email);
+  }
+
+  // A new account has the password just chosen, and the code of the mail that
+  // just went to it proves its address. One that was there before keeps the
+  // password it had.
+  async function enterInvited(email, password) {
+    signin.email.value = email || '';
+    let text = 'The invitation is accepted. Sign in to open your project.';
+    try {
+      if (email) {
+        await signInWith(email, password);
+        return;
+      }
+    } catch (err) {
+      if (err.code === Code.unauthenticated) text = 'The invitation is accepted. This address had an account already: sign in with the password it has.';
+    }
+    showSignIn('ok', { text });
   }
 
   async function submitPassword() {
@@ -5331,10 +5839,8 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
     setBusy(signin.submit, true, 'Signing in…');
     showIn(signin.message, '', null);
     try {
-      const answer = await rpc('PasswordLogin', { email, password });
+      await signInWith(email, password);
       signin.password.value = '';
-      if (answer.totpRequired && answer.loginChallengeId) showCodeStep(answer.loginChallengeId);
-      else startSession(answer, email);
     } catch (err) {
       showPasswordStep('error', signInProblem(err));
     }
@@ -5477,6 +5983,26 @@ textarea.input { display: block; min-height: 148px; margin-top: 8px; resize: ver
   secretDialog.root.addEventListener('close', () => secretDialog.values.replaceChildren());
   confirmDialog.accept.addEventListener('click', () => confirmDialog.root.close(DIALOG_ACCEPTED));
   confirmDialog.cancel.addEventListener('click', () => confirmDialog.root.close(''));
+
+  secondDialog.form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!secondDialog.submit.disabled) submitSecond();
+  });
+  secondDialog.cancel.addEventListener('click', () => secondDialog.root.close(''));
+  // However it closes, the key and the recovery codes leave the page.
+  secondDialog.root.addEventListener('close', () => {
+    secondDialog.values.replaceChildren();
+    secondDialog.code.value = '';
+  });
+  proofDialog.form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!proofDialog.submit.disabled) submitProof();
+  });
+  proofDialog.cancel.addEventListener('click', () => proofDialog.root.close(''));
+  proofDialog.root.addEventListener('close', () => {
+    proofDialog.password.value = '';
+    proofDialog.code.value = '';
+  });
 
   window.addEventListener('hashchange', () => render({ focus: true }));
   window.addEventListener('beforeunload', (event) => {

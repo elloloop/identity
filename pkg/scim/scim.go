@@ -47,6 +47,13 @@ type User struct {
 	Active     bool
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+
+	// EmailSaid and ActiveSaid are set on a User read from a request body
+	// (CreateUser and ReplaceUser). They tell what the body said from what
+	// this package filled in: without an address of its own in the body, Email
+	// is the user name, and without active, Active is true.
+	EmailSaid  bool
+	ActiveSaid bool
 }
 
 // Store is the slice of the host's user repository the SCIM provider needs.
@@ -54,7 +61,8 @@ type User struct {
 // before constructing the provider. Implementations MUST return ErrNotFound
 // for a missing user and ErrConflict when a uniqueness constraint (userName
 // or externalId) would be violated, so the provider can map them to the
-// correct SCIM HTTP status (404 / 409).
+// correct SCIM HTTP status (404 / 409). Any method may answer ErrTooMany where
+// the client is to wait and send the same request again (429).
 type Store interface {
 	CreateUser(ctx context.Context, u User) (User, error)
 	GetUser(ctx context.Context, id string) (User, error)
@@ -67,8 +75,10 @@ type Store interface {
 	// (userName/email/externalId).
 	PatchUser(ctx context.Context, id string, patch UserPatch) (User, error)
 	DeleteUser(ctx context.Context, id string) error
-	// ListUsers returns users matching filter (zero value = all), ordered
-	// stably, plus the total number of matches (for SCIM totalResults).
+	// ListUsers returns users matching filter, ordered stably, plus the total
+	// number of matches (for SCIM totalResults). A filter that is not Filtered
+	// matches everybody; one that is Filtered with an empty value matches
+	// nobody.
 	ListUsers(ctx context.Context, filter ListFilter) (users []User, total int, err error)
 }
 
@@ -97,6 +107,10 @@ type ListFilter struct {
 	UserName   string
 	Email      string
 	ExternalID string
+	// Filtered is true whenever the request had a filter. A filter on an empty
+	// value leaves the three fields above as empty as no filter at all does,
+	// and it names nobody, where no filter names everybody.
+	Filtered   bool
 	StartIndex int // 1-based (SCIM); the provider converts to a 0-based offset
 	Count      int
 }
@@ -118,6 +132,15 @@ var (
 	// (RFC 7644 §3.12: 403); wrap it with the reason, which becomes the
 	// error detail.
 	ErrForbidden = errors.New("scim: operation not permitted")
+	// ErrTooMany marks a request refused because the client sent too many
+	// (RFC 6585 §4: 429). The client waits and sends the same request again,
+	// where a 403 or a 409 would make it give up. Wrap it with the reason,
+	// which becomes the error detail.
+	ErrTooMany = errors.New("scim: too many requests")
+	// ErrUnauthenticated marks a request whose credential stopped being good
+	// while it was being carried out (RFC 7644 §3.12: 401). Nothing was
+	// written. Wrap it with the reason, which becomes the error detail.
+	ErrUnauthenticated = errors.New("scim: credential not accepted")
 )
 
 // splitName splits a SCIM formatted/display name into given/family parts on

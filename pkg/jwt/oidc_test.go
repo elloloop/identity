@@ -13,17 +13,14 @@ import (
 
 const testIssuer = "https://id.example.test"
 
-func idTokenClaims() jwt.IDTokenClaims {
+// idTokenClaims are what an ID token for a relying party says.
+func idTokenClaims() map[string]any {
 	now := time.Now().Unix()
-	return jwt.IDTokenClaims{
-		OIDCUserClaims: jwt.OIDCUserClaims{
-			Subject:          "user-1",
-			OIDCEmailClaims:  &jwt.OIDCEmailClaims{Email: "alice@example.test", EmailVerified: true},
-			OIDCGroupsClaims: &jwt.OIDCGroupsClaims{Groups: []string{}},
-		},
-		Issuer: testIssuer, Audience: "oidc_client", AuthorizedParty: "oidc_client",
-		IssuedAt: now, ExpiresAt: now + 300, AuthTime: now, Nonce: "n",
-		AccessTokenHash: jwt.AccessTokenHash("oidca_x"), SessionID: "sid-1", Purpose: jwt.IDTokenPurpose,
+	return map[string]any{
+		"iss": testIssuer, "sub": "user-1", "aud": "oidc_client", "azp": "oidc_client",
+		"iat": now, "exp": now + 300, "auth_time": now, "nonce": "n", "sid": "sid-1",
+		"at_hash": jwt.AccessTokenHash("oidca_x"), "purpose": jwt.IDTokenPurpose,
+		"email": "alice@example.test", "email_verified": true, "groups": []string{},
 	}
 }
 
@@ -31,9 +28,7 @@ func idTokenClaims() jwt.IDTokenClaims {
 // verifier every service-side check runs refuses it as an access token.
 func TestIDToken_IsNeverAnAccessToken(t *testing.T) {
 	signer := jwttest.NewSigner(t, "kid")
-	issued := idTokenClaims()
-	claims, err := issued.ClaimsMap()
-	require.NoError(t, err)
+	claims := idTokenClaims()
 	token, err := signer.SignClaims(context.Background(), claims)
 	require.NoError(t, err)
 	_, err = jwt.VerifyAccessToken(token, signer, "", "", false)
@@ -43,19 +38,17 @@ func TestIDToken_IsNeverAnAccessToken(t *testing.T) {
 
 	hint, err := jwt.VerifyIDTokenHint(token, signer, testIssuer)
 	require.NoError(t, err)
-	require.Equal(t, jwt.IDTokenHint{Subject: "user-1", Audience: "oidc_client", SessionID: "sid-1", IssuedAtSec: issued.IssuedAt}, *hint)
+	require.Equal(t, jwt.IDTokenHint{Subject: "user-1", Audience: "oidc_client", SessionID: "sid-1", IssuedAtSec: claims["iat"].(int64)}, *hint)
 }
 
 // Every verifier this package offers refuses an ID token, whatever the
 // caller passes it: the access-token verifier with and without an audience,
 // the purpose-ticket verifier for any purpose, its own one included, the
-// delegated access-token verifier and the non-human identity assertion
+// program-token verifier and the non-human identity assertion
 // verifier.
 func TestEveryVerifierRefusesAnIDToken(t *testing.T) {
 	signer := jwttest.NewSigner(t, "kid")
-	claims, err := idTokenClaims().ClaimsMap()
-	require.NoError(t, err)
-	token, err := signer.SignClaims(context.Background(), claims)
+	token, err := signer.SignClaims(context.Background(), idTokenClaims())
 	require.NoError(t, err)
 
 	for name, audience := range map[string]string{"no audience": "", "the client as audience": "oidc_client", "the service's audience": "https://api.example.test"} {
@@ -68,40 +61,10 @@ func TestEveryVerifierRefusesAnIDToken(t *testing.T) {
 		_, err = jwt.VerifyPurposeToken(token, signer, "", "", false, purpose)
 		require.Error(t, err, purpose)
 	}
-	_, err = jwt.VerifyDelegatedAccessToken(token, signer, testIssuer, "acme", "oidc_client")
+	_, err = jwt.VerifyProgramToken(token, signer, testIssuer)
 	require.Error(t, err)
 	_, err = jwt.VerifyNonHumanIdentityAssertion(token, "non-human-identity-assertion+jwt", testIssuer, []byte("not a key"), "ES256")
 	require.Error(t, err)
-}
-
-func TestIDTokenClaims_MapIsTheJSONFormWithIntegralNumbers(t *testing.T) {
-	claims, err := idTokenClaims().ClaimsMap()
-	require.NoError(t, err)
-	require.IsType(t, int64(0), claims["exp"])
-	require.IsType(t, int64(0), claims["auth_time"])
-	require.Equal(t, []any{}, claims["groups"])
-	require.Equal(t, "alice@example.test", claims["email"])
-	require.NotContains(t, claims, "name", "a scope not granted adds nothing")
-	require.NotContains(t, claims, "role")
-}
-
-func TestIDTokenClaims_RefusesIncompleteClaims(t *testing.T) {
-	for name, mutate := range map[string]func(*jwt.IDTokenClaims){
-		"no subject":          func(c *jwt.IDTokenClaims) { c.Subject = "" },
-		"no audience":         func(c *jwt.IDTokenClaims) { c.Audience = "" },
-		"azp not the client":  func(c *jwt.IDTokenClaims) { c.AuthorizedParty = "other" },
-		"no auth_time":        func(c *jwt.IDTokenClaims) { c.AuthTime = 0 },
-		"no at_hash":          func(c *jwt.IDTokenClaims) { c.AccessTokenHash = "" },
-		"no sid":              func(c *jwt.IDTokenClaims) { c.SessionID = "" },
-		"expiry before issue": func(c *jwt.IDTokenClaims) { c.ExpiresAt = c.IssuedAt },
-		"another purpose":     func(c *jwt.IDTokenClaims) { c.Purpose = "" },
-		"nil groups list":     func(c *jwt.IDTokenClaims) { c.Groups = nil },
-	} {
-		claims := idTokenClaims()
-		mutate(&claims)
-		_, err := claims.ClaimsMap()
-		require.Error(t, err, name)
-	}
 }
 
 // OIDC Core §3.1.3.6: the left half of the SHA-256 of the access token,
@@ -112,15 +75,13 @@ func TestAccessTokenHash(t *testing.T) {
 
 func TestVerifyIDTokenHint_RefusesWhatIsNotThisIssuersIDToken(t *testing.T) {
 	signer := jwttest.NewSigner(t, "kid")
-	sign := func(c jwt.IDTokenClaims) string {
-		m, err := c.ClaimsMap()
-		require.NoError(t, err)
-		token, err := signer.SignClaims(context.Background(), m)
+	sign := func(claims map[string]any) string {
+		token, err := signer.SignClaims(context.Background(), claims)
 		require.NoError(t, err)
 		return token
 	}
 	expired := idTokenClaims()
-	expired.IssuedAt, expired.ExpiresAt, expired.AuthTime = 1000, 1300, 1000
+	expired["iat"], expired["exp"], expired["auth_time"] = 1000, 1300, 1000
 	_, err := jwt.VerifyIDTokenHint(sign(expired), signer, testIssuer)
 	require.NoError(t, err, "an expired hint still names its session")
 

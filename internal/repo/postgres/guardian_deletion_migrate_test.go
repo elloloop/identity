@@ -20,6 +20,7 @@ func TestGuardianDeletionReceiptMigrationRoundTrip(t *testing.T) {
 	raw, err := pgx.Connect(ctx, scratch)
 	require.NoError(t, err)
 	defer func() { _ = raw.Close(ctx) }()
+	holdToProject(ctx, t, raw, "erasure")
 
 	_, err = raw.Exec(ctx, `INSERT INTO projects(id,storage_scope_id,created_at_ms,updated_at_ms) VALUES ('erasure','erasure',1,1)`)
 	require.NoError(t, err)

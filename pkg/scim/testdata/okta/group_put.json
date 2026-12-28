@@ -1,0 +1,8 @@
+{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+  "id": "g-1",
+  "displayName": "Day shift",
+  "members": [
+    { "value": "u-2", "display": "bob@acme.example" }
+  ]
+}

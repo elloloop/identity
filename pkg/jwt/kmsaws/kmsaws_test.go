@@ -427,13 +427,12 @@ func (b *badKMS) Sign(_ context.Context, _ *kms.SignInput, _ ...func(*kms.Option
 	return nil, errors.New("not used in this test")
 }
 
-func TestDelegatedKMSProfile(t *testing.T) {
+func TestKMSLogoutProfile(t *testing.T) {
 	fake := newFakeKMS()
-	fake.addKey(t, "arn:delegated")
-	signer, err := New(context.Background(), Config{API: fake, Keys: []KeyRef{{KID: "delegated", KeyARN: "arn:delegated", NotBefore: time.Now().Add(-time.Minute), ExpiresAt: time.Now().Add(time.Hour)}}})
+	fake.addKey(t, "arn:logout")
+	signer, err := New(context.Background(), Config{API: fake, Keys: []KeyRef{{KID: "logout", KeyARN: "arn:logout", NotBefore: time.Now().Add(-time.Minute), ExpiresAt: time.Now().Add(time.Hour)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwttest.AssertDelegatedProfile(t, signer)
 	jwttest.AssertLogoutProfile(t, signer)
 }

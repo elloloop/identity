@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/elloloop/identity/internal/service"
@@ -285,6 +286,16 @@ func TestProjectStore_EnsureDefaultProject_Smoke(t *testing.T) {
 	runEnsureDefaultProjectSmoke(t, dsn)
 }
 
+// projectIDs is every project there is, in id order.
+func projectIDs(ctx context.Context, t *testing.T, store *ProjectStore) []string {
+	t.Helper()
+	rows, err := store.pool.Query(ctx, `SELECT id FROM projects ORDER BY id`)
+	require.NoError(t, err)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	return ids
+}
+
 // runEnsureDefaultProjectSmoke asserts EnsureDefaultProject is idempotent,
 // resolves an occupied storage scope to the existing project (even under a
 // different id), and validates its arguments.
@@ -308,14 +319,10 @@ func runEnsureDefaultProjectSmoke(t *testing.T, dsn string) {
 	p2, err := store.EnsureDefaultProject(ctx, "default", "local", "Default Project")
 	require.NoError(t, err)
 	require.Equal(t, p1.ID, p2.ID)
-	ids, err := store.ListProjectIDs(ctx)
-	require.NoError(t, err)
-	require.Equal(t, []string{"default"}, ids, "ListProjectIDs lists the one project once")
+	require.Equal(t, []string{"default"}, projectIDs(ctx, t, store), "it is there once")
 	_, err = store.EnsureDefaultProject(ctx, "another", "another-scope", "Another")
 	require.NoError(t, err)
-	ids, err = store.ListProjectIDs(ctx)
-	require.NoError(t, err)
-	require.Equal(t, []string{"another", "default"}, ids, "every project, in id order")
+	require.Equal(t, []string{"another", "default"}, projectIDs(ctx, t, store))
 
 	// A different id but the same storage scope resolves the existing project
 	// (storage_scope_id is globally unique) rather than failing or duplicating.
@@ -719,24 +726,12 @@ func runProjectStoreSmoke(t *testing.T, dsn string) {
 	suspMiss, err := store.ActiveProjectByID(ctx, suspID)
 	require.NoError(t, err)
 	require.Nil(t, suspMiss, "a suspended project must not resolve for native login")
-	// Its email branding comes along, so a native sign-in's mail is the project's.
-	brandedID, err := store.createProject(ctx, &Project{
-		StorageScopeID: "scope-branded-native", Name: "Branded",
-		ConfigJSON: `{"branding":{"email_from":"no-reply@acme.test","email_link_base_url":"https://signin.acme.test"}}`,
-	})
-	require.NoError(t, err)
-	branded, err := store.ActiveProjectByID(ctx, brandedID)
-	require.NoError(t, err)
-	require.NotNil(t, branded)
-	require.Equal(t, "no-reply@acme.test", branded.Branding.EmailFrom)
-	require.Equal(t, "https://signin.acme.test", branded.Branding.EmailLinkBaseURL)
-
 	// Its auth policy comes along too, on both paths that scope a request, so
 	// what a project chose is what its sign-ins read.
 	policyID, err := store.createProject(ctx, &Project{
 		StorageScopeID: "scope-policy", Name: "Policy",
 		ConfigJSON: `{"login":{"source":"host_default","require_verified_email":"off","password_min_length":12,"lockout_seconds":600},` +
-			`"sessions":{"access_token_seconds":120},"lifetimes":{"magic_link_seconds":600},"cooldowns":{"email_send_seconds":30}}`,
+			`"sessions":{"access_token_seconds":120},"lifetimes":{"password_reset_seconds":600},"cooldowns":{"email_send_seconds":30}}`,
 	})
 	require.NoError(t, err)
 	policyCred, err := store.createProjectCredential(ctx, &ProjectCredential{ProjectID: policyID, Kind: "publishable", PublicID: "pk_policy"})
@@ -753,7 +748,7 @@ func runProjectStoreSmoke(t *testing.T, dsn string) {
 	require.Equal(t, 12, policyActive.Login.PasswordMinLength)
 	require.Equal(t, 600, policyActive.Login.LockoutSeconds)
 	require.Equal(t, 120, policyActive.Sessions.AccessTokenSeconds)
-	require.Equal(t, 600, policyActive.Lifetimes.MagicLinkSeconds)
+	require.Equal(t, 600, policyActive.Lifetimes.PasswordResetSeconds)
 	require.Equal(t, 30, policyActive.Cooldowns.EmailSendSeconds)
 	require.Equal(t, policyActive.Login, policyResolved.LoginDefaults)
 	require.Equal(t, policyActive.Sessions, policyResolved.Sessions)

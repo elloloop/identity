@@ -15,6 +15,9 @@ const (
 	tlsHandshakeTimeout = 10 * time.Second
 	idleConnTimeout     = 90 * time.Second
 	idleConnsPerHost    = 2
+	// maxHeaderBytes is how much a host may send ahead of its answer. A host a
+	// project names is a stranger's, and what it sends is held in memory.
+	maxHeaderBytes = 64 << 10
 )
 
 // Resolver looks a name up for a Dialer. net.DefaultResolver is the one a
@@ -165,12 +168,13 @@ func (d *Dialer) HTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
-			Proxy:               nil,
-			DialContext:         d.DialContext,
-			ForceAttemptHTTP2:   true,
-			TLSHandshakeTimeout: tlsHandshakeTimeout,
-			MaxIdleConnsPerHost: idleConnsPerHost,
-			IdleConnTimeout:     idleConnTimeout,
+			Proxy:                  nil,
+			DialContext:            d.DialContext,
+			ForceAttemptHTTP2:      true,
+			TLSHandshakeTimeout:    tlsHandshakeTimeout,
+			MaxIdleConnsPerHost:    idleConnsPerHost,
+			IdleConnTimeout:        idleConnTimeout,
+			MaxResponseHeaderBytes: maxHeaderBytes,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}

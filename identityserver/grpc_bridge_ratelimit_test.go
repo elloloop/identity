@@ -5,14 +5,10 @@ import (
 	"encoding/base64"
 	"net"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"testing"
 
 	"connectrpc.com/connect"
-	"go.uber.org/zap"
-	"go.uber.org/zap/zapcore"
-	"go.uber.org/zap/zaptest/observer"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -56,10 +52,10 @@ func lookupRequest() *identitypb.LookupUsersRequest {
 	return &identitypb.LookupUsersRequest{Emails: []string{"a@example.com"}}
 }
 
-// The memory driver has no control plane, so an admitted LookupUsers is
-// UNIMPLEMENTED; the throttle runs before the handler, so an over-quota call
-// is RESOURCE_EXHAUSTED instead, carrying the configured window as its
-// retry-after — the gRPC counterpart of the HTTP 429.
+// These calls carry no credential, so an admitted LookupUsers is
+// UNAUTHENTICATED; the throttle runs before anything asks who calls, so an
+// over-quota call is RESOURCE_EXHAUSTED instead, carrying the configured
+// window as its retry-after — the gRPC counterpart of the HTTP 429.
 func TestRegisterGRPC_LookupUsersThrottled(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWith(t, func(c *config.Config) {
@@ -73,8 +69,8 @@ func TestRegisterGRPC_LookupUsersThrottled(t *testing.T) {
 		// its peer is not a trusted proxy, so x-forwarded-for is ignored.
 		ctx := metadata.AppendToOutgoingContext(context.Background(), "x-forwarded-for", "198.51.100."+strconv.Itoa(i+1))
 		_, err := client.LookupUsers(ctx, lookupRequest())
-		if got := status.Code(err); got != codes.Unimplemented {
-			t.Fatalf("call %d: code = %v (%v), want Unimplemented from the handler", i+1, got, err)
+		if got := status.Code(err); got != codes.Unauthenticated {
+			t.Fatalf("call %d: code = %v (%v), want Unauthenticated, as it has no credential", i+1, got, err)
 		}
 	}
 
@@ -96,8 +92,8 @@ func TestRegisterGRPC_LookupUsersThrottled(t *testing.T) {
 }
 
 // MatchTenantMemberPhones is throttled on the bridge from its own per-IP
-// budget, before the handler runs: an admitted call reaches the handler
-// (UNIMPLEMENTED on the memory driver), an over-quota one is
+// budget, before anything asks who calls: an admitted call is told that it
+// has no credential (UNAUTHENTICATED), an over-quota one is
 // RESOURCE_EXHAUSTED, and LookupUsers keeps its own budget meanwhile.
 func TestRegisterGRPC_MatchTenantMemberPhonesThrottled(t *testing.T) {
 	t.Parallel()
@@ -108,8 +104,8 @@ func TestRegisterGRPC_MatchTenantMemberPhonesThrottled(t *testing.T) {
 	client := serveGRPC(t, srv)
 	req := &identitypb.MatchTenantMemberPhonesRequest{TenantId: "t-acme", PhoneNumberHashes: [][]byte{make([]byte, 32)}}
 
-	if _, err := client.MatchTenantMemberPhones(context.Background(), req); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("first call: %v, want Unimplemented from the handler", err)
+	if _, err := client.MatchTenantMemberPhones(context.Background(), req); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("first call: %v, want Unauthenticated, as it has no credential", err)
 	}
 	var header metadata.MD
 	_, err := client.MatchTenantMemberPhones(context.Background(), req, grpc.Header(&header))
@@ -119,8 +115,8 @@ func TestRegisterGRPC_MatchTenantMemberPhonesThrottled(t *testing.T) {
 	if got := header.Get("retry-after"); len(got) != 1 || got[0] != "30" {
 		t.Fatalf("retry-after = %v, want [30]", got)
 	}
-	if _, err := client.LookupUsers(context.Background(), lookupRequest()); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("LookupUsers after the phone match spent its budget: %v, want Unimplemented from the handler", err)
+	if _, err := client.LookupUsers(context.Background(), lookupRequest()); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("LookupUsers after the phone match spent its budget: %v, want Unauthenticated, as it has no credential", err)
 	}
 }
 
@@ -137,28 +133,27 @@ func TestRegisterGRPC_LookupUsersSharesHTTPBudget(t *testing.T) {
 	httpClient := identityconnectgen.NewIdentityServiceClient(httpSrv.Client(), httpSrv.URL)
 	grpcClient := serveGRPC(t, srv)
 
-	if _, err := httpClient.LookupUsers(context.Background(), connect.NewRequest(lookupRequest())); connect.CodeOf(err) != connect.CodeUnimplemented {
-		t.Fatalf("HTTP call: %v, want Unimplemented from the handler", err)
+	if _, err := httpClient.LookupUsers(context.Background(), connect.NewRequest(lookupRequest())); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("HTTP call: %v, want Unauthenticated, as it has no credential", err)
 	}
-	if _, err := grpcClient.LookupUsers(context.Background(), lookupRequest()); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("gRPC call: %v, want Unimplemented from the handler", err)
+	if _, err := grpcClient.LookupUsers(context.Background(), lookupRequest()); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("gRPC call: %v, want Unauthenticated, as it has no credential", err)
 	}
 	_, err := grpcClient.LookupUsers(context.Background(), lookupRequest())
 	if status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("third call across surfaces: %v, want ResourceExhausted", err)
 	}
 	_, err = httpClient.LookupUsers(context.Background(), connect.NewRequest(lookupRequest()))
-	// The HTTP surface answers 429 before Connect runs, which a Connect
-	// client reports as UNAVAILABLE.
-	if connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatalf("HTTP call after the gRPC calls spent the budget: %v, want the 429 (Unavailable)", err)
+	// Over HTTP the call is refused before Connect runs, in the words of its protocol.
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("HTTP call after the gRPC calls spent the budget: %v, want resource_exhausted", err)
 	}
 }
 
 // Reading a tenant invitation by its token draws on one budget per client IP
 // across HTTP and native gRPC, which is the read's own: an over-quota native
 // call is RESOURCE_EXHAUSTED with the window as its retry-after, before the
-// handler (UNIMPLEMENTED on the memory driver) runs, and a lookup still
+// handler, which finds no such invitation, runs, and a lookup still
 // spends its own budget afterwards.
 func TestRegisterGRPC_TenantInvitationReadSharesHTTPBudget(t *testing.T) {
 	t.Parallel()
@@ -173,11 +168,11 @@ func TestRegisterGRPC_TenantInvitationReadSharesHTTPBudget(t *testing.T) {
 	grpcClient := serveGRPC(t, srv)
 	req := &identitypb.GetTenantInvitationRequest{Token: "a-token"}
 
-	if _, err := httpClient.GetTenantInvitation(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeUnimplemented {
-		t.Fatalf("HTTP: %v, want Unimplemented from the handler", err)
+	if _, err := httpClient.GetTenantInvitation(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("HTTP: %v, want NotFound, as there is no such invitation", err)
 	}
-	if _, err := grpcClient.GetTenantInvitation(context.Background(), req); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("native: %v, want Unimplemented from the handler", err)
+	if _, err := grpcClient.GetTenantInvitation(context.Background(), req); status.Code(err) != codes.NotFound {
+		t.Fatalf("native: %v, want NotFound, as there is no such invitation", err)
 	}
 	var header metadata.MD
 	if _, err := grpcClient.GetTenantInvitation(context.Background(), req, grpc.Header(&header)); status.Code(err) != codes.ResourceExhausted {
@@ -186,18 +181,18 @@ func TestRegisterGRPC_TenantInvitationReadSharesHTTPBudget(t *testing.T) {
 	if got := header.Get("retry-after"); len(got) != 1 || got[0] != "40" {
 		t.Fatalf("retry-after = %v, want [40]", got)
 	}
-	if _, err := httpClient.GetTenantInvitation(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatalf("HTTP over quota: %v, want the 429 (Unavailable)", err)
+	if _, err := httpClient.GetTenantInvitation(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("HTTP over quota: %v, want resource_exhausted", err)
 	}
-	if _, err := grpcClient.LookupUsers(context.Background(), lookupRequest()); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("LookupUsers after the invitation read spent its budget: %v, want Unimplemented from the handler", err)
+	if _, err := grpcClient.LookupUsers(context.Background(), lookupRequest()); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("LookupUsers after the invitation read spent its budget: %v, want Unauthenticated, as it has no credential", err)
 	}
 }
 
 // Signing up from a tenant invitation draws on the sign-up budget per client
 // IP across HTTP and native gRPC, the one PasswordSignup spends: an
 // over-quota native call is RESOURCE_EXHAUSTED with the window as its
-// retry-after, before the handler (UNIMPLEMENTED on the memory driver) runs,
+// retry-after, before the handler, which finds no such invitation, runs,
 // and a password sign-up over HTTP is then over quota too.
 func TestRegisterGRPC_TenantInvitationSignUpSharesTheSignupBudget(t *testing.T) {
 	t.Parallel()
@@ -211,11 +206,11 @@ func TestRegisterGRPC_TenantInvitationSignUpSharesTheSignupBudget(t *testing.T) 
 	grpcClient := serveGRPC(t, srv)
 	req := &identitypb.SignUpWithTenantInvitationRequest{Token: "a-token", Name: "Ravi Kumar", Password: "Corr3ct!Horse"}
 
-	if _, err := httpClient.SignUpWithTenantInvitation(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeUnimplemented {
-		t.Fatalf("HTTP: %v, want Unimplemented from the handler", err)
+	if _, err := httpClient.SignUpWithTenantInvitation(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("HTTP: %v, want NotFound, as there is no such invitation", err)
 	}
-	if _, err := grpcClient.SignUpWithTenantInvitation(context.Background(), req); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("native: %v, want Unimplemented from the handler", err)
+	if _, err := grpcClient.SignUpWithTenantInvitation(context.Background(), req); status.Code(err) != codes.NotFound {
+		t.Fatalf("native: %v, want NotFound, as there is no such invitation", err)
 	}
 	var header metadata.MD
 	if _, err := grpcClient.SignUpWithTenantInvitation(context.Background(), req, grpc.Header(&header)); status.Code(err) != codes.ResourceExhausted {
@@ -227,8 +222,8 @@ func TestRegisterGRPC_TenantInvitationSignUpSharesTheSignupBudget(t *testing.T) 
 	_, err := httpClient.PasswordSignup(context.Background(), connect.NewRequest(&identitypb.PasswordSignupRequest{
 		Email: "ravi@example.com", Password: "Corr3ct!Horse",
 	}))
-	if connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatalf("PasswordSignup over HTTP once the budget is spent: %v, want the 429 (Unavailable)", err)
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("PasswordSignup over HTTP once the budget is spent: %v, want resource_exhausted", err)
 	}
 }
 
@@ -268,10 +263,6 @@ var tenantOperatorCalls = map[string]func(ctx context.Context, c identitypb.Iden
 		_, err := c.AdminAddTenantMember(ctx, &identitypb.AdminAddTenantMemberRequest{TenantId: "t"}, opts...)
 		return err
 	},
-	identityconnectgen.IdentityServiceGetLoginPolicyProcedure: func(ctx context.Context, c identitypb.IdentityServiceClient, opts ...grpc.CallOption) error {
-		_, err := c.GetLoginPolicy(ctx, &identitypb.GetLoginPolicyRequest{}, opts...)
-		return err
-	},
 }
 
 // Every tenant operation spends the tenant-operator budget on native gRPC
@@ -298,13 +289,13 @@ func TestRegisterGRPC_EveryTenantOperationThrottled(t *testing.T) {
 
 			// Without a key the call is not counted, however often it is made.
 			for i := range 2 {
-				if got := status.Code(call(context.Background(), client)); got != codes.Unimplemented {
-					t.Fatalf("call %d without a key: code = %v, want Unimplemented from the handler", i+1, got)
+				if got := status.Code(call(context.Background(), client)); got != codes.Unauthenticated {
+					t.Fatalf("call %d without a key: code = %v, want Unauthenticated, as it has no credential", i+1, got)
 				}
 			}
 			withKey := metadata.AppendToOutgoingContext(context.Background(), middleware.TenantOperatorKeyHeader, "ok_unknown.secret")
-			if got := status.Code(call(withKey, client)); got != codes.Unimplemented {
-				t.Fatalf("first keyed call: code = %v, want Unimplemented from the handler", got)
+			if got := status.Code(call(withKey, client)); got != codes.Unauthenticated {
+				t.Fatalf("first keyed call: code = %v, want Unauthenticated, as it has no credential", got)
 			}
 			var header metadata.MD
 			err := call(withKey, client, grpc.Header(&header))
@@ -334,25 +325,25 @@ func TestRegisterGRPC_TenantOperatorSharesHTTPBudget(t *testing.T) {
 	const key = "ok_unknown.secret"
 	for i := range 3 {
 		_, err := grpcClient.AdminGetTenant(context.Background(), &identitypb.AdminGetTenantRequest{TenantId: "t"})
-		if got := status.Code(err); got != codes.Unimplemented {
-			t.Fatalf("call %d without a key: code = %v, want Unimplemented from the handler", i+1, got)
+		if got := status.Code(err); got != codes.Unauthenticated {
+			t.Fatalf("call %d without a key: code = %v, want Unauthenticated, as it has no credential", i+1, got)
 		}
 	}
 
 	withKey := metadata.AppendToOutgoingContext(context.Background(), middleware.TenantOperatorKeyHeader, key)
-	if _, err := grpcClient.AdminGetTenant(withKey, &identitypb.AdminGetTenantRequest{TenantId: "t"}); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("first keyed call: %v, want Unimplemented from the handler", err)
+	if _, err := grpcClient.AdminGetTenant(withKey, &identitypb.AdminGetTenantRequest{TenantId: "t"}); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("first keyed call: %v, want Unauthenticated, as it has no credential", err)
 	}
 	req := connect.NewRequest(&identitypb.AdminListTenantsRequest{})
 	req.Header().Set(middleware.TenantOperatorKeyHeader, key)
-	if _, err := httpClient.AdminListTenants(context.Background(), req); connect.CodeOf(err) != connect.CodeUnimplemented {
-		t.Fatalf("second keyed call, over HTTP: %v, want Unimplemented from the handler", err)
+	if _, err := httpClient.AdminListTenants(context.Background(), req); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("second keyed call, over HTTP: %v, want Unauthenticated, as it has no credential", err)
 	}
-	if _, err := grpcClient.GetLoginPolicy(withKey, &identitypb.GetLoginPolicyRequest{}); status.Code(err) != codes.ResourceExhausted {
+	if _, err := grpcClient.AdminCreateTenant(withKey, &identitypb.AdminCreateTenantRequest{}); status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("third keyed call across procedures and transports: %v, want ResourceExhausted", err)
 	}
-	if _, err := grpcClient.AdminGetTenant(context.Background(), &identitypb.AdminGetTenantRequest{TenantId: "t"}); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("a call without a key after the budget is spent: %v, want Unimplemented from the handler", err)
+	if _, err := grpcClient.AdminGetTenant(context.Background(), &identitypb.AdminGetTenantRequest{TenantId: "t"}); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("a call without a key after the budget is spent: %v, want Unauthenticated, as it has no credential", err)
 	}
 }
 
@@ -363,52 +354,23 @@ func TestRegisterGRPC_ManagedChildAuthorizationSharesHTTPBudget(t *testing.T) {
 	httpClient := identityconnectgen.NewIdentityServiceClient(httpSrv.Client(), httpSrv.URL)
 	grpcClient := serveGRPC(t, srv)
 	request := &identitypb.GetManagedChildAuthorizationRequest{ChildUserId: "child", GuardianUserId: "guardian"}
-	if _, err := grpcClient.LookupUsers(context.Background(), lookupRequest()); status.Code(err) != codes.Unimplemented {
+	if _, err := grpcClient.LookupUsers(context.Background(), lookupRequest()); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("directory: %v", err)
 	}
 	if _, err := grpcClient.LookupUsers(context.Background(), lookupRequest()); status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("directory over quota: %v", err)
 	}
-	if _, err := httpClient.GetManagedChildAuthorization(context.Background(), connect.NewRequest(request)); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := httpClient.GetManagedChildAuthorization(context.Background(), connect.NewRequest(request)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("HTTP: %v", err)
 	}
-	if _, err := grpcClient.GetManagedChildAuthorization(context.Background(), request); status.Code(err) != codes.Unimplemented {
+	if _, err := grpcClient.GetManagedChildAuthorization(context.Background(), request); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("gRPC: %v", err)
 	}
 	if _, err := grpcClient.GetManagedChildAuthorization(context.Background(), request); status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("gRPC over quota: %v", err)
 	}
-	if _, err := httpClient.GetManagedChildAuthorization(context.Background(), connect.NewRequest(request)); connect.CodeOf(err) != connect.CodeUnavailable {
+	if _, err := httpClient.GetManagedChildAuthorization(context.Background(), connect.NewRequest(request)); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatalf("HTTP over quota: %v", err)
-	}
-}
-
-// A host whose interceptor forwards the token's other keys but not its amr
-// has every native-gRPC session treated as one a recovery email may have
-// opened, which it may not know: RegisterGRPC says so once. A host that
-// forwards the amr, or forwards nothing, is not told.
-func TestRegisterGRPC_WarnsWhenOtherKeysAreTrustedButNotTheAMR(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		opts func(*identityserver.Options)
-		warn bool
-	}{
-		{name: "auth time without amr", opts: func(o *identityserver.Options) { o.GRPCTrustAuthTime = true }, warn: true},
-		{name: "session id without amr", opts: func(o *identityserver.Options) { o.GRPCTrustSessionID = true }, warn: true},
-		{name: "auth time and amr", opts: func(o *identityserver.Options) { o.GRPCTrustAuthTime, o.GRPCTrustAMR = true, true }},
-		{name: "nothing trusted", opts: func(*identityserver.Options) {}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			core, logs := observer.New(zapcore.WarnLevel)
-			srv := newTestServerWith(t, nil, func(o *identityserver.Options) {
-				o.Logger = zap.New(core)
-				tc.opts(o)
-			})
-			srv.RegisterGRPC(grpc.NewServer())
-			if got := logs.FilterMessage("grpc_amr_not_trusted").Len(); got != map[bool]int{true: 1}[tc.warn] {
-				t.Fatalf("grpc_amr_not_trusted logged %d times, want warn=%t", got, tc.warn)
-			}
-		})
 	}
 }
 
@@ -419,10 +381,10 @@ func TestAccountClassificationSharesHTTPAndNativeBudget(t *testing.T) {
 	httpClient := identityconnectgen.NewIdentityServiceClient(httpSrv.Client(), httpSrv.URL)
 	grpcClient := serveGRPC(t, srv)
 	req := &identitypb.ClassifyAccountsRequest{UserIds: []string{"user-1"}}
-	if _, err := httpClient.ClassifyAccounts(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := httpClient.ClassifyAccounts(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("HTTP: %v", err)
 	}
-	if _, err := grpcClient.ClassifyAccounts(context.Background(), req); status.Code(err) != codes.Unimplemented {
+	if _, err := grpcClient.ClassifyAccounts(context.Background(), req); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("native: %v", err)
 	}
 	if _, err := grpcClient.ClassifyAccounts(context.Background(), req); status.Code(err) != codes.ResourceExhausted {
@@ -430,39 +392,26 @@ func TestAccountClassificationSharesHTTPAndNativeBudget(t *testing.T) {
 	}
 }
 
-// RequestAdminHelp draws on one per-IP budget across HTTP and native gRPC
-// where managed accounts are on: past it a native call is RESOURCE_EXHAUSTED
-// with the window as its retry-after, and an HTTP call is over quota too.
-// Where they are off it has no budget on either surface, as before. Managed
-// accounts need the postgres stores, so the switched-on case runs against
-// GATEWAY_POSTGRES_DSN and is skipped without it.
+// RequestAdminHelp draws on one per-IP budget across HTTP and native gRPC,
+// whether managed accounts are on or off: past it a native call is
+// RESOURCE_EXHAUSTED with the window as its retry-after, and an HTTP call is
+// over quota too. Managed accounts need the postgres stores, so the
+// switched-on case has them on the test's own database.
 func TestRegisterGRPC_RequestAdminHelpSharesHTTPBudget(t *testing.T) {
 	t.Parallel()
 	req := &identitypb.RequestAdminHelpRequest{Email: "ann@example.com"}
-	dsn := os.Getenv("GATEWAY_POSTGRES_DSN")
 	for _, on := range []bool{true, false} {
-		if on && dsn == "" {
-			t.Log("GATEWAY_POSTGRES_DSN unset: skipping the case with managed accounts on")
-			continue
-		}
 		srv := newTestServerWith(t, func(c *config.Config) {
 			c.RateLimitPasswordlessPerIP = 2
 			c.RateLimitWindowSeconds = 40
 			if on {
-				c.RepoDriver = "postgres"
-				c.PostgresDSN = dsn
-				c.PostgresAutoMigrate = true
 				c.DefaultProjectID = "help-budget"
 				c.ProjectSecretsKey = base64.StdEncoding.EncodeToString(make([]byte, 32))
 				c.ManagedAccountsEnabled = true
 				c.RevocationMode = config.RevocationModeSession
 				c.SessionCacheTTLSeconds = 0
 			}
-		}, func(o *identityserver.Options) {
-			if on {
-				o.Repo, o.DB = nil, nil
-			}
-		})
+		}, nil)
 		httpSrv := httptest.NewServer(srv.Handler())
 		t.Cleanup(httpSrv.Close)
 		httpClient := identityconnectgen.NewIdentityServiceClient(httpSrv.Client(), httpSrv.URL)
@@ -476,23 +425,14 @@ func TestRegisterGRPC_RequestAdminHelpSharesHTTPBudget(t *testing.T) {
 		}
 		var header metadata.MD
 		_, err := grpcClient.RequestAdminHelp(context.Background(), req, grpc.Header(&header))
-		if !on {
-			if err != nil {
-				t.Fatalf("off: native third call = %v, want no budget", err)
-			}
-			if _, err := httpClient.RequestAdminHelp(context.Background(), connect.NewRequest(req)); err != nil {
-				t.Fatalf("off: HTTP third call = %v, want no budget", err)
-			}
-			continue
-		}
 		if status.Code(err) != codes.ResourceExhausted {
-			t.Fatalf("native over quota: %v, want ResourceExhausted", err)
+			t.Fatalf("on=%v native over quota: %v, want ResourceExhausted", on, err)
 		}
 		if got := header.Get("retry-after"); len(got) != 1 || got[0] != "40" {
-			t.Fatalf("retry-after = %v, want [40]", got)
+			t.Fatalf("on=%v retry-after = %v, want [40]", on, got)
 		}
-		if _, err := httpClient.RequestAdminHelp(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeUnavailable {
-			t.Fatalf("HTTP over quota: %v, want the 429 (Unavailable)", err)
+		if _, err := httpClient.RequestAdminHelp(context.Background(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Fatalf("on=%v HTTP over quota: %v, want resource_exhausted", on, err)
 		}
 	}
 }

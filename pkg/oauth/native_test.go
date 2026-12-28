@@ -7,9 +7,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // nativeFixture wires a stub JWKS server + a fixed clock and holds the
@@ -848,5 +852,205 @@ func TestNativeVerifier_ReplayExpiry_UsesTokenExpWhenWithinCap(t *testing.T) {
 	}
 	if res.ExpiresAtMs != exp.UnixMilli() {
 		t.Fatalf("ExpiresAtMs = %d, want token exp %d", res.ExpiresAtMs, exp.UnixMilli())
+	}
+}
+
+const nativeRaw = "number-1"
+
+// nativeNumber is the digest of a number, which an app hands to the kit.
+var nativeNumber = appleNonceHashHex(nativeRaw)
+
+func TestNonceHolds(t *testing.T) {
+	t.Parallel()
+	same := func(raw, claim string) bool { return raw == claim }
+	never := func(string, string) bool { return false }
+	for name, c := range map[string]struct {
+		p     NativeVerifyParams
+		claim string
+		raw   func(raw, claim string) bool
+		want  bool
+	}{
+		"right":                       {NativeVerifyParams{NonceSHA256: nativeNumber}, nativeNumber, never, true},
+		"another":                     {NativeVerifyParams{NonceSHA256: nativeNumber}, appleNonceHashHex("number-2"), same, false},
+		"the start of it":             {NativeVerifyParams{NonceSHA256: nativeNumber}, nativeNumber[:63], same, false},
+		"none in the token":           {NativeVerifyParams{NonceSHA256: nativeNumber}, "", same, false},
+		"capitals":                    {NativeVerifyParams{NonceSHA256: nativeNumber}, strings.ToUpper(nativeNumber), same, false},
+		"both, and both hold":         {NativeVerifyParams{NonceSHA256: nativeNumber, RawNonce: nativeRaw}, nativeNumber, nonceMatches, true},
+		"both, and the raw does not":  {NativeVerifyParams{NonceSHA256: nativeNumber, RawNonce: "number-2"}, nativeNumber, nonceMatches, false},
+		"both, and only the raw does": {NativeVerifyParams{NonceSHA256: nativeNumber, RawNonce: "number-2"}, "number-2", same, false},
+		"the raw alone":               {NativeVerifyParams{RawNonce: nativeRaw}, nativeRaw, same, true},
+		"the raw alone, another":      {NativeVerifyParams{RawNonce: nativeRaw}, "number-2", same, false},
+		"neither":                     {NativeVerifyParams{}, "whatever", never, true},
+		"neither, and none in it":     {NativeVerifyParams{RawNonce: " "}, "", never, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, c.want, nonceHolds(c.p, c.claim, c.raw))
+		})
+	}
+}
+
+// nativeAsks is what Verify makes of a token with these claims beside those every token of the provider has.
+func nativeAsks(t *testing.T, provider string, claims map[string]any, p NativeVerifyParams) (*NativeVerification, error) {
+	t.Helper()
+	at := newProviderWithToken(t)
+	verifier := NewNativeVerifier(NativeVerifierConfig{
+		GoogleJWKSURL: at.URL("/jwks"), AppleJWKSURL: at.URL("/jwks"), MicrosoftJWKSURL: at.URL("/jwks"),
+		GoogleIssuer: providerIssuer, AppleIssuer: providerIssuer, Now: nowFunc(providerNow),
+	})
+	if provider == "microsoft" {
+		claims = microsoftClaims(claims)
+		p.MicrosoftIssuerFormat = "https://login.test/%s/v2.0"
+	}
+	p.Provider, p.IDToken, p.Audiences = provider, at.token(t, claims), []string{providerClient}
+	return verifier.Verify(context.Background(), p)
+}
+
+// nativeAddresses holds each answer to what becomes of its address in the token of a kit.
+func nativeAddresses(t *testing.T, provider string, answers []providerAnswer) {
+	t.Helper()
+	for _, c := range answers {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.holds(t, func(allow bool) (*Identity, error) {
+				v, err := nativeAsks(t, provider, c.claims, NativeVerifyParams{AllowUnverifiedEmail: allow})
+				if err != nil {
+					return nil, err
+				}
+				return v.Identity, nil
+			})
+		})
+	}
+}
+
+// nativeNumbers holds the kit of a provider to the number of a proof, which is the same rule for all of them.
+func nativeNumbers(t *testing.T, provider string) {
+	t.Helper()
+	vouched := map[string]any{"email": "alice@acme.example", "email_verified": true, "xms_edov": true}
+	with := func(nonce any) map[string]any {
+		claims := maps.Clone(vouched)
+		claims["nonce"] = nonce
+		return claims
+	}
+	for name, c := range map[string]struct {
+		claims map[string]any
+		holds  bool
+	}{
+		"the number":           {with(nativeNumber), true},
+		"another number":       {with(appleNonceHashHex("number-2")), false},
+		"none in the token":    {vouched, false},
+		"the number unhashed":  {with(nativeRaw), false},
+		"the digest once more": {with(appleNonceHashHex(nativeNumber)), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			v, err := nativeAsks(t, provider, c.claims, NativeVerifyParams{NonceSHA256: nativeNumber})
+			if !c.holds {
+				require.ErrorIs(t, err, ErrIdentityVerification)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, providerAccount, v.Identity.ProviderUserID)
+			assert.Equal(t, providerNow.Add(5*time.Minute).UnixMilli(), v.ExpiresAtMs)
+		})
+	}
+
+	t.Run("a wrong number is found before the address is looked at", func(t *testing.T) {
+		t.Parallel()
+		_, err := nativeAsks(t, provider, map[string]any{"email": "alice@acme.example"}, NativeVerifyParams{NonceSHA256: nativeNumber})
+		require.ErrorIs(t, err, ErrIdentityVerification)
+		assert.NotErrorIs(t, err, ErrEmailNotVerified)
+	})
+}
+
+func TestVerifyGoogleNative(t *testing.T) {
+	t.Parallel()
+	nativeNumbers(t, "google")
+	nativeAddresses(t, "google", []providerAnswer{
+		{
+			name: "an address that is verified", claims: map[string]any{"email": "alice@acme.example", "email_verified": true},
+			email: "alice@acme.example", verified: true,
+		},
+		{
+			name: "an address that is not", claims: map[string]any{"email": "alice@acme.example", "email_verified": false},
+			email: "alice@acme.example", refused: ErrEmailNotVerified,
+		},
+		{name: "no address", refused: ErrIdentityVerification},
+	})
+
+	t.Run("a raw nonce is not compared", func(t *testing.T) {
+		t.Parallel()
+		_, err := nativeAsks(t, "google", map[string]any{"email": "alice@acme.example", "email_verified": true, "nonce": "other"},
+			NativeVerifyParams{RawNonce: nativeRaw})
+		require.NoError(t, err)
+	})
+	t.Run("an organisation", func(t *testing.T) {
+		t.Parallel()
+		v, err := nativeAsks(t, "google", map[string]any{"hd": "Acme.example"}, NativeVerifyParams{AllowUnverifiedEmail: true})
+		require.NoError(t, err)
+		assert.Equal(t, "acme.example", v.Identity.OrganisationDomain)
+	})
+	t.Run("tokens of two proofs in one second are two", func(t *testing.T) {
+		t.Parallel()
+		one, err := nativeAsks(t, "google", map[string]any{"nonce": "1"}, NativeVerifyParams{AllowUnverifiedEmail: true})
+		require.NoError(t, err)
+		two, err := nativeAsks(t, "google", map[string]any{"nonce": "2"}, NativeVerifyParams{AllowUnverifiedEmail: true})
+		require.NoError(t, err)
+		assert.NotEqual(t, one.ReplayKey, two.ReplayKey)
+	})
+}
+
+func TestVerifyAppleNative(t *testing.T) {
+	t.Parallel()
+	nativeNumbers(t, "apple")
+	nativeAddresses(t, "apple", []providerAnswer{
+		{
+			name: "an address that is verified", claims: map[string]any{"email": "alice@acme.example", "email_verified": "true"},
+			email: "alice@acme.example", verified: true,
+		},
+		{
+			name: "an address that is not", claims: map[string]any{"email": "alice@acme.example", "email_verified": "false"},
+			email: "alice@acme.example", refused: ErrEmailNotVerified,
+		},
+		{name: "no address", refused: ErrIdentityVerification},
+	})
+
+	t.Run("a raw nonce is held to its digest", func(t *testing.T) {
+		t.Parallel()
+		asks := func(nonce string) error {
+			_, err := nativeAsks(t, "apple", map[string]any{"nonce": nonce}, NativeVerifyParams{RawNonce: nativeRaw, AllowUnverifiedEmail: true})
+			return err
+		}
+		require.NoError(t, asks(nativeNumber))
+		require.NoError(t, asks(appleNonceHashB64(nativeRaw)))
+		require.ErrorIs(t, asks(nativeRaw), ErrIdentityVerification)
+	})
+}
+
+func TestVerifyMicrosoftNative(t *testing.T) {
+	t.Parallel()
+	nativeNumbers(t, "microsoft")
+	nativeAddresses(t, "microsoft", microsoftUnverified())
+
+	t.Run("a raw nonce is compared as it is", func(t *testing.T) {
+		t.Parallel()
+		asks := func(nonce string) error {
+			_, err := nativeAsks(t, "microsoft", map[string]any{"nonce": nonce}, NativeVerifyParams{RawNonce: nativeRaw, AllowUnverifiedEmail: true})
+			return err
+		}
+		require.NoError(t, asks(nativeRaw))
+		require.ErrorIs(t, asks(nativeNumber), ErrIdentityVerification)
+	})
+	for _, c := range microsoftOrganisations() {
+		t.Run("organisation: "+c.name, func(t *testing.T) {
+			t.Parallel()
+			p := NativeVerifyParams{AllowUnverifiedEmail: true}
+			if c.pinned {
+				p.MicrosoftTenantID = msTenantID
+			}
+			v, err := nativeAsks(t, "microsoft", c.claims, p)
+			require.NoError(t, err)
+			assert.Equal(t, c.want, v.Identity.OrganisationDomain)
+		})
 	}
 }

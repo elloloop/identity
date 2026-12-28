@@ -10,8 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
-
-	"github.com/elloloop/identity/internal/service"
 )
 
 // TestPostgres_RLS_Smoke proves the migration-0016 Row-Level Security
@@ -82,18 +80,7 @@ func runRLSProof(t *testing.T, dsn string) {
 	require.NoError(t, err)
 	defer repoA.Close()
 
-	now := time.Now()
-	uidA, err := repoA.CreateUser(ctx, &service.User{
-		Email:     "rls-a@example.com",
-		Name:      "RLS A",
-		Role:      "member",
-		Status:    "active",
-		CreatedAt: now,
-		UpdatedAt: now,
-	})
-	require.NoError(t, err)
-	require.NotEmpty(t, uidA)
-
+	seedAccount(ctx, t, repoA, projectA, "rls-a")
 	// Raw connection AS THE NON-SUPERUSER APP ROLE that bypasses the repo's
 	// PrepareConn GUC plumbing AND issues an UNFILTERED query (no project_id
 	// predicate). Whatever it sees is exactly what the RLS policy admits.
@@ -146,9 +133,9 @@ func runRLSProof(t *testing.T, dsn string) {
 	setGUC(projectA)
 	require.Equal(t, 1, countAllUsers(),
 		"RLS over-restricts: project A could not see its own row")
-	var gotEmail string
-	require.NoError(t, raw.QueryRow(ctx, `SELECT email FROM users`).Scan(&gotEmail))
-	require.Equal(t, "rls-a@example.com", gotEmail)
+	var gotID string
+	require.NoError(t, raw.QueryRow(ctx, `SELECT id FROM users`).Scan(&gotID))
+	require.Equal(t, "rls-a", gotID)
 }
 
 // provisionRLSAppRole creates (idempotently) a NON-superuser, non-BYPASSRLS
@@ -158,6 +145,9 @@ func runRLSProof(t *testing.T, dsn string) {
 // tables nor can bypass RLS, the migration-0016 policies apply to it. This is
 // the production-correct posture: serve traffic as a least-privilege role
 // that is subject to RLS (see docs/postgres-rls.md).
+//
+// Where the role of adminDSN is no superuser and not exempt itself, it is the
+// one returned: FORCE ROW LEVEL SECURITY binds the owner of the tables too.
 func provisionRLSAppRole(ctx context.Context, t *testing.T, adminDSN string) string {
 	t.Helper()
 
@@ -169,6 +159,9 @@ func provisionRLSAppRole(ctx context.Context, t *testing.T, adminDSN string) str
 	admin, err := pgx.Connect(ctx, adminDSN)
 	require.NoError(t, err)
 	defer func() { _ = admin.Close(ctx) }()
+	if boundByRowSecurity(ctx, t, admin) {
+		return adminDSN
+	}
 
 	// CREATE ROLE has no IF NOT EXISTS; do it conditionally so the proof is
 	// re-runnable against a persistent database (the env-DSN smoke path).

@@ -1,0 +1,14 @@
+{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+  "userName": "alice@acme.example",
+  "name": { "givenName": "Alice", "familyName": "Smith" },
+  "emails": [
+    { "primary": true, "value": "alice@acme.example", "type": "work" }
+  ],
+  "displayName": "Alice Smith",
+  "locale": "en-US",
+  "externalId": "00u1a2b3c4d5e6f7g8h9",
+  "groups": [],
+  "password": "not-a-real-one",
+  "active": true
+}

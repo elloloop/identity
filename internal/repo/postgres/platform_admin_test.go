@@ -2,10 +2,7 @@ package postgres
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"os"
-	"sync"
 	"testing"
 	"time"
 
@@ -19,10 +16,9 @@ const (
 	grantOtherProject = "acme"
 )
 
-// platformAdminFixture is a platform-admin store beside a staff project and
-// another project, each with a repository to make accounts in.
+// platformAdminFixture is a staff project and another project, each with a
+// repository to make accounts in.
 type platformAdminFixture struct {
-	store        *PlatformAdminStore
 	staff, other *pgRepository
 }
 
@@ -36,21 +32,7 @@ func newPlatformAdminFixture(ctx context.Context, t *testing.T, dsn string) *pla
 		seedProject(ctx, t, repo, projectID)
 		return repo
 	}
-	f := &platformAdminFixture{staff: open(grantStaffProject), other: open(grantOtherProject)}
-	f.store = NewPlatformAdminStore(f.staff)
-	return f
-}
-
-func (f *platformAdminFixture) account(ctx context.Context, t *testing.T, repo *pgRepository, email string) string {
-	t.Helper()
-	now := time.Now()
-	id, err := repo.CreateUser(ctx, &service.User{Email: email, Status: service.StatusActive, CreatedAt: now, UpdatedAt: now})
-	require.NoError(t, err)
-	return id
-}
-
-func grant(projectID, userID string) service.PlatformAdminGrant {
-	return service.PlatformAdminGrant{ProjectID: projectID, UserID: userID, CreatedAtMs: time.Now().UnixMilli()}
+	return &platformAdminFixture{staff: open(grantStaffProject), other: open(grantOtherProject)}
 }
 
 func platformAdminDSN(t *testing.T) string {
@@ -60,109 +42,6 @@ func platformAdminDSN(t *testing.T) string {
 		t.Skip("GATEWAY_TEST_POSTGRES_DSN unset: skipping the platform-admin store tests")
 	}
 	return dsn
-}
-
-// TestPlatformAdminStore_Smoke runs the store's contract against the Postgres
-// GATEWAY_TEST_POSTGRES_DSN names; TestPlatformAdminStore_Container runs the
-// same body in a throwaway container.
-func TestPlatformAdminStore_Smoke(t *testing.T) {
-	runPlatformAdminSmoke(t, platformAdminDSN(t))
-}
-
-func runPlatformAdminSmoke(t *testing.T, dsn string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	f := newPlatformAdminFixture(ctx, t, dsn)
-	ops := f.account(ctx, t, f.staff, "ops@acme.test")
-	colleague := f.account(ctx, t, f.staff, "colleague@acme.test")
-	outsider := f.account(ctx, t, f.other, "outsider@acme.test")
-
-	// Only an account of the staff project can be granted.
-	_, err := f.store.GrantPlatformAdmin(ctx, grant(grantStaffProject, outsider), false)
-	require.ErrorIs(t, err, service.ErrNotFound, "an account of another project is not the staff project's")
-	_, err = f.store.GrantPlatformAdmin(ctx, grant(grantStaffProject, "no-such-account"), false)
-	require.ErrorIs(t, err, service.ErrNotFound)
-
-	// The first grant; a second first-only grant is refused.
-	created, err := f.store.GrantPlatformAdmin(ctx, grant(grantStaffProject, ops), true)
-	require.NoError(t, err)
-	require.True(t, created)
-	_, err = f.store.GrantPlatformAdmin(ctx, grant(grantStaffProject, colleague), true)
-	require.ErrorIs(t, err, service.ErrPlatformAdminExists)
-
-	// An ordinary grant, and its idempotent repeat.
-	g := grant(grantStaffProject, colleague)
-	g.GrantedBy = ops
-	created, err = f.store.GrantPlatformAdmin(ctx, g, false)
-	require.NoError(t, err)
-	require.True(t, created)
-	created, err = f.store.GrantPlatformAdmin(ctx, g, false)
-	require.NoError(t, err)
-	require.False(t, created, "a repeated grant changes nothing")
-
-	held, err := f.store.IsPlatformAdmin(ctx, grantStaffProject, colleague)
-	require.NoError(t, err)
-	require.True(t, held)
-	held, err = f.store.IsPlatformAdmin(ctx, grantOtherProject, colleague)
-	require.NoError(t, err)
-	require.False(t, held, "a grant counts only in the project it was made in")
-
-	list, err := f.store.ListPlatformAdmins(ctx, grantStaffProject)
-	require.NoError(t, err)
-	require.Len(t, list, 2)
-	require.Equal(t, ops, list[0].UserID, "oldest first")
-	require.Equal(t, ops, list[1].GrantedBy)
-
-	// Revoking: the last grant needs allowLast.
-	revoked, err := f.store.RevokePlatformAdmin(ctx, grantStaffProject, colleague, false)
-	require.NoError(t, err)
-	require.True(t, revoked)
-	revoked, err = f.store.RevokePlatformAdmin(ctx, grantStaffProject, colleague, false)
-	require.NoError(t, err)
-	require.False(t, revoked, "revoking a grant nobody holds changes nothing")
-	_, err = f.store.RevokePlatformAdmin(ctx, grantStaffProject, ops, false)
-	require.ErrorIs(t, err, service.ErrLastPlatformAdmin)
-	revoked, err = f.store.RevokePlatformAdmin(ctx, grantStaffProject, ops, true)
-	require.NoError(t, err)
-	require.True(t, revoked)
-
-	// Deleting an account deletes its grant.
-	_, err = f.store.GrantPlatformAdmin(ctx, grant(grantStaffProject, ops), true)
-	require.NoError(t, err)
-	_, err = f.staff.pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ops)
-	require.NoError(t, err)
-	held, err = f.store.IsPlatformAdmin(ctx, grantStaffProject, ops)
-	require.NoError(t, err)
-	require.False(t, held)
-
-	// Concurrent first grants make exactly one.
-	const racers = 16
-	ids := make([]string, racers)
-	for i := range ids {
-		ids[i] = f.account(ctx, t, f.staff, fmt.Sprintf("race-%d@acme.test", i))
-	}
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	won := 0
-	for i := range racers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			ok, gErr := f.store.GrantPlatformAdmin(ctx, grant(grantStaffProject, ids[i]), true)
-			if gErr != nil && !errors.Is(gErr, service.ErrPlatformAdminExists) {
-				t.Errorf("grant %d: %v", i, gErr)
-				return
-			}
-			if ok {
-				mu.Lock()
-				won++
-				mu.Unlock()
-			}
-		}()
-	}
-	wg.Wait()
-	require.Equal(t, 1, won, "exactly one concurrent first grant succeeds")
 }
 
 // TestProjectStore_EnsureStaffProject: the staff project is created with

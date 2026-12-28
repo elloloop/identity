@@ -2,9 +2,10 @@
 
 // Package redteam drives a running identity server, over HTTP, with the
 // attacks the v6.0.0 red team ran against each storage driver. Point it at a
-// server with REDTEAM_BASE_URL, REDTEAM_ADMIN_SECRET and REDTEAM_PROJECT_ID;
-// the server must have non-human identities on, password sign-up open,
-// revocation mode session and REDTEAM_ISSUER as its issuer.
+// server with REDTEAM_BASE_URL, REDTEAM_PROJECT_ID and REDTEAM_ISSUER, its
+// issuer; the server must have non-human identities on, revocation mode
+// session, and a default project with a name to show that lets anybody in,
+// also with an address that is not proved.
 package redteam
 
 import (
@@ -16,7 +17,7 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"strings"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,25 +25,26 @@ import (
 	"connectrpc.com/connect"
 	"github.com/pquerna/otp"
 	otptotp "github.com/pquerna/otp/totp"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	"github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 )
 
 var seq atomic.Int64
 
 type server struct {
-	base, secret, project, issuer string
-	http                          *http.Client
+	base, project, issuer string
+	http                  *http.Client
 }
 
 func target(t *testing.T) *server {
 	t.Helper()
 	s := &server{
-		base: os.Getenv("REDTEAM_BASE_URL"), secret: os.Getenv("REDTEAM_ADMIN_SECRET"),
-		project: os.Getenv("REDTEAM_PROJECT_ID"), issuer: os.Getenv("REDTEAM_ISSUER"),
+		base: os.Getenv("REDTEAM_BASE_URL"), project: os.Getenv("REDTEAM_PROJECT_ID"), issuer: os.Getenv("REDTEAM_ISSUER"),
 		http: &http.Client{Timeout: 10 * time.Second},
 	}
 	if s.base == "" {
@@ -57,10 +59,6 @@ func (s *server) client(token string) identityv1connect.IdentityServiceClient {
 		opts = append(opts, connect.WithInterceptors(bearerInterceptor(token)))
 	}
 	return identityv1connect.NewIdentityServiceClient(s.http, s.base, opts...)
-}
-
-func (s *server) operator() identityv1connect.IdentityServiceClient {
-	return identityv1connect.NewIdentityServiceClient(s.http, s.base, connect.WithInterceptors(headerInterceptor("X-Admin-Secret", s.secret)))
 }
 
 func bearerInterceptor(token string) connect.Interceptor {
@@ -258,30 +256,39 @@ func TestBlackbox_TheGateHoldsAnIdentityToItsList(t *testing.T) {
 	require.NoError(t, err)
 	token := sx.GetAccessToken()
 
-	allowed := map[string]bool{
-		"GetCurrentUser": true, "ListMySessions": true, "Logout": true, "RevokeSession": true, "RevokeAllSessions": true, "ListMyTenants": true,
-		"SignInNonHumanIdentity": true, "RenewNonHumanIdentitySession": true, "RotateNonHumanIdentityKey": true,
-		"ListTenantMembers": true, "RemoveTenantMember": true, "SuspendTenantMember": true, "RestoreTenantMember": true,
-		"SetTenantMemberRole": true, "CreateTenantInvitation": true, "ListTenantInvitations": true, "RevokeTenantInvitation": true,
+	// What it reads of its own is open to it, as a person's is to them. The end of its own sessions is too, and comes
+	// last. Any other call of the contract that asks who calls refuses it.
+	own := []string{
+		"ExportMyData", "GetCurrentUser", "GetOIDCAuthorization", "GetQrLoginSession", "ListIdentifiers", "ListMyApps",
+		"ListMyProjects", "ListMySessions", "ListMyTenants", "ListPasskeys",
+	}
+	ends := []string{"RevokeSession", "RevokeAllSessions", "SignOutEverywhere"}
+	refusals := []int{http.StatusForbidden, http.StatusNotFound, http.StatusUnauthorized}
+	call := func(name string) (int, string) {
+		return s.raw(t, "/identity.v1.IdentityService/"+name, token, map[string]any{})
 	}
 	methods := identitypb.File_identity_v1_identity_proto.Services().ByName("IdentityService").Methods()
 	for i := range methods.Len() {
 		name := string(methods.Get(i).Name())
-		if allowed[name] || strings.HasPrefix(name, "RevokeAllSessions") {
+		if identity.Asks[name].Ask == identity.AskNothing || slices.Contains(own, name) || slices.Contains(ends, name) {
 			continue
 		}
-		for _, path := range []string{
-			"/identity.v1.IdentityService/" + name,
-		} {
-			status, body := s.raw(t, path, token, map[string]any{})
-			require.Contains(t, []int{http.StatusForbidden, http.StatusNotFound, http.StatusUnauthorized}, status, "%s reached by an identity's token: %d %s", path, status, body)
-		}
+		status, body := call(name)
+		assert.Contains(t, refusals, status, "%s reached by an identity's token: %s", name, body)
 	}
-	// The other mounted surfaces.
+	// The other mounted surfaces answer it as they answer anybody.
 	for _, path := range []string{"/oauth/start/google", "/scim/v2/Users", "/console/", "/auth/"} {
+		anybody, _ := s.raw(t, path, "", map[string]any{})
 		status, body := s.raw(t, path, token, map[string]any{})
-		require.NotEqual(t, http.StatusOK, status, "%s served an identity's token: %s", path, body)
+		assert.Equal(t, anybody, status, "%s served an identity's token: %s", path, body)
 	}
+
+	status, body := call("GetCurrentUser")
+	require.Equal(t, http.StatusOK, status, "its session ended on the way, so what came after was refused for nothing: %s", body)
+	status, body = call("SignOutEverywhere")
+	require.Equal(t, http.StatusOK, status, body)
+	status, body = call("GetCurrentUser")
+	require.Equal(t, http.StatusUnauthorized, status, body)
 }
 
 // ── Limits ────────────────────────────────────────────────────────────

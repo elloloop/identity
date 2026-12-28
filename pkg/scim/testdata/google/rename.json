@@ -1,0 +1,12 @@
+{
+  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+  "Operations": [
+    {
+      "op": "replace",
+      "value": {
+        "name": { "givenName": "Alice", "familyName": "Jones" },
+        "displayName": "Alice Jones"
+      }
+    }
+  ]
+}

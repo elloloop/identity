@@ -47,7 +47,7 @@ func (h *IdentityHandler) AdminAppointProjectOwner(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	result, err := h.controlAdmin.AdminAppointProjectOwner(ctx, operatorCredentials(req.Header()), service.OwnerAppointment{
+	result, err := h.controlAdmin.AdminAppointProjectOwner(ctx, service.OwnerAppointment{
 		ProjectID: req.Msg.GetProjectId(),
 		Method:    req.Msg.GetMethod(),
 		Email:     req.Msg.GetEmail(),
@@ -72,7 +72,7 @@ func (h *IdentityHandler) AdminListProjectMembers(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	members, pending, err := h.controlAdmin.AdminListProjectMembers(ctx, operatorCredentials(req.Header()), req.Msg.GetProjectId())
+	members, pending, err := h.controlAdmin.AdminListProjectMembers(ctx, req.Msg.GetProjectId())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -99,8 +99,7 @@ func (h *IdentityHandler) AdminRemoveProjectMember(
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
 	if err := h.controlAdmin.AdminRemoveProjectMember(
-		ctx, operatorCredentials(req.Header()),
-		req.Msg.GetProjectId(), req.Msg.GetUserId(), req.Msg.GetAdmissionId(),
+		ctx, req.Msg.GetProjectId(), req.Msg.GetUserId(), req.Msg.GetAdmissionId(),
 	); err != nil {
 		return nil, toConnectError(err)
 	}

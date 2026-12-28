@@ -91,13 +91,13 @@ func TestValidateMicrosoftTenants(t *testing.T) {
 // top-level Validate so the wiring is covered.
 func TestValidate_MicrosoftTenants_ThroughValidate(t *testing.T) {
 	base := &Config{MicrosoftAllowedTenants: "11111111-1111-1111-1111-111111111111"}
-	if err := base.Validate(); err != nil {
+	if err := validated(base); err != nil {
 		t.Fatalf("valid allow-list should pass Validate: %v", err)
 	}
-	if err := (&Config{MicrosoftAllowedTenants: "totally-bogus"}).Validate(); err == nil {
+	if err := validated(&Config{MicrosoftAllowedTenants: "totally-bogus"}); err == nil {
 		t.Fatal("a malformed allow-list should fail Validate")
 	}
-	if err := (&Config{MicrosoftTenantID: "contoso.onmicrosoft.com"}).Validate(); err == nil {
+	if err := validated(&Config{MicrosoftTenantID: "contoso.onmicrosoft.com"}); err == nil {
 		t.Fatal("a domain-form tenant_id should fail Validate")
 	}
 }

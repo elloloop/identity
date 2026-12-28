@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 )
 
 func parseConsole(t *testing.T, section string) (ProjectConsoleConfig, error) {
@@ -26,9 +25,6 @@ func TestConsoleConfig_Defaults(t *testing.T) {
 		}
 		if got := c.maxProjectsPerAccount(); got != defaultConsoleMaxProjectsPerAccount {
 			t.Errorf("%q: max projects = %d, want %d", config, got, defaultConsoleMaxProjectsPerAccount)
-		}
-		if got := c.reauthenticationMaxAge(); got != defaultConsoleReauthMaxAgeSeconds*time.Second {
-			t.Errorf("%q: reauthentication max age = %s", config, got)
 		}
 		for method, want := range map[string]bool{
 			OwnerAdmissionInvitation: true, OwnerAdmissionExistingAccount: true, OwnerAdmissionVerifiedEmail: false,
@@ -54,13 +50,12 @@ func TestConsoleConfig_SetValues(t *testing.T) {
 		"max_projects_per_account": 3,
 		"owner_admission": ["verified_email"],
 		"owner_user_actions": ["delete", "invite"],
-		"owner_editable_settings": ["access", "branding"],
-		"reauthentication_max_age_seconds": 60
+		"owner_editable_settings": ["access", "look"]
 	}`)
 	if err != nil {
 		t.Fatalf("ParseProjectConfig: %v", err)
 	}
-	if !c.SelfServiceProjects || c.maxProjectsPerAccount() != 3 || c.reauthenticationMaxAge() != time.Minute {
+	if !c.SelfServiceProjects || c.maxProjectsPerAccount() != 3 {
 		t.Fatalf("values not read: %+v", c)
 	}
 	if !c.admits(OwnerAdmissionVerifiedEmail) || c.admits(OwnerAdmissionInvitation) || c.admits(OwnerAdmissionExistingAccount) {
@@ -69,7 +64,7 @@ func TestConsoleConfig_SetValues(t *testing.T) {
 	if !c.allowsUserAction(OwnerUserActionDelete) || !c.allowsUserAction(OwnerUserActionInvite) || c.allowsUserAction(OwnerUserActionDeactivate) {
 		t.Errorf("owner_user_actions = %v", c.OwnerUserActions)
 	}
-	if got := c.editableSettings(); !reflect.DeepEqual(got, []string{"access", "branding"}) {
+	if got := c.editableSettings(); !reflect.DeepEqual(got, []string{"access", "look"}) {
 		t.Errorf("editable settings = %v", got)
 	}
 }
@@ -131,31 +126,26 @@ func TestConsoleConfig_Validation(t *testing.T) {
 		section string
 		wantErr string
 	}{
-		"projects at the floor":           {`{"max_projects_per_account": 1}`, ""},
-		"projects at the ceiling":         {`{"max_projects_per_account": 100}`, ""},
-		"projects below the floor":        {`{"max_projects_per_account": -1}`, "console.max_projects_per_account"},
-		"projects above the ceiling":      {`{"max_projects_per_account": 101}`, "console.max_projects_per_account"},
-		"reauthentication at the floor":   {`{"reauthentication_max_age_seconds": 60}`, ""},
-		"reauthentication at the ceiling": {`{"reauthentication_max_age_seconds": 3600}`, ""},
-		"reauthentication too short":      {`{"reauthentication_max_age_seconds": 59}`, "console.reauthentication_max_age_seconds"},
-		"reauthentication too long":       {`{"reauthentication_max_age_seconds": 3601}`, "console.reauthentication_max_age_seconds"},
-		"reauthentication negative":       {`{"reauthentication_max_age_seconds": -1}`, "console.reauthentication_max_age_seconds"},
-		"every admission method":          {`{"owner_admission": ["invitation", "verified_email", "existing_account"]}`, ""},
-		"unknown admission method":        {`{"owner_admission": ["invitation", "sso"]}`, "console.owner_admission"},
-		"admission method in other case":  {`{"owner_admission": ["Invitation"]}`, "console.owner_admission"},
-		"admission method twice":          {`{"owner_admission": ["invitation", "invitation"]}`, "more than once"},
-		"every user action":               {`{"owner_user_actions": ["invite", "deactivate", "reactivate", "send_password_reset", "set_role", "delete"]}`, ""},
-		"unknown user action":             {`{"owner_user_actions": ["set_password"]}`, "console.owner_user_actions"},
-		"user action twice":               {`{"owner_user_actions": ["delete", "delete"]}`, "more than once"},
-		"every identity action":           {`{"owner_non_human_identity_actions": ["create", "update", "deactivate", "reactivate", "delete", "transfer", "add_key", "revoke_key", "revoke_sessions", "set_role", "set_allowed_networks", "suspend_all"]}`, ""},
-		"unknown identity action":         {`{"owner_non_human_identity_actions": ["rotate_key"]}`, "console.owner_non_human_identity_actions"},
-		"identity action twice":           {`{"owner_non_human_identity_actions": ["add_key", "add_key"]}`, "more than once"},
-		"a section members get":           {`{"owner_editable_settings": ["access", "branding", "passkey", "products", "phone", "email_delivery", "assurance"]}`, ""},
-		"unknown section":                 {`{"owner_editable_settings": ["acess"]}`, "console.owner_editable_settings"},
-		"section twice":                   {`{"owner_editable_settings": ["access", "access"]}`, "more than once"},
-		"oauth is above the ceiling":      {`{"owner_editable_settings": ["access", "oauth"]}`, `cannot name "oauth"`},
-		"console is above the ceiling":    {`{"owner_editable_settings": ["console"]}`, `cannot name "console"`},
-		"a number where a list belongs":   {`{"owner_admission": 3}`, "parse project config"},
+		"projects at the floor":          {`{"max_projects_per_account": 1}`, ""},
+		"projects at the ceiling":        {`{"max_projects_per_account": 100}`, ""},
+		"projects below the floor":       {`{"max_projects_per_account": -1}`, "console.max_projects_per_account"},
+		"projects above the ceiling":     {`{"max_projects_per_account": 101}`, "console.max_projects_per_account"},
+		"every admission method":         {`{"owner_admission": ["invitation", "verified_email", "existing_account"]}`, ""},
+		"unknown admission method":       {`{"owner_admission": ["invitation", "sso"]}`, "console.owner_admission"},
+		"admission method in other case": {`{"owner_admission": ["Invitation"]}`, "console.owner_admission"},
+		"admission method twice":         {`{"owner_admission": ["invitation", "invitation"]}`, "more than once"},
+		"every user action":              {`{"owner_user_actions": ["invite", "deactivate", "reactivate", "send_password_reset", "set_role", "delete"]}`, ""},
+		"unknown user action":            {`{"owner_user_actions": ["set_password"]}`, "console.owner_user_actions"},
+		"user action twice":              {`{"owner_user_actions": ["delete", "delete"]}`, "more than once"},
+		"every identity action":          {`{"owner_non_human_identity_actions": ["create", "update", "deactivate", "reactivate", "delete", "transfer", "add_key", "revoke_key", "revoke_sessions", "set_role", "set_allowed_networks", "suspend_all"]}`, ""},
+		"unknown identity action":        {`{"owner_non_human_identity_actions": ["rotate_key"]}`, "console.owner_non_human_identity_actions"},
+		"identity action twice":          {`{"owner_non_human_identity_actions": ["add_key", "add_key"]}`, "more than once"},
+		"a section members get":          {`{"owner_editable_settings": ["access", "look", "passkey", "products", "phone", "email_delivery", "assurance"]}`, ""},
+		"unknown section":                {`{"owner_editable_settings": ["acess"]}`, "console.owner_editable_settings"},
+		"section twice":                  {`{"owner_editable_settings": ["access", "access"]}`, "more than once"},
+		"oauth is above the ceiling":     {`{"owner_editable_settings": ["access", "oauth"]}`, `cannot name "oauth"`},
+		"console is above the ceiling":   {`{"owner_editable_settings": ["console"]}`, `cannot name "console"`},
+		"a number where a list belongs":  {`{"owner_admission": 3}`, "parse project config"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := parseConsole(t, tc.section)

@@ -2,14 +2,16 @@ package oauth
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/lestrrat-go/jwx/v2/jwa"
+	"github.com/lestrrat-go/jwx/v2/jwk"
+	"github.com/lestrrat-go/jwx/v2/jwt"
 )
 
 // Default Microsoft Azure AD common-endpoint URLs.
@@ -114,11 +116,19 @@ type microsoftIDClaims struct {
 	UPN               string `json:"upn"`
 	Name              string `json:"name"`
 	Picture           string `json:"picture"`
+	Iss               string `json:"iss"`
+
+	// Nonce is the caller's, VERBATIM (unlike Apple, whose kit hashes it).
+	Nonce string `json:"nonce"`
+
+	// IDP is who the person signed in with, where that is not the directory
+	// itself: they are a guest there (see livesIn).
+	IDP string `json:"idp"`
 
 	// VerifiedEmail is honored only as a NEGATIVE signal: when present and false
-	// the email is rejected outright. A true value does NOT by itself authorize
-	// trust — the nOAuth guard requires a tenant pin OR xms_edov (see
-	// microsoftEmailTrusted).
+	// the email is unproven whatever else is said of it. A true value does NOT
+	// by itself authorize trust — the nOAuth guard requires a tenant pin OR
+	// xms_edov (see microsoftEmailTrusted).
 	VerifiedEmail *bool `json:"verified_email"`
 
 	// XMSEdov ("email domain owner verified") is Microsoft's polymorphic
@@ -190,16 +200,15 @@ func containsFold(haystack []string, needle string) bool {
 // tenant is verified to own the email's domain). A non-standard
 // verified_email==true is deliberately NOT trusted on its own — an attacker
 // tenant can set it just like the email itself; verified_email is honoured only
-// as a NEGATIVE signal (an explicit false is rejected by the caller before this).
-// When this returns false the email is unproven and the caller rejects it with
-// ErrEmailNotVerified.
+// as a NEGATIVE signal, by microsoftIdentity. When this returns false the email
+// is unproven.
 func microsoftEmailTrusted(pinned bool, claims *microsoftIDClaims) bool {
 	return pinned || claimIsTrue(claims.XMSEdov)
 }
 
 func (m *microsoftExchanger) Exchange(ctx context.Context, params ExchangeParams) (*Identity, error) {
 	if m.cfg.ClientID == "" || m.cfg.ClientSecret == "" {
-		return nil, fmt.Errorf("%w: client credentials not configured", ErrCodeExchangeFailed)
+		return nil, errNoClient
 	}
 
 	// Microsoft requires the scope on the token request; the rest of the
@@ -212,32 +221,45 @@ func (m *microsoftExchanger) Exchange(ctx context.Context, params ExchangeParams
 		return nil, err
 	}
 
-	claims, pinned, err := m.verifyIDToken(ctx, tr.IDToken)
+	tok, err := m.verifyIDToken(ctx, tr.IDToken)
 	if err != nil {
 		return nil, err
 	}
 
-	email := strings.TrimSpace(claims.Email)
-	if email == "" {
-		email = strings.TrimSpace(claims.PreferredUsername)
-	}
-	if email == "" {
-		email = strings.TrimSpace(claims.UPN)
-	}
-	if email == "" || !strings.Contains(email, "@") {
-		return nil, fmt.Errorf("%w: missing email", ErrIdentityVerification)
-	}
+	return microsoftIdentity(&tok.claims, tok.pinned, params.AllowUnverifiedEmail)
+}
 
-	if claims.VerifiedEmail != nil && !*claims.VerifiedEmail {
-		return nil, fmt.Errorf("%w: %s", ErrEmailNotVerified, email)
-	}
-	// nOAuth guard: a multi-tenant Microsoft token (issuer derived from its own
-	// tid, no tenant pin) may carry any tenant-set email. Trust it as verified
-	// only when the tenant is pinned, or xms_edov proves domain ownership.
-	if !microsoftEmailTrusted(pinned, claims) {
-		return nil, fmt.Errorf("%w: %s", ErrEmailNotVerified, email)
-	}
+// microsoftPrivateTenant is the directory every private Microsoft account is in. It belongs to no organisation, so
+// what it says of a domain proves nothing of who runs the account.
+const microsoftPrivateTenant = "9188040d-6c67-4c5b-b112-36a304b66dad"
 
+// microsoftSTS is the name a directory goes by where a token says who somebody signed in with. The issuer of a token is
+// the other name it has.
+const microsoftSTS = "https://sts.windows.net/%s/"
+
+// livesIn says whether the account is the directory's own and not that of a guest. xms_edov does not say it: Microsoft
+// also says that of a guest who came with a private account or a code by mail. Anybody can open a directory and be a
+// guest in it, with a private account on a work address they once had.
+//
+// The claim is there for every guest; where it is not, the issuer is meant.
+// https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
+func (c *microsoftIDClaims) livesIn() bool {
+	return c.IDP == "" || c.IDP == c.Iss || strings.EqualFold(c.IDP, fmt.Sprintf(microsoftSTS, c.TID))
+}
+
+// microsoftIdentity is who the claims of a verified token are about. The page and the kit both use it, so they cannot
+// come to say different things of one directory.
+//
+// The address is verified only where microsoftEmailTrusted takes it: any directory can put any address into its tokens.
+// The organisation is known only where the directory proved the domain of the address, and the account is one of its
+// own. That the caller trusts a directory says nothing about a domain.
+func microsoftIdentity(claims *microsoftIDClaims, pinned, allowUnverified bool) (*Identity, error) {
+	email := claims.address()
+	vouched := email != "" && microsoftEmailTrusted(pinned, claims) &&
+		(claims.VerifiedEmail == nil || *claims.VerifiedEmail)
+	if err := refuseUnvouched(allowUnverified, email, vouched); err != nil {
+		return nil, err
+	}
 	subject := claims.OID
 	if subject == "" {
 		subject = claims.Sub
@@ -245,20 +267,38 @@ func (m *microsoftExchanger) Exchange(ctx context.Context, params ExchangeParams
 	if subject == "" {
 		return nil, fmt.Errorf("%w: missing subject", ErrIdentityVerification)
 	}
-
-	return &Identity{
+	id := &Identity{
 		ProviderUserID: subject,
-		Email:          strings.ToLower(email),
-		EmailVerified:  true,
+		Email:          email,
+		EmailVerified:  vouched,
 		Name:           claims.Name,
 		AvatarURL:      claims.Picture,
 		Provider:       "microsoft",
-	}, nil
+	}
+	if vouched && claimIsTrue(claims.XMSEdov) && claims.livesIn() && !strings.EqualFold(claims.TID, microsoftPrivateTenant) {
+		id.OrganisationDomain = email[strings.LastIndex(email, "@")+1:]
+	}
+	return id, nil
+}
+
+// address is the first of the claims that hold one, or empty where that is no address.
+func (c *microsoftIDClaims) address() string {
+	email := normalEmail(c.Email)
+	if email == "" {
+		email = normalEmail(c.PreferredUsername)
+	}
+	if email == "" {
+		email = normalEmail(c.UPN)
+	}
+	if !strings.Contains(email, "@") {
+		return ""
+	}
+	return email
 }
 
 func (m *microsoftExchanger) AuthorizationURL(ctx context.Context, redirectURI, state, codeChallenge string) (string, error) {
 	if m.cfg.ClientID == "" {
-		return "", fmt.Errorf("%w: client credentials not configured", ErrCodeExchangeFailed)
+		return "", errNoClient
 	}
 	authURL := m.cfg.AuthorizationURL
 	if authURL == "" {
@@ -283,39 +323,75 @@ func (m *microsoftExchanger) AuthorizationURL(ctx context.Context, redirectURI, 
 	return buildAuthorizationURL(authURL, params)
 }
 
-// verifyIDToken validates the ID token and returns the parsed claims plus
-// whether the issuing tenant was pinned (a configured tenant_id or allow-list
-// that the token's tid satisfied) — the caller folds pinned into the email-trust
-// decision.
-func (m *microsoftExchanger) verifyIDToken(ctx context.Context, raw string) (*microsoftIDClaims, bool, error) {
-	payload, tok, err := parseVerifiedIDToken(ctx, m.jwks, raw, jwa.RS256)
-	if err != nil {
-		return nil, false, err
-	}
-
-	// Microsoft's issuer and tenant pin both derive from the token's own
-	// `tid`, so the claims are decoded before the issuer check.
-	var claims microsoftIDClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return nil, false, fmt.Errorf("%w: decode claims: %w", ErrIdentityVerification, err)
-	}
-	if claims.TID == "" {
-		return nil, false, fmt.Errorf("%w: missing tid", ErrIdentityVerification)
-	}
+// verifyIDToken validates the ID token a code was swapped for.
+func (m *microsoftExchanger) verifyIDToken(ctx context.Context, raw string) (*microsoftToken, error) {
 	pin := microsoftTenantPin{TenantID: m.cfg.TenantID, AllowedTenants: m.cfg.AllowedTenants}
-	pinned, err := pin.enforce(claims.TID)
+	tok, err := readMicrosoftToken(ctx, m.jwks, raw, m.cfg.IssuerFormat, pin)
 	if err != nil {
-		return nil, false, err
-	}
-	expectedIss := fmt.Sprintf(m.cfg.IssuerFormat, claims.TID)
-	if iss := tok.Issuer(); iss != expectedIss {
-		return nil, false, fmt.Errorf("%w: bad iss: %s", ErrIdentityVerification, iss)
+		return nil, err
 	}
 	if err := checkAudience(tok, m.cfg.ClientID); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err := checkTokenTimes(tok, m.cfg.Now()); err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	return &claims, pinned, nil
+	return tok, nil
+}
+
+// microsoftToken is an ID token that Microsoft signed, for a directory that may sign people in here.
+type microsoftToken struct {
+	jwt.Token
+	claims microsoftIDClaims
+	// pinned says that the caller named the directory: a tenant id or an allow-list that the token's tid is in.
+	pinned bool
+}
+
+// readMicrosoftToken is what the page and the kit ask of a token alike. Microsoft's issuer and the pin both hang on the
+// directory that the token itself names (`tid`), so its claims are read before either is checked. Whom the token is for
+// and how long it is taken are left to the caller.
+func readMicrosoftToken(ctx context.Context, keys *jwksCache, raw, issuerFormat string, pin microsoftTenantPin) (*microsoftToken, error) {
+	payload, key, err := signedPayload(ctx, keys, raw, jwa.RS256)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrIdentityVerification, err)
+	}
+	tok := &microsoftToken{}
+	if tok.Token, err = readClaims(payload); err != nil {
+		return nil, err
+	}
+	if err = decodeClaims(payload, &tok.claims); err != nil {
+		return nil, err
+	}
+	if tok.claims.TID == "" {
+		return nil, fmt.Errorf("%w: missing tid", ErrIdentityVerification)
+	}
+	if tok.pinned, err = pin.enforce(tok.claims.TID); err != nil {
+		return nil, err
+	}
+	iss := tok.Issuer()
+	if iss != fmt.Sprintf(issuerFormat, tok.claims.TID) {
+		return nil, fmt.Errorf("%w: bad iss: %s", ErrIdentityVerification, iss)
+	}
+	if !microsoftKeySigns(key, tok.claims.TID, iss) {
+		return nil, fmt.Errorf("%w: the key that signed the token is not for issuer %s", ErrIdentityVerification, iss)
+	}
+	return tok, nil
+}
+
+// microsoftKeyTenant stands in the issuer of a key for the directory of whichever token it signed.
+var microsoftKeyTenant = regexp.MustCompile(`(?i)\{tenantid\}`)
+
+// microsoftKeySigns says whether one of Microsoft's keys may sign for an issuer. One document has the keys of every
+// directory and those of private accounts, and each key says whom it signs for. Whoever gets hold of one that is for
+// private accounts must not open the accounts of companies with it.
+//
+// A key that names no issuer is not from that document, and there is nothing to compare.
+// https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens
+func microsoftKeySigns(key jwk.Key, tid, issuer string) bool {
+	named, there := key.Get("issuer")
+	if !there {
+		return true
+	}
+	its, _ := named.(string)
+	return microsoftKeyTenant.ReplaceAllLiteralString(its, tid) == issuer
 }

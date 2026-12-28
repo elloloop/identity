@@ -27,29 +27,11 @@
     "anchor": "other"
   },
   {
-    "name": "GATEWAY_ACCOUNT_MERGE_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "turns on self-service MergeAccounts: a human merging another of their accounts into the one they are signed in to.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS",
-    "type": "integer",
-    "default": "300",
-    "required": false,
-    "description": "bounds how long ago the caller of MergeAccounts may have signed in, at most 3600 seconds: the account that is kept must have been authenticated (password, passkey, provider, with any second factor) within this many seconds, so a stolen or long-lived session cannot pull another account's credentials onto it.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
     "name": "GATEWAY_ADMIN_API_SECRET",
     "type": "string",
     "default": "",
     "required": false,
-    "description": "is the shared secret that authenticates the control-plane admin RPCs (AdminCreateProject and friends), which a PLATFORM operator uses to provision projects/tenants out-of-band.",
+    "description": "makes the first platform admin, sent in the X-Admin-Secret header with CreateFirstPlatformAdmin while the staff project has none.",
     "category": "Projects \u0026 tenancy",
     "anchor": "projects-and-tenancy"
   },
@@ -151,15 +133,6 @@
     "description": "is the fewest days a project may choose to keep its own anonymous users (retention.anonymous_days), default 1; a project's window must still outlive the refresh-token lifetime, so the floor is the larger of this and that lifetime in days plus one.",
     "category": "Anonymous identity",
     "anchor": "anonymous-identity"
-  },
-  {
-    "name": "GATEWAY_APP_BASE_URL",
-    "type": "string",
-    "default": "http://localhost:9002",
-    "required": false,
-    "description": "( , e.g. \"https://app.example.com\") is the public address of the app that emailed links and the cross-device login QR code point to.",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
   },
   {
     "name": "GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY",
@@ -396,15 +369,6 @@
     "anchor": "audit"
   },
   {
-    "name": "GATEWAY_AUDIT_RETENTION_DAYS",
-    "type": "integer",
-    "default": "730",
-    "required": false,
-    "description": "is the audit-log retention window in days: on each tick the background sweeper deletes audit events whose occurred-at instant is older than now - AuditRetentionDays, so the service stops holding audit/security logs (which record IP address and user-agent) indefinitely (GDPR Art 5(1)(e) storage limitation).",
-    "category": "Audit",
-    "anchor": "audit"
-  },
-  {
     "name": "GATEWAY_AUTH_ALLOW_LOCAL",
     "type": "boolean",
     "default": "true",
@@ -421,15 +385,6 @@
     "description": "blocks authentication until the account's email is verified, and keeps accounts with an unverified email out of LookupUsers results.",
     "category": "Authentication",
     "anchor": "authentication"
-  },
-  {
-    "name": "GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "lets a project's owners and admins choose the server's branding defaults for their project in the console (branding.source \"host_default\"): the email branding, the unsubscribe header and the authenticator issuer.",
-    "category": "Other",
-    "anchor": "other"
   },
   {
     "name": "GATEWAY_CODE_GUESS_BUDGET",
@@ -457,33 +412,6 @@
     "description": "serves the project console at /console/ and its RPCs: an account of the developer project (DeveloperProjectID) signs in and manages the projects it is a member of, their settings and their users, without the admin secret (ADR-0022, ADR-0023).",
     "category": "Other",
     "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_COOKIE_DOMAIN",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the Domain attribute set on auth cookies (empty = host-only).",
-    "category": "HTTP, CORS \u0026 cookies",
-    "anchor": "http-cors-and-cookies"
-  },
-  {
-    "name": "GATEWAY_COOKIE_SAMESITE",
-    "type": "string",
-    "default": "Lax",
-    "required": false,
-    "description": "is the SameSite attribute on auth cookies — \"Lax\", \"Strict\", or \"None\".",
-    "category": "HTTP, CORS \u0026 cookies",
-    "anchor": "http-cors-and-cookies"
-  },
-  {
-    "name": "GATEWAY_COOKIE_SECURE",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "sets the Secure attribute on auth cookies; enable in prod (HTTPS-only).",
-    "category": "HTTP, CORS \u0026 cookies",
-    "anchor": "http-cors-and-cookies"
   },
   {
     "name": "GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
@@ -580,7 +508,7 @@
     "type": "string",
     "default": "",
     "required": false,
-    "description": "is a comma-separated list of serving hostnames seeded onto the default project at boot (postgres driver), so the Host→project resolver maps these branded hostnames to the default project.",
+    "description": "is a comma-separated list of serving hostnames seeded onto the default project at boot, so the Host→project resolver maps these branded hostnames to the default project.",
     "category": "Projects \u0026 tenancy",
     "anchor": "projects-and-tenancy"
   },
@@ -625,7 +553,7 @@
     "type": "string",
     "default": "default",
     "required": false,
-    "description": "is the id of the control-plane Project the service seeds on boot (postgres driver) and pins zero-config requests to.",
+    "description": "is the id of the control-plane Project the service seeds on boot and pins zero-config requests to.",
     "category": "Projects \u0026 tenancy",
     "anchor": "projects-and-tenancy"
   },
@@ -661,81 +589,9 @@
     "type": "boolean",
     "default": "false",
     "required": false,
-    "description": "closes the CreateFirstPlatformAdmin RPC, the admin secret's bootstrap of the staff project's first platform admin (ADR-0023), entirely: it is refused with FAILED_PRECONDITION whether or not any platform admin exists, for operators who make the first one another way (AdminGrantPlatformAdmin on an existing staff account, with the admin secret).",
+    "description": "closes CreateFirstPlatformAdmin for good, for a server that has its platform admins (ADR-0023): it is refused with FAILED_PRECONDITION also when none is left.",
     "category": "Projects \u0026 tenancy",
     "anchor": "projects-and-tenancy"
-  },
-  {
-    "name": "GATEWAY_EMAIL_BRAND_FROM",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the From address for transactional mail (falls back to SMTPFrom).",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
-    "name": "GATEWAY_EMAIL_BRAND_FROM_NAME",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the From display name (rendered as \"Name\" \u003caddr\u003e).",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
-    "name": "GATEWAY_EMAIL_BRAND_LOGO_URL",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the absolute https logo URL shown in HTML email.",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
-    "name": "GATEWAY_EMAIL_BRAND_PRIMARY_COLOR",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the CSS colour used to tint branded HTML email.",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
-    "name": "GATEWAY_EMAIL_BRAND_PRODUCT_NAME",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the product name shown in email bodies.",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
-    "name": "GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the support address shown in footers and set as the Reply-To header.",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
-    "name": "GATEWAY_EMAIL_LINK_BASE_URL",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the base URL of the pages that redeem password-reset and email-verification links, for deployments that serve those pages outside identity (e.g. a sign-in hub).",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
-    "name": "GATEWAY_EMAIL_LIST_UNSUBSCRIBE",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the List-Unsubscribe header value applied to configured mail (e.g. \"\u003cmailto:unsubscribe@example.com\u003e\").",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
   },
   {
     "name": "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
@@ -747,20 +603,29 @@
     "anchor": "email-and-branding"
   },
   {
+    "name": "GATEWAY_EMAIL_RELAY_DKIM",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "is the DKIM names that a domain must have for its mail to go through the server's own relay: name=target, with a comma between two.",
+    "category": "Email \u0026 branding",
+    "anchor": "email-and-branding"
+  },
+  {
+    "name": "GATEWAY_EMAIL_RELAY_SPF",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "is the name that the SPF record of a domain must include for its mail to go through the server's own relay.",
+    "category": "Email \u0026 branding",
+    "anchor": "email-and-branding"
+  },
+  {
     "name": "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS",
     "type": "integer",
     "default": "60",
     "required": false,
     "description": "Per-recipient cooldown between transactional email sends.",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
-    "name": "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS",
-    "type": "integer",
-    "default": "86400",
-    "required": false,
-    "description": "How long an email-verification or password-reset token is valid for.",
     "category": "Email \u0026 branding",
     "anchor": "email-and-branding"
   },
@@ -963,24 +828,6 @@
     "anchor": "jwt-and-tokens"
   },
   {
-    "name": "GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "lets a project's owners and admins choose the host's link defaults (AppBaseURL, EmailLinkBaseURL, TenantInvitationPageURL, TenantMembersPageURL) for their project in the console (links.source \"host_default\").",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS",
-    "type": "integer",
-    "default": "300",
-    "required": false,
-    "description": "is the window (seconds) after a password success in which the user must complete the 2FA challenge, where zero selects the default and a negative value is refused at boot.",
-    "category": "Password \u0026 lockout",
-    "anchor": "password-and-lockout"
-  },
-  {
     "name": "GATEWAY_LOGIN_LOCKOUT_SECONDS",
     "type": "integer",
     "default": "900",
@@ -999,13 +846,13 @@
     "anchor": "password-and-lockout"
   },
   {
-    "name": "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS",
-    "type": "integer",
-    "default": "60",
+    "name": "GATEWAY_LOOK_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+    "type": "boolean",
+    "default": "false",
     "required": false,
-    "description": "is the lifetime of an access token issued to an account a tenant manages (its managed claim true), from 0 to 60 where managed accounts are enabled (0 selects the default, 60); a larger value, which boot allows only with them off, is still used as 60.",
-    "category": "JWT \u0026 tokens",
-    "anchor": "jwt-and-tokens"
+    "description": "lets a project's owners and admins set their project's look back to the server's own in the console (look.source \"host_default\").",
+    "category": "Other",
+    "anchor": "other"
   },
   {
     "name": "GATEWAY_MANAGED_ACCOUNTS_ENABLED",
@@ -1114,69 +961,6 @@
     "description": "turns on non-human identities: non-human accounts a human owns, managed by their owner or a project admin through CreateNonHumanIdentity and the other non-human identity RPCs.",
     "category": "Non-human identities",
     "anchor": "non-human-identities"
-  },
-  {
-    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS",
-    "type": "integer",
-    "default": "300",
-    "required": false,
-    "description": "bounds delegated access JWTs to 1–900 seconds.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS",
-    "type": "integer",
-    "default": "86400",
-    "required": false,
-    "description": "bounds an explicit grant's lifetime, also capped by its original human session.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "enables native OAuth-only delegated non-human identity access.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP",
-    "type": "integer",
-    "default": "1200",
-    "required": false,
-    "description": "sets the authenticated resource budget.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP",
-    "type": "integer",
-    "default": "30",
-    "required": false,
-    "description": "sets the protocol budget per configured rate-limit window.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS",
-    "type": "integer",
-    "default": "3600",
-    "required": false,
-    "description": "bounds a refresh credential's idle lifetime.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings: the resource servers that authenticate to the introspection endpoint.",
-    "category": "Other",
-    "anchor": "other"
   },
   {
     "name": "GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
@@ -1431,6 +1215,33 @@
     "anchor": "oauth"
   },
   {
+    "name": "GATEWAY_OAUTH_X_ASK_ADDRESS",
+    "type": "boolean",
+    "default": "false",
+    "required": false,
+    "description": "asks X for the address a person confirmed there.",
+    "category": "OAuth",
+    "anchor": "oauth"
+  },
+  {
+    "name": "GATEWAY_OAUTH_X_CLIENT_ID",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "is the X OAuth client ID.",
+    "category": "OAuth",
+    "anchor": "oauth"
+  },
+  {
+    "name": "GATEWAY_OAUTH_X_CLIENT_SECRET",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "is the X OAuth client secret.",
+    "category": "OAuth",
+    "anchor": "oauth"
+  },
+  {
     "name": "GATEWAY_OIDC_PROVIDER_ENABLED",
     "type": "boolean",
     "default": "false",
@@ -1474,15 +1285,6 @@
     "description": "lists, separated by commas or whitespace, the network-specific NAT64 prefixes (RFC 6052) of the network the server runs on.",
     "category": "Outbound connections",
     "anchor": "outbound-connections"
-  },
-  {
-    "name": "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS",
-    "type": "integer",
-    "default": "300",
-    "required": false,
-    "description": "is the lifetime in seconds of registration and login challenges, where zero selects the default and a negative value is refused at boot.",
-    "category": "Passkeys / WebAuthn",
-    "anchor": "passkeys-webauthn"
   },
   {
     "name": "GATEWAY_PASSKEY_ORIGIN",
@@ -1544,24 +1346,6 @@
     "default": "5",
     "required": false,
     "description": "is the max verify attempts per OTP before it is invalidated (brute-force cap).",
-    "category": "Passwordless email login",
-    "anchor": "passwordless-email-login"
-  },
-  {
-    "name": "GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS",
-    "type": "integer",
-    "default": "300",
-    "required": false,
-    "description": "is the one-time-code lifetime in seconds (code length is fixed at 6 digits).",
-    "category": "Passwordless email login",
-    "anchor": "passwordless-email-login"
-  },
-  {
-    "name": "GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS",
-    "type": "integer",
-    "default": "900",
-    "required": false,
-    "description": "is the magic-link token lifetime in seconds.",
     "category": "Passwordless email login",
     "anchor": "passwordless-email-login"
   },
@@ -1629,15 +1413,6 @@
     "anchor": "phone-sms-verification"
   },
   {
-    "name": "GATEWAY_PHONE_CODE_TTL_SECONDS",
-    "type": "integer",
-    "default": "300",
-    "required": false,
-    "description": "is the phone-verification OTP lifetime in seconds.",
-    "category": "Phone / SMS verification",
-    "anchor": "phone-sms-verification"
-  },
-  {
     "name": "GATEWAY_POSTGRES_AUTO_MIGRATE",
     "type": "boolean",
     "default": "false",
@@ -1660,7 +1435,7 @@
     "type": "string",
     "default": "",
     "required": true,
-    "description": "is the Postgres connection string (e.g. \"postgres://user:pass@host:5432/identity?sslmode=disable\"); required when RepoDriver is \"postgres\" (the default).",
+    "description": "is the Postgres connection string (e.g. \"postgres://user:pass@host:5432/identity?sslmode=disable\"); required.",
     "category": "Datastore",
     "anchor": "datastore"
   },
@@ -1672,6 +1447,15 @@
     "description": "is the connection-pool size.",
     "category": "Datastore",
     "anchor": "datastore"
+  },
+  {
+    "name": "GATEWAY_PROJECT_LOOK",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "is the server's own look, which a project shows for what it leaves empty while its look.source is host_default: a JSON object in the shape of the look section of a project's settings.",
+    "category": "Other",
+    "anchor": "other"
   },
   {
     "name": "GATEWAY_PROJECT_POLICY_BOUNDS",
@@ -1717,6 +1501,15 @@
     "description": "is the base64-encoded 32-byte AES-256 key that encrypts per-project secrets at rest — currently the hosted-flow OAuth provider secrets (client secrets, Apple private keys) stored in a project's config_json.",
     "category": "Projects \u0026 tenancy",
     "anchor": "projects-and-tenancy"
+  },
+  {
+    "name": "GATEWAY_PROJECT_WAYS",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "is the ways a new project starts with: a JSON object in the shape of the ways section of a project's settings.",
+    "category": "Other",
+    "anchor": "other"
   },
   {
     "name": "GATEWAY_PUBLIC_EMAIL_DOMAINS",
@@ -1768,7 +1561,7 @@
     "type": "integer",
     "default": "120",
     "required": false,
-    "description": "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
+    "description": "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), ReportDelivery (delivery_reporter) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -1804,7 +1597,7 @@
     "type": "integer",
     "default": "20",
     "required": false,
-    "description": "is the per-IP cap per window on CreateTenantInvitation, where every admitted call sends an email.",
+    "description": "is the per-IP cap per window on CreateTenantInvitation and CreateTenantInvitations together, where every admitted call sends an email.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -1858,7 +1651,7 @@
     "type": "integer",
     "default": "5",
     "required": false,
-    "description": "is the per-IP cap per window on RequestEmailLoginCode and on RequestMagicLink, each its own budget, and the size of two more: one RequestRecoveryEmail and RemoveRecoveryEmail share, and VerifyRecoveryEmail's.",
+    "description": "is the per-IP cap per window on the codes that are sent to sign in or to prove an address or a number, one budget for every call that sends one, and the size of four more: one RequestRecoveryEmail and RemoveRecoveryEmail share, VerifyRecoveryEmail's, RequestAdminHelp's and AskTenantForProgram's.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -1894,7 +1687,7 @@
     "type": "integer",
     "default": "5",
     "required": false,
-    "description": "is the per-IP request cap per window on RequestPasswordReset.",
+    "description": "is the per-IP request cap per window on RequestPasswordReset and ConfirmPasswordReset, one budget for both.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -1939,7 +1732,7 @@
     "type": "integer",
     "default": "20",
     "required": false,
-    "description": "is the per-IP request cap per window on the verification endpoints, and the size of two more budgets, each its own: GetProjectEmailDelivery's and GetTenantInvitation's.",
+    "description": "is the per-IP request cap per window on the verification endpoints, and the size of two more budgets, each its own: GetProjectEmailDelivery's, and one that GetTenantInvitation and ReportInvitation share.",
     "category": "Rate limiting",
     "anchor": "rate-limiting"
   },
@@ -1960,15 +1753,6 @@
     "description": "is the refresh-token lifetime in seconds, where zero selects the default (7 days) and a negative value is refused at boot.",
     "category": "JWT \u0026 tokens",
     "anchor": "jwt-and-tokens"
-  },
-  {
-    "name": "GATEWAY_REPO_DRIVER",
-    "type": "string",
-    "default": "postgres",
-    "required": false,
-    "description": "selects the persistence driver — which Repository / DB implementation the binary wires up: \"postgres\", \"sqlite\" (embedded single-node), or \"memory\" (in-process, for local dev and tests).",
-    "category": "Datastore",
-    "anchor": "datastore"
   },
   {
     "name": "GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN",
@@ -2020,7 +1804,7 @@
     "type": "string",
     "default": "",
     "required": false,
-    "description": "is the token an identity provider presents in the Authorization: Bearer header: on postgres imported once into SCIMProjectID, on sqlite and memory the default project's token.",
+    "description": "is the token an identity provider presents in the Authorization: Bearer header, imported once into SCIMProjectID.",
     "category": "SCIM provisioning",
     "anchor": "scim-provisioning"
   },
@@ -2041,15 +1825,6 @@
     "description": "is the project SCIMBearerToken provisions; set with it.",
     "category": "SCIM provisioning",
     "anchor": "scim-provisioning"
-  },
-  {
-    "name": "GATEWAY_SELF_SERVICE_TENANTS_ENABLED",
-    "type": "boolean",
-    "default": "false",
-    "required": false,
-    "description": "lets a signed-in user of the DEFAULT project create a tenant they own (CreateTenant).",
-    "category": "Projects \u0026 tenancy",
-    "anchor": "projects-and-tenancy"
   },
   {
     "name": "GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER",
@@ -2164,7 +1939,7 @@
     "type": "string",
     "default": "",
     "required": true,
-    "description": "selects the SMS backend: \"twilio\", \"sns\", \"azure\", or \"local_capture\", which mails each code to the account's own email address instead of texting it and is refused at boot unless every public URL, host and issuer the config names is a loopback host.",
+    "description": "selects the SMS backend: \"twilio\", \"sns\", \"azure\", or \"local_capture\", which mails each code to the mail catcher of a developer's machine instead of texting it and is refused at boot unless every public URL, host and issuer the config names is a loopback host.",
     "category": "Phone / SMS verification",
     "anchor": "phone-sms-verification"
   },
@@ -2259,67 +2034,13 @@
     "anchor": "email-and-branding"
   },
   {
-    "name": "GATEWAY_SQLITE_MAX_CONNS",
-    "type": "integer",
-    "default": "4",
-    "required": false,
-    "description": "is the connection-pool size for a file database.",
-    "category": "Datastore",
-    "anchor": "datastore"
-  },
-  {
-    "name": "GATEWAY_SQLITE_PATH",
-    "type": "string",
-    "default": "",
-    "required": true,
-    "description": "is the SQLite database file path, or \":memory:\" for an ephemeral in-process database; required when RepoDriver is \"sqlite\".",
-    "category": "Datastore",
-    "anchor": "datastore"
-  },
-  {
     "name": "GATEWAY_STAFF_PROJECT_ID",
     "type": "string",
     "default": "",
     "required": false,
-    "description": "names the staff project (ADR-0023): the project whose accounts may be granted platform admin, after which every operator RPC accepts their access token as it accepts AdminAPISecret.",
+    "description": "names the staff project (ADR-0023): the project whose accounts may be made platform admins, who then run the server under their own name.",
     "category": "Other",
     "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS",
-    "type": "integer",
-    "default": "900",
-    "required": false,
-    "description": "bounds how old a platform admin's sign-in may be for a change: 0 selects the default, 900; otherwise 60 to 3600.",
-    "category": "Other",
-    "anchor": "other"
-  },
-  {
-    "name": "GATEWAY_SWEEPER_BATCH_SIZE",
-    "type": "integer",
-    "default": "500",
-    "required": false,
-    "description": "is the per-table, per-tick deletion cap.",
-    "category": "Sweeper (GC)",
-    "anchor": "sweeper-gc"
-  },
-  {
-    "name": "GATEWAY_SWEEPER_GRACE_SECONDS",
-    "type": "integer",
-    "default": "60",
-    "required": false,
-    "description": "is extra grace past expires_at before a row is eligible for deletion (covers flows that just consumed the token).",
-    "category": "Sweeper (GC)",
-    "anchor": "sweeper-gc"
-  },
-  {
-    "name": "GATEWAY_SWEEPER_INTERVAL_SECONDS",
-    "type": "integer",
-    "default": "300",
-    "required": false,
-    "description": "is the sweep tick interval in seconds; 0 disables sweeping entirely (for tests or deployers who run their own GC).",
-    "category": "Sweeper (GC)",
-    "anchor": "sweeper-gc"
   },
   {
     "name": "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
@@ -2335,7 +2056,7 @@
     "type": "string",
     "default": "",
     "required": false,
-    "description": "selects the template-message backend: \"whatsapp_cloud\" (the WhatsApp Business Cloud API), or \"local_capture\", which mails each code to the account's own email address instead and is refused at boot unless every public URL, host and issuer the config names is a loopback host.",
+    "description": "selects the template-message backend: \"whatsapp_cloud\" (the WhatsApp Business Cloud API), or \"local_capture\", which mails each code to the mail catcher of a developer's machine instead and is refused at boot unless every public URL, host and issuer the config names is a loopback host.",
     "category": "Phone / SMS verification",
     "anchor": "phone-sms-verification"
   },
@@ -2439,15 +2160,6 @@
     "anchor": "email-and-branding"
   },
   {
-    "name": "GATEWAY_TENANT_INVITATION_PAGE_URL",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the page a tenant-invitation email links to, for deployments whose app accepts invitations somewhere other than /auth/accept-invitation.",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
     "name": "GATEWAY_TENANT_INVITATION_RESEND_COOLDOWN_SECONDS",
     "type": "integer",
     "default": "300",
@@ -2466,20 +2178,11 @@
     "anchor": "email-and-branding"
   },
   {
-    "name": "GATEWAY_TENANT_MEMBERS_PAGE_URL",
-    "type": "string",
-    "default": "",
-    "required": false,
-    "description": "is the page where a tenant's owners and admins manage its members.",
-    "category": "Email \u0026 branding",
-    "anchor": "email-and-branding"
-  },
-  {
     "name": "GATEWAY_TENANT_SELECTION_ENABLED",
     "type": "boolean",
-    "default": "false",
+    "default": "true",
     "required": false,
-    "description": "lets RefreshToken put a tenant the caller may act in into the new access token's \"tenant\" claim, on postgres only; turn it on only once every replica runs this release and every resource server that checks \"tenant\" accepts a selected one.",
+    "description": "lets RefreshToken put a tenant the caller may act in into the new access token's \"tenant\" claim, and a sign-in give such a token, on postgres only.",
     "category": "Projects \u0026 tenancy",
     "anchor": "projects-and-tenancy"
   },
@@ -2498,15 +2201,6 @@
     "default": "",
     "required": false,
     "description": "is the base64-encoded 32-byte AES-256 key that encrypts TOTP secrets at rest. Throwaway dev key if unset; required in prod (a deterministic dev fallback must never be used in production).",
-    "category": "TOTP / 2FA",
-    "anchor": "totp-2fa"
-  },
-  {
-    "name": "GATEWAY_TOTP_ISSUER",
-    "type": "string",
-    "default": "Identity",
-    "required": false,
-    "description": "is the issuer name shown in users' authenticator apps, for a project whose branding.source is \"host_default\" and that names none of its own.",
     "category": "TOTP / 2FA",
     "anchor": "totp-2fa"
   },
@@ -2579,15 +2273,6 @@
     "default": "false",
     "required": false,
     "description": "is the master switch for outbound user-lifecycle eventing; when false the service emits to a no-op publisher and runs no delivery worker.",
-    "category": "Webhooks / eventing",
-    "anchor": "webhooks-eventing"
-  },
-  {
-    "name": "GATEWAY_WEBHOOKS_MAX_ATTEMPTS",
-    "type": "integer",
-    "default": "6",
-    "required": false,
-    "description": "is the per-delivery retry budget before a webhook is abandoned and surfaced via the structured logger.",
     "category": "Webhooks / eventing",
     "anchor": "webhooks-eventing"
   },

@@ -6,306 +6,246 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Passkey">
   <h1>Passkey (WebAuthn)</h1>
   <p>
-    Passkeys are a phishing-resistant first factor backed by
-    <a href="https://www.w3.org/TR/webauthn-3/">WebAuthn</a>. Identity
-    handles the server side of the ceremony with
-    <code>github.com/go-webauthn/webauthn</code>. The browser does the
-    actual public-key crypto via
-    <code>navigator.credentials.create()</code> and
-    <code>navigator.credentials.get()</code>.
+    A passkey is a key pair on the person's device. It answers only on the site it
+    was made for, so a copied sign-in page gets nothing. The browser does its part
+    with <code>navigator.credentials</code>, and this service does the server side
+    of <a href="https://www.w3.org/TR/webauthn-3/">WebAuthn</a>.
+  </p>
+  <p>
+    <strong>A passkey counts as two steps when it was unlocked</strong>: the device
+    checked who holds it, by a finger, a face or its code. Nothing more is asked after
+    it, where a second step is asked for. One that was only touched, like a simple
+    security key, counts as one step, and the second is still asked.
   </p>
 
-  <h2>Configuration</h2>
+  <h2 id="configuration">Configuration</h2>
   <p>
-    The relying-party (RP) identifiers must match the domain users will
-    sign in from, or browsers will refuse the ceremony.
+    The relying party is the site a passkey is for. It must match the domain people
+    sign in on, or the browser refuses.
   </p>
   <table>
     <thead>
-      <tr><th scope="col">Variable</th><th scope="col">Example</th></tr>
+      <tr><th scope="col">Variable</th><th scope="col">What it is</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>GATEWAY_PASSKEY_RP_ID</code></td><td><code>example.com</code> — registrable domain, no scheme, no port</td></tr>
-      <tr><td><code>GATEWAY_PASSKEY_RP_NAME</code></td><td><code>Identity</code> (default) — shown in the OS dialog; set it to your product's name</td></tr>
-      <tr><td><code>GATEWAY_PASSKEY_ORIGIN</code></td><td><code>https://app.example.com</code> — full origin including scheme</td></tr>
-      <tr><td><code>GATEWAY_PASSKEY_RELYING_PARTIES</code></td><td><code>[&#123;"host":"auth.example.com","rp_id":"example.com","rp_name":"Example","origins":["https://example.com"]&#125;]</code> — a relying party per public auth host, for products on their own domains. Each <code>rp_id</code> must be a registrable suffix of its host and origins, or the server does not start. <code>rp_name</code> is optional. Once set, a host with no entry and no project <code>passkey</code> block naming <code>rp_id</code> and <code>origin</code> is refused with <code>FAILED_PRECONDITION</code> and logs <code>passkey_relying_party_unavailable</code>, rather than being given the global one. The key is the <code>Host</code> header, so a proxy must preserve the public host. An Apple native app needs <code>https://&lt;rp_id&gt;</code> among the origins; an Android native app's origin form is not accepted yet</td></tr>
-      <tr><td><code>GATEWAY_PASSKEY_SIGNUP_ENABLED</code></td><td><code>true</code> (default) — gates passkey-first signup; set <code>false</code> to disable unauthenticated account creation via a passkey while keeping authenticated add-a-passkey registration</td></tr>
+      <tr><td><code>GATEWAY_PASSKEY_RP_ID</code></td><td>The domain, such as <code>example.com</code>, with no scheme and no port</td></tr>
+      <tr><td><code>GATEWAY_PASSKEY_RP_NAME</code></td><td>The name in the device's prompt. Set it to your product's name.</td></tr>
+      <tr><td><code>GATEWAY_PASSKEY_ORIGIN</code></td><td>The address of the page that asks, such as <code>https://app.example.com</code></td></tr>
+      <tr>
+        <td><code>GATEWAY_PASSKEY_RELYING_PARTIES</code></td>
+        <td>
+          One relying party for each public host, for products on domains of their
+          own:{" "}
+          <code>[&#123;"host":"auth.example.com","rp_id":"example.com","rp_name":"Example","origins":["https://example.com"]&#125;]</code>.
+          Each <code>rp_id</code> must be a suffix of its host and of its origins, or
+          the server does not start. <code>rp_name</code> may be left out. The host
+          is the request's <code>Host</code> header, so a proxy has to keep it. An
+          Apple app needs <code>https://&lt;rp_id&gt;</code> among the origins. The
+          form an Android app sends is not taken.
+        </td>
+      </tr>
+      <tr><td><code>GATEWAY_PASSKEY_SIGNUP_ENABLED</code></td><td><code>false</code> stops new accounts made with a passkey. People go on adding passkeys to the accounts they have.</td></tr>
     </tbody>
   </table>
   <p>
-    Defaults (and the challenge-expiry knob) are in the
-    <a href="/identity/docs/installation/configuration#passkeys-webauthn">Passkeys
-    / WebAuthn section of the configuration reference</a>.
+    A project names its own in the settings <code>passkey.rp_id</code>,{" "}
+    <code>passkey.rp_name</code> and <code>passkey.origin</code>. Once{" "}
+    <code>GATEWAY_PASSKEY_RELYING_PARTIES</code> is set, a host with neither an
+    entry nor such a project has no passkeys: the call is refused with{" "}
+    <code>UNAVAILABLE</code>, and the log has <code>passkeys_unavailable</code>.
+    The other defaults are in the{" "}
+    <a href="/identity/docs/installation/configuration#passkeys-webauthn">configuration
+    reference</a>.
   </p>
 
-  <h2>Three distinct flows</h2>
+  <h2 id="add-a-passkey">Add a passkey</h2>
   <p>
-    There are three passkey enrolment paths, and they are not the same RPC:
+    <code>BeginPasskeyRegistration</code> answers with what the device is asked,
+    and <code>CompletePasskeyRegistration</code> keeps the passkey it made.
   </p>
-  <ul>
-    <li>
-      <strong>Add a passkey</strong> (<code>BeginPasskeyRegistration</code> /
-      <code>CompletePasskeyRegistration</code>) — adds a passkey to an account
-      the caller is <em>already signed in to</em>. Requires a bearer token.
-    </li>
-    <li>
-      <strong>Managed-child enrolment</strong> (the same
-      <code>BeginPasskeyRegistration</code> /
-      <code>CompletePasskeyRegistration</code> pair, carrying an
-      <code>enrolment_token</code> in the request <em>body</em> instead of a
-      bearer header) — enrols a passkey on a child's own device for an account
-      a parent created. The 15-minute ticket comes from
-      <a href={`${import.meta.env.BASE_URL}/docs/users/managed-minors`}>CreateManagedChildAccount</a>;
-      a session and a ticket are mutually exclusive, and completing the
-      ceremony with a ticket issues the child's first
-      <code>access_token</code> / <code>refresh_token</code> pair.
-    </li>
-    <li>
-      <strong>Passkey-first signup</strong> (<code>BeginPasskeySignup</code> /
-      <code>CompletePasskeySignup</code>) — creates a <em>brand-new</em> account
-      whose first credential is a passkey. Unauthenticated; no password, no
-      prior session.
-    </li>
-  </ul>
-
-  <h2>Add a passkey (authenticated)</h2>
-  <p>
-    The user must already be authenticated (e.g. they signed in with
-    password). The flow is two RPCs.
-  </p>
-  <p>
-    Every project requires a trusted sign-in from the last five minutes at
-    both registration steps. Missing or
-    stale <code>auth_time</code> and unvouched native
-    gRPC claims fail with <code>reauthentication_required</code>. Sign in again
-    before enrolling a passkey. Recovery-email sessions are also refused,
-    retaining their recovery-session or hold refusal where applicable.
-    Refreshing tokens preserves the original
-    sign-in time. The managed-child enrolment ticket remains a separate flow.
-  </p>
-
-  <h3>1. Begin</h3>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/BeginPasskeyRegistration \\
-  -H "Authorization: Bearer $TOKEN" \\
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/BeginPasskeyRegistration \\
   -H 'Content-Type: application/json' \\
-  -d '{"deviceName":"Alice MacBook"}'`} lang="bash" />
-  <Code code={`{
-  "optionsJson": "{\\"challenge\\":...,\\"rp\\":{\\"id\\":\\"example.com\\",...}}",
-  "challengeId": "ch_..."
-}`} lang="json" />
-  <p>
-    The browser passes <code>options_json</code> straight to
-    <code>navigator.credentials.create()</code> after JSON-parsing.
-  </p>
-
-  <h3>2. Complete</h3>
-  <Code code={`const options = JSON.parse(beginResponse.optionsJson);
-const credential = await navigator.credentials.create(options);
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "deviceName": "Work laptop" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "optionsJson": "{\\"publicKey\\":{\\"challenge\\":\\"x7Qm\\",\\"rp\\":{\\"id\\":\\"example.com\\",\\"name\\":\\"Acme\\"}}}",
+  "challengeId": "c41f"
+}`}
+    lang="json"
+  />
+  <Code
+    code={`const { publicKey } = JSON.parse(begun.optionsJson);
+const credential = await navigator.credentials.create({
+  publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(publicKey),
+});
 
 await fetch("/identity.v1.IdentityService/CompletePasskeyRegistration", {
   method: "POST",
-  headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+  headers: { "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" },
   body: JSON.stringify({
-    challengeId: beginResponse.challengeId,
+    challengeId: begun.challengeId,
     credentialJson: JSON.stringify(credential),
-    deviceName: "Alice's MacBook",
+    deviceName: "Work laptop",
   }),
-});`} lang="javascript" />
+});`}
+    lang="javascript"
+  />
   <p>
-    A sign-in that first proves an unverified account's address (a verified
-    provider or an emailed sign-in code) deletes the passkeys added before it,
-    since whoever added them may not own the address. A registration that
-    began while the address was unproven and finds it proven when it
-    completes therefore fails with <code>UNAUTHENTICATED</code>: sign in again
-    and register it once more. It withdraws only the passkey it registered:
-    the account's earlier passkeys are left to the proof, so a verification
-    link, which deletes none, keeps them. A registration that cannot re-read
-    the account withdraws its passkey the same way and fails with
-    <code>UNAVAILABLE</code>; one whose account was deleted meanwhile fails
-    with <code>NOT_FOUND</code>.
+    Both calls ask for a sign-in within the last few minutes
+    (<code>ways.times.recent_seconds</code>), by a way of the person's own. What a
+    tenant controls is not enough, so nobody who runs a tenant adds a passkey to a
+    person's account. The refusal has <code>MoreProofNeededDetails</code> with the
+    ways that would do. The person proves one with <code>PROOF_USE_SESSION</code>,
+    and the app begins again.
+  </p>
+  <p>The person is told by mail that a passkey was added.</p>
+  <p>
+    A child's first passkey needs no session. The parent gets a ticket from{" "}
+    <a href="/identity/docs/users/managed-minors"><code>CreateManagedChildAccount</code></a>,
+    and the child's device sends it as <code>enrolment_token</code> with both calls.
+    The answer to the second has the child's first <code>access_token</code> and{" "}
+    <code>refresh_token</code>.
   </p>
 
-  <h2>Passkey-first signup (unauthenticated)</h2>
+  <h2 id="signup">Passkey-first signup</h2>
   <p>
-    Creates a new account directly from a passkey — no password is ever set.
-    Control of the email is proven <em>in the same flow</em> with a 6-digit
-    one-time code: <code>BeginPasskeySignup</code> emails the code, and
-    <code>CompletePasskeySignup</code> requires it alongside the attestation.
-    Because the code proves inbox control before anything is created, the
-    account is created <strong>already verified</strong> — there is never an
-    unverified account carrying a passkey for an attacker to hijack.
+    A new account may begin with a passkey and have no password.{" "}
+    <code>BeginPasskeySignup</code> answers with the options and mails a code to the
+    address. <code>CompletePasskeySignup</code> takes both answers, so the address
+    is proved before there is an account.
   </p>
-  <Code code={`// 1. Begin — no Authorization header. This ALSO emails a 6-digit OTP.
-const begin = await fetch("/identity.v1.IdentityService/BeginPasskeySignup", {
+  <Code
+    code={`// Begin. The mail with the code goes out now.
+const begun = await fetch("/identity.v1.IdentityService/BeginPasskeySignup", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ email: "alice@example.com", deviceName: "Alice's MacBook" }),
-}).then(r => r.json());
+  body: JSON.stringify({ email: "alice@acme.example", deviceName: "Work laptop" }),
+}).then((answer) => answer.json());
 
-// 2. Browser creates the credential
-const credential = await navigator.credentials.create(JSON.parse(begin.optionsJson));
+const { publicKey } = JSON.parse(begun.optionsJson);
+const credential = await navigator.credentials.create({
+  publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(publicKey),
+});
 
-// 3. Prompt the user for the 6-digit code from their inbox.
-const otpCode = await promptUserForEmailedCode();
-
-// 4. Complete — verifies the attestation AND the OTP, then creates the
-//    (already-verified) account and returns a session.
-const done = await fetch("/identity.v1.IdentityService/CompletePasskeySignup", {
+// The person types the code from the mail.
+const session = await fetch("/identity.v1.IdentityService/CompletePasskeySignup", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
-    challengeId: begin.challengeId,
+    challengeId: begun.challengeId,
     credentialJson: JSON.stringify(credential),
-    email: "alice@example.com",
-    otpCode,
-    deviceName: "Alice's MacBook",
+    email: "alice@acme.example",
+    otpCode: typedCode,
+    deviceName: "Work laptop",
   }),
-}).then(r => r.json());  // { user, accessToken, refreshToken, expiresIn }`} lang="javascript" />
-  <p>
-    The server mints the new user id during <code>BeginPasskeySignup</code> and
-    binds it as the WebAuthn user handle, so the credential created here can log
-    in afterwards. The OTP reuses the same email-code machinery as passwordless
-    login (TTL, attempt cap, and per-email send cooldown). Security properties
-    baked into the flow:
-  </p>
+}).then((answer) => answer.json());`}
+    lang="javascript"
+  />
   <ul>
     <li>
-      <strong>Email verified in-flow.</strong> The emailed code must be returned
-      to <code>CompletePasskeySignup</code> before any account is created, so the
-      new account is verified from the moment it exists. There is no
-      unverified-account-with-a-passkey window — the account pre-hijacking
-      scenario cannot arise at the source.
+      The first call answers the same for an address somebody has. Only whoever types
+      the right code is told <code>ALREADY_EXISTS</code>, and no passkey is added to
+      that account. They can sign in to it with the proof they just gave.
     </li>
+    <li>A wrong code leaves the passkey good for another try, with the code's own limits.</li>
     <li>
-      <strong>Anti-takeover.</strong> If the email already has an account, the
-      passkey is <em>not</em> attached to it — an unauthenticated caller can
-      never bind a credential to someone else's account.
-    </li>
-    <li>
-      <strong>Enumeration-safe.</strong> The OTP is sent (and the response
-      looks identical) whether or not the address already has an account. The
-      attestation and the OTP are checked before any account lookup, so an
-      invalid code returns a single generic error that is the same for new and
-      existing addresses — the endpoint never reveals which addresses exist. An
-      already-registered address resolves to the same success-shaped decoy (and
-      the owner gets a "someone tried to sign up" notice) with no passkey
-      attached.
+      Where the project makes no accounts with a passkey
+      (<code>login.passkey_signup</code>), both calls are refused with{" "}
+      <code>FAILED_PRECONDITION</code>.
     </li>
   </ul>
-  <p>
-    Disable the whole flow with <code>GATEWAY_PASSKEY_SIGNUP_ENABLED=false</code>
-    (returns <code>FailedPrecondition</code>); authenticated add-a-passkey
-    registration is unaffected.
-  </p>
 
-  <h2>Login</h2>
+  <h2 id="login">Login</h2>
   <p>
-    No prior session is needed.
-    <code>BeginPasskeyLogin</code> with an empty <code>email</code>
-    permits discoverable credentials (the browser shows whichever passkey
-    the user picks); supplying an email scopes the ceremony to that
-    user's keys.
+    <code>StartProof</code> with <code>WAY_PASSKEY</code> needs no address. The
+    device shows the person which passkeys it has for this site.
   </p>
-  <Code code={`// 1. Ask Identity for options
-const begin = await fetch("/identity.v1.IdentityService/BeginPasskeyLogin", {
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "use": "PROOF_USE_SIGN_IN", "way": "WAY_PASSKEY" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "proofId": "d20b7e55",
+  "expiresAt": "2026-03-02T09:10:00Z",
+  "passkeyOptionsJson": "{\\"publicKey\\":{\\"challenge\\":\\"k3Vd\\",\\"rpId\\":\\"example.com\\",\\"userVerification\\":\\"preferred\\"}}"
+}`}
+    lang="json"
+  />
+  <p>
+    The browser is given <code>passkey_options_json</code>, and{" "}
+    <code>FinishProof</code> takes the device's answer:
+  </p>
+  <Code
+    code={`const { publicKey } = JSON.parse(started.passkeyOptionsJson);
+const credential = await navigator.credentials.get({
+  publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(publicKey),
+});
+
+const result = await fetch("/identity.v1.IdentityService/FinishProof", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ email: "" }),  // discoverable credentials
-}).then(r => r.json());
-
-// 2. Browser does the ceremony
-const credential = await navigator.credentials.get(JSON.parse(begin.optionsJson));
-
-// 3. Hand the assertion back to Identity
-const complete = await fetch("/identity.v1.IdentityService/CompletePasskeyLogin", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    challengeId: begin.challengeId,
-    credentialJson: JSON.stringify(credential),
-  }),
-}).then(r => r.json());
-
-// complete.accessToken, complete.refreshToken, complete.user`} lang="javascript" />
+  body: JSON.stringify({ proofId: started.proofId, passkeyJson: JSON.stringify(credential) }),
+}).then((answer) => answer.json());`}
+    lang="javascript"
+  />
   <p>
-    With <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code> on (the default), a
-    passkey sign-in into an account whose address is unverified (for example
-    one an administrator changed through SCIM) is rejected with
-    <code>FailedPrecondition</code> ("email verification required") and a
-    verification email is sent; route the user to verify.
+    The options never depend on an address. An app that sends one gets the same
+    answer as without it, so nobody learns from it who has a passkey.
   </p>
 
-  <h2>Reauthenticate for an operation</h2>
-  <p>
-    Sensitive assertions require a passkey whose owner metadata has
-    <code>reauthentication_eligible: true</code>. Existing keys default to
-    false and remain usable for ordinary sign-in. A key count or successful
-    registration response alone does not prove eligibility: read
-    <code>ListPasskeys</code>. The server filters assertion options to
-    eligible keys and returns <code>reauthentication_key_enrollment_required</code>
-    with <code>FAILED_PRECONDITION</code> when there is none.
-  </p>
-  <p>
-    Recover by signing in freshly through an independent trusted method and
-    enrolling a new key or explicitly verifying an existing one. A legacy-key session, token refresh, recovery session
-    or QR handoff cannot manufacture trusted enrollment. An eligible-key
-    sign-in with verified UV can enroll another key while its source credential remains on
-    file and the five-minute sign-in window is fresh. Eligibility is written
-    only by the server. Never infer it from client-supplied values. A
-    presence-only key assertion still signs in but grants no enrollment trust.
-    Completing an administrator-issued temporary-password sign-in counts as
-    primary proof under the administrator's existing credential authority.
-  </p>
-  <p>
-    To keep a legacy key on the same device, call
-    <code>BeginPasskeyEligibilityVerification</code> with its
-    <code>credential_id</code>. Run the returned user-verified assertion
-    ceremony, then call <code>CompletePasskeyEligibilityVerification</code>
-    with the same credential ID, challenge ID and assertion JSON. Both steps
-    require an independently fresh primary sign-in; a passkey-derived session
-    cannot authorize this upgrade. The two-minute challenge is bound to its
-    caller, project, purpose and credential, and is consumed once. Only the
-    still-present verified key is marked eligible. Cancelling leaves the key
-    unchanged, and ordinary sign-in continues to work.
-  </p>
-  <p>
-    An authenticated, active account with a known adult profile can use an
-    enrolled passkey without setting an Identity password.
-    <code>BeginReauthentication</code> takes an <code>action</code> and
-    <code>resource_id</code>. Its two-minute challenge binds the project,
-    caller, action and resource. Run the returned WebAuthn assertion ceremony,
-    which requires user verification. An ordinary login assertion cannot be
-    reused for this purpose.
-  </p>
-  <p>
-    For an application-owned operation, pass the assertion to
-    <code>VerifyReauthentication</code> with the same action and resource.
-    Check its returned <code>user_id</code> against the authenticated caller
-    and enforce the resource's authorization before applying the change.
-    Verification atomically consumes the challenge, and returns no token or
-    session. Errors must prevent the operation.
-  </p>
-  <p>
-    For guardian RPCs, send the challenge ID and assertion in
-    <code>step_up_passkey</code> directly to the operation. Do not call
-    <code>VerifyReauthentication</code> first: each proof can be used only
-    once. Password and passkey proof are mutually exclusive. Consent,
-    guardianship and adult-profile checks still apply. The fixed actions and
-    resource bindings are listed in the
-    <a href="https://github.com/elloloop/identity/blob/main/docs/UPGRADE.md">upgrade guide</a>.
-  </p>
-
-  <h2>Managing passkeys</h2>
+  <h2 id="managing-passkeys">Managing passkeys</h2>
   <ul>
-    <li><code>ListPasskeys</code> — returns the credentials registered to the calling user, with <code>created_at</code> and <code>last_used_at</code>.</li>
-    <li><code>DeletePasskey</code> — removes a credential by ID. Audit-logged.</li>
+    <li>
+      <code>ListPasskeys</code> lists the caller's passkeys, with the name of the
+      device, <code>created_at</code>, <code>last_used_at</code> and{" "}
+      <code>under_tenant_id</code>. That one is set where the passkey was added while
+      every way into the account was one tenant's. It then counts as the tenant's
+      way, until it is added again from a way of the person's own.
+    </li>
+    <li>
+      <code>DeletePasskey</code> removes one, and ends the sessions it alone had
+      opened. It asks for a recent sign-in as adding one does. The last way into an
+      account stays: it is refused with <code>FAILED_PRECONDITION</code>.
+    </li>
   </ul>
-
-  <h2>Storage</h2>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/DeletePasskey \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "credentialId": "Q3JlZGVudGlhbA" }'`}
+    lang="bash"
+  />
   <p>
-    Passkey credentials are relational rows in the datastore, linked to
-    their owning <code>User</code>. The stored fields are the
-    credential ID, the public key, the sign counter, and the user's
-    chosen device label — never any private material.
+    Kept of a passkey are its id, its public key, its counter and the name the
+    person gave the device. The private key never leaves the device.
+  </p>
+
+  <h2 id="approve-an-action">Approve an action</h2>
+  <p>
+    A service may ask for a passkey again before something that matters, such as a
+    payment. <code>BeginReauthentication</code> takes an <code>action</code> and a{" "}
+    <code>resource_id</code>, and the device has to check who holds it.{" "}
+    <code>VerifyReauthentication</code> takes the answer with the same two, works
+    once, and gives the <code>user_id</code> of whoever approved. It gives no
+    session. Compare that id with the caller, and do nothing on an error.
+  </p>
+  <p>
+    Only a passkey with <code>reauthentication_eligible</code> may approve. One
+    added from a signed-in account may. For an older one the person proves another
+    way of their own, and then the passkey itself, with{" "}
+    <code>BeginPasskeyEligibilityVerification</code> and{" "}
+    <code>CompletePasskeyEligibilityVerification</code>.
+  </p>
+  <p>
+    The calls a guardian makes for a child take the approval in{" "}
+    <code>step_up_passkey</code>. Do not send it to{" "}
+    <code>VerifyReauthentication</code> first, as each one works once.
   </p>
 </DocsLayout>

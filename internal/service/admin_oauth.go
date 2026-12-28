@@ -44,11 +44,12 @@ const (
 	oauthProviderApple     = "apple"
 	oauthProviderGitHub    = "github"
 	oauthProviderOIDC      = "oidc"
+	oauthProviderX         = "x"
 )
 
 // oauthProviderKeys is the canonical (sorted) set of configurable provider
 // keys, used to enumerate a project's providers deterministically.
-var oauthProviderKeys = []string{oauthProviderApple, oauthProviderGitHub, oauthProviderGoogle, oauthProviderMicrosoft, oauthProviderOIDC}
+var oauthProviderKeys = []string{oauthProviderApple, oauthProviderGitHub, oauthProviderGoogle, oauthProviderMicrosoft, oauthProviderOIDC, oauthProviderX}
 
 // isOAuthProviderKey reports whether key is one of the built-in provider keys.
 func isOAuthProviderKey(key string) bool {
@@ -93,6 +94,10 @@ type ProjectOAuthProviderInput struct {
 	OIDCIssuer       string
 	OIDCDiscoveryURL string
 	OIDCScopes       string
+
+	// AskAddress asks X for the address a person confirmed there. X only, and
+	// only with the project's own client.
+	AskAddress bool
 }
 
 // ProjectOAuthProviderView is the REDACTED read view of one configured provider:
@@ -127,6 +132,10 @@ type ProjectOAuthProviderView struct {
 	OIDCIssuer       string
 	OIDCDiscoveryURL string
 	OIDCScopes       string
+
+	// AskAddress asks X for the address a person confirmed there. X only, and
+	// only with the project's own client.
+	AskAddress bool
 }
 
 // AdminSetProjectOAuthProvider sets (or rotates) one of a project's OAuth
@@ -134,8 +143,8 @@ type ProjectOAuthProviderView struct {
 // into the project's config_json without disturbing any other config key, and
 // returns the stored provider config with secrets REDACTED. project_id and a
 // known provider key are required. An unknown project surfaces ErrNotFound.
-func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Context, caller OperatorCredentials, projectID string, in *ProjectOAuthProviderInput) (*ProjectOAuthProviderView, error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Context, projectID string, in *ProjectOAuthProviderInput) (*ProjectOAuthProviderView, error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +177,7 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Cont
 			return "", err
 		}
 		single := ProjectOAuthConfig{}
-		assignProvider(&single, provider, prov)
+		assignProvider(&single, prov)
 		if err := single.validate(); err != nil {
 			return "", fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 		}
@@ -178,7 +187,7 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Cont
 		}
 		oauthSub[provider] = raw
 		view = providerView(provider, prov)
-		return encodeOAuthSubtree(top, oauthSub)
+		return encodeProviders(current, top, oauthSub)
 	}); err != nil {
 		return nil, err
 	}
@@ -200,8 +209,8 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthProvider(ctx context.Cont
 // stored and apply to whichever base the precedence then selects
 // (ADR-0010/0011); with none they are inert, since an override never enables
 // a provider. AdminDeleteProjectOAuthHostClient removes them.
-func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthProvider(ctx context.Context, caller OperatorCredentials, projectID, provider string) error {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthProvider(ctx context.Context, projectID, provider string) error {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return err
 	}
@@ -235,8 +244,8 @@ func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthProvider(ctx context.C
 // ProjectOAuthHostClientInput is the operator-supplied client one provider uses
 // on one callback host (ADR-0019); every other setting is the base provider's.
 // ClientSecret is PLAINTEXT, encrypted before storage, and an EMPTY one keeps
-// the stored secret. Apple takes none: the base provider's key signs for the
-// host's Services ID.
+// the stored secret while ClientID is the stored one. Apple takes none: the
+// base provider's key signs for the host's Services ID.
 type ProjectOAuthHostClientInput struct {
 	Provider     string
 	CallbackHost string
@@ -259,8 +268,8 @@ type ProjectOAuthHostClientView struct {
 // disturbing the base provider or any other config key, and returns it with
 // the secret REDACTED. project_id, a known provider key and a callback host
 // are required. An unknown project surfaces ErrNotFound.
-func (s *ControlPlaneAdminService) AdminSetProjectOAuthHostClient(ctx context.Context, caller OperatorCredentials, projectID string, in *ProjectOAuthHostClientInput) (*ProjectOAuthHostClientView, error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminSetProjectOAuthHostClient(ctx context.Context, projectID string, in *ProjectOAuthHostClientInput) (*ProjectOAuthHostClientView, error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -320,7 +329,7 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthHostClient(ctx context.Co
 			return "", err
 		}
 		view = hostClientView(host, provider, client)
-		return encodeOAuthSubtree(top, oauthSub)
+		return encodeProviders(current, top, oauthSub)
 	}); err != nil {
 		return nil, err
 	}
@@ -332,8 +341,8 @@ func (s *ControlPlaneAdminService) AdminSetProjectOAuthHostClient(ctx context.Co
 // providers uses on one callback host, leaving the base provider, every other
 // host client and every other config key intact. It is idempotent — removing
 // an absent host client is a no-op. An unknown project surfaces ErrNotFound.
-func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthHostClient(ctx context.Context, caller OperatorCredentials, projectID, provider, callbackHost string) error {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminDeleteProjectOAuthHostClient(ctx context.Context, projectID, provider, callbackHost string) error {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return err
 	}
@@ -536,8 +545,8 @@ func hostClientView(host, provider string, client ProjectOAuthHostClient) *Proje
 // surfaced; an unknown key stored under "oauth" is preserved on write but not
 // listed (its shape is unknown to this binary). An unknown project surfaces
 // ErrNotFound.
-func (s *ControlPlaneAdminService) AdminListProjectOAuthProviders(ctx context.Context, caller OperatorCredentials, projectID string) (providers []*ProjectOAuthProviderView, hostClients []*ProjectOAuthHostClientView, err error) {
-	op, err := s.authorize(ctx, caller, operatorRead)
+func (s *ControlPlaneAdminService) AdminListProjectOAuthProviders(ctx context.Context, projectID string) (providers []*ProjectOAuthProviderView, hostClients []*ProjectOAuthHostClientView, err error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -636,13 +645,33 @@ func encodeOAuthSubtree(top, oauthSub map[string]json.RawMessage) (string, error
 	return string(final), nil
 }
 
+// encodeProviders is encodeOAuthSubtree for a write of a provider or of a host's client: current is the config it was
+// decoded from, and a secret of current that the write keeps has to go where it went (refuseMovedProviderSecrets).
+func encodeProviders(current string, top, oauthSub map[string]json.RawMessage) (string, error) {
+	next, err := encodeOAuthSubtree(top, oauthSub)
+	if err != nil {
+		return "", err
+	}
+	if isJSONNull(json.RawMessage(current)) { // It reads as empty here too, as in decodeOAuthSubtree.
+		current = ""
+	}
+	if err := refuseBoundSecretChanges(current, next); err != nil {
+		return "", err
+	}
+	return next, nil
+}
+
 // buildProvider builds the typed provider sub-struct from the input, encrypting
 // any plaintext secret. An empty plaintext secret keeps the ciphertext already
-// stored for that provider (decoded from existingRaw); every other field is
-// fully replaced by the input, since a Set replaces the whole provider block.
+// stored for that provider (decoded from existingRaw), which encodeProviders
+// allows only where it goes to the same place; every other field is fully
+// replaced by the input, since a Set replaces the whole provider block.
 func (s *ControlPlaneAdminService) buildProvider(provider string, in *ProjectOAuthProviderInput, existingRaw json.RawMessage) (any, error) {
 	if in.Prompt != "" && provider != oauthProviderGoogle && provider != oauthProviderMicrosoft {
 		return nil, fmt.Errorf("%w: oauth.%s does not support prompt; it applies to google and microsoft", ErrInvalidArgument, provider)
+	}
+	if in.AskAddress && provider != oauthProviderX {
+		return nil, fmt.Errorf("%w: oauth.%s does not support ask_address; it applies to x", ErrInvalidArgument, provider)
 	}
 	source := strings.TrimSpace(in.Source)
 	switch provider {
@@ -764,8 +793,30 @@ func (s *ControlPlaneAdminService) buildProvider(provider string, in *ProjectOAu
 			DiscoveryURL:    strings.TrimSpace(in.OIDCDiscoveryURL),
 			Scopes:          strings.TrimSpace(in.OIDCScopes),
 		}, nil
+	case oauthProviderX:
+		// X is hosted-only, as GitHub is: it issues no ID token.
+		if len(normalizeStringList(in.NativeAudiences)) > 0 {
+			return nil, fmt.Errorf("%w: oauth.x does not support native_audiences; native login supports google, apple, microsoft", ErrInvalidArgument)
+		}
+		keep := ""
+		if len(existingRaw) > 0 {
+			var x ProjectOAuthX
+			if json.Unmarshal(existingRaw, &x) == nil {
+				keep = x.ClientSecretEnc
+			}
+		}
+		enc, err := s.encryptOrKeep(in.ClientSecret, keep)
+		if err != nil {
+			return nil, err
+		}
+		return &ProjectOAuthX{
+			Source:          source,
+			ClientID:        strings.TrimSpace(in.ClientID),
+			ClientSecretEnc: enc,
+			AskAddress:      in.AskAddress,
+		}, nil
 	}
-	// Unreachable: provider is normalized to one of the five keys above.
+	// Unreachable: provider is normalized to one of the keys above.
 	return nil, fmt.Errorf("%w: unknown oauth provider %q", ErrInvalidArgument, provider)
 }
 
@@ -803,6 +854,12 @@ func decodeProvider(provider string, raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return &o, nil
+	case oauthProviderX:
+		var x ProjectOAuthX
+		if err := json.Unmarshal(raw, &x); err != nil {
+			return nil, err
+		}
+		return &x, nil
 	}
 	return nil, fmt.Errorf("unknown oauth provider %q", provider)
 }
@@ -810,7 +867,7 @@ func decodeProvider(provider string, raw json.RawMessage) (any, error) {
 // assignProvider installs a built typed provider onto a ProjectOAuthConfig, so
 // the shared per-provider validation (ProjectOAuthConfig.validate) can run
 // against exactly the one provider being set.
-func assignProvider(cfg *ProjectOAuthConfig, provider string, prov any) {
+func assignProvider(cfg *ProjectOAuthConfig, prov any) {
 	switch p := prov.(type) {
 	case *ProjectOAuthGoogle:
 		cfg.Google = p
@@ -822,6 +879,8 @@ func assignProvider(cfg *ProjectOAuthConfig, provider string, prov any) {
 		cfg.GitHub = p
 	case *ProjectOAuthOIDC:
 		cfg.OIDC = p
+	case *ProjectOAuthX:
+		cfg.X = p
 	}
 }
 
@@ -883,6 +942,11 @@ func providerView(provider string, prov any) *ProjectOAuthProviderView {
 		v.OIDCIssuer = p.Issuer
 		v.OIDCDiscoveryURL = p.DiscoveryURL
 		v.OIDCScopes = p.Scopes
+	case *ProjectOAuthX:
+		v.Source = p.Source
+		v.ClientID = p.ClientID
+		v.HasClientSecret = p.ClientSecretEnc != ""
+		v.AskAddress = p.AskAddress
 	}
 	return v
 }
@@ -904,11 +968,10 @@ func normalizeStringList(in []string) []string {
 }
 
 // normalizeOAuthProvider lower-cases/trims a provider key and rejects any that
-// is not one of the five configurable providers.
+// is not one of the configurable providers.
 func normalizeOAuthProvider(provider string) (string, error) {
 	if k := strings.ToLower(strings.TrimSpace(provider)); isOAuthProviderKey(k) {
 		return k, nil
 	}
-	return "", fmt.Errorf("%w: unknown oauth provider %q (want %q, %q, %q, %q, or %q)",
-		ErrInvalidArgument, provider, oauthProviderGoogle, oauthProviderMicrosoft, oauthProviderApple, oauthProviderGitHub, oauthProviderOIDC)
+	return "", fmt.Errorf("%w: unknown oauth provider %q (want one of %q)", ErrInvalidArgument, provider, oauthProviderKeys)
 }

@@ -80,7 +80,7 @@ ADMIN / PROVISIONING / SECURITY:
 
 DATA MODEL & DB CHOICE:
 - DB = POSTGRES for identity (the graph-shaped data left with workspaces; what remains is relational with hard
-  uniqueness + transactions). Memory driver for dev/embedded. tenant-shard-db/entdb migrates to the workspace/authz
+  uniqueness + transactions). tenant-shard-db/entdb migrates to the workspace/authz
   service. Isolation: project_id is the leading column of every index + a mandatory WHERE project_id= predicate
   injected once at the repo boundary + Postgres RLS; shard/DB-per-project only for physical-isolation customers.
 - CONTROL PLANE entities: Project (id, storage_scope_id unique, name, status, config_json), ProjectCredential
@@ -295,8 +295,8 @@ Return a summary + the path written.`,
 phase('Plan')
 const planSummary = await agent(
   `Write a sequenced, PR-by-PR implementation plan to ${DOCS}/10-implementation-plan.md for building the model in the
-approved docs + schema. Each step = one feature-bounded PR with: goal, files touched, the proto/migration/driver work
-(memory+postgres+conformance), tests, and optional single-agent AGENTS.md review-gate when requested. Order it so each PR is shippable
+approved docs + schema. Each step = one feature-bounded PR with: goal, files touched, the proto/migration/store work,
+tests, and optional single-agent AGENTS.md review-gate when requested. Order it so each PR is shippable
 and the risky storage-model inversion (B1: RepositoryForTenant→RepositoryForProject, project-then-tenant resolution,
 remove mode=multi) is staged safely with a migration step. Start from the current state (InstanceSignup + single-mode
 global pool already landed). Explicitly note that CODE is implemented later as these gated slices, not in this docs run.

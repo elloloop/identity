@@ -65,13 +65,6 @@ func (p StrengthPolicy) effectiveMinLength() int {
 	return MinPasswordLength
 }
 
-// ValidateStrength validates password strength against the global default
-// policy and returns a list of issues. An empty slice means the password
-// meets all requirements.
-func ValidateStrength(password string) []string {
-	return ValidateStrengthWithPolicy(password, StrengthPolicy{})
-}
-
 // ValidateStrengthWithPolicy validates password strength against a
 // per-tenant StrengthPolicy and returns a list of issues. An empty slice
 // means the password meets all requirements. The policy can only tighten

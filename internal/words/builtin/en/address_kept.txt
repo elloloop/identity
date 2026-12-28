@@ -1,0 +1,9 @@
+Subject: This email address opens nothing in {product}
+
+Somebody typed this email address in {product}. It is one that {tenant} keeps for nobody, as several people may read it or none does. So it opens no account, and no code is sent to it.
+
+When: {asked_at}
+
+If this was you, use an email address that only you read.
+
+If it was not you, you do not have to do anything.

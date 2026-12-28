@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGitHub_ExchangeSuccess(t *testing.T) {
@@ -170,5 +173,120 @@ func TestGitHub_UserEndpointFailure(t *testing.T) {
 	_, err := exch.Exchange(context.Background(), ExchangeParams{Code: "code", RedirectURI: "https://x"})
 	if err == nil || !errors.Is(err, ErrIdentityVerification) {
 		t.Fatalf("want ErrIdentityVerification, got %v", err)
+	}
+}
+
+// githubOfTest is GitHub with an account that is all right, until a test changes one of its answers.
+func githubOfTest(t *testing.T) *fakeProvider {
+	t.Helper()
+	fp := newFakeProvider(t)
+	fp.tokenHandler = jsonHandler(map[string]any{"access_token": "access-1"})
+	fp.userHandler = jsonHandler(map[string]any{"id": 7, "login": "alice7", "email": "alice@acme.example"})
+	fp.emailHandler = jsonHandler([]map[string]any{{"email": "Alice@Acme.example", "primary": true, "verified": true}})
+	return fp
+}
+
+func TestGitHubExchangeAllowUnverified(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		emails  http.HandlerFunc
+		refused error
+	}{
+		"no verified address": {
+			jsonHandler([]map[string]any{{"email": "alice@acme.example", "primary": true, "verified": false}}),
+			ErrEmailNotVerified,
+		},
+		"no address at all":         {jsonHandler([]map[string]any{}), ErrEmailNotVerified},
+		"the list refused with 403": {rawHandler(403, "application/json", []byte(`{}`)), ErrIdentityVerification},
+		"the list refused with 404": {rawHandler(404, "application/json", []byte(`{}`)), ErrIdentityVerification},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fp := githubOfTest(t)
+			fp.emailHandler = c.emails
+
+			id, err := providerRedeems(newGitHubForTest(fp), true)
+			require.NoError(t, err)
+			assert.Equal(t, &Identity{ProviderUserID: "7", Name: "alice7", Provider: "github"}, id,
+				"the address of the profile is not used")
+
+			_, err = providerRedeems(newGitHubForTest(fp), false)
+			require.ErrorIs(t, err, c.refused)
+			assert.NotContains(t, err.Error(), "alice")
+		})
+	}
+
+	t.Run("a verified address", func(t *testing.T) {
+		t.Parallel()
+		id, err := providerRedeems(newGitHubForTest(githubOfTest(t)), true)
+		require.NoError(t, err)
+		assert.Equal(t, &Identity{
+			ProviderUserID: "7", Name: "alice7", Provider: "github", Email: "alice@acme.example", EmailVerified: true,
+		}, id)
+	})
+}
+
+func TestGitHubExchangeErrors(t *testing.T) {
+	t.Parallel()
+	down := rawHandler(503, "text/plain", nil)
+	tooOften := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.WriteHeader(http.StatusForbidden)
+	}
+	says := func(code string) http.HandlerFunc {
+		return jsonHandler(map[string]any{"error": code, "error_description": "code-1 was wrong"})
+	}
+	for name, c := range map[string]struct {
+		change func(*fakeProvider)
+		// The error of today, and the one beside it that says whose fault it is. Nil: neither ErrUnreachable nor
+		// ErrClientRefused.
+		is, beside error
+	}{
+		"503 for the code":      {func(p *fakeProvider) { p.tokenHandler = down }, ErrCodeExchangeFailed, ErrUnreachable},
+		"503 for the account":   {func(p *fakeProvider) { p.userHandler = down }, ErrIdentityVerification, ErrUnreachable},
+		"503 for the addresses": {func(p *fakeProvider) { p.emailHandler = down }, ErrIdentityVerification, ErrUnreachable},
+		"the account breaks off": {
+			func(p *fakeProvider) { p.userHandler = providerBreaksOff }, ErrIdentityVerification, ErrUnreachable,
+		},
+		"asked too often for the addresses": {
+			func(p *fakeProvider) { p.emailHandler = tooOften }, ErrIdentityVerification, ErrUnreachable,
+		},
+		"no JSON for the code": {
+			func(p *fakeProvider) { p.tokenHandler = rawHandler(200, "text/html", []byte("code-1")) },
+			ErrCodeExchangeFailed, ErrUnreachable,
+		},
+		"a wrong client secret": {
+			func(p *fakeProvider) { p.tokenHandler = says("incorrect_client_credentials") },
+			ErrCodeExchangeFailed, ErrClientRefused,
+		},
+		"a code it does not know": {
+			func(p *fakeProvider) { p.tokenHandler = says("bad_verification_code") }, ErrCodeExchangeFailed, nil,
+		},
+		"an error that is no known word": {
+			func(p *fakeProvider) { p.tokenHandler = says("code-1 is odd") }, ErrCodeExchangeFailed, nil,
+		},
+		"a token that is not taken": {
+			func(p *fakeProvider) { p.userHandler = rawHandler(401, "application/json", nil) }, ErrIdentityVerification, nil,
+		},
+		"the account withheld": {
+			func(p *fakeProvider) { p.userHandler = rawHandler(403, "application/json", nil) }, ErrIdentityVerification, nil,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fp := githubOfTest(t)
+			c.change(fp)
+			id, err := providerRedeems(newGitHubForTest(fp), true)
+			assert.Nil(t, id)
+			require.ErrorIs(t, err, c.is)
+			assert.NotContains(t, err.Error(), "code-1")
+			for _, kind := range []error{ErrUnreachable, ErrClientRefused} {
+				if errors.Is(c.beside, kind) {
+					assert.ErrorIs(t, err, kind)
+				} else {
+					assert.NotErrorIs(t, err, kind)
+				}
+			}
+		})
 	}
 }

@@ -30,12 +30,6 @@ type RPCMetrics struct {
 	otelDuration metric.Float64Histogram
 }
 
-// NewRPCMetrics constructs the metrics and registers them with reg using the
-// global OpenTelemetry MeterProvider for OTLP push.
-func NewRPCMetrics(reg prometheus.Registerer) (*RPCMetrics, error) {
-	return NewRPCMetricsWithMeter(reg, nil)
-}
-
 // NewRPCMetricsWithMeter registers Prometheus RPC metrics with reg and builds
 // matching OpenTelemetry instruments on mp using the same metric names and labels.
 func NewRPCMetricsWithMeter(reg prometheus.Registerer, mp metric.MeterProvider) (*RPCMetrics, error) {

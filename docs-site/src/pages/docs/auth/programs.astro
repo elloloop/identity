@@ -1,0 +1,139 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+---
+
+<DocsLayout title="Programs">
+  <h1>Programs</h1>
+
+  <h2>What a program is</h2>
+  <p>
+    A program, such as an editor or an assistant, acts for a person in a service of the project, once that person said yes. It gets a token of its own for one service and some scopes. It never sees a password, and its token opens no call of this server. How one is written is on <a href="/identity/docs/auth/writing-a-program">Writing a program or a service</a>.
+  </p>
+
+  <h2>Turning programs on</h2>
+  <p>
+    Programs are off until an owner of the project turns them on. The services that programs may act in are registered by the project.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it does</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.programs.on</code></td><td>Lets programs act for people here once a person said yes to one. Only an owner of the project changes it.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>ways.programs.known_by</code></td><td>How a program may make itself known.</td><td><code>address</code>, <code>registration</code>, <code>app</code></td><td>all of them</td></tr>
+    <tr><td><code>ways.programs.registered_web</code></td><td>Lets a program that registered itself have its answer at a web address.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>ways.programs.codes</code></td><td>Lets a program with no browser show a code that the person types here.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>ways.programs.tokens_by_hand</code></td><td>Lets people make a token by hand.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>ways.programs.token_seconds</code></td><td>How long an access token of a program is good, in seconds.</td><td>60 to 600</td><td>300</td></tr>
+    <tr><td><code>ways.programs.longest_days</code></td><td>How long a person's yes may last, in days. 0: until somebody ends it.</td><td>0 to 3650</td><td>0</td></tr>
+    <tr><td><code>ways.programs.unused_days</code></td><td>After how many days without use a yes ends.</td><td>1 to 365</td><td>90</td></tr>
+    <tr><td><code>ways.programs.by_hand_days</code></td><td>The longest a token made by hand may be good, in days.</td><td>1 to 366</td><td>365</td></tr>
+    <tr><td><code>ways.programs.most_grants</code></td><td>How many programs one person may have said yes to at one time.</td><td>1 to 1000</td><td>100</td></tr>
+    <tr><td><code>ways.programs.registrations_an_hour</code></td><td>How many programs may register from one network within an hour.</td><td>1 to 1000</td><td>20</td></tr>
+  </table>
+  <table>
+    <tr><td><strong>Call</strong></td><td><strong>Who may call it</strong></td></tr>
+    <tr><td><code>GetAskingProgram</code></td><td>A person in a session of their own.</td></tr>
+    <tr><td><code>AnswerProgram</code></td><td>A person in a session of their own.</td></tr>
+    <tr><td><code>AskTenantForProgram</code></td><td>A person in a session of their own.</td></tr>
+    <tr><td><code>ListMyPrograms</code></td><td>A person in a session of their own.</td></tr>
+    <tr><td><code>EndMyPrograms</code></td><td>A person in a session of their own.</td></tr>
+    <tr><td><code>ListProgramServices</code></td><td>A person in a session of their own.</td></tr>
+    <tr><td><code>CreateProgramToken</code></td><td>A person in a session of their own.</td></tr>
+    <tr><td><code>ListTenantPrograms</code></td><td>An admin of the tenant, or a member with the security duty.</td></tr>
+    <tr><td><code>ListTenantProgramGrants</code></td><td>An admin of the tenant, or a member with the security duty.</td></tr>
+    <tr><td><code>SetTenantProgram</code></td><td>An admin of the tenant, or a member with the security duty.</td></tr>
+    <tr><td><code>EndTenantPrograms</code></td><td>An admin of the tenant, or a member with the security duty.</td></tr>
+    <tr><td><code>ListProjectPrograms</code></td><td>An admin of the project.</td></tr>
+    <tr><td><code>SetProjectProgram</code></td><td>An admin of the project.</td></tr>
+    <tr><td><code>EndProjectPrograms</code></td><td>An admin of the project.</td></tr>
+    <tr><td><code>RegisterProjectResourceServer</code></td><td>An admin of the project.</td></tr>
+    <tr><td><code>UpdateProjectResourceServer</code></td><td>An admin of the project.</td></tr>
+    <tr><td><code>DeleteProjectResourceServer</code></td><td>An admin of the project.</td></tr>
+    <tr><td><code>ListProjectResourceServers</code></td><td>An admin of the project.</td></tr>
+    <tr><td><code>RotateProjectResourceServerSecret</code></td><td>An admin of the project.</td></tr>
+    <tr><td><code>AdminRegisterResourceServer</code></td><td>The staff of the host.</td></tr>
+    <tr><td><code>AdminUpdateResourceServer</code></td><td>The staff of the host.</td></tr>
+    <tr><td><code>AdminDeleteResourceServer</code></td><td>The staff of the host.</td></tr>
+    <tr><td><code>AdminListResourceServers</code></td><td>The staff of the host.</td></tr>
+    <tr><td><code>AdminRotateResourceServerSecret</code></td><td>The staff of the host.</td></tr>
+  </table>
+
+  <h2>How a program is known</h2>
+  <p>
+    By its address, which serves a document about it and so proves whose it is. By registration, where it registers itself when first used, which proves nothing. Or as an app that the staff of the project or the admins of a tenant registered.
+  </p>
+
+  <h2>What a tenant decides</h2>
+  <p>
+    A tenant says whether programs may act for its people, whether they may change things, for how long, from which networks and for which groups. The fields are on <a href="/identity/docs/tenants/rule">the rule of a tenant</a>. It may allow or refuse one program. Refused beats every rule.
+  </p>
+
+  <h2>What the project's staff decide</h2>
+  <p>
+    The staff vouch for a program, or refuse it for everybody, and end the grants of one.
+  </p>
+
+  <h2>What a person sees</h2>
+  <p>
+    Before the answer: who asks, how much is known about them, for which service and scopes, and for how long. Afterwards: every program that may act for them, when it was last used, and a way to end each.
+  </p>
+
+  <h2>Tokens made by hand</h2>
+  <p>
+    For a program that can open no browser, a person makes a token for one service. It is shown once and ends by itself. The project and the company must both allow it.
+  </p>
+
+  <h2>What ends a program</h2>
+  <p>
+    Whatever ends every session of a person ends their grants too. A grant also ends for one of these reasons.
+  </p>
+  <table>
+    <tr><td><strong>Reason</strong></td><td><strong>When</strong></td></tr>
+    <tr><td><code>ended_by_person</code></td><td>The person ended it.</td></tr>
+    <tr><td><code>ended_by_company</code></td><td>The company's admins ended it.</td></tr>
+    <tr><td><code>ended_by_project</code></td><td>The project's staff ended it.</td></tr>
+    <tr><td><code>ended_by_program</code></td><td>The program gave its token back.</td></tr>
+    <tr><td><code>program_refused</code></td><td>The company or the project refused the program.</td></tr>
+    <tr><td><code>shut_out</code></td><td>The rule, the settings or what is left of the scopes no longer let it act.</td></tr>
+    <tr><td><code>unused</code></td><td>Nobody used it for as long as the project says.</td></tr>
+    <tr><td><code>code_reused</code></td><td>The code it was made with was traded a second time.</td></tr>
+    <tr><td><code>service_removed</code></td><td>The service is gone.</td></tr>
+    <tr><td><code>app_removed</code></td><td>The app that the program is, is gone.</td></tr>
+  </table>
+
+  <h2>What people are told</h2>
+  <table>
+    <tr><td><strong>Mail</strong></td><td><strong>Who gets it</strong></td><td><strong>When</strong></td></tr>
+    <tr><td><code>program_connected</code></td><td>The person</td><td>A program may now act for them.</td></tr>
+    <tr><td><code>program_ended</code></td><td>The person</td><td>A program of theirs was stopped.</td></tr>
+    <tr><td><code>program_answered</code></td><td>Whoever asked their company for a program</td><td>The company allowed or refused it.</td></tr>
+    <tr><td><code>program_asked</code></td><td>The admins of the company</td><td>Somebody asks for a program.</td></tr>
+  </table>
+  <table>
+    <tr><td><strong>Event</strong></td><td><strong>When</strong></td></tr>
+    <tr><td><code>program.connected</code></td><td>A person said yes to a program.</td></tr>
+    <tr><td><code>program.ended</code></td><td>A person's yes ended.</td></tr>
+    <tr><td><code>program.asked</code></td><td>Somebody asked their company for a program.</td></tr>
+    <tr><td><code>program.decided</code></td><td>A company answered that.</td></tr>
+  </table>
+
+  <h2>Logs and numbers</h2>
+  <table>
+    <tr><td><strong>Audit line</strong></td><td><strong>What happened</strong></td></tr>
+    <tr><td><code>program_connected</code></td><td>A program was let act for a person. The line names no network, as the program's own server trades their yes.</td></tr>
+    <tr><td><code>program_ended</code></td><td>A grant ended.</td></tr>
+    <tr><td><code>program_refused</code></td><td>A program was refused.</td></tr>
+    <tr><td><code>program_decided</code></td><td>A company's or the project's word on a program changed.</td></tr>
+    <tr><td><code>program_token_made</code></td><td>A token was made by hand.</td></tr>
+    <tr><td><code>program_renewal_reused</code></td><td>A renewal token came a second time.</td></tr>
+    <tr><td><code>program_service_changed</code></td><td>A service was registered, changed or removed.</td></tr>
+  </table>
+  <table>
+    <tr><td><strong>Number</strong></td><td><strong>What it counts</strong></td></tr>
+    <tr><td><code>identity_program_grants_made_total</code></td><td>Grants given, by how the program is known.</td></tr>
+    <tr><td><code>identity_program_grants_ended_total</code></td><td>Grants ended, by the reason.</td></tr>
+    <tr><td><code>identity_program_refusals_total</code></td><td>Uses of a grant refused, by the reason.</td></tr>
+    <tr><td><code>identity_program_answers_total</code></td><td>Answers of people, yes and no.</td></tr>
+    <tr><td><code>identity_program_questions_total</code></td><td>Questions of services about a token, by the answer.</td></tr>
+    <tr><td><code>identity_program_documents_total</code></td><td>Documents of programs fetched, by how it went.</td></tr>
+    <tr><td><code>identity_program_registrations_total</code></td><td>Programs that registered themselves.</td></tr>
+  </table>
+</DocsLayout>

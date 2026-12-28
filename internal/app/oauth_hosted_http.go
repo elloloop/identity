@@ -1,195 +1,25 @@
 package app
 
 import (
-	"crypto/rand"
-	"encoding/base64"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
 
-	"go.uber.org/zap"
-
 	"github.com/elloloop/identity/internal/app/ui"
-	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/service"
 )
 
-// hostedOAuthHandler serves the browser-facing hosted OAuth endpoints:
-//
-//	GET /oauth/start/{provider}?return_to=<app-url>[&code_challenge=<S256>&code_challenge_method=S256]
-//	GET/POST /oauth/callback/{provider}
-//	GET /auth/code (ui.CodePageHandler)
-//
-// These are plain HTTP routes (not Connect RPCs) because the browser is
-// 302-redirected through them. They are thin wrappers over the existing
-// AuthService internals — BeginHostedOAuth / CompleteHostedOAuth — and
-// add no parallel exchange path.
-//
-// The single redirect URI registered with each provider is
-// <this-origin>/oauth/callback/{provider}; it is derived from the
-// incoming request so the same value is produced at /start and
-// /callback time.
-type hostedOAuthHandler struct {
-	auth   *service.AuthService
-	logger *zap.Logger
-}
+// hostedOAuthHandler is what the pages of a sign-in with a provider (hostedPages) need of the browser they are opened
+// in: the cookie that ties a callback to the browser it began in, and the one address a provider is told to come back
+// to. That is <this-origin>/oauth/callback/{provider}, read from the request, so it is the same at both ends.
+type hostedOAuthHandler struct{}
 
 const (
 	hostedOAuthCSRFCookiePrefix = "__Host-oauth_csrf_"
 	hostedOAuthCSRFMaxTokens    = 16
 )
-
-// register wires the hosted routes onto mux.
-func (h *hostedOAuthHandler) register(mux *http.ServeMux) {
-	mux.HandleFunc("/oauth/start/", h.handleStart)
-	mux.HandleFunc("/oauth/callback/", h.handleCallback)
-	mux.Handle(ui.CodePagePath, ui.CodePageHandler(h.auth))
-}
-
-func (h *hostedOAuthHandler) handleStart(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	provider := pathProvider(r.URL.Path, "/oauth/start/")
-	if provider == "" {
-		http.Error(w, "provider is required", http.StatusBadRequest)
-		return
-	}
-
-	// Trimmed as the allowlist and the state token trim it, so every check
-	// below judges the value the state token will carry.
-	returnTo := strings.TrimSpace(r.URL.Query().Get("return_to"))
-	allowlist, err := h.auth.ReturnAllowlist(r.Context())
-	if err != nil {
-		h.logger.Warn("hosted_oauth_return_urls_unavailable", zap.Error(err))
-		http.Error(w, "the project's return URLs are unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	if !allowlist.Allows(returnTo) {
-		// Fail closed: a disallowed return_to is rejected before any
-		// provider round-trip. We do not echo the value back to avoid
-		// reflecting attacker-controlled content.
-		h.logger.Info("hosted_oauth_return_to_rejected", zap.String("provider", provider))
-		http.Error(w, "return_to is not allowed", http.StatusBadRequest)
-		return
-	}
-	appCodeChallenge, ok := hostedAppCodeChallenge(r.URL.Query())
-	if !ok {
-		h.logger.Info("hosted_oauth_code_challenge_rejected", zap.String("provider", provider))
-		http.Error(w, "code_challenge must be an S256 challenge sent with code_challenge_method=S256", http.StatusBadRequest)
-		return
-	}
-	if refusal := codePageReturnRefusal(r, allowlist, returnTo, appCodeChallenge); refusal != nil {
-		h.logger.Info("hosted_oauth_code_page_return_rejected",
-			zap.String("provider", provider), zap.String("reason", refusal.reason))
-		http.Error(w, refusal.message, http.StatusBadRequest)
-		return
-	}
-
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	csrfToken := base64.RawURLEncoding.EncodeToString(b[:])
-	csrfTokens, ok := hostedOAuthCSRFTokens(r, provider)
-	if !ok {
-		csrfTokens = nil
-	}
-
-	// The key that scoped this request (already validated by the project
-	// middleware) is threaded into BeginHostedOAuth so it can prefix the
-	// OAuth state — that prefix is how the callback, arriving on the hub
-	// host with no header, re-scopes to the same project. Header first,
-	// matching the middleware's resolution precedence, so the prefixed key
-	// always names the project the request actually resolved to.
-	projectKey := r.Header.Get(middleware.ProjectKeyHeader)
-	if projectKey == "" {
-		projectKey = r.URL.Query().Get(middleware.ProjectKeyParam)
-	}
-
-	redirectURI := h.callbackURL(r, provider)
-	result, err := h.auth.BeginHostedOAuth(r.Context(), provider, redirectURI, returnTo, csrfToken, appCodeChallenge, projectKey)
-	if err != nil {
-		h.logger.Info("hosted_oauth_start_failed", zap.String("provider", provider), zap.Error(err))
-		status := http.StatusBadRequest
-		if isOAuthDisabled(err) {
-			status = http.StatusServiceUnavailable
-		}
-		http.Error(w, "could not start oauth", status)
-		return
-	}
-	http.SetCookie(w, hostedOAuthCSRFCookie(provider, appendHostedOAuthCSRFToken(csrfTokens, csrfToken), 900))
-	// #nosec G710 -- the redirect target is the provider authorization
-	// URL built server-side by BeginHostedOAuth from the registered
-	// provider config, not from request input.
-	http.Redirect(w, r, result.AuthorizationURL, http.StatusFound)
-}
-
-func (h *hostedOAuthHandler) handleCallback(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if r.Method == http.MethodPost {
-		r.Body = http.MaxBytesReader(w, r.Body, middleware.OAuthFormMaxBytes)
-	}
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-
-	provider := pathProvider(r.URL.Path, "/oauth/callback/")
-	if provider == "" {
-		http.Error(w, "provider is required", http.StatusBadRequest)
-		return
-	}
-
-	state := r.FormValue("state")
-
-	csrfTokens, ok := hostedOAuthCSRFTokens(r, provider)
-	if !ok {
-		h.logger.Info("hosted_oauth_csrf_cookie_invalid", zap.String("provider", provider))
-		http.Error(w, "oauth failed", http.StatusBadRequest)
-		return
-	}
-
-	if r.FormValue("error") != "" {
-		refusal, err := h.auth.CancelHostedOAuth(r.Context(), provider, state, csrfTokens)
-		if err != nil {
-			http.Error(w, "oauth failed", http.StatusBadRequest)
-			return
-		}
-		h.finishCallback(w, r, provider, csrfTokens, refusal.CSRFToken,
-			appendQueryParam(refusal.ReturnTo, "error", refusal.Code))
-		return
-	}
-
-	result, err := h.auth.CompleteHostedOAuth(
-		r.Context(), provider, r.FormValue("code"), state, r.FormValue("user"),
-		middleware.ClientIPFromContext(r.Context()), r.UserAgent(), csrfTokens,
-	)
-	if err != nil {
-		h.logger.Info("hosted_oauth_callback_failed",
-			zap.String("provider", provider), zap.Error(err))
-		var refusal *service.HostedOAuthRefusalError
-		if !errors.As(err, &refusal) {
-			// No verified return_to (the state token or its CSRF binding
-			// failed), so there is nowhere safe to send the browser.
-			http.Error(w, "oauth failed", http.StatusBadRequest)
-			return
-		}
-		h.finishCallback(w, r, provider, csrfTokens, refusal.CSRFToken,
-			appendQueryParam(refusal.ReturnTo, "error", refusal.Code))
-		return
-	}
-	h.finishCallback(w, r, provider, csrfTokens, result.CSRFToken,
-		appendQueryParam(result.ReturnTo, "code", result.Code))
-}
 
 // hostedAppCodeChallenge returns the app's own PKCE challenge from a /start
 // query, or "" when it sent neither code_challenge nor code_challenge_method.
@@ -368,8 +198,4 @@ func appendQueryParam(base, key, value string) string {
 	q.Set(key, value)
 	u.RawQuery = q.Encode()
 	return u.String()
-}
-
-func isOAuthDisabled(err error) bool {
-	return err != nil && strings.Contains(err.Error(), service.ErrOAuthDisabled.Error())
 }

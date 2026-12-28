@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +66,49 @@ func runPostgresTests(run func() int) (code int) {
 		fmt.Fprintln(os.Stderr, "postgres test fixture: cannot set process-local test DSN")
 		return 1
 	}
+	if err := takeOlderWrites(ctx, isolated); err != nil {
+		fmt.Fprintf(os.Stderr, "postgres test fixture: %v\n", err)
+		return 1
+	}
 	return run()
+}
+
+// takeOlderWrites migrates the database at dsn to the newest version and gives it back what version 100 changed for a
+// server that keeps its names in the older tables: it takes the triggers out that refuse what the store of this package
+// writes, and puts the functions back that read and end by what that store wrote. The tests of that store need both.
+// That the database refuses such writes is held by the tests of internal/older.
+func takeOlderWrites(ctx context.Context, dsn string) error {
+	if err := Migrate(dsn); err != nil {
+		return err
+	}
+	back, err := migrationFS.ReadFile("migrations/0100_copy_names_and_rules.down.sql")
+	if err != nil {
+		return fmt.Errorf("read the way back: %w", err)
+	}
+	functions := regexp.MustCompile(`(?ms)^CREATE OR REPLACE FUNCTION .*?\$\$;$`).FindAllString(string(back), -1)
+	if len(functions) != 5 {
+		return fmt.Errorf("the way back restores %d functions, not 5", len(functions))
+	}
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("connect to the test database: %w", err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	_, err = conn.Exec(ctx, `DROP FUNCTION refuse_older_server(), refuse_older_place() CASCADE;
+		ALTER TABLE refresh_tokens ENABLE TRIGGER non_human_identity_delegation_refresh_delete;
+		`+strings.Join(functions, "\n"))
+	if err != nil {
+		return fmt.Errorf("give the older store its database back: %w", err)
+	}
+	return nil
+}
+
+// holdToProject lets a connection of a test's own see and write the rows of one project. Row security shows them to
+// nobody else but a superuser.
+func holdToProject(ctx context.Context, t *testing.T, conn *pgx.Conn, projectID string) {
+	t.Helper()
+	_, err := conn.Exec(ctx, `SELECT set_config($1, $2, false)`, rlsGUC, projectID)
+	require.NoError(t, err)
 }
 
 func postgresTestDSN(dsn, database string) (string, error) {

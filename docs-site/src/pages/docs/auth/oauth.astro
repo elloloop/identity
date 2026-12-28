@@ -4,28 +4,21 @@ import { Code } from "astro-expressive-code/components";
 ---
 
 <DocsLayout title="OAuth">
-  <h1>OAuth</h1>
+  <h1>Sign-in with a provider</h1>
   <p>
-    Identity supports Google, Microsoft, GitHub, and Apple as upstream OAuth
-    providers, plus any standards-compliant OIDC provider added purely
-    through config. The flow is server-owned: the client calls
-    <code>BeginOAuthLogin</code>, redirects the browser to the returned
-    provider URL, then completes the callback with <code>OAuthLogin</code>.
-    Identity does the provider token exchange, verifies the upstream
-    identity, upserts the local user, and issues its own access and
-    refresh tokens.
+    People sign in with an account they have at Google, Microsoft, Apple, GitHub or
+    X, or at any provider that speaks OpenID Connect. It takes the same two calls as
+    every other way: <a href="/identity/docs/auth/signing-in"><code>StartProof</code>{" "}
+    says where to send the person, and <code>FinishProof</code> takes what came
+    back</a>. The server talks to the provider, and gives the app a session of its
+    own. No token of the provider is handed on.
   </p>
 
-  <div class="rounded-lg border border-border bg-muted/30 p-4 text-sm">
-    <strong>Security model.</strong> <code>BeginOAuthLogin</code> mints a
-    signed state token plus a PKCE verifier. <code>OAuthLogin</code>
-    rejects callbacks whose returned <code>state</code> does not match the
-    server-minted token, so CSRF protection does not depend on a
-    client-side state cache.
-  </div>
-
-  <h2>Configuration</h2>
-  <p>Configure each provider you intend to support:</p>
+  <h2 id="configuration">Configuration</h2>
+  <p>
+    Register your app with each provider, and give the server the client it gets
+    there. These are the clients of the default project:
+  </p>
   <Code code={`-e GATEWAY_OAUTH_GOOGLE_CLIENT_ID=...
 -e GATEWAY_OAUTH_GOOGLE_CLIENT_SECRET=...
 -e GATEWAY_OAUTH_MICROSOFT_CLIENT_ID=...
@@ -37,31 +30,47 @@ import { Code } from "astro-expressive-code/components";
 -e GATEWAY_OAUTH_APPLE_TEAM_ID=...
 -e GATEWAY_OAUTH_APPLE_KEY_ID=...
 -e GATEWAY_OAUTH_APPLE_PRIVATE_KEY="..."`} lang="bash" />
-
-  <div class="rounded-lg border border-border bg-muted/30 p-4 text-sm mt-4">
-    <strong>GitHub email.</strong> GitHub issues no ID token, so identity reads
-    the user's addresses from <code>/user/emails</code> (the
-    <code>user:email</code> scope, which <code>BeginOAuthLogin</code> requests)
-    and signs the user in with the verified primary address, else the first
-    verified one. The profile's public email is never used: GitHub does not
-    verify it. A GitHub account with no verified address, or a token that
-    cannot read <code>/user/emails</code>, is refused with
-    <code>Unauthenticated</code>.
-  </div>
-
-  <div class="rounded-lg border border-border bg-muted/30 p-4 text-sm mt-4">
-    <strong>Apple Configuration.</strong> Apple requires a Team ID, a Services ID (used as the Client ID), a Key ID, and an ECDSA private key (PEM or Base64).
-    Unlike other providers, Apple sends this headless flow's callback via <code>POST</code>. Configure an application-owned HTTPS callback that accepts <code>code</code>, <code>state</code>, and the optional <code>user</code> payload, then forwards them to <code>OAuthLogin</code>. Configure <code>https://your-api.com/oauth/callback/apple</code> only when using the hosted flow below.
-  </div>
-
-  <h3>Generic OIDC provider</h3>
   <p>
-    Register an arbitrary standards-compliant OIDC provider (Okta, Auth0,
-    Keycloak, a self-hosted issuer) without a code release. Identity resolves
-    the endpoints from the issuer's
-    <code>/.well-known/openid-configuration</code> document, verifies the
-    id_token against the discovered JWKS (issuer, audience, expiry, signature),
-    and rejects any user whose email is not verified.
+    The callback to register with a provider is the page of your app that the person
+    comes back to. How to register with each one, step by step, is in{" "}
+    <a href="https://github.com/elloloop/identity/blob/main/docs/oauth.md">the
+    provider guide</a>.
+  </p>
+
+  <h3 id="vouched-address">Whose word an address has</h3>
+  <p>
+    A sign-in always proves the account at the provider, by the provider's own id for
+    it. It proves an address beside it only where the provider vouches for that
+    address:
+  </p>
+  <ul>
+    <li><strong>Google and Apple</strong> say in the token that they checked it. An address Apple made to hide the real one counts too.</li>
+    <li>
+      <strong>GitHub</strong> gives no token to read, so the server asks for the
+      person's addresses, with the <code>user:email</code> scope, and takes the
+      primary one if GitHub verified it, else the first that is verified. The public
+      address of a profile is never used.
+    </li>
+    <li>
+      <strong>Microsoft</strong> lets any directory put any address in its tokens, so
+      its word counts only for a directory you named, or where the token says{" "}
+      <code>xms_edov</code>. Name yours by its id, a GUID, in{" "}
+      <code>GATEWAY_MICROSOFT_TENANT_ID</code>, or several in{" "}
+      <code>GATEWAY_OAUTH_MICROSOFT_ALLOWED_TENANTS</code>. A domain name in either
+      is refused at the start. <code>xms_edov</code> is an optional claim of the
+      ID token, which you add to the app registration in Azure.
+    </li>
+    <li><strong>X</strong> gives an address only to an app it approved for that. See <a href="#x">X</a>.</li>
+  </ul>
+  <p>
+    An address nobody vouched for is not a reason to refuse. The account at the
+    provider still signs in, and the address opens nothing and is added to nothing.
+  </p>
+
+  <h3 id="generic-oidc">Any other provider</h3>
+  <p>
+    A provider that publishes{" "}
+    <code>/.well-known/openid-configuration</code> needs no code of its own:
   </p>
   <Code code={`-e GATEWAY_OAUTH_OIDC_ENABLED=true
 -e GATEWAY_OAUTH_OIDC_PROVIDER_KEY=okta
@@ -70,285 +79,131 @@ import { Code } from "astro-expressive-code/components";
 -e GATEWAY_OAUTH_OIDC_CLIENT_SECRET=...
 -e GATEWAY_OAUTH_OIDC_SCOPES="openid email profile"`} lang="bash" />
   <p>
-    The provider registers under <code>GATEWAY_OAUTH_OIDC_PROVIDER_KEY</code>
-    (which becomes the reported <code>provider</code> and the value passed to
-    <code>BeginOAuthLogin</code> / <code>OAuthLogin</code>) and flows through the
-    same hosted and headless paths as every built-in provider. Override the
-    discovery URL with <code>GATEWAY_OAUTH_OIDC_DISCOVERY_URL</code>. The key
-    may not be <code>google</code>, <code>microsoft</code>, <code>github</code>,
-    or <code>apple</code>.
+    The key is the <code>provider</code> your app names in{" "}
+    <code>StartProof</code>. It may not be the name of a built-in one. Set{" "}
+    <code>GATEWAY_OAUTH_OIDC_DISCOVERY_URL</code> where the document is at another
+    address. This is a provider for everybody. A tenant that wants its own people to
+    sign in at its own provider sets up{" "}
+    <a href="/identity/docs/tenants/sign-in-connections">a sign-in connection</a>{" "}
+    instead.
   </p>
 
-  <h2>Per-project providers (the Firebase-project model)</h2>
+  <h2 id="per-project-providers">Per-project providers</h2>
   <p>
-    A Project is identity's isolation container — the Firebase-project
-    equivalent. Each project configures its <strong>own</strong> OAuth providers,
-    exactly like enabling providers in a Firebase project's Auth console, and one
-    project never sees another's. The <code>GATEWAY_OAUTH_*</code> environment
-    variables above configure the <strong>default project's</strong> providers
-    only; existing single-project deployments are unchanged.
+    Every project has providers of its own, and none sees another's. For each
+    provider, the first of these that holds decides:
   </p>
+  <ol>
+    <li>The project has the provider in its settings: that client is used.</li>
+    <li>The project is the default one: the server's own client is used, from the variables above.</li>
+    <li>Otherwise the project does not have the provider, and a sign-in with it is refused.</li>
+  </ol>
   <p>
-    Precedence, per provider, for the request's resolved project:
+    They are in the section <code>oauth</code> of the project's settings:
   </p>
-  <ul>
-    <li>
-      if the project has that provider in its <code>config_json</code> →
-      it is used (its secret is decrypted at build time);
-    </li>
-    <li>
-      else if the project <strong>is</strong> the default project
-      (<code>GATEWAY_DEFAULT_PROJECT_ID</code>) → the env-configured provider is
-      used;
-    </li>
-    <li>
-      else — a non-default project with no such provider — the provider is
-      <strong>unavailable</strong> for that project (the same
-      "unknown provider" error an unregistered provider returns). A non-default
-      project never inherits the default project's providers, so credentials
-      never leak across projects, unless the operator gave it the host's
-      provider with <code>"source": "host_default"</code> on that provider's
-      block (ADR-0011, ADR-0027): then it uses the env provider, and the flow
-      runs on the hub's auth domain, unless the page's host has its own client
-      for that provider (see <a href="#host-clients">A client per auth host</a>).
-    </li>
-  </ul>
-  <p>
-    Each provider block takes a <code>source</code>:
-    <code>project</code> (the block's own client, which must be complete, or for
-    Google, Microsoft and Apple <code>native_audiences</code> alone, for native
-    sign-in only; the default for a block that has one), <code>host_default</code> (the server's
-    client, shared with every project that chose it, so the block needs no
-    client of its own) or <code>none</code> (the provider is off for the
-    project, native sign-in included). Only the operator assigns
-    <code>host_default</code>: the <code>oauth</code> section is above what
-    project owners can edit. Nothing is assigned by default, and the server's
-    former <code>GATEWAY_OAUTH_HUB_SHARING</code> switch is gone: the upgrade
-    gave each project that was borrowing the host's providers its
-    <code>host_default</code>, and a server that still has the setting on
-    ignores it and logs a warning.
-  </p>
-  <p>
-    Google and Microsoft blocks also take a <code>prompt</code>
-    (<code>select_account</code>, <code>login</code> or <code>consent</code>)
-    that replaces the host's <code>GATEWAY_OAUTH_PROMPT</code> for that
-    project's users, through the host's client and its own alike.
-  </p>
-  <p>
-    A project's providers live under an <code>"oauth"</code> object in its
-    <code>config_json</code> (the same per-project blob that carries branding,
-    passkey RP-ID, and CORS), keyed by provider. Provider secrets are stored
-    <strong>encrypted at rest</strong> (<code>client_secret_enc</code>, Apple
-    <code>private_key_enc</code>) with AES-256-GCM:
-  </p>
-  <Code code={`{
+  <Code title="settings of a project" lang="json" code={`{
   "oauth": {
-    "google":    { "client_id": "...", "client_secret_enc": "<enc>", "native_audiences": ["web.g.apps.googleusercontent.com", "ios.g"] },
-    "microsoft": { "client_id": "...", "client_secret_enc": "<enc>", "tenant_id": "", "allowed_tenants": ["<tenant-guid>"], "native_audiences": ["ms-native-client"] },
-    "apple":     { "native_audiences": ["com.example.app"] },
-    "github":    { "client_id": "...", "client_secret_enc": "<enc>" },
-    "oidc":      { "client_id": "...", "client_secret_enc": "<enc>", "issuer": "https://acme.okta.com", "scopes": "openid email profile" }
+    "google": {
+      "client_id": "1234.apps.googleusercontent.com",
+      "client_secret_enc": "<encrypted>",
+      "native_audiences": ["1234.apps.googleusercontent.com", "5678.apps.googleusercontent.com"]
+    },
+    "microsoft": {
+      "client_id": "0f1e2d3c",
+      "client_secret_enc": "<encrypted>",
+      "allowed_tenants": ["2f5b1c0e-7a51-4c3e-9c0d-1d2e3f4a5b6c"]
+    },
+    "apple": { "native_audiences": ["com.example.app"] },
+    "github": { "client_id": "Iv1.example", "client_secret_enc": "<encrypted>" },
+    "oidc": {
+      "client_id": "example",
+      "client_secret_enc": "<encrypted>",
+      "issuer": "https://acme.okta.com",
+      "scopes": "openid email profile"
+    }
   }
-}`} lang="json" />
-  <p>
-    Each Google/Apple/Microsoft block drives the <strong>hosted</strong> flow
-    (via the credentials) and the <strong>native</strong> flow (via
-    <code>native_audiences</code>) independently — a block may configure hosted,
-    native, or both. The Apple block above is <em>native-only</em> (no hosted
-    credentials). See <strong>Native mobile sign-in</strong> below for how
-    <code>native_audiences</code> is resolved per project. GitHub and the generic
-    OIDC provider are <strong>hosted-only</strong> (GitHub OAuth issues no ID
-    token), so their blocks carry no <code>native_audiences</code>.
-  </p>
-  <p>
-    The encryption key is a base64-encoded 32-byte key supplied via
-    <code>GATEWAY_PROJECT_SECRETS_KEY</code>. It is <strong>required</strong>
-    whenever the postgres control plane is enabled
-    (<code>GATEWAY_REPO_DRIVER=postgres</code>), because only postgres stores a
-    non-default project's credentials; drivers without a control plane pin every
-    request to the default project and need no key. Rotating or losing the key
-    invalidates every stored provider secret.
-  </p>
-  <div class="rounded-lg border border-border bg-muted/30 p-4 text-sm">
-    <strong>Upgrade note.</strong> This key is <strong>mandatory</strong> for
-    postgres deployments (<code>GATEWAY_REPO_DRIVER=postgres</code>) — boot fails
-    fast without it, so existing deployments must set it before upgrading.
-    Generate one with:
-    <Code code={`openssl rand -base64 32`} lang="bash" />
-  </div>
-  <p>
-    Built exchangers (and their JWKS/discovery caches) are cached per
-    <code>(project, provider, config)</code>, so a config edit rebuilds while
-    steady-state logins reuse the cache.
-  </p>
-
-  <h2>Authoring a project's providers (admin API)</h2>
-  <p>
-    You never hand-craft the encrypted <code>*_enc</code> fields. Three
-    operator-only admin RPCs author a project's providers — the operator sends
-    the secret in <strong>plaintext over TLS</strong>, and the server encrypts it
-    with <code>GATEWAY_PROJECT_SECRETS_KEY</code> before storing it. They are
-    authenticated by the <code>X-Admin-Secret</code> header (like every other
-    <code>Admin*</code> RPC), and are <code>UNIMPLEMENTED</code> on a driver with
-    no control plane.
-  </p>
+}`} />
   <ul>
     <li>
-      <code>AdminSetProjectOAuthProvider</code> — set or rotate one provider.
-      The write carries the non-secret fields plus a write-only plaintext
-      <code>client_secret</code> (or Apple <code>apple_private_key</code>). An
-      <strong>empty</strong> secret on a subsequent write keeps the stored one,
-      so you can edit non-secret fields without re-sending it. The provider block
-      is merged into <code>config_json</code> without disturbing any other key
-      (branding, passkey, CORS, login), and the merged config is validated at
-      author time (e.g. a Microsoft <code>issuer_format</code> must contain
-      exactly one <code>%s</code>).
+      A client signs people in in a browser. <code>native_audiences</code> are the
+      apps whose own sign-in kit is trusted. A project may have either or both.
+      GitHub, X and an OpenID Connect provider have no kit, so they take no{" "}
+      <code>native_audiences</code>.
     </li>
     <li>
-      <code>AdminDeleteProjectOAuthProvider</code> — remove one provider
-      (idempotent).
+      <code>source</code> says whose client it is: <code>project</code> for the one
+      in the block, <code>host_default</code> for the server's own, or{" "}
+      <code>none</code> for no sign-in with this provider at all. Only the operator
+      gives a project <code>host_default</code>.
     </li>
     <li>
-      <code>AdminListProjectOAuthProviders</code> — list configured providers
-      and host clients.
+      <code>prompt</code>, for Google and Microsoft, is{" "}
+      <code>select_account</code>, <code>login</code> or <code>consent</code>. It
+      goes before the server's <code>GATEWAY_OAUTH_PROMPT</code>.
     </li>
   </ul>
-  <p>
-    <strong>Reads never return secrets.</strong> The set response and the list
-    response redact all secret material, reporting only
-    <code>has_client_secret</code> / <code>has_private_key</code> booleans.
-  </p>
-  <p>
-    <strong>Endpoints a project supplies are guarded.</strong> The server's calls
-    to a project's own token, JWKS, userinfo and discovery URLs refuse
-    loopback, private, link-local and other non-global addresses, checked as
-    each connection is made, and do not follow redirects. See
-    <a href="/identity/docs/installation/configuration#project-supplied-hosts">Outbound
-    connections</a> for the rules and <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code>.
-  </p>
-  <Code code={`message ProjectOAuthProviderConfig {
-  string provider = 1;              // "google" | "microsoft" | "apple" | "github" | "oidc"
-  string client_id = 2;
-  string client_secret = 3;         // write-only plaintext; empty = keep stored
-  bool   has_client_secret = 4;     // read-only (redacted presence)
-  repeated string native_audiences = 5;
-  // google endpoint overrides (6-9), microsoft tenant_id/issuer_format (10-11),
-  // apple team_id/key_id/apple_private_key (12-14, key is write-only),
-  // has_private_key (15), oidc issuer/discovery_url/scopes (16-18),
-  // microsoft_allowed_tenants (19, tenant allow-list — nOAuth guard),
-  // github endpoint overrides (20-23; github is hosted-only — no native_audiences).
-}
 
-rpc AdminSetProjectOAuthProvider(AdminSetProjectOAuthProviderRequest) returns (AdminSetProjectOAuthProviderResponse);
-rpc AdminDeleteProjectOAuthProvider(AdminDeleteProjectOAuthProviderRequest) returns (AdminDeleteProjectOAuthProviderResponse);
-rpc AdminListProjectOAuthProviders(AdminListProjectOAuthProvidersRequest) returns (AdminListProjectOAuthProvidersResponse);`} lang="protobuf" />
-  <Code code={`# Author a project's Google provider (secret sent in plaintext over TLS).
-curl -sS https://auth.example.com/identity.v1.IdentityService/AdminSetProjectOAuthProvider \\
-  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
+  <h3 id="setting-a-provider">Setting a provider</h3>
+  <p>
+    A <a href="/identity/docs/operations/platform-admins">platform admin</a> sets
+    them. A provider's secret is sent as it is, over TLS, and the server encrypts it
+    with{" "}
+    <code>GATEWAY_PROJECT_SECRETS_KEY</code> before it is stored. Every server with
+    the <code>postgres</code> driver needs that key: 32 random bytes in base64, as{" "}
+    <code>openssl rand -base64 32</code> makes them. Without the same key nothing
+    that is stored can be read again.
+  </p>
+  <Code lang="bash" code={`curl -sS https://auth.example.com/identity.v1.IdentityService/AdminSetProjectOAuthProvider \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{
     "project_id": "proj_123",
     "config": {
       "provider": "google",
       "client_id": "1234.apps.googleusercontent.com",
-      "client_secret": "GOCSPX-plaintext-secret"
+      "client_secret": "GOCSPX-example-secret"
     }
-  }'`} lang="bash" />
-
-  <h2 id="host-clients">A client per auth host</h2>
+  }'`} />
+  <ul>
+    <li>
+      <code>AdminSetProjectOAuthProvider</code> sets one provider and leaves every
+      other setting alone. An empty secret keeps the stored one, so the rest can be
+      changed without sending it again.
+    </li>
+    <li>
+      <code>AdminListProjectOAuthProviders</code> lists them, with the clients of
+      each host. No answer holds a secret: <code>has_client_secret</code> and{" "}
+      <code>has_private_key</code> say whether one is stored.
+    </li>
+    <li><code>AdminDeleteProjectOAuthProvider</code> removes one. Removing it again changes nothing.</li>
+  </ul>
   <p>
-    A provider's consent screen names the application its client is
-    registered as. When one project, and so one account pool, serves several
-    products on their own auth hosts, it can name a different client for a
-    given <strong>callback host</strong>, so each host's consent screen names
-    its own product (ADR-0019). The overrides live under
-    <code>oauth.hosts</code>:
+    A call to an address that a project named, such as the token address of its own
+    provider, is refused where the address is inside your network, and follows no
+    redirect. The rules are under{" "}
+    <a href="/identity/docs/installation/configuration#project-supplied-hosts">outbound
+    connections</a>.
   </p>
-  <Code code={`{
+
+  <h3 id="host-clients">A client per auth host</h3>
+  <p>
+    A provider's consent page shows the name its client is registered under. Where one
+    project serves several products on hosts of their own, each host can have a
+    client, so that each page names its own product:
+  </p>
+  <Code title="settings of a project" lang="json" code={`{
   "oauth": {
-    "google": { "client_id": "base", "client_secret_enc": "<enc>" },
+    "google": { "client_id": "base", "client_secret_enc": "<encrypted>" },
     "hosts": {
       "auth.widgets.example": {
-        "google":    { "client_id": "widgets", "client_secret_enc": "<enc>" },
-        "microsoft": { "client_id": "widgets-ms", "client_secret_enc": "<enc>" },
-        "apple":     { "client_id": "example.widgets.web" }
+        "google": { "client_id": "widgets", "client_secret_enc": "<encrypted>" },
+        "apple": { "client_id": "example.widgets.web" }
       }
     }
   }
-}`} lang="json" />
-  <p>
-    Here only Google has a base in the project's own config, so on the default
-    project the Microsoft and Apple overrides swap the client of the env
-    providers; on a non-default project they apply only to providers it
-    configures itself or borrows from the hub.
-  </p>
-  <ul>
-    <li>
-      The key is the host of the flow's callback URL: the host the hosted
-      page and <code>/oauth/start</code> are served on, or the host of the
-      app's <code>redirect_uri</code> in the headless flow. The callback
-      completes with the client the start used. A key a write adds, through
-      the RPCs below or a whole-config <code>UpsertProjectConfig</code>, must
-      be what <code>callback_host</code> stores: a lower-case LDH hostname of
-      two or more labels (the rule is in the block below). A whole-config
-      write writes a key already stored back as it is.
-    </li>
-    <li>
-      An override swaps the client and nothing else. The provider is still
-      the one the precedence above selects, including the env provider of the
-      default project and a host provider the project was given
-      (<code>host_default</code>), and every
-      other setting comes from it. Apple's override is a Services ID of the
-      same team, signed with the same key; the others are a client id and
-      secret.
-    </li>
-    <li>
-      An override never enables a provider the precedence does not, nor the
-      hosted flow of a native-only block, and a broken one makes the provider
-      unavailable on its host rather than falling back to the base client.
-    </li>
-    <li>
-      The hosted page starts an overridden provider on its own host, with no
-      <code>project_key</code>.
-    </li>
-    <li>
-      Only the built-in provider keys take an override. An env OIDC provider
-      registered under a key of its own takes none; with the key set to
-      <code>oidc</code> it can.
-    </li>
-  </ul>
-  <p>
-    Overrides have their own RPCs, which never touch the base provider:
-    <code>AdminSetProjectOAuthHostClient</code> sets one (an empty secret
-    keeps the stored one, and Apple takes no secret),
-    <code>AdminDeleteProjectOAuthHostClient</code> removes one, and
-    <code>AdminListProjectOAuthProviders</code> returns them, redacted, in
-    <code>host_clients</code>. A server that predates these RPCs refuses them and
-    changes nothing: over HTTP it answers <code>UNAUTHENTICATED</code>,
-    because it does not know them as admin-secret calls, so during a rolling
-    upgrade that code means the call reached an old replica; through an
-    embedder's native gRPC server it answers <code>UNIMPLEMENTED</code>.
-  </p>
-  <p>
-    Register each override's client with the callback URL of the flows that
-    use it: <code>https://&lt;host&gt;/oauth/callback/&lt;provider&gt;</code>
-    for the hosted flow, and the app's own <code>redirect_uri</code> for the
-    headless flow. Configure overrides only once every replica runs a version
-    that reads them, and delete them before rolling back below it.
-  </p>
-  <Code code={`message ProjectOAuthHostClient {
-  string provider = 1;           // "google" | "microsoft" | "apple" | "github" | "oidc"
-  string callback_host = 2;      // an LDH hostname of 2+ labels (≤63 chars each, ≤253 in all; an IDN as punycode)
-  string client_id = 3;          // for Apple, the Services ID
-  string client_secret = 4;      // write-only plaintext; empty = keep stored; none for Apple
-  bool   has_client_secret = 5;  // read-only (redacted presence)
-}
-
-rpc AdminSetProjectOAuthHostClient(AdminSetProjectOAuthHostClientRequest) returns (AdminSetProjectOAuthHostClientResponse);
-rpc AdminDeleteProjectOAuthHostClient(AdminDeleteProjectOAuthHostClientRequest) returns (AdminDeleteProjectOAuthHostClientResponse);`} lang="protobuf" />
-  <Code code={`# Give one callback host its own Google client.
-curl -sS https://auth.example.com/identity.v1.IdentityService/AdminSetProjectOAuthHostClient \\
-  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
+}`} />
+  <Code lang="bash" code={`curl -sS https://auth.example.com/identity.v1.IdentityService/AdminSetProjectOAuthHostClient \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{
     "project_id": "proj_123",
@@ -356,591 +211,380 @@ curl -sS https://auth.example.com/identity.v1.IdentityService/AdminSetProjectOAu
       "provider": "google",
       "callback_host": "auth.widgets.example",
       "client_id": "5678.apps.googleusercontent.com",
-      "client_secret": "GOCSPX-plaintext-secret"
+      "client_secret": "GOCSPX-example-secret"
     }
-  }'`} lang="bash" />
+  }'`} />
+  <ul>
+    <li>
+      The host is the one of the <code>redirect_uri</code> a sign-in comes back to: a
+      lower-case hostname, with no scheme, port or path.
+    </li>
+    <li>
+      Only the client is different there. Which provider it is, and every other
+      setting, stays as for the project. Apple's is another Services ID of the same
+      team, signed with the same key, so it takes no secret.
+    </li>
+    <li>
+      It never turns on a provider that the project does not have. One that is set up
+      wrongly makes the provider unavailable on its host, and the project's own client
+      does not stand in for it.
+    </li>
+    <li>
+      <code>AdminDeleteProjectOAuthHostClient</code> removes one, and the host goes
+      back to the project's client.
+    </li>
+  </ul>
 
-  <h2>Start RPC</h2>
-  <Code code={`message BeginOAuthLoginRequest {
-  string redirect_uri = 1;
-  string provider     = 2;  // "google", "microsoft", "github", or "apple"
-  string tenant       = 3;  // Microsoft tenant ID (optional)
+  <h2 id="in-a-browser">In a browser</h2>
+  <p>
+    The app says which provider, and which of its own pages the person comes back to.
+    That page must be on the project's list, or the call is refused with{" "}
+    <code>INVALID_ARGUMENT</code>:
+  </p>
+  <Code title="settings of a project" lang="json" code={`{
+  "return_urls": {
+    "source": "project",
+    "allowed": ["https://app.example.com", "https://staging.example.com"]
+  }
+}`} />
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "use": "PROOF_USE_SIGN_IN",
+    "way": "WAY_PROVIDER",
+    "provider": "google",
+    "redirectUri": "https://app.example.com/signed-in"
+  }'`} />
+  <Code lang="json" code={`{
+  "proofId": "b1f4c2d8",
+  "expiresAt": "2026-03-02T09:10:00Z",
+  "redirectUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=1234.apps.googleusercontent.com&state=Zk3x&code_challenge=E9Mel"
+}`} />
+  <p>
+    Keep <code>proof_id</code> in the tab that asked, and send the browser to{" "}
+    <code>redirect_url</code>. The person comes back to your page with{" "}
+    <code>code</code> and <code>state</code> in its address:
+  </p>
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "proofId": "b1f4c2d8",
+    "redirect": { "code": "4/0AfJohXk", "state": "Zk3x" }
+  }'`} />
+  <Code lang="json" code={`{
+  "signedIn": {
+    "user": { "id": "7c10", "name": "Alice", "email": "alice@acme.example", "status": "USER_STATUS_ACTIVE" },
+    "accessToken": "eyJhbGciOiJSUzI1NiJ9.example",
+    "refreshToken": "rt_example",
+    "expiresIn": 900,
+    "opens": "SESSION_OPENS_ACCOUNT",
+    "ownWays": 2
+  }
+}`} />
+  <p>The same in the page itself:</p>
+  <Code lang="typescript" code={`async function signInWithGoogle() {
+  const { proofId, ask } = await identity.startProof({
+    use: ProofUse.SIGN_IN,
+    way: Way.PROVIDER,
+    provider: "google",
+    redirectUri: "https://app.example.com/signed-in",
+  });
+  if (ask.case !== "redirectUrl") return;
+  sessionStorage.setItem("proof", proofId);
+  window.location.href = ask.value;
 }
 
-message BeginOAuthLoginResponse {
-  string authorization_url = 1;
-  string state             = 2;
-  string state_token       = 3;
-  string code_verifier     = 4;
-  int32 expires_in         = 5;
-}`} lang="proto" />
+// On https://app.example.com/signed-in
+async function comeBack() {
+  const back = new URLSearchParams(window.location.search);
+  const proofId = sessionStorage.getItem("proof");
+  sessionStorage.removeItem("proof");
+  const code = back.get("code");
+  if (!proofId || !code) return showSignIn(); // They said no, or this is another browser.
 
-  <h2>Callback RPC</h2>
-  <Code code={`message OAuthLoginRequest {
-  string code          = 1;  // authorization code from provider
-  string redirect_uri  = 2;
-  string provider      = 3;  // "google", "microsoft", "github", or "apple"
-  string code_verifier = 4;  // optional when state_token is present
-  string tenant        = 5;  // Microsoft tenant ID (optional)
-  string state         = 6;  // callback state from the provider redirect
-  string state_token   = 7;  // opaque token minted by BeginOAuthLogin
-  string apple_user_payload = 8; // one-time user payload from Apple's form_post callback
-}`} lang="proto" />
+  const { result } = await identity.finishProof({
+    proofId,
+    answer: { case: "redirect", value: { code, state: back.get("state") ?? "" } },
+  });
+  // result.case is "signedIn", or what is asked next.
+}`} />
+  <ul>
+    <li>
+      An answer finishes only the proof it was asked for: the <code>state</code> of
+      another sign-in is refused, and the half of the code's check that proves who
+      asked never leaves the server. So an app has no state and no verifier of its own
+      to keep.
+    </li>
+    <li>
+      <strong>Apple</strong> sends the browser back with a <code>POST</code>, so the
+      page has to take a form. The first time only, it sends the person's name in a
+      field <code>user</code>: hand it on as <code>apple_user_json</code> in{" "}
+      <code>redirect</code>.
+    </li>
+    <li>
+      A person who says no comes back with <code>error</code> in place of a{" "}
+      <code>code</code>. There is nothing to finish, and the proof ends by itself.
+    </li>
+    <li>What else the answer may hold, such as a second step, is under <a href="/identity/docs/auth/signing-in#what-comes-back">what comes back</a>.</li>
+  </ul>
 
-  <h2>Response</h2>
-  <Code code={`message OAuthLoginResponse {
-  User user             = 1;
-  string access_token   = 2;  // backend-issued JWT
-  string refresh_token  = 4;
-  int32 expires_in      = 5;
-}`} lang="proto" />
-
-  <h2>Native mobile sign-in</h2>
+  <h3 id="return-urls">The pages a sign-in may come back to</h3>
   <p>
-    Mobile apps that use the platform account picker (the official
-    <code>google_sign_in</code> / <code>sign_in_with_apple</code> Flutter
-    plugins) obtain an <strong>ID token</strong> directly — no browser, no
-    PKCE. <code>NativeOAuthLogin</code> verifies that ID token server-side and
-    issues backend tokens, scoped to the product's project. It is public
-    (auth-exempt) and rate-limited under the per-IP login quota, exactly like
-    <code>OAuthLogin</code>.
-  </p>
-  <Code code={`message NativeOAuthLoginRequest {
-  string provider = 1;  // "google" | "apple" | "microsoft"
-  string id_token = 2;  // GoogleSignInAuthentication.idToken / Apple identityToken / MSAL id_token
-  string product  = 3;  // product selector → project (see config below)
-  string nonce    = 4;  // Apple: RAW nonce (hashed); Microsoft: verbatim nonce (both optional)
-}
-
-message NativeOAuthLoginResponse {
-  User user            = 1;
-  string access_token  = 2;
-  string refresh_token = 3;
-  int32 expires_in     = 4;
-}`} lang="proto" />
-  <p>
-    <strong>Verification.</strong> Google: the token's signature is checked
-    against Google's certs, <code>iss</code> must be
-    <code>accounts.google.com</code> (with or without the <code>https://</code>
-    prefix), <code>exp</code> must be present and in the future,
-    <code>email_verified</code> must be true, and <code>aud</code> must be an
-    accepted Google audience for the request's project (see
-    <strong>Audience scoping</strong> below). Apple: signature against Apple's
-    JWKS, <code>iss = https://appleid.apple.com</code>, a present, unexpired
-    <code>exp</code>, and an accepted Apple <code>aud</code>. Hide-my-email relay
-    addresses are accepted as-is. Microsoft: signature against the
-    common-endpoint JWKS, a present <code>tid</code> (tenant), an
-    <code>iss</code> equal to
-    <code>https://login.microsoftonline.com/&lt;tid&gt;/v2.0</code> (multi-tenant
-    by default — the issuer is derived from the token's own <code>tid</code>; a
-    project may pin <code>tenant_id</code> / <code>issuer_format</code> to accept
-    one tenant only, or list several trusted tenants in
-    <code>allowed_tenants</code>), a present unexpired <code>exp</code>, an accepted
-    <code>aud</code>, and an email coalesced from
-    <code>email → preferred_username → upn</code> (subject is <code>oid</code>
-    then <code>sub</code>). The Microsoft <strong>email is trusted as verified</strong>
-    (the precondition for account federation) only when the issuing tenant is
-    pinned (<code>tid</code> equals <code>tenant_id</code> or is a member of the
-    <code>allowed_tenants</code> set — the two form a union of accepted tenants),
-    OR the token carries <code>xms_edov == true</code> (Microsoft's
-    email-domain-owner-verified claim, accepted as a bool or the string
-    <code>"true"</code>). A non-standard <code>verified_email == true</code> is
-    <strong>not</strong> trusted on its own (an attacker tenant can set it too),
-    though an explicit <code>verified_email == false</code> is always rejected.
-    Otherwise the email is treated as unverified and the login is rejected with
-    <code>ErrEmailNotVerified</code> — exactly like Google/Apple's
-    unverified-email handling. Any failure returns <code>Unauthenticated</code>
-    with a safe message.
+    An entry of <code>allowed</code> is an origin, or an origin with a path, which
+    lets that path and everything under it. <code>source</code> is{" "}
+    <code>project</code> for that list, <code>host_default</code> for the server's
+    list in <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code>, or <code>none</code>, as
+    at first. The operator gives <code>host_default</code>, unless{" "}
+    <code>GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> lets a
+    project's owners choose it. The link in a sign-in mail asks the same list.
   </p>
   <p>
-    <strong>Enabling <code>xms_edov</code>.</strong> Azure does <strong>not</strong>
-    emit <code>xms_edov</code> by default. To rely on it (rather than pinning a
-    tenant), add it as an <strong>optional claim</strong> on the app registration
-    (Azure portal → App registration → Token configuration → add optional claim →
-    ID → <code>xms_edov</code>), and enable the "emit groups/claims as domain owner
-    verified" toggle. Without this, multi-tenant tokens carry no <code>xms_edov</code>
-    and their email is treated as unverified unless the tenant is pinned.
-  </p>
-  <div class="rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm">
-    <strong>🔒 Security — multi-tenant Microsoft &amp; account linking (nOAuth).</strong>
-    Microsoft sign-in defaults to <strong>multi-tenant</strong>: the expected issuer
-    is derived from the token's own <code>tid</code>, so <strong>any</strong> Azure
-    AD tenant — including one an attacker controls — can mint a valid token bearing
-    an arbitrary <code>email</code>. Left unchecked, this is an
-    <a href="https://www.descope.com/blog/post/noauth" rel="nofollow">nOAuth</a>-style
-    account-takeover vector: an attacker presents a token carrying a
-    <strong>victim's email</strong> and, because email federates accounts, takes
-    over the victim's account. Identity now <strong>closes this by default</strong>:
-    a multi-tenant Microsoft email is trusted for federation only when the tenant is
-    pinned (<code>tenant_id</code> or <code>allowed_tenants</code>) OR the token
-    proves <code>xms_edov == true</code>; otherwise the login is rejected as
-    unverified. This applies identically to the <strong>hosted and native</strong>
-    flows. To accept a known set of tenants, set <code>allowed_tenants</code>
-    (per project) or <code>GATEWAY_OAUTH_MICROSOFT_ALLOWED_TENANTS</code> (default
-    project) — each entry a directory (tenant) <strong>GUID</strong>. For a single
-    tenant, pin <code>tenant_id</code> / <code>GATEWAY_MICROSOFT_TENANT_ID</code>,
-    which accepts a directory <strong>GUID</strong> or a meta value
-    (<code>common</code>/<code>organizations</code>/<code>consumers</code>, meaning
-    "no pin — multi-tenant"). A token's <code>tid</code> is always a GUID, so a
-    <strong>verified-domain</strong> tenant identifier (e.g.
-    <code>contoso.onmicrosoft.com</code>) can never match and is <strong>rejected
-    at config load / write time</strong> rather than silently failing every login.
-    <strong>Behavior change:</strong> multi-tenant Microsoft deployments that
-    previously relied on blindly-trusted email must now pin a tenant or emit
-    <code>xms_edov</code>; single-tenant deployments that pinned by a
-    <strong>verified domain</strong> must re-pin by the tenant <strong>GUID</strong>
-    before upgrading, or every Microsoft login will be rejected.
-  </div>
-  <p>
-    <strong>Audience scoping (per-project).</strong> The accepted <code>aud</code>
-    values are resolved <strong>per project</strong> from its <code>config_json</code>
-    — <code>oauth.google.native_audiences</code>,
-    <code>oauth.apple.native_audiences</code>, and
-    <code>oauth.microsoft.native_audiences</code> (each an array of client ids /
-    bundle ids). A non-default project accepts only its own configured audiences
-    and never inherits the env seed, so a token minted for one project's client
-    id is rejected under another. The <strong>default project</strong> falls back
-    to the env seed <code>GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES</code> /
-    <code>GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES</code> /
-    <code>GATEWAY_NATIVE_OAUTH_MICROSOFT_AUDIENCES</code> when it configures none
-    of its own; if it configures its own, config_json wins and the env seed is
-    not merged in. A provider with no audiences for the resolved project cannot
-    be used natively.
-  </p>
-  <p>
-    <strong>Single-use replay protection.</strong> A successfully verified
-    native ID token is redeemed <strong>once</strong>: the token's identifier
-    (its <code>jti</code>, or a stable digest of its claims when the provider
-    stamps none) is recorded in a repo-backed replay cache, and a second
-    presentation of the same token is rejected until the record expires (bounded
-    by the token's own <code>exp</code>). This is enforced server-side for every
-    provider, in addition to the optional nonce below. Because audiences are now
-    per-project, a token is valid for exactly one project, so single-use is not
-    weakened by any cross-project audience overlap.
-  </p>
-  <p>
-    <strong>Nonce (per-provider difference).</strong> The <code>nonce</code>
-    field is <strong>optional but recommended</strong>; the check runs only when
-    the client sends a raw nonce. <em>Apple</em> HASHES it: the server verifies
-    the id_token's <code>nonce</code> claim equals
-    <code>hex(SHA-256(raw nonce))</code> — the <code>sign_in_with_apple</code> /
-    Firebase convention (<code>base64url(SHA-256(raw))</code> is also accepted).
-    <em>Microsoft</em> echoes the nonce <strong>verbatim</strong>: the claim must
-    equal the raw nonce exactly (no hashing). <em>Google</em> does not use the
-    nonce. A missing or mismatched claim (when a nonce was supplied) is rejected;
-    when omitted, the token is still fully verified and remains single-use.
-  </p>
-  <p>
-    <strong>Product → project.</strong> <code>product</code> is mapped to an
-    identity project by a selector the operator claimed for it
-    (<code>AdminClaimNativeProduct</code>; a selector belongs to one project and
-    no project setting can claim one); a product that hasn't been claimed is
-    treated as a project id directly. A deployment that used
-    <code>GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS</code> has it claimed once, at
-    the first boot of the version that moved routing into the control plane. With a control plane (Postgres) the project must exist
-    and be active, otherwise the request is <code>InvalidArgument</code>; on a
-    single-project deployment only the product that resolves to the default
-    project is accepted. The resolved project is injected as the request's
-    project scope, so account linking and token issuance happen under it —
-    independent of the request Host. When
-    <code>GATEWAY_NATIVE_OAUTH_ENABLED</code> is off the RPC returns
-    <code>FailedPrecondition</code>.
-  </p>
-  <p>
-    Account linking reuses the same path as hosted OAuth (match on
-    <code>(provider, sub)</code>, then email; create if new), so the
-    <a href="#upsert-semantics">upsert semantics</a> below apply identically.
+    Where every branch gets a subdomain of its own, an entry may hold one{" "}
+    <code>*</code> for one label, such as{" "}
+    <code>https://*.previews.example.app/auth</code>. It is https only, and the
+    domain under it may not be one where anybody can have a subdomain. The rules are
+    under{" "}
+    <a href="/identity/docs/installation/configuration#wildcard-origin-patterns">wildcard
+    origin patterns</a>. Whoever can publish a page under that domain can receive a
+    sign-in, so use one only where every subdomain is yours.
   </p>
 
-  <h2 id="upsert-semantics">Upsert semantics</h2>
+  <h2 id="in-an-app">In an app</h2>
   <p>
-    On a successful OAuth verification, Identity resolves the user by
-    <code>(provider, provider_user_id)</code> first, then falls back to the
-    provider email for first-time linking:
+    The kits of Google, Apple and Microsoft sign people in inside a phone app, with no
+    browser. Leave <code>redirect_uri</code> out, and the answer is a number that is
+    good for this one sign-in:
+  </p>
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "use": "PROOF_USE_SIGN_IN", "way": "WAY_PROVIDER", "provider": "apple" }'`} />
+  <Code lang="json" code={`{
+  "proofId": "b1f4c2d8",
+  "expiresAt": "2026-03-02T09:10:00Z",
+  "nativeNonce": "nX0v3c9RkQ2m"
+}`} />
+  <p>
+    Give the kit the SHA-256 of <code>native_nonce</code>, in small hexadecimal
+    digits, as its nonce. The kit puts it in the token it returns:
+  </p>
+  <Code lang="swift" code={`let digest = SHA256.hash(data: Data(started.nativeNonce.utf8))
+
+let request = ASAuthorizationAppleIDProvider().createRequest()
+request.requestedScopes = [.fullName, .email]
+request.nonce = digest.map { String(format: "%02x", $0) }.joined()`} />
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "b1f4c2d8", "idToken": "eyJraWQiOiJleGFtcGxlIn0.example" }'`} />
+  <Code lang="json" code={`{
+  "signedIn": {
+    "user": { "id": "7c10", "name": "Alice", "email": "alice@acme.example", "status": "USER_STATUS_ACTIVE" },
+    "accessToken": "eyJhbGciOiJSUzI1NiJ9.example",
+    "refreshToken": "rt_example",
+    "expiresIn": 900,
+    "opens": "SESSION_OPENS_ACCOUNT",
+    "ownWays": 1
+  }
+}`} />
+  <p>A token is refused unless all of this holds:</p>
+  <ul>
+    <li>The provider signed it, and it has not run out.</li>
+    <li>It carries the number of this proof.</li>
+    <li>
+      It was made for one of the project's apps: the client or bundle ids in{" "}
+      <code>native_audiences</code>. The default project may have them in{" "}
+      <code>GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES</code>,{" "}
+      <code>GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES</code> and{" "}
+      <code>GATEWAY_NATIVE_OAUTH_MICROSOFT_AUDIENCES</code> instead. A project with
+      none has no sign-in with that kit.
+    </li>
+    <li>Nobody has used it before. One token finishes one proof.</li>
+  </ul>
+  <p>
+    <code>GATEWAY_NATIVE_OAUTH_ENABLED</code> set to <code>false</code> turns the
+    kits off for every project.
+  </p>
+
+  <h2 id="x">X</h2>
+  <p>
+    X is set up like the others, with <code>AdminSetProjectOAuthProvider</code> and
+    the provider <code>x</code>, and signs people in in a browser only. Two things are
+    different:
   </p>
   <ul>
     <li>
-      <strong>Existing user, active.</strong> Tokens are issued; profile
-      fields (<code>name</code>, <code>avatar_url</code>) are updated from
-      the OAuth claims.
+      <strong>No address comes with it at first.</strong> Such an account opens by
+      its X account alone until the person adds an address or a phone.{" "}
+      <code>needs_address</code> in the answer says so, and the app asks for one.
     </li>
     <li>
-      <strong>Address unverified.</strong> With
-      <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code> on (the default), a
-      sign-in into an account whose address is unverified, where the
-      provider did not assert that address, is rejected with
-      <code>FailedPrecondition</code> ("email verification required") and a
-      verification email is sent; route the user to verify. That includes
-      the first sign-in of a new account created from a tagged address
-      outside Gmail (below).
-    </li>
-    <li>
-      <strong>Existing user, invited.</strong> The login is rejected with
-      <code>FailedPrecondition</code> ("accept your invitation first")
-      until they accept the invitation.
-    </li>
-    <li>
-      <strong>Existing user, deactivated/suspended.</strong> Rejected with
-      <code>FailedPrecondition</code> ("account is &lt;status&gt;").
-    </li>
-    <li>
-      <strong>New user.</strong> Created with status
-      <code>USER_STATUS_ACTIVE</code> and role <code>member</code>.
-      No password hash is stored — a <code>PasswordLogin</code> is refused
-      as for an unknown address (<code>unauthenticated</code>) until they set
-      one.
+      <strong>The account is known by X's id for it.</strong> A username on X can
+      change hands, so it is shown and never signs anybody in.
     </li>
   </ul>
   <p>
-    A provider's sign-in verifies the account's email only when the provider
-    asserted that same address. An account found by its provider id can hold
-    a different address (one a signed-in user linked the provider to) or none
-    (a username account); such a sign-in leaves the account's verified state
-    unchanged. A provider address whose <code>+tag</code> is dropped to reach
-    the account's address counts as the same only at Gmail, where the tag is
-    provably the same mailbox; a new account created from a tagged address
-    elsewhere starts unverified, and such a sign-in into an account that
-    already exists is refused with <code>unauthenticated</code> rather than
-    linked. Its owner links that provider with <code>LinkIdentity</code>
-    while signed in.
+    X gives the confirmed address to an app it approved for that. Ask for it in X's
+    developer portal, then set <code>ask_address</code>:
+  </p>
+  <Code title="settings of a project" lang="json" code={`{
+  "oauth": {
+    "x": { "client_id": "example", "client_secret_enc": "<encrypted>", "ask_address": true }
+  }
+}`} />
+  <p>
+    It needs the project's own client. Before X approved the app, X refuses the whole
+    sign-in, so leave it off until then.
   </p>
 
-  <h2>OAuth + password coexistence</h2>
+  <h2 id="linking-a-provider">Linking a provider</h2>
   <p>
-    A user created via OAuth has no password hash, but can opt in by going
-    through <code>RequestPasswordReset</code> → email link →
-    <code>AcceptInvitation</code>-style setup, or by an admin's
-    <code>ResetUserPassword</code>. After that they can log in with either
-    provider.
+    Somebody who is signed in adds an account at a provider with a proof for one
+    call, and signs in with it from then on:
+  </p>
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "use": "PROOF_USE_ONE_CALL",
+    "way": "WAY_PROVIDER",
+    "provider": "github",
+    "redirectUri": "https://app.example.com/linked"
+  }'
+
+# The person comes back from GitHub, and FinishProof takes the code and the state.
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/AddIdentifier \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "b1f4c2d8" }'`} />
+  <p>
+    <code>AddIdentifier</code> answers with the new entry. One that another account
+    has is refused with <code>ALREADY_EXISTS</code>. <code>RemoveIdentifier</code>{" "}
+    takes it off by its id. The last way into an account stays. All of it is under{" "}
+    <a href="/identity/docs/users/ways-in">names and ways of an account</a>.
   </p>
 
-  <h2>Duplicate-link safety: project-scoped unique index</h2>
+  <h3 id="upsert-semantics">Which account a sign-in opens</h3>
+  <p>For what the provider said, the first of these that holds decides:</p>
+  <ol>
+    <li>An account has this provider account: it opens, whatever address the provider names today.</li>
+    <li>
+      An account has the address, and the provider vouches for it: that account opens,
+      and has the provider account from now on.
+    </li>
+    <li>Nobody has either: a new account is made with both, where the project takes new accounts.</li>
+  </ol>
   <p>
-    The link between a local user and a provider-side identity is stored
-    as an <code>OAuthIdentity</code> row. Uniqueness is enforced by a
-    project-scoped three-column SQL unique index on
-    <code>(project_id, provider, provider_user_id)</code>
-    (<code>oi_project_provider_subject_uidx</code>), so the storage layer
-    guarantees "at most one local user per provider-side identity within a
-    project" atomically — two concurrent <code>OAuthLogin</code> calls
-    that race to link the same Google account onto two different local
-    accounts collide on that real unique index in Postgres, and exactly
-    one of them succeeds. The memory driver mirrors the same constraint,
-    returning <code>oauth identity already linked: &lt;provider&gt;/&lt;sub&gt;</code>
-    on a conflict.
+    Where the address proves nothing, the provider account alone decides, so somebody
+    who has an account already may get a second one. They <a href="#linking-a-provider">link
+    the provider</a> to their first account instead. That is so for an address nobody
+    vouched for, and for one with a <code>+tag</code> anywhere but at a mail service
+    known to drop it, such as Gmail. Where a{" "}
+    <a href="/identity/docs/tenants/members#your-domains">tenant verified the domain</a>{" "}
+    of the address, a provider's word counts only if that tenant takes the provider and
+    the person's account there is run by the tenant.
   </p>
 
-  <h2>Hosted OAuth flow (Firebase-style)</h2>
+  <h2 id="the-hosted-pages">The hosted pages</h2>
   <p>
-    On top of the headless RPCs above, identity also exposes a fully
-    server-owned OAuth flow that handles the provider redirects and
-    callbacks for you. Plain HTTP routes (not Connect-RPC) drive
-    it — the browser is 302-redirected through the first two:
+    <strong>This is for older apps.</strong> They send the browser through pages of
+    this server, which talk to the provider and come back with a short code. A new app
+    needs none of it: it names a page of its own and calls <code>FinishProof</code>.
   </p>
-  <ul>
+  <ol>
     <li>
-      <code>GET /oauth/start/{`{provider}`}?return_to=...</code> — mints
-      the state token, builds the provider authorization URL, and
-      redirects the browser to it.
+      The app sends the browser to{" "}
+      <code>https://auth.example.com/oauth/start/google?return_to=https://app.example.com/done</code>.
+      The address in <code>return_to</code> must be on the project's{" "}
+      <a href="#return-urls">list</a>, or the answer is a plain 400. A project with no
+      list has no hosted sign-in.
     </li>
     <li>
-      <code>GET/POST /oauth/callback/{`{provider}`}</code> — receives the
-      provider's authorization code (via URL query or POST form body), exchanges it through the same
-      <code>OAuthLogin</code> internals, mints an opaque single-use code
-      (<code>OAuthOneTimeCode</code>, 60s TTL), and 302-redirects to
-      <code>return_to?code=&lt;otc&gt;</code>.
+      The provider comes back to{" "}
+      <code>https://auth.example.com/oauth/callback/google</code>. That is the callback
+      to register with the provider, one for all your apps on this host.
     </li>
     <li>
-      <code>GET /auth/code</code> — optional, for apps that cannot take the
-      redirect: shows a PKCE-bound code for the human to paste (see
-      <a href="#hosted-code-page">the code page</a>).
+      The browser goes on to <code>return_to</code> with a <code>code</code> that is
+      good for one minute and one use.
     </li>
-  </ul>
-  <p>
-    The SPA then exchanges the one-time code for tokens via the
-    <code>RedeemOAuthCode</code> RPC. No token material is persisted at
-    rest — only the user id, and the app's PKCE challenge when it sent
-    one, are stored alongside the <code>code_hash</code>, so a leaked code
-    store is useless after the 60s window or a single redeem.
-  </p>
+    <li>
+      The app's server or page exchanges the code for a session with{" "}
+      <code>RedeemOAuthCode</code>, one of the{" "}
+      <a href="/identity/docs/auth/signing-in#older-calls">older calls</a>.
+    </li>
+  </ol>
 
   <h3 id="hosted-callback-errors">Callback errors</h3>
   <p>
-    A callback without a trusted <code>return_to</code> answers HTTP 400 on
-    the identity origin, since there is nowhere safe to redirect. That is the
-    case when:
+    Where the sign-in was not begun in this browser, or its time is over, the callback
+    answers a plain 400: there is no address it could trust. Otherwise the browser goes
+    to <code>return_to</code> with <code>error</code> in place of{" "}
+    <code>code</code>:
   </p>
   <ul>
-    <li>
-      the provider itself redirected back with an <code>error</code> (for
-      example the user declined consent), since the callback does not trust
-      <code>return_to</code> before the state token is checked;
-    </li>
-    <li>the signed state token or its CSRF cookie does not verify;</li>
-    <li>
-      the state token was minted for a different provider than the callback
-      path names; or
-    </li>
-    <li>
-      the state token was minted for a different project than the callback
-      request resolves to.
-    </li>
+    <li><code>access_denied</code>: the person or the provider said no.</li>
+    <li><code>server_error</code>: something failed here. Try again.</li>
   </ul>
   <p>
-    Once all of these pass, every refused sign-in is 302-redirected to
-    <code>return_to?error=&lt;code&gt;</code>, with no <code>code</code>
-    parameter, so the app can tell the user what to do:
-  </p>
-  <ul>
-    <li>
-      <code>email_not_verified</code> — the account's address is unverified
-      and <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code> is on. A
-      verification email has been sent (throttled); ask the user to follow
-      it, then sign in again.
-    </li>
-    <li>
-      <code>account_disabled</code> — the account is deactivated or
-      suspended.
-    </li>
-    <li>
-      <code>account_locked</code> — the account is temporarily locked after
-      too many failed attempts; try again later.
-    </li>
-    <li>
-      <code>access_denied</code> — any other refusal: the provider exchange
-      failed or the provider did not verify its address, the project or the
-      tenant's login policy does not admit this sign-in, or the provider's
-      address does not prove the account it matches.
-    </li>
-    <li>
-      <code>temporarily_unavailable</code> — OAuth is not configured for the
-      project, or a dependency the sign-in needs is briefly unavailable;
-      retry.
-    </li>
-    <li><code>server_error</code> — an unexpected failure; retry.</li>
-  </ul>
-  <p>
-    The three account codes are given only for the account the provider
-    proved, so they say nothing about any other account. The redirect
-    carries no description; the reason is logged server-side as
-    <code>hosted_oauth_callback_failed</code>.
+    Treat a value you do not know like <code>access_denied</code>. Whether the person
+    may sign in is not said here, but when the code is exchanged, with the same
+    refusals as <a href="/identity/docs/auth/signing-in#refusals">every other
+    sign-in</a>.
   </p>
 
-  <h3>Enabling the hosted flow</h3>
+  <h3 id="hosted-app-pkce">A code only your app can use</h3>
   <p>
-    The hosted flow is <strong>off by default</strong>. Enable it by
-    setting an allowlist of <code>return_to</code> origins or origin-bound path prefixes.
-    Each project has its own, <code>return_urls</code> in its config, and
-    another project's URLs are never accepted in its flows:
-  </p>
-  <Code code={`{"return_urls": {"source": "project", "allowed": ["https://app.example.com", "https://staging.example.com"]}}`} lang="json" />
-  <p>
-    <code>source</code> is <code>project</code> (the <code>allowed</code>
-    list), <code>host_default</code> (the server's list below) or
-    <code>none</code>, the default. The server's list is the host's default:
-    the host's own projects (the default, developer and staff projects) use
-    it while their <code>source</code> is unset, and
-    every other project only when its <code>source</code> is <code>host_default</code>,
-    which the operator assigns unless
-    <code>GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> lets
-    owners choose it.
-  </p>
-  <Code code={`-e GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com,https://staging.example.com`} lang="bash" />
-  <p>
-    A <code>return_to</code> must match an allowlist origin. A path entry
-    permits that path and its descendants; anything else is rejected with HTTP 400 at
-    <code>/oauth/start</code> before any provider round-trip. A project with no
-    list is refused with 400; with no server list and no control plane the
-    routes are not served at all — they return 404 and only the headless
-    RPCs work. The single provider-facing redirect URI registered
-    with each provider is
-    <code>&lt;identity-origin&gt;/oauth/callback/&lt;provider&gt;</code>,
-    so you configure it once per provider and reuse it across all your
-    SPA origins (which appear only in the <code>return_to</code>
-    allowlist, not at the provider). Identity's own
-    <a href="#hosted-code-page">code page</a> is the one exception: an
-    entry that covers it does not enable it; only an exact entry does.
-  </p>
-  <h4>Preview deployments: one-label wildcard entries</h4>
-  <p>
-    A host that issues one subdomain per branch cannot be listed ahead of
-    time. For those, an entry may be a one-label wildcard origin under a
-    fixed parent domain, optionally with a path prefix:
-  </p>
-  <Code code={`-e GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app,https://*.previews.example.app/auth`} lang="bash" />
-  <p>
-    The <code>*</code> matches exactly one DNS label, so
-    <code>https://feature-1.previews.example.app/auth/complete</code> is
-    admitted while <code>https://a.b.previews.example.app/…</code> and the bare
-    <code>https://previews.example.app/…</code> are not. The scheme is fixed to
-    <code>https</code>, the port is fixed (443 unless the entry names one), and
-    the path-prefix rule applies unchanged. A malformed pattern fails startup;
-    see <a href="/identity/docs/installation/configuration#wildcard-origin-patterns">wildcard
-    origin patterns</a> for the full rules. The same allowlist gates the
-    magic-link <code>return_to</code>.
-  </p>
-  <aside class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
-    <strong>Security:</strong> a pattern admits <em>every</em> host under its
-    parent. Anything that can publish a site under that parent can receive a
-    user's one-time OAuth code at <code>return_to</code> and redeem it. Use a
-    pattern only for a parent domain whose every subdomain you control. On a
-    shared preview host, scope it to your own project
-    (<code>https://*.&lt;project&gt;.pages.dev</code>), never the shared
-    domain itself (<code>*.pages.dev</code>, <code>*.vercel.app</code>,
-    <code>*.netlify.app</code>, <code>*.github.io</code>). Parents on the
-    public suffix list are refused at startup.
-  </aside>
-
-  <h3>End-to-end browser walkthrough</h3>
-  <Code code={`// 1. SPA kicks off the flow by sending the user to /oauth/start.
-//    No state-token round-trip on the client; identity owns it.
-window.location.href =
-  "https://auth.example.com/oauth/start/google" +
-  "?return_to=" + encodeURIComponent("https://app.example.com/oauth/done");
-
-// 2. Provider redirects back to /oauth/callback/google with ?code=...
-//    Identity exchanges, links/creates the OAuthIdentity row, mints
-//    a one-time code, and redirects to return_to with ?code=otc_...
-
-//    A refused sign-in comes back as ?error=<code> instead, with no code.
-
-// 3. /oauth/done in the SPA: exchange the otc for real tokens, or tell
-//    the user why the sign-in was refused.
-const params = new URLSearchParams(window.location.search);
-const error = params.get("error");
-if (error) {
-  showSignInError(signInErrorMessage(error));
-} else {
-  const { user, accessToken, refreshToken } = await client.redeemOAuthCode({
-    code: params.get("code"),
-  });
-  storeTokens(accessToken, refreshToken);
-  window.location.replace("/dashboard");
-}
-
-function signInErrorMessage(code: string): string {
-  switch (code) {
-    case "email_not_verified":
-      return "Check your inbox for a verification link, then sign in again.";
-    case "account_disabled":
-      return "This account is disabled.";
-    case "account_locked":
-      return "Too many attempts. Try again later.";
-    case "temporarily_unavailable":
-    case "server_error":
-      return "Sign-in is unavailable right now. Try again.";
-    default: // access_denied, and any code added later
-      return "Sign-in was not allowed.";
-  }
-}`} lang="typescript" />
-  <p>
-    The <a href="#hosted-callback-errors">callback errors</a> section lists
-    what each <code>error</code> code means. Treat an unknown code like
-    <code>access_denied</code>.
-  </p>
-  <p>
-    See decision log §10 in <a href="https://github.com/elloloop/identity/blob/main/docs/IDENTITY.md"><code>docs/IDENTITY.md</code></a>
-    for the design rationale (why a one-time code rather than a
-    fragment-token or cookie, why <code>return_to</code> is a separate
-    signed artifact rather than a state-token claim, and why the
-    allowlist is fail-closed).
+    Send <code>code_challenge</code> and <code>code_challenge_method=S256</code> to{" "}
+    <code>/oauth/start</code>, as in RFC 7636, and the code is good only together with
+    the verifier, which the exchange takes as <code>code_verifier</code>. A wrong
+    verifier does not use the code up. The method <code>plain</code>, one of the two
+    without the other, and a challenge that is not 43 base64url characters are answered
+    400.
   </p>
 
-  <h3 id="hosted-app-pkce">Binding the code to your app with PKCE</h3>
+  <h3 id="hosted-code-page">The code page</h3>
   <p>
-    An app can bind the one-time code to itself with its own PKCE pair
-    (RFC 7636). Send <code>code_challenge=&lt;S256 challenge&gt;</code> and
-    <code>code_challenge_method=S256</code> to <code>/oauth/start</code>,
-    and redeem with <code>RedeemOAuthCode</code>, passing the verifier in
-    its <code>code_verifier</code> field (<code>codeVerifier</code> in the
-    TypeScript client).
-    The code then redeems only with that verifier, and a wrong or missing
-    verifier spends nothing. <code>/oauth/start</code> answers 400 to
-    <code>plain</code>, to either parameter without the other, and to a
-    challenge that is not 43 base64url characters. Without a challenge,
-    redeem without a verifier, as before.
+    A command line tool on a server cannot receive a redirect, because the browser is
+    on another machine. It names this server's own page as{" "}
+    <code>return_to</code>, with a challenge. The page shows the code with a copy
+    button, and the person pastes it into the tool:
   </p>
-
-  <h3 id="hosted-code-page">Apps that cannot take the redirect: the code page</h3>
-  <p>
-    A CLI on a remote server cannot receive the callback's redirect, because
-    the browser that signs in runs on the human's own machine. Such an app
-    names identity's code page,
-    <code>&lt;identity-origin&gt;/auth/code?state=&lt;app-state&gt;</code>, as
-    <code>return_to</code> and sends a PKCE challenge. The callback lands on
-    the page, which shows <code>&lt;code&gt;#&lt;app-state&gt;</code> with a
-    copy button. The human pastes it into the app, which checks the state is
-    its own and redeems with its verifier.
-  </p>
-  <Code code={`# The app prints this URL for the human to open in a browser
-# on the machine they are typing at.
+  <Code lang="text" code={`# The tool prints this address, all in one line.
 https://auth.example.com/oauth/start/google
-  ?return_to=https%3A%2F%2Fauth.example.com%2Fauth%2Fcode%3Fstate%3D<app-state>
+  ?return_to=https%3A%2F%2Fauth.example.com%2Fauth%2Fcode%3Fstate%3D<state>
   &code_challenge=<base64url(SHA-256(verifier))>
   &code_challenge_method=S256
 
-# The human pastes back <code>#<app-state>. The app checks <app-state> and calls
-RedeemOAuthCode { code: "<code>", code_verifier: "<verifier>" }`} lang="text" />
+# The person pastes <code>#<state>. The tool splits it at the last "#", compares the state with
+# its own, and exchanges the code together with the verifier.`} />
+  <ul>
+    <li>
+      The page is on only where an entry of the list names it exactly for its host,
+      such as <code>https://auth.example.com/auth/code</code>. An entry that only
+      covers it, as an origin or a <code>*</code> does, leaves it off, and it answers
+      404. The list is that of the project the host belongs to.
+    </li>
+    <li>
+      It shows only codes that need a verifier, so a code read over somebody's shoulder
+      is worth nothing. Make a new verifier for every sign-in from at least 32 random
+      bytes: the page is as safe as the verifier is hard to guess.
+    </li>
+    <li>
+      It shows the <code>state</code> only when it is 16 to 64 small hexadecimal
+      digits, and nothing else from its address.
+    </li>
+    <li>
+      <code>/oauth/start</code> answers 400 before the person signs in where one of
+      these is missing.
+    </li>
+    <li>
+      Read the pasted code from a prompt and not from an argument, where a shell may
+      keep it, and show afterwards which account signed in.
+    </li>
+  </ul>
   <p>
-    The code lasts a minute, so the page suits an app the human can paste
-    into from the browser's machine, such as a terminal with an SSH session
-    to the server. A device with nothing to paste into, such as a TV, needs
-    the device authorization grant (RFC 8628), which identity does not
-    offer. Build the start URL at <code>/oauth/start/{`{provider}`}</code>
-    yourself, with <code>project_key</code> when the provider is shared from
-    the hub. The hosted sign-in page (<code>/auth/</code>) does not carry a
-    challenge to its provider links, and password sign-in issues no
-    one-time code. Treat the start URL as sensitive, since it carries the
-    app's challenge and state, and after the redeem show the human which
-    account signed in.
-  </p>
-  <p>
-    The code page's protection is only as strong as the app's verifier.
-    Generate a fresh <code>code_verifier</code> for every sign-in from at
-    least 32 random octets from a cryptographically secure generator,
-    base64url-encoded (RFC 7636 §4.1). Identity checks its alphabet and
-    length but cannot check its randomness, and a wrong verifier leaves the
-    code unspent. Read the pasted value from an interactive prompt or
-    standard input rather than a command-line argument, where a shell may
-    treat <code>#</code> specially, and split it on the last
-    <code>#</code>.
-  </p>
-  <p>
-    The page shows only codes minted for a sign-in that sent a challenge, so
-    any code it shows is useless without the app's verifier. It shows the
-    app's <code>state</code> only when it is 16-64 lowercase hex characters,
-    and echoes nothing else from its URL. It shows a refused sign-in as a
-    fixed message, and answers with <code>no-store</code>,
-    <code>no-referrer</code> and a nonce-only Content-Security-Policy.
-  </p>
-  <p>
-    It is served while the hosted flow is enabled, and it is opt-in by name,
-    host by host. It shows a code only where an allowlist entry names it
-    exactly for the scheme and host the request reached (as
-    <code>X-Forwarded-Proto</code> and <code>X-Forwarded-Host</code> report
-    them); anywhere else it answers 404 and shows no code, whichever host
-    the sign-in started on. An origin, prefix or wildcard entry that covers
-    the page does not enable it. For example:
-    <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com,https://auth.example.com/auth/code</code>.
-    The list is that of the host's own project: the one its verified auth
-    domain resolves to, or the default project where none does. A request
-    whose project a <code>project_key</code> in the address chose is
-    answered 404, so no project turns the page on for a host it does not
-    serve.
-  </p>
-  <p>
-    So that the app hears of a mistake before the human signs in,
-    <code>/oauth/start</code> answers 400 to a return to the code page on its
-    own hostname unless it names exactly <code>/auth/code</code>, an
-    allowlist entry names the page exactly, the app sent a challenge, and the
-    state is one the page shows.
-  </p>
-  <p>
-    PKCE stops anyone who sees a code from using it. It does not stop
-    whoever started the sign-in, because they hold the verifier. A human
-    talked into signing in through someone else's start URL and handing over
-    the code gives away their account. That is the consent-phishing risk of
-    every copy-and-paste or device-code sign-in. The page warns against it.
-    Leave the page off where no app needs it.
+    A verifier does not protect somebody who signs in through a stranger's link and
+    hands them the code, as the stranger has the verifier. The page warns of it. Leave
+    it off where no app of yours needs it.
   </p>
 </DocsLayout>

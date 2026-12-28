@@ -16,7 +16,7 @@ import (
 func TestVerifyCode_InvalidBase32Secret(t *testing.T) {
 	t.Parallel()
 	// "111111111" — '1' is not valid in RFC 4648 base32 alphabet.
-	assert.False(t, VerifyCode("111111111", "123456"))
+	assert.False(t, verifyCode("111111111", "123456"))
 }
 
 // TestVerifyCode_DriftWindow exercises the +/-1 skew window: codes one period
@@ -35,19 +35,19 @@ func TestVerifyCode_DriftWindow(t *testing.T) {
 		return c
 	}
 
-	assert.True(t, VerifyCode(secret, gen(now)), "current code")
-	assert.True(t, VerifyCode(secret, gen(now.Add(-30*time.Second))), "previous window")
-	assert.True(t, VerifyCode(secret, gen(now.Add(30*time.Second))), "next window")
+	assert.True(t, verifyCode(secret, gen(now)), "current code")
+	assert.True(t, verifyCode(secret, gen(now.Add(-30*time.Second))), "previous window")
+	assert.True(t, verifyCode(secret, gen(now.Add(30*time.Second))), "next window")
 
 	// Two periods away should not validate (outside skew=1).
 	farPast := gen(now.Add(-90 * time.Second))
 	farFuture := gen(now.Add(90 * time.Second))
 	// In rare cases the same digits collide; guard against false negatives.
 	if farPast != gen(now) {
-		assert.False(t, VerifyCode(secret, farPast), "two windows behind must fail")
+		assert.False(t, verifyCode(secret, farPast), "two windows behind must fail")
 	}
 	if farFuture != gen(now) {
-		assert.False(t, VerifyCode(secret, farFuture), "two windows ahead must fail")
+		assert.False(t, verifyCode(secret, farFuture), "two windows ahead must fail")
 	}
 }
 
@@ -66,11 +66,11 @@ func TestVerifyCode_StripsWhitespaceAndDashes(t *testing.T) {
 
 	// Insert a space in the middle, e.g. "123 456".
 	spaced := code[:3] + " " + code[3:]
-	assert.True(t, VerifyCode(secret, spaced))
+	assert.True(t, verifyCode(secret, spaced))
 
 	// Hyphenated.
 	hyphenated := code[:3] + "-" + code[3:]
-	assert.True(t, VerifyCode(secret, hyphenated))
+	assert.True(t, verifyCode(secret, hyphenated))
 }
 
 // TestVerifyCode_WrongLength confirms codes with 5 or 7 digits are rejected.
@@ -79,8 +79,8 @@ func TestVerifyCode_WrongLength(t *testing.T) {
 	secret, err := GenerateSecret()
 	require.NoError(t, err)
 
-	assert.False(t, VerifyCode(secret, "12345"))
-	assert.False(t, VerifyCode(secret, "1234567"))
+	assert.False(t, verifyCode(secret, "12345"))
+	assert.False(t, verifyCode(secret, "1234567"))
 }
 
 // TestGenerateRecoveryCodes_NegativeN ensures n<=0 returns nil cleanly.

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// FuzzValidatePasswordStrength fuzzes ValidateStrength with arbitrary strings.
+// FuzzValidatePasswordStrength fuzzes ValidateStrengthWithPolicy with arbitrary strings.
 // Contract:
 //   - never panic;
 //   - empty input must produce at least one issue (clearly invalid);
@@ -22,7 +22,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 	f.Add("日本語パスワード!Aa1")                     // unicode
 
 	f.Fuzz(func(t *testing.T, pw string) {
-		issues := ValidateStrength(pw)
+		issues := validateStrength(pw)
 		// Must not panic — reaching here means it didn't.
 
 		// Clearly-invalid: empty string must produce issues.

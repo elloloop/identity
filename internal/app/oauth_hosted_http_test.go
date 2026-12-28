@@ -2,20 +2,16 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/graph"
-	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 	"github.com/elloloop/identity/pkg/oauth"
@@ -63,18 +59,13 @@ func newHostedTestHandler(t *testing.T, allowlist string, reg *oauth.Registry) h
 
 func newHostedTestHandlerWith(t *testing.T, allowlist string, reg *oauth.Registry, configure func(*config.Config)) http.Handler {
 	t.Helper()
-	repo := memory.New()
-	return newHostedTestHandlerOn(t, repo, repo, allowlist, reg, configure)
-}
-
-func newHostedTestHandlerOn(t *testing.T, repo service.Repository, db service.DB, allowlist string, reg *oauth.Registry, configure func(*config.Config)) http.Handler {
-	t.Helper()
-	return startHostedTestHandler(t, hostedTestDeps(t, repo, db, allowlist, reg, configure))
+	deps, _ := onDatabase(t, hostedTestDeps(t, allowlist, reg, configure))
+	return startHostedTestHandler(t, deps)
 }
 
 // hostedTestDeps is the server a hosted-flow test runs: the env default
 // project open, with allowlist as the host's return URLs.
-func hostedTestDeps(t *testing.T, repo service.Repository, db service.DB, allowlist string, reg *oauth.Registry, configure func(*config.Config)) Deps {
+func hostedTestDeps(t *testing.T, allowlist string, reg *oauth.Registry, configure func(*config.Config)) Deps {
 	t.Helper()
 	signer := jwttest.NewSigner(t, "hosted-app-test")
 	pkSvc, err := passkeys.NewWebAuthnService(passkeys.Config{
@@ -104,8 +95,6 @@ func hostedTestDeps(t *testing.T, repo service.Repository, db service.DB, allowl
 		Config:             cfg,
 		Logger:             zap.NewNop(),
 		Signer:             signer,
-		Repo:               repo,
-		DB:                 db,
 		Passkeys:           pkSvc,
 		TOTPKey:            []byte("01234567890123456789012345678901"),
 		TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
@@ -116,13 +105,13 @@ func hostedTestDeps(t *testing.T, repo service.Repository, db service.DB, allowl
 // startHostedTestHandler builds and starts the server deps describe.
 func startHostedTestHandler(t *testing.T, deps Deps) http.Handler {
 	t.Helper()
-	built, err := New(deps)
+	built, err := New(t.Context(), deps)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	built.Start()
 	handler := built.Handler
-	t.Cleanup(built.Stop)
+	stops(t, built)
 	return handler
 }
 
@@ -356,29 +345,38 @@ func hostedCallback(t *testing.T, h http.Handler) *httptest.ResponseRecorder {
 	return cbRR
 }
 
-// A sign-in refused after the state token verified goes back to the app's
-// return_to with error=<code> and no one-time code, and spends the flow's
-// CSRF token as a completed one does.
+// A provider that does not say an address was proved gives the account without it. The app asks its owner for one.
+func TestHostedHTTP_AnAddressNobodyProvedIsLeftOut(t *testing.T) {
+	const address = "app-hosted+tag@example.com"
+	h := newHostedTestHandlerWith(t, "https://app.test/", hostedTestRegistry(&appTestStubProvider{email: address}),
+		func(c *config.Config) { c.AuthRequireVerifiedEmail = true })
+	back, err := url.Parse(hostedCallback(t, h).Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse Location: %v", err)
+	}
+	redeemed := httptest.NewRecorder()
+	h.ServeHTTP(redeemed, redeemRequest(back.Query().Get("code")))
+	if redeemed.Code != http.StatusOK || strings.Contains(redeemed.Body.String(), address) {
+		t.Fatalf("redeemed = %d %s, want an account without the address", redeemed.Code, redeemed.Body.String())
+	}
+}
+
+// A sign-in that is refused goes back to the app's return_to with a code, as the callback does not say whether the
+// person may sign in. Redeeming the code says so. The flow's CSRF token is spent as by any other sign-in.
 func TestHostedHTTP_CallbackRefusalRedirectsWithErrorCode(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		provider  *appTestStubProvider
 		configure func(*config.Config)
-		want      string
+		status    int
+		says      string
 	}{
-		{
-			name:     "unverified address",
-			provider: &appTestStubProvider{email: "app-hosted+tag@example.com"},
-			configure: func(c *config.Config) {
-				c.AuthRequireVerifiedEmail = true
-			},
-			want: service.HostedOAuthErrorEmailNotVerified,
-		},
 		{
 			name:      "failed exchange",
 			provider:  &appTestStubProvider{err: oauth.ErrCodeExchangeFailed},
 			configure: func(*config.Config) {},
-			want:      service.HostedOAuthErrorAccessDenied,
+			status:    http.StatusUnauthorized,
+			says:      `"code":"unauthenticated","message":"oauth one-time code is invalid or already used"`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -395,11 +393,8 @@ func TestHostedHTTP_CallbackRefusalRedirectsWithErrorCode(t *testing.T) {
 				t.Fatalf("callback redirect = %q", redir)
 			}
 			q := redir.Query()
-			if got := q.Get("error"); got != tc.want {
-				t.Fatalf("error = %q, want %q", got, tc.want)
-			}
-			if q.Get("code") != "" {
-				t.Fatal("a refused callback carried a one-time code")
+			if q.Get("error") != "" || q.Get("code") == "" {
+				t.Fatalf("callback redirect = %q, want a code and no error", redir)
 			}
 			if q.Get("step") != "2" {
 				t.Fatalf("return_to query lost: %q", redir)
@@ -408,8 +403,24 @@ func TestHostedHTTP_CallbackRefusalRedirectsWithErrorCode(t *testing.T) {
 			if len(cookies) != 1 || cookies[0].MaxAge >= 0 {
 				t.Fatalf("csrf cookie not cleared: %#v", cookies)
 			}
+			redeemed := httptest.NewRecorder()
+			h.ServeHTTP(redeemed, redeemRequest(q.Get("code")))
+			if redeemed.Code != tc.status || !strings.Contains(redeemed.Body.String(), tc.says) {
+				t.Fatalf("redeem = %d %q, want %d with %s", redeemed.Code, redeemed.Body.String(), tc.status, tc.says)
+			}
+			if strings.Contains(redeemed.Body.String(), "accessToken") {
+				t.Fatal("a refused sign-in got a session")
+			}
 		})
 	}
+}
+
+// redeemRequest asks for the session of a code that no verifier stands behind.
+func redeemRequest(code string) *http.Request {
+	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/RedeemOAuthCode",
+		strings.NewReader(`{"code":"`+code+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	return req
 }
 
 func TestHostedHTTP_CallbackRejectsInvalidCSRFCookie(t *testing.T) {
@@ -495,46 +506,27 @@ func TestHostedHTTP_CallbackMethodNotAllowed(t *testing.T) {
 	}
 }
 
-func TestHostedHTTP_DisabledRoutes404(t *testing.T) {
+// The pages are always there. A project that lists no address to come back to begins nothing, and takes nothing back.
+func TestHostedHTTP_WithoutAnAddressToComeBackTo(t *testing.T) {
 	h := newHostedTestHandler(t, "", hostedTestRegistry(&appTestStubProvider{}))
 	for _, p := range []string{"/oauth/start/google?return_to=https://app.test/", "/oauth/callback/google?state=x&code=y"} {
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, p, nil))
-		if rr.Code != http.StatusNotFound {
-			t.Fatalf("%s status = %d, want 404", p, rr.Code)
+		if rr.Code != http.StatusBadRequest || rr.Header().Get("Location") != "" {
+			t.Fatalf("%s: status = %d, location = %q; want 400 and none", p, rr.Code, rr.Header().Get("Location"))
 		}
 	}
 }
 
-func TestHostedHTTP_StartOAuthDisabledServiceUnavailable(t *testing.T) {
-	// Hosted routes registered (allowlist set) but no providers
-	// configured -> BeginHostedOAuth returns ErrOAuthDisabled -> 503.
+// A provider the project does not have is refused before anybody is sent anywhere.
+func TestHostedHTTP_StartWithoutItsProvider(t *testing.T) {
 	h := newHostedTestHandler(t, "https://app.test/", oauth.NewRegistry())
 	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet,
-		"/oauth/start/google?return_to=https://app.test/", nil))
-	if rr.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503; body=%q", rr.Code, rr.Body.String())
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/oauth/start/google?return_to=https://app.test/", nil))
+	if rr.Code != http.StatusBadRequest || rr.Header().Get("Location") != "" {
+		t.Fatalf("status = %d, location = %q; want 400 and none; body=%q", rr.Code, rr.Header().Get("Location"), rr.Body.String())
 	}
 }
-
-func TestIsOAuthDisabled(t *testing.T) {
-	if !isOAuthDisabled(service.ErrOAuthDisabled) {
-		t.Error("isOAuthDisabled(ErrOAuthDisabled) = false")
-	}
-	if isOAuthDisabled(nil) {
-		t.Error("isOAuthDisabled(nil) = true")
-	}
-	if isOAuthDisabled(errOther) {
-		t.Error("isOAuthDisabled(other) = true")
-	}
-}
-
-var errOther = otherError("some other error")
-
-type otherError string
-
-func (e otherError) Error() string { return string(e) }
 
 func TestPathProvider(t *testing.T) {
 	tests := []struct {
@@ -590,66 +582,51 @@ func TestCallbackURL(t *testing.T) {
 	}
 }
 
-// writeRecorder remembers every batch written through the DB, so a test can
-// see what the service attributed a request to.
-type writeRecorder struct {
-	service.DB
-	mu      sync.Mutex
-	written strings.Builder
-}
-
-func (w *writeRecorder) ExecuteAtomic(ctx context.Context, tenantID, actor string, ops []graph.Operation) (*graph.CommitResult, error) {
-	if raw, err := json.Marshal(ops); err == nil {
-		w.mu.Lock()
-		w.written.Write(raw)
-		w.mu.Unlock()
-	}
-	return w.DB.ExecuteAtomic(ctx, tenantID, actor, ops)
-}
-
-func (w *writeRecorder) contains(s string) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return strings.Contains(w.written.String(), s)
-}
-
-// The callback attributes the sign-in to the address the client-IP middleware
-// resolved. A caller behind no trusted proxy cannot choose its audited address
-// by sending X-Forwarded-For.
+// The sign-in is attributed to the address the client-IP middleware resolved. A caller behind no trusted proxy cannot
+// choose its audited address by sending X-Forwarded-For. It happens where the code is redeemed.
 func TestHostedHTTP_CallbackAuditsTheResolvedClientIP(t *testing.T) {
 	const (
 		peerIP    = "203.0.113.5"
 		spoofedIP = "198.51.100.7"
 	)
-	repo := memory.New()
-	writes := &writeRecorder{DB: repo}
-	h := newHostedTestHandlerOn(t, repo, writes, "https://app.test/", hostedTestRegistry(&appTestStubProvider{}), func(*config.Config) {})
+	deps, built := onDatabase(t, hostedTestDeps(t, "https://app.test/", hostedTestRegistry(&appTestStubProvider{}),
+		func(*config.Config) {}))
+	h := startHostedTestHandler(t, deps)
 
-	startRR := httptest.NewRecorder()
-	h.ServeHTTP(startRR, httptest.NewRequest(http.MethodGet,
-		"/oauth/start/google?return_to="+url.QueryEscape("https://app.test/finish"), nil))
-	loc, _ := url.Parse(startRR.Header().Get("Location"))
-
-	cbReq := httptest.NewRequest(http.MethodGet, "/oauth/callback/google?state="+url.QueryEscape(loc.Query().Get("state"))+"&code=auth-xyz", nil)
-	cbReq.RemoteAddr = peerIP + ":5555"
-	cbReq.Header.Set("X-Forwarded-For", spoofedIP)
-	for _, c := range startRR.Result().Cookies() {
-		cbReq.AddCookie(c)
-	}
-	cbRR := httptest.NewRecorder()
-	h.ServeHTTP(cbRR, cbReq)
-	if cbRR.Code != http.StatusFound {
-		t.Fatalf("callback status = %d, want 302; body=%q", cbRR.Code, cbRR.Body.String())
+	returned := hostedCallback(t, h)
+	location, err := url.Parse(returned.Header().Get("Location"))
+	if returned.Code != http.StatusFound || err != nil {
+		t.Fatalf("callback = %d; body=%q", returned.Code, returned.Body.String())
 	}
 
+	redeem := redeemRequest(location.Query().Get("code"))
+	redeem.RemoteAddr = peerIP + ":5555"
+	redeem.Header.Set("X-Forwarded-For", spoofedIP)
+	redeemed := httptest.NewRecorder()
+	h.ServeHTTP(redeemed, redeem)
+	if redeemed.Code != http.StatusOK {
+		t.Fatalf("redeem status = %d, want 200; body=%q", redeemed.Code, redeemed.Body.String())
+	}
+
+	lines := func(address string) int {
+		var count int
+		ctx := keptIn(t, deps.Config.DefaultProjectID)
+		err := storeOf(built.Repository).QueryRow(ctx,
+			`SELECT count(*) FROM audit_events WHERE project_id = $1 AND ip_address = $2`,
+			deps.Config.DefaultProjectID, address).Scan(&count)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
 	deadline := time.Now().Add(5 * time.Second)
-	for !writes.contains(peerIP) {
+	for lines(peerIP) == 0 {
 		if time.Now().After(deadline) {
 			t.Fatalf("the sign-in was never attributed to the peer %s", peerIP)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if writes.contains(spoofedIP) {
+	if lines(spoofedIP) != 0 {
 		t.Fatalf("the sign-in was attributed to the X-Forwarded-For value %s", spoofedIP)
 	}
 }

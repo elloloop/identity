@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<saml2p:AuthnRequest xmlns:saml2p="urn:oasis:names:tc:SAML:2.0:protocol" AssertionConsumerServiceIndex="0" Destination="https://auth.example.com/saml/sso" ForceAuthn="false" ID="ARQ7c3d2f0-51de-4a4e-8b64-6c1f0f3f7f55" IsPassive="false" IssueInstant="2027-01-15T08:00:00.000Z" Version="2.0"><saml2:Issuer xmlns:saml2="urn:oasis:names:tc:SAML:2.0:assertion">https://wiki.example.com/saml</saml2:Issuer></saml2p:AuthnRequest>

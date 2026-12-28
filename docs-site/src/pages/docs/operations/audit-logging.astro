@@ -9,115 +9,141 @@ const eventTypes = auditEvents as string[];
 <DocsLayout title="Audit Logging">
   <h1>Audit Logging</h1>
   <p>
-    Identity writes an <code>AuditEvent</code> row to the datastore for every
-    security-relevant action. The <code>pkg/audit</code> logger is
-    append-only — events are never updated or deleted. Admins query the
-    log via <code>ListAuditEvents</code>.
+    The audit list says who did what, from where and when. A line is written in
+    the same transaction as the change it is about, so there is no change without
+    a line and no line without a change. Lines are never edited.
+  </p>
+  <p>
+    There are two readers. A tenant reads its own door and settings. The project's
+    staff read the list of the whole project.
   </p>
 
-  <aside class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
-    <strong>The event-type list is generated from source.</strong> The
-    canonical identifiers below are extracted from the <code>EventType</code>
-    constants in <code>pkg/audit/logger.go</code> by <code>cmd/docsgen</code>,
-    and a CI drift guard fails the build if these docs reference an event that
-    no longer exists. To add or rename an event, edit the Go source (not this
-    page), then regenerate with <code>make docs-gen</code>.
-  </aside>
-
-  <h2>What gets logged</h2>
-  <p>By area:</p>
+  <h2 id="tenant">What a tenant reads</h2>
+  <p>
+    <code>ListTenantAuditEvents</code> is for the tenant's owners, and for admins
+    with the <code>security</code> duty. It shows who came in, who was refused and
+    why, and every change to the rule, the sign-in connections, the directory, the
+    domains and the people.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ListTenantAuditEvents \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "type": "refused", "from": "2030-03-01T00:00:00Z", "limit": 50 }'
+# -> { "events": [ { "type": "refused", "success": false,
+#        "reason": "TENANT_SELECTION_REFUSAL_NETWORK",
+#        "actorAddress": "alice@acme.example", "ipAddress": "203.0.113.7", ... } ],
+#      "nextCursor": "..." }`}
+  />
+  <p>
+    <code>reason</code> is why somebody was refused, one of these.{" "}
+    <a href="/identity/docs/concepts/multi-tenancy#choosing-a-tenant-for-a-token">Choosing a tenant</a>{" "}
+    says what the person sees.
+  </p>
+  <table>
+    <tr><th>Reason</th><th>Why somebody was not let in</th></tr>
+    <tr><td><code>MORE_PROOF_NEEDED</code></td><td>The rule asks for more than they had proved.</td></tr>
+    <tr><td><code>NETWORK</code></td><td>They called from a network the rule does not take.</td></tr>
+    <tr><td><code>ENDED</code></td><td>Their place had an end, and it has passed.</td></tr>
+    <tr><td><code>ADDRESS_GONE</code></td><td>The address they belong by was taken back or suspended.</td></tr>
+    <tr><td><code>NOT_A_MEMBER</code></td><td>They have no place in the tenant, or it is paused.</td></tr>
+  </table>
+  <p>What the list keeps to itself:</p>
   <ul>
-    <li>Login attempts: success, failure, login-while-locked, lockout opened (threshold tripped), OAuth, passkey.</li>
-    <li>Session: logout, session revoke.</li>
-    <li>Password lifecycle: change, reset, admin reset-password.</li>
-    <li>Passkey lifecycle: add, remove.</li>
-    <li>TOTP lifecycle: enable, disable, verify.</li>
-    <li>Phone verification: requested, verified, removed.</li>
-    <li>Recovery emails: added, removed, sign-in by a recovery email.</li>
-    <li>QR login: approved, rejected.</li>
-    <li>Linked identities: linked, unlinked.</li>
-    <li>User-management actions: invite, deactivate, reactivate, delete.</li>
-    <li>Admin help requests: requested, resolved.</li>
-    <li>Control-plane changes: login-policy upsert/delete, project-config update, platform-admin bootstrap blocked.</li>
+    <li>Nothing of a person's own space is in it, and nothing of another tenant. A person is named by the address they belong by.</li>
+    <li>What the product's staff did says <code>staff</code>, with the reason they gave (<code>given_reason</code>), and not which of them it was. The staff always give a reason; the tenant's own people may.</li>
+    <li>Where the project keeps no work addresses, <code>actor_address</code> is empty.</li>
   </ul>
-  <p>
-    A refused refresh that keeps its refresh token (an unverified address, a
-    missing date of birth, a lockout), a refused QR poll that leaves the
-    hand-off approved (an unverified address, a lockout), and a QR approval
-    refused because the approver is locked out are each audited at most once
-    per account, step and reason every 10 minutes on each replica, a fixed
-    window with no setting; see
-    <a href="/identity/docs/concepts/sessions#refused-refresh-audit">auditing
-    a refused refresh</a>. A refused sign-in is audited every time. A
-    <code>login_locked</code> row, like a refused session's
-    <code>login_failure</code> row, names the step that refused in its
-    <code>gate</code> detail: <code>sign_in</code>, <code>refresh</code>,
-    <code>qr_approve</code> or <code>qr_poll</code>.
-  </p>
 
-  <h2>Event types</h2>
+  <h2 id="staff">What the staff read</h2>
   <p>
-    The complete set of <code>event_type</code> values you can filter
-    <code>ListAuditEvents</code> by:
+    <code>ListAuditEvents</code> is for the project's admins. It filters by who
+    did it, whom it was about, the type and the time.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ListAuditEvents \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "eventType": "login_failure", "startTimeMs": 1898553600000, "limit": 100 }'
+# -> { "events": [ { "eventType": "login_failure", "actorUserId": "0d3f...",
+#        "ipAddress": "203.0.113.7", "success": false, "details": "{...}", ... } ] }`}
+  />
+  <p>
+    <code>actor_user_id</code> is an account, a credential of the project
+    as <code>credential:&lt;id&gt;</code>, or the server itself as{" "}
+    <code>system:&lt;what&gt;</code>. <code>details</code> is a text of JSON whose
+    fields depend on the type. It never holds a password, a code, a token or a
+    whole address.
+  </p>
+  <table>
+    <tr><th>About</th><th>Types</th></tr>
+    <tr><td>Coming into a tenant</td><td><code>entered</code>, <code>refused</code>, <code>break_glass</code></td></tr>
+    <tr><td>A tenant's settings</td><td><code>rule_changed</code>, <code>rule_tried</code>, <code>connection_changed</code>, <code>directory_changed</code>, <code>domain_changed</code>, <code>domain_join_set</code>, <code>address_kept</code>, <code>look_changed</code>, <code>words_changed</code></td></tr>
+    <tr><td>A tenant's people and addresses</td><td><code>member_changed</code>, <code>address_given</code>, <code>address_taken_back</code>, <code>release_asked</code>, <code>account_released</code>, <code>user_invited</code>, <code>invitation_reported</code>, <code>group_changed</code></td></tr>
+    <tr><td>A tenant itself, and the staff's hand in it</td><td><code>tenant_created</code>, <code>tenant_suspended</code>, <code>tenant_restored</code>, <code>tenant_ownership_transferred</code>, <code>owner_appointed</code>, <code>staff_change</code></td></tr>
+    <tr><td>Apps</td><td><code>app_changed</code>, <code>app_opened</code>, <code>app_refused</code>, <code>app_closed</code></td></tr>
+    <tr><td>A person's own account</td><td><code>sign_up</code>, <code>session_ended</code>, <code>login_attached</code>, <code>attached_removed</code>, <code>app_password_made</code>, <code>app_password_ended</code>, <code>account_merged</code>, <code>directory_phone_match</code></td></tr>
+    <tr><td>Children and their guardians</td><td><code>guardian_changed</code></td></tr>
+    <tr><td>Programs that act for somebody</td><td><code>program_connected</code>, <code>program_ended</code>, <code>program_refused</code>, <code>program_decided</code>, <code>program_token_made</code>, <code>program_renewal_reused</code>, <code>program_service_changed</code></td></tr>
+    <tr><td>Calls</td><td><code>call_refused</code>, <code>operator_call</code></td></tr>
+  </table>
+  <p>
+    These are the types of what tenants and people do. The list below has every
+    other type; it is made from the server's source. <code>DescribeProjectSettings</code>{" "}
+    returns all of them for a console to offer.
+  </p>
+  <p>
+    A caller who is refused again and again does not fill the list. Within one
+    minute each server writes at most 200 lines <code>call_refused</code> for one
+    caller in the list of one tenant, or in that of the project. The refusals after
+    those are counted in <code>identity_gate_refusals_total</code> like every other.
   </p>
   <ul class="columns-2 sm:columns-3">
     {eventTypes.map((ev) => (<li><code>{ev}</code></li>))}
   </ul>
 
-  <h2>Event shape</h2>
-  <Code code={`message AuditEvent {
-  string id              = 1;
-  string event_type      = 2;  // see AuditEventType enum
-  string actor_user_id   = 3;
-  string target_user_id  = 4;
-  string ip_address      = 5;
-  string user_agent      = 6;
-  bool   success         = 7;
-  string details         = 8;  // JSON blob, event-specific
-  Timestamp created_at   = 9;
-}`} lang="proto" />
-
+  <h2 id="why-a-session-ended">Why a session ended</h2>
   <p>
-    <code>actor_user_id</code> is who acted: an account id, a project
-    credential as <code>credential:&lt;id&gt;</code>, or the system as
-    <code>system:&lt;source&gt;</code>. SCIM provisioning is
-    <code>system:scim</code>. <code>system:non_human_identity_delegation_authority</code> is the
-    database ending non-human identity grants because a project's settings
-    or login policy changed; it cannot tell who wrote the change, so the
-    operator's own write is in <code>project_config_updated</code> or
-    <code>login_policy_upserted</code>, and the grant's owner is
-    in the details' <code>owner_id</code>. The database writes those rows in
-    the change's transaction, so they are in the datastore only, not the log.
+    A <code>session_ended</code> line has the reason in its details, as{" "}
+    <code>why</code>. The person sees that the session is gone, and signs in again.
   </p>
+  <table>
+    <tr><th><code>why</code></th><th>What happened</th></tr>
+    <tr><td><code>signed_out</code></td><td>The person signed out here.</td></tr>
+    <tr><td><code>signed_out_elsewhere</code></td><td>They ended this session from another one, in their list.</td></tr>
+    <tr><td><code>signed_out_everywhere</code></td><td>They signed out on every device.</td></tr>
+    <tr><td><code>expired</code></td><td>Nobody renewed it before its refresh token ran out, or a non-human identity had it for as long as one of its may last.</td></tr>
+    <tr><td><code>idle</code></td><td>A non-human identity did not renew it for too long.</td></tr>
+    <tr><td><code>renewal_reused</code></td><td>A refresh token came a second time, so somebody may have copied it.</td></tr>
+    <tr><td><code>password_changed</code></td><td>The password was changed or set anew.</td></tr>
+    <tr><td><code>ways_changed</code></td><td>The way it was opened by was removed or changed, and it has no other.</td></tr>
+    <tr><td><code>account_reset</code></td><td>A tenant's admin reset an account the tenant made.</td></tr>
+    <tr><td><code>account_released</code></td><td>A tenant let the account go, and it became the person's own.</td></tr>
+    <tr><td><code>account_merged</code></td><td>The account became part of another one of the same person.</td></tr>
+    <tr><td><code>account_closed</code></td><td>The account was closed.</td></tr>
+    <tr><td><code>account_suspended</code></td><td>The account was suspended.</td></tr>
+    <tr><td><code>way_taken_back</code></td><td>The address the session was opened by was taken back by its tenant.</td></tr>
+    <tr><td><code>attached_removed</code></td><td>The attached phone or address it was opened by was removed.</td></tr>
+    <tr><td><code>by_staff</code></td><td>The product's staff ended it.</td></tr>
+    <tr><td><code>rule_changed</code></td><td>The tenant's rule no longer lets it in.</td></tr>
+    <tr><td><code>tenant_suspended</code></td><td>The tenant it was in was suspended.</td></tr>
+    <tr><td><code>access_changed</code></td><td>What it was opened by was taken from the person: a place, a role or a group.</td></tr>
+    <tr><td><code>key_stopped</code></td><td>The key of a non-human identity ended, or opens nothing for now.</td></tr>
+    <tr><td><code>way_unknown</code></td><td>It is from before version 8, which did not keep how a session was opened, and the account has ways of the person's own and of a tenant, or of two tenants.</td></tr>
+  </table>
 
-  <h2>Querying</h2>
+  <h2 id="retention">Retention</h2>
   <p>
-    <code>ListAuditEvents</code> is admin-only and supports filtering by
-    actor, target, event type, and a time range, plus cursor pagination.
+    A line is deleted when it is older than the project keeps them. To keep lines
+    longer, read them out with <code>ListAuditEvents</code> before then. Events
+    that a program was sent, such as by a webhook, are kept for a time of their
+    own.
   </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/ListAuditEvents \\
-  -H "Authorization: Bearer $ADMIN_TOKEN" \\
-  -H 'Content-Type: application/json' \\
-  -d '{
-    "eventType": "login_failure",
-    "startTimeMs": 1735689600000,
-    "limit": 100
-  }'`} lang="bash" />
-
-  <h2>Retention</h2>
-  <p>
-    Identity does not delete audit events. Retention is the operator's
-    responsibility — typically a periodic job that prunes events
-    older than the compliance window. Because the events are plain
-    relational rows, a simple time-bucketed <code>DELETE</code> is
-    sufficient.
-  </p>
-
-  <h2>Forwarding</h2>
-  <p>
-    The audit logger writes to the datastore and to the standard structured zap
-    logger. To forward to a SIEM, scrape the container's stdout with your
-    log collector — every event also surfaces as a structured log line
-    tagged <code>audit_event</code>.
-  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.times.audit_kept_days</code></td><td>For how many days an audit event is kept.</td><td>30 to 3660</td><td>400</td></tr>
+    <tr><td><code>ways.times.events_kept_days</code></td><td>For how many days an event is kept once it was delivered.</td><td>1 to 365</td><td>30</td></tr>
+  </table>
 </DocsLayout>

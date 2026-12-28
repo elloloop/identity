@@ -3,10 +3,6 @@ package middleware
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -15,8 +11,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/elloloop/identity/internal/service"
-	"github.com/elloloop/identity/pkg/jwt"
-	"github.com/elloloop/identity/pkg/jwt/jwttest"
 )
 
 // stubLookup is a SessionSource the cache uses to drive its slow path.
@@ -86,7 +80,7 @@ func TestSessionCache_TTL0_AlwaysReadsRepo(t *testing.T) {
 	src := newStubLookup()
 	src.put(&service.SessionRecord{SID: "s1", UserID: "u1"})
 
-	cache := NewSessionCache(src, 0, nil)
+	cache := NewSessionCache(src, 0, time.Now, nil)
 
 	for i := 0; i < 5; i++ {
 		state, err := cache.Lookup(context.Background(), "s1")
@@ -104,7 +98,7 @@ func TestSessionCache_WarmCache_OneReadPerEntry(t *testing.T) {
 	src := newStubLookup()
 	src.put(&service.SessionRecord{SID: "s1", UserID: "u1"})
 
-	cache := NewSessionCache(src, 60*time.Second, nil)
+	cache := NewSessionCache(src, 60*time.Second, time.Now, nil)
 
 	for i := 0; i < 10; i++ {
 		state, err := cache.Lookup(context.Background(), "s1")
@@ -124,7 +118,7 @@ func TestSessionCache_RespectsTTLDeadline(t *testing.T) {
 	src.put(&service.SessionRecord{SID: "s1", UserID: "u1"})
 
 	// 1ns TTL: every call refills.
-	cache := NewSessionCache(src, time.Nanosecond, nil)
+	cache := NewSessionCache(src, time.Nanosecond, time.Now, nil)
 	for i := 0; i < 3; i++ {
 		if _, err := cache.Lookup(context.Background(), "s1"); err != nil {
 			t.Fatalf("iter %d: %v", i, err)
@@ -142,7 +136,7 @@ func TestSessionCache_InvalidateClearsEntry(t *testing.T) {
 	src := newStubLookup()
 	src.put(&service.SessionRecord{SID: "s1", UserID: "u1"})
 
-	cache := NewSessionCache(src, 60*time.Second, nil)
+	cache := NewSessionCache(src, 60*time.Second, time.Now, nil)
 	if _, err := cache.Lookup(context.Background(), "s1"); err != nil {
 		t.Fatalf("warm: %v", err)
 	}
@@ -166,7 +160,7 @@ func TestSessionCache_RevokedSessionRejected(t *testing.T) {
 	src := newStubLookup()
 	src.put(&service.SessionRecord{SID: "s1", UserID: "u1", RevokedAtMs: 200})
 
-	cache := NewSessionCache(src, 60*time.Second, nil)
+	cache := NewSessionCache(src, 60*time.Second, time.Now, nil)
 	state, err := cache.Lookup(context.Background(), "s1")
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +174,7 @@ func TestSessionCache_MissingSessionRejected(t *testing.T) {
 	t.Parallel()
 	src := newStubLookup()
 
-	cache := NewSessionCache(src, 60*time.Second, nil)
+	cache := NewSessionCache(src, 60*time.Second, time.Now, nil)
 	state, err := cache.Lookup(context.Background(), "no-such")
 	if err != nil {
 		t.Fatal(err)
@@ -195,7 +189,7 @@ func TestSessionCache_ErrorNotCached(t *testing.T) {
 	src := newStubLookup()
 	src.err = errors.New("db down")
 
-	cache := NewSessionCache(src, 60*time.Second, nil)
+	cache := NewSessionCache(src, 60*time.Second, time.Now, nil)
 	if _, err := cache.Lookup(context.Background(), "s1"); err == nil {
 		t.Fatal("want error, got nil")
 	}
@@ -213,64 +207,13 @@ func TestSessionCache_ErrorNotCached(t *testing.T) {
 	}
 }
 
-func TestRevokingSessionRepository_InvalidatesCacheOnRevoke(t *testing.T) {
-	t.Parallel()
-	src := newStubLookup()
-	src.put(&service.SessionRecord{SID: "s1", UserID: "u1"})
-
-	cache := NewSessionCache(src, 60*time.Second, nil)
-	wrap := WrapSessionRepository(&fakeRepo{stub: src}, cache)
-
-	// Warm the cache.
-	if _, err := cache.Lookup(context.Background(), "s1"); err != nil {
-		t.Fatal(err)
-	}
-	// Revoke through the wrapper.
-	if err := wrap.RevokeSession(context.Background(), "s1", 200); err != nil {
-		t.Fatal(err)
-	}
-	// fakeRepo's RevokeSession mutates the underlying stub; the next
-	// lookup must see Revoked because the cache entry was invalidated.
-	state, err := cache.Lookup(context.Background(), "s1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state != SessionStateRevoked {
-		t.Fatalf("state after revoke = %v, want Revoked", state)
-	}
-}
-
-// A project-bound wrapper must still be the wrapper: a revoke through the
-// repository a request scoped to its project invalidates the cache too.
-func TestRevokingSessionRepository_WithProjectKeepsInvalidating(t *testing.T) {
-	t.Parallel()
-	src := newStubLookup()
-	src.project("p-b").put(&service.SessionRecord{SID: "s1", UserID: "u1"})
-	cache := NewSessionCache(src, 60*time.Second, nil)
-	bound := WrapSessionRepository(&fakeRepo{stub: src}, cache).WithProject("p-b")
-	if _, ok := bound.(*RevokingSessionRepository); !ok {
-		t.Fatalf("WithProject returned %T, want the wrapper", bound)
-	}
-	ctx := service.WithProjectScope(context.Background(), &service.ProjectScope{ProjectID: "p-b"})
-
-	if state, err := cache.Lookup(ctx, "s1"); err != nil || state != SessionStateActive {
-		t.Fatalf("warm: state=%v err=%v, want Active", state, err)
-	}
-	if err := bound.RevokeSession(ctx, "s1", 200); err != nil {
-		t.Fatal(err)
-	}
-	if state, err := cache.Lookup(ctx, "s1"); err != nil || state != SessionStateRevoked {
-		t.Fatalf("after revoke: state=%v err=%v, want Revoked", state, err)
-	}
-}
-
 // A session lives in one project, so the cache reads it in the project the
 // request resolved to and never answers one project with another's entry.
 func TestSessionCache_ReadsTheRequestProject(t *testing.T) {
 	t.Parallel()
 	src := newStubLookup()
 	src.project("p-b").put(&service.SessionRecord{SID: "s1", UserID: "u1"})
-	cache := NewSessionCache(src, 60*time.Second, nil)
+	cache := NewSessionCache(src, 60*time.Second, time.Now, nil)
 	scoped := func(project string) context.Context {
 		return service.WithProjectScope(context.Background(), &service.ProjectScope{ProjectID: project})
 	}
@@ -301,11 +244,11 @@ func TestSessionMetrics_RecordsLookupOutcome(t *testing.T) {
 	src.put(&service.SessionRecord{SID: "s1", UserID: "u1"})
 
 	reg := prometheus.NewRegistry()
-	metrics, err := NewSessionMetrics(reg)
+	metrics, err := NewSessionMetricsWithMeter(reg, nil)
 	if err != nil {
 		t.Fatalf("NewSessionMetrics: %v", err)
 	}
-	cache := NewSessionCache(src, 60*time.Second, metrics)
+	cache := NewSessionCache(src, 60*time.Second, time.Now, metrics)
 	for i := 0; i < 3; i++ {
 		if _, err := cache.Lookup(context.Background(), "s1"); err != nil {
 			t.Fatal(err)
@@ -326,366 +269,35 @@ func TestSessionMetrics_RecordsLookupOutcome(t *testing.T) {
 	}
 }
 
-// fakeRepo embeds service.Repository to satisfy the wrap interface.
-// It delegates RevokeSession to the stub lookup so the test can
-// observe the in-memory state. Other methods panic — the test never
-// uses them.
-type fakeRepo struct {
-	service.Repository
-	stub *stubLookup
-	// beforeWrite, when set, runs inside each write before it changes a
-	// row: a request reading the session while the write is in flight.
-	beforeWrite func()
-	// refuse, when set, is what RemoveRecoveryEmail and ApplyAccountMerge
-	// return instead of writing.
-	refuse error
-}
-
-func (r *fakeRepo) WithProject(projectID string) service.Repository {
-	return &fakeRepo{stub: r.stub.project(projectID), beforeWrite: r.beforeWrite, refuse: r.refuse}
-}
-
-func (r *fakeRepo) inFlight() {
-	if r.beforeWrite != nil {
-		r.beforeWrite()
-	}
-}
-
-func (r *fakeRepo) RevokeSession(_ context.Context, sid string, atMs int64) error {
-	r.inFlight()
-	r.stub.revoke(sid, atMs)
-	return nil
-}
-
-func (r *fakeRepo) RevokeSessionsForUser(_ context.Context, userID string, atMs int64) error {
-	r.inFlight()
-	r.revokeUser(userID, atMs)
-	return nil
-}
-
-// RemoveRecoveryEmail ends every session of userID's, standing in for the
-// sessions the address opened.
-func (r *fakeRepo) RemoveRecoveryEmail(_ context.Context, userID, _ string, atMs int64) (int, error) {
-	if r.refuse != nil {
-		return 0, r.refuse
-	}
-	r.inFlight()
-	return r.revokeUser(userID, atMs), nil
-}
-
-// ApplyAccountMerge ends the retired account's sessions.
-func (r *fakeRepo) ApplyAccountMerge(_ context.Context, m service.AccountMerge) error {
-	if r.refuse != nil {
-		return r.refuse
-	}
-	r.inFlight()
-	r.revokeUser(m.OtherID, m.AtMs)
-	return nil
-}
-
-// The non-human identity calls end the sessions of u1, standing in for an
-// identity's: the key's, the ones asked for, or a suspended identity's.
-
-func (r *fakeRepo) RevokeNonHumanIdentityKey(_ context.Context, identityID, keyID, _ string) (service.NonHumanIdentityKeyRevocation, error) {
-	r.inFlight()
-	r.revokeUser(identityID, 200)
-	return service.NonHumanIdentityKeyRevocation{Key: &service.NonHumanIdentityKey{ID: keyID}, Changed: true, EndedSessions: []string{"s1"}}, nil
-}
-
-func (r *fakeRepo) RevokeNonHumanIdentitySessions(_ context.Context, identityID, _ string) ([]string, error) {
-	r.inFlight()
-	r.revokeUser(identityID, 200)
-	return []string{"s1"}, nil
-}
-
-func (r *fakeRepo) SuspendNonHumanIdentities(context.Context, string, service.NonHumanIdentityAuthority) ([]string, error) {
-	r.inFlight()
-	r.revokeUser("u1", 200)
-	return []string{"u1"}, nil
-}
-
-func (r *fakeRepo) SuspendNonHumanIdentity(context.Context, string, service.NonHumanIdentityAuthority) (bool, error) {
-	r.inFlight()
-	r.revokeUser("u1", 200)
-	return true, nil
-}
-
-func (r *fakeRepo) SweepNonHumanIdentities(context.Context, service.NonHumanIdentitySweepPolicy, int) (service.NonHumanIdentitySweep, error) {
-	r.inFlight()
-	r.revokeUser("u1", 200)
-	return service.NonHumanIdentitySweep{Orphaned: []string{"u1"}}, nil
-}
-
-func (r *fakeRepo) revokeUser(userID string, atMs int64) int {
-	r.stub.mu.Lock()
-	defer r.stub.mu.Unlock()
-	ended := 0
-	for _, row := range r.stub.rows {
-		if row.UserID == userID && row.RevokedAtMs == 0 {
-			row.RevokedAtMs = atMs
-			ended++
-		}
-	}
-	return ended
-}
-
-// Every write that ends sessions drops the cache entries of the sessions it
-// ended, so the very next lookup in the process reads them revoked — even
-// when a request read the session, and cached it active, while the write
-// was in flight.
-func TestRevokingSessionRepository_EveryWriteThatEndsSessionsInvalidates(t *testing.T) {
-	t.Parallel()
-	for name, end := range map[string]func(context.Context, service.Repository) error{
-		"RevokeSession": func(ctx context.Context, r service.Repository) error {
-			return r.RevokeSession(ctx, "s1", 200)
-		},
-		"RevokeSessionsForUser": func(ctx context.Context, r service.Repository) error {
-			return r.RevokeSessionsForUser(ctx, "u1", 200)
-		},
-		"RemoveRecoveryEmail": func(ctx context.Context, r service.Repository) error {
-			_, err := r.RemoveRecoveryEmail(ctx, "u1", "spare@example.net", 200)
-			return err
-		},
-		"ApplyAccountMerge": func(ctx context.Context, r service.Repository) error {
-			return r.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: "u2", OtherID: "u1", AtMs: 200})
-		},
-		"RevokeNonHumanIdentityKey": func(ctx context.Context, r service.Repository) error {
-			_, err := r.RevokeNonHumanIdentityKey(ctx, "u1", "k1", service.NonHumanIdentityKeyCompromised)
-			return err
-		},
-		"RevokeNonHumanIdentitySessions": func(ctx context.Context, r service.Repository) error {
-			_, err := r.RevokeNonHumanIdentitySessions(ctx, "u1", "")
-			return err
-		},
-		"SuspendNonHumanIdentities": func(ctx context.Context, r service.Repository) error {
-			_, err := r.SuspendNonHumanIdentities(ctx, "", service.NonHumanIdentityAuthorityProjectAdmin)
-			return err
-		},
-		"SuspendNonHumanIdentity": func(ctx context.Context, r service.Repository) error {
-			_, err := r.SuspendNonHumanIdentity(ctx, "u1", service.NonHumanIdentityAuthorityOwner)
-			return err
-		},
-		"SweepNonHumanIdentities": func(ctx context.Context, r service.Repository) error {
-			_, err := r.SweepNonHumanIdentities(ctx, service.NonHumanIdentitySweepPolicy{}, 10)
-			return err
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			ctx := context.Background()
-			src := newStubLookup()
-			src.put(&service.SessionRecord{SID: "s1", UserID: "u1"})
-			cache := NewSessionCache(src, time.Minute, nil)
-			wrap := WrapSessionRepository(&fakeRepo{stub: src, beforeWrite: func() {
-				if state, err := cache.Lookup(ctx, "s1"); err != nil || state != SessionStateActive {
-					t.Errorf("lookup while the write is in flight: state=%v err=%v, want Active", state, err)
-				}
-			}}, cache)
-
-			if err := end(ctx, wrap); err != nil {
-				t.Fatal(err)
-			}
-			if state, err := cache.Lookup(ctx, "s1"); err != nil || state != SessionStateRevoked {
-				t.Fatalf("after %s: state=%v err=%v, want Revoked", name, state, err)
-			}
-		})
-	}
-}
-
-// A removal of an address the account does not hold, and a merge the driver
-// refuses, wrote nothing and ended no session, so they leave the cache whole:
-// another session is still answered from it, with no read of the store.
-// Anyone signed in can ask for such a removal in a loop, and clearing the
-// cache each time would send every session on the replica to the store. A
-// write whose outcome is unknown, such as a failed commit, still clears it.
-func TestRevokingSessionRepository_AWriteThatEndedNothingKeepsTheCache(t *testing.T) {
-	t.Parallel()
-	commitFailed := errors.New("commit failed")
-	remove := func(ctx context.Context, r service.Repository) error {
-		_, err := r.RemoveRecoveryEmail(ctx, "u1", "spare@example.net", 200)
-		return err
-	}
-	merge := func(ctx context.Context, r service.Repository) error {
-		return r.ApplyAccountMerge(ctx, service.AccountMerge{SurvivorID: "u2", OtherID: "u1", AtMs: 200})
-	}
-	for name, tc := range map[string]struct {
-		write func(context.Context, service.Repository) error
-		err   error
-		keeps bool
-	}{
-		"RemoveRecoveryEmail of an address not held": {remove, fmt.Errorf("driver: %w", service.ErrNotFound), true},
-		"ApplyAccountMerge conflict":                 {merge, service.ErrMergeConflict, true},
-		"ApplyAccountMerge past the cap":             {merge, service.ErrRecoveryEmailLimit, true},
-		"RemoveRecoveryEmail commit failed":          {remove, commitFailed, false},
-		"ApplyAccountMerge commit failed":            {merge, commitFailed, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			ctx := context.Background()
-			src := newStubLookup()
-			src.put(&service.SessionRecord{SID: "other", UserID: "u9"})
-			cache := NewSessionCache(src, time.Minute, nil)
-			if state, err := cache.Lookup(ctx, "other"); err != nil || state != SessionStateActive {
-				t.Fatalf("warming the cache: state=%v err=%v", state, err)
-			}
-			wrap := WrapSessionRepository(&fakeRepo{stub: src, refuse: tc.err}, cache)
-
-			if err := tc.write(ctx, wrap); !errors.Is(err, tc.err) {
-				t.Fatalf("write = %v, want %v", err, tc.err)
-			}
-			before := src.reads.Load()
-			if state, err := cache.Lookup(ctx, "other"); err != nil || state != SessionStateActive {
-				t.Fatalf("after the write: state=%v err=%v, want Active", state, err)
-			}
-			if read := src.reads.Load() != before; read == tc.keeps {
-				t.Fatalf("the other session was read from the store: %t, want %t", read, !tc.keeps)
-			}
-		})
-	}
-}
-
 // ── Middleware integration ────────────────────────────────────────────
-
-func TestSessionAuthMiddleware_TTLMode_NoLookup(t *testing.T) {
-	t.Parallel()
-	keyRing, kid := newTestKeyRing(t)
-
-	called := atomic.Bool{}
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called.Store(true)
-		w.WriteHeader(http.StatusOK)
-	})
-
-	mw := SessionAuthMiddleware(keyRing, TokenTenants{Default: "tenant-1"}, "", false, nil)(next)
-	token := mintTokenWithSID(t, keyRing, kid, "user-1", "tenant-1", "")
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/Echo", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-
-	if rw.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rw.Code)
-	}
-	if !called.Load() {
-		t.Fatal("next not invoked")
-	}
-}
-
-func TestSessionAuthMiddleware_RejectsRevokedSID(t *testing.T) {
-	t.Parallel()
-	keyRing, kid := newTestKeyRing(t)
-	src := newStubLookup()
-	src.put(&service.SessionRecord{SID: "sid-revoked", UserID: "u1", RevokedAtMs: 200})
-	cache := NewSessionCache(src, 60*time.Second, nil)
-
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Fatal("next should not be invoked for a revoked session")
-	})
-	mw := SessionAuthMiddleware(keyRing, TokenTenants{Default: "tenant-1"}, "", false, cache)(next)
-
-	token := mintTokenWithSID(t, keyRing, kid, "user-1", "tenant-1", "sid-revoked")
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/Echo", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-
-	if rw.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", rw.Code)
-	}
-	if !strings.Contains(rw.Body.String(), "Session revoked") {
-		t.Fatalf("body = %q, want 'Session revoked'", rw.Body.String())
-	}
-}
-
-func TestSessionAuthMiddleware_AcceptsActiveSID(t *testing.T) {
-	t.Parallel()
-	keyRing, kid := newTestKeyRing(t)
-	src := newStubLookup()
-	src.put(&service.SessionRecord{SID: "sid-ok", UserID: "u1"})
-	cache := NewSessionCache(src, 60*time.Second, nil)
-
-	called := atomic.Bool{}
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called.Store(true)
-		w.WriteHeader(http.StatusOK)
-	})
-	mw := SessionAuthMiddleware(keyRing, TokenTenants{Default: "tenant-1"}, "", false, cache)(next)
-
-	token := mintTokenWithSID(t, keyRing, kid, "user-1", "tenant-1", "sid-ok")
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/Echo", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-
-	if rw.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rw.Code)
-	}
-	if !called.Load() {
-		t.Fatal("next not invoked")
-	}
-}
-
-func TestSessionAuthMiddleware_TokenWithoutSIDPassesThroughInSessionMode(t *testing.T) {
-	// Pre-mode-flip tokens (issued in mode=ttl) have no sid claim. A
-	// deployer flipping the verifier on first must still accept those
-	// in-flight tokens; otherwise every active user is locked out
-	// at the moment of the config change.
-	t.Parallel()
-	keyRing, kid := newTestKeyRing(t)
-	src := newStubLookup()
-	cache := NewSessionCache(src, 60*time.Second, nil)
-
-	called := atomic.Bool{}
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called.Store(true)
-		w.WriteHeader(http.StatusOK)
-	})
-	mw := SessionAuthMiddleware(keyRing, TokenTenants{Default: "tenant-1"}, "", false, cache)(next)
-
-	token := mintTokenWithSID(t, keyRing, kid, "user-1", "tenant-1", "") // no sid
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/Echo", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-
-	if rw.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", rw.Code, rw.Body.String())
-	}
-	if !called.Load() {
-		t.Fatal("next not invoked")
-	}
-	if src.reads.Load() != 0 {
-		t.Fatalf("repo reads = %d, want 0 for token without sid", src.reads.Load())
-	}
-}
 
 // ── Nil-safety / wrapper paths ────────────────────────────────────────
 
 func TestSessionCache_NilSource_ReturnsNil(t *testing.T) {
 	t.Parallel()
-	if c := NewSessionCache(nil, time.Minute, nil); c != nil {
+	if c := NewSessionCache(nil, time.Minute, time.Now, nil); c != nil {
 		t.Fatalf("NewSessionCache(nil) = %v, want nil", c)
 	}
 }
 
 func TestSessionMetrics_NilRegistererUsesIsolatedRegistry(t *testing.T) {
 	t.Parallel()
-	m, err := NewSessionMetrics(nil)
+	m, err := NewSessionMetricsWithMeter(nil, nil)
 	if err != nil {
-		t.Fatalf("NewSessionMetrics(nil): %v", err)
+		t.Fatalf("NewSessionMetricsWithMeter(nil, nil): %v", err)
 	}
 	if m == nil {
-		t.Fatal("NewSessionMetrics(nil) returned nil metrics")
+		t.Fatal("NewSessionMetricsWithMeter(nil, nil) returned nil metrics")
 	}
 }
 
 func TestSessionMetrics_DuplicateRegistrationErrors(t *testing.T) {
 	t.Parallel()
 	reg := prometheus.NewRegistry()
-	if _, err := NewSessionMetrics(reg); err != nil {
+	if _, err := NewSessionMetricsWithMeter(reg, nil); err != nil {
 		t.Fatalf("first NewSessionMetrics: %v", err)
 	}
-	if _, err := NewSessionMetrics(reg); err == nil {
+	if _, err := NewSessionMetricsWithMeter(reg, nil); err == nil {
 		t.Fatal("second NewSessionMetrics: want collision error, got nil")
 	}
 }
@@ -701,197 +313,6 @@ func TestSessionCache_NilReceiverIsSafe(t *testing.T) {
 		t.Fatalf("nil-receiver Lookup: state=%v err=%v", state, err)
 	}
 	c.Invalidate("any") // must not panic
-	c.InvalidateAll()
-}
-
-func TestSessionCache_InvalidateAllDropsEveryEntry(t *testing.T) {
-	t.Parallel()
-	src := newStubLookup()
-	src.put(&service.SessionRecord{SID: "s1", UserID: "u1"})
-	src.put(&service.SessionRecord{SID: "s2", UserID: "u1"})
-	cache := NewSessionCache(src, time.Minute, nil)
-	// Populate both entries.
-	if _, err := cache.Lookup(context.Background(), "s1"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := cache.Lookup(context.Background(), "s2"); err != nil {
-		t.Fatal(err)
-	}
-	cache.InvalidateAll()
-	src.revoke("s1", 100)
-	src.revoke("s2", 100)
-	// Both must re-read the source and observe Revoked.
-	state, _ := cache.Lookup(context.Background(), "s1")
-	if state != SessionStateRevoked {
-		t.Fatalf("s1 after InvalidateAll: state=%v, want Revoked", state)
-	}
-	state, _ = cache.Lookup(context.Background(), "s2")
-	if state != SessionStateRevoked {
-		t.Fatalf("s2 after InvalidateAll: state=%v, want Revoked", state)
-	}
-}
-
-func TestRevokingSessionRepository_InvalidatesAllOnRevokeForUser(t *testing.T) {
-	t.Parallel()
-	src := newStubLookup()
-	src.put(&service.SessionRecord{SID: "s1", UserID: "u1"})
-	src.put(&service.SessionRecord{SID: "s2", UserID: "u1"})
-	cache := NewSessionCache(src, time.Minute, nil)
-	wrap := WrapSessionRepository(&fakeRepo{stub: src}, cache)
-
-	// Warm both entries.
-	_, _ = cache.Lookup(context.Background(), "s1")
-	_, _ = cache.Lookup(context.Background(), "s2")
-	if err := wrap.RevokeSessionsForUser(context.Background(), "u1", 200); err != nil {
-		t.Fatal(err)
-	}
-	// Both sessions now revoked, and the cache was invalidated so the
-	// next lookup sees the Revoked state immediately.
-	state, _ := cache.Lookup(context.Background(), "s1")
-	if state != SessionStateRevoked {
-		t.Fatalf("s1 after RevokeForUser: state=%v, want Revoked", state)
-	}
-}
-
-func TestWrapSessionRepository_NilCacheIsIdentity(t *testing.T) {
-	t.Parallel()
-	r := &fakeRepo{stub: newStubLookup()}
-	got := WrapSessionRepository(r, nil)
-	if got != r {
-		t.Fatalf("WrapSessionRepository(_, nil) wrapped instead of pass-through")
-	}
-}
-
-func TestSessionAuthMiddleware_NilCacheFallsBackToAuthMiddleware(t *testing.T) {
-	// The contract: passing cache=nil returns the regular AuthMiddleware
-	// so the mode=ttl wiring keeps zero overhead. The behaviour is
-	// already covered above; this test just exercises the early return.
-	t.Parallel()
-	kr, _ := newTestKeyRing(t)
-	mw := SessionAuthMiddleware(kr, TokenTenants{}, "", false, nil)
-	if mw == nil {
-		t.Fatal("nil-cache middleware = nil")
-	}
-}
-
-func TestSessionAuthMiddleware_MissingAuthorizationHeader(t *testing.T) {
-	t.Parallel()
-	kr, _ := newTestKeyRing(t)
-	src := newStubLookup()
-	cache := NewSessionCache(src, time.Minute, nil)
-	mw := SessionAuthMiddleware(kr, TokenTenants{}, "", false, cache)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Fatal("next called without auth header")
-	}))
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/Echo", nil)
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-	if rw.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", rw.Code)
-	}
-}
-
-func TestSessionAuthMiddleware_InvalidToken(t *testing.T) {
-	t.Parallel()
-	kr, _ := newTestKeyRing(t)
-	src := newStubLookup()
-	cache := NewSessionCache(src, time.Minute, nil)
-	mw := SessionAuthMiddleware(kr, TokenTenants{}, "", false, cache)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Fatal("next called with invalid token")
-	}))
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/Echo", nil)
-	req.Header.Set("Authorization", "Bearer not-a-jwt")
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-	if rw.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", rw.Code)
-	}
-}
-
-func TestSessionAuthMiddleware_LookupErrorReturns503(t *testing.T) {
-	t.Parallel()
-	kr, kid := newTestKeyRing(t)
-	src := newStubLookup()
-	src.err = errors.New("transient repo error")
-	cache := NewSessionCache(src, time.Minute, nil)
-	mw := SessionAuthMiddleware(kr, TokenTenants{Default: "tenant-1"}, "", false, cache)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Fatal("next called on lookup error")
-	}))
-	token := mintTokenWithSID(t, kr, kid, "u1", "tenant-1", "sid-x")
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/Echo", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-	if rw.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503", rw.Code)
-	}
-}
-
-func TestSessionAuthMiddleware_ExemptPath_RevokedSessionStripsHeader(t *testing.T) {
-	t.Parallel()
-	kr, kid := newTestKeyRing(t)
-	src := newStubLookup()
-	src.put(&service.SessionRecord{SID: "sid-revoked", UserID: "u1", RevokedAtMs: 200})
-	cache := NewSessionCache(src, time.Minute, nil)
-
-	var seenUser string
-	next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		seenUser = r.Header.Get("X-Authenticated-User-Id")
-	})
-	mw := SessionAuthMiddleware(kr, TokenTenants{Default: "tenant-1"}, "", false, cache)(next)
-
-	token := mintTokenWithSID(t, kr, kid, "u1", "tenant-1", "sid-revoked")
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/GetCurrentUser", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-
-	if seenUser != "" {
-		t.Fatalf("revoked session on exempt path leaked user id: %q", seenUser)
-	}
-	if rw.Code != http.StatusOK {
-		t.Fatalf("exempt path returned %d, want 200 (exempt paths never reject)", rw.Code)
-	}
-}
-
-func TestSessionAuthMiddleware_ExemptPath_ActiveSessionSetsHeader(t *testing.T) {
-	t.Parallel()
-	kr, kid := newTestKeyRing(t)
-	src := newStubLookup()
-	src.put(&service.SessionRecord{SID: "sid-ok", UserID: "u1"})
-	cache := NewSessionCache(src, time.Minute, nil)
-	var seenUser string
-	next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		seenUser = r.Header.Get("X-Authenticated-User-Id")
-	})
-	mw := SessionAuthMiddleware(kr, TokenTenants{Default: "tenant-1"}, "", false, cache)(next)
-	token := mintTokenWithSID(t, kr, kid, "u1", "tenant-1", "sid-ok")
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/GetCurrentUser", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-	if seenUser != "u1" {
-		t.Fatalf("exempt + active session: header = %q, want u1", seenUser)
-	}
-}
-
-func TestSessionAuthMiddleware_ExemptPath_TokenWithoutSIDSetsHeader(t *testing.T) {
-	t.Parallel()
-	kr, kid := newTestKeyRing(t)
-	src := newStubLookup()
-	cache := NewSessionCache(src, time.Minute, nil)
-	var seenUser string
-	next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		seenUser = r.Header.Get("X-Authenticated-User-Id")
-	})
-	mw := SessionAuthMiddleware(kr, TokenTenants{Default: "tenant-1"}, "", false, cache)(next)
-	token := mintTokenWithSID(t, kr, kid, "u1", "tenant-1", "")
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/GetCurrentUser", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rw := httptest.NewRecorder()
-	mw.ServeHTTP(rw, req)
-	if seenUser != "u1" {
-		t.Fatalf("exempt + no-sid: header = %q, want u1", seenUser)
-	}
 }
 
 // TestSessionCache_SlowPathConcurrentRefiller covers the
@@ -925,7 +346,7 @@ func TestSessionCache_SlowPathConcurrentRefiller(t *testing.T) {
 	t.Parallel()
 	src := newStubLookup()
 	src.put(&service.SessionRecord{SID: "race", UserID: "u1"})
-	cache := NewSessionCache(src, time.Minute, nil)
+	cache := NewSessionCache(src, time.Minute, time.Now, nil)
 
 	// Drive N goroutines concurrently against the same sid with an
 	// empty cache. Exactly one wins the LoadOrStore "create" path; the
@@ -967,7 +388,7 @@ func TestSessionCache_StaleFastPathHitsSlowPathRecheck(t *testing.T) {
 	t.Parallel()
 	src := newStubLookup()
 	src.put(&service.SessionRecord{SID: "stale", UserID: "u1"})
-	cache := NewSessionCache(src, time.Minute, nil)
+	cache := NewSessionCache(src, time.Minute, time.Now, nil)
 
 	t0 := time.Now()
 	// Stubbed clock:
@@ -1069,7 +490,7 @@ func TestStateFromEntry(t *testing.T) {
 func BenchmarkSessionLookup_WarmCache(b *testing.B) {
 	src := newStubLookup()
 	src.put(&service.SessionRecord{SID: "warm", UserID: "u"})
-	cache := NewSessionCache(src, 60*time.Second, nil)
+	cache := NewSessionCache(src, 60*time.Second, time.Now, nil)
 
 	// Prime the cache.
 	if _, err := cache.Lookup(context.Background(), "warm"); err != nil {
@@ -1098,25 +519,3 @@ func BenchmarkSessionLookup_TTLMode_Zero(b *testing.B) {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────
-
-func newTestKeyRing(tb testing.TB) (*jwttest.Signer, string) {
-	tb.Helper()
-	s := jwttest.NewSigner(tb, "test-kid")
-	return s, "test-kid"
-}
-
-func mintTokenWithSID(tb testing.TB, kr *jwttest.Signer, kid, sub, tenant, sid string) string {
-	tb.Helper()
-	tok, err := kr.SignAccessToken(context.Background(), jwt.Claims{
-		Sub:    sub,
-		Tenant: tenant,
-		SID:    sid,
-		Email:  sub + "@example.com",
-		Role:   "member",
-	}, 5*time.Minute)
-	if err != nil {
-		tb.Fatalf("SignAccessToken: %v", err)
-	}
-	_ = kid
-	return tok
-}

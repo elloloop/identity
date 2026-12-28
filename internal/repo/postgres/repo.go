@@ -25,7 +25,8 @@ type pgRepository struct {
 // New constructs a Postgres-backed repository:
 //
 //  1. Parse / validate cfg.
-//  2. Open a pgxpool with cfg.MaxConns, cfg.ConnTimeout.
+//  2. Open a pgxpool with cfg.MaxConns, cfg.ConnTimeout and whatever
+//     cfg.DatabasePool changes.
 //  3. Run pending migrations (cfg.AutoMigrate=true), or refuse a schema
 //     that is not at this binary's latest, clean version (ErrSchemaVersion).
 //  4. Ping to fail fast on a misconfigured DSN.
@@ -60,6 +61,9 @@ func New(ctx context.Context, cfg Config) (*pgRepository, error) {
 	// paths and re-sets the GUC each time, which prevents a pooled connection
 	// from carrying one project's scope into another project's query (rls.go).
 	poolCfg.PrepareConn = prepareConnForRLS
+	if cfg.DatabasePool != nil {
+		cfg.DatabasePool(poolCfg)
+	}
 
 	rawPool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
@@ -144,39 +148,6 @@ func nowMs() int64 { return time.Now().UnixMilli() }
 // row that wasn't there"). We surface that as nil-result to the
 // service layer.
 func noRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
-
-// nullableInt64 normalises map[string]any numeric values to int64, so
-// callers can pass Go ints, int32s, int64s or float64-from-JSON
-// uniformly.
-func nullableInt64(v any) (int64, bool) {
-	switch n := v.(type) {
-	case int64:
-		return n, true
-	case int:
-		return int64(n), true
-	case int32:
-		return int64(n), true
-	case float64:
-		return int64(n), true
-	}
-	return 0, false
-}
-
-// nullableBool normalises map[string]any bool values.
-func nullableBool(v any) (bool, bool) {
-	if b, ok := v.(bool); ok {
-		return b, true
-	}
-	return false, false
-}
-
-// nullableString normalises map[string]any string values.
-func nullableString(v any) (string, bool) {
-	if s, ok := v.(string); ok {
-		return s, true
-	}
-	return "", false
-}
 
 // Compile-time check that *pgRepository satisfies the service.Repository
 // interface. Failures here mean the Repository surface drifted and we

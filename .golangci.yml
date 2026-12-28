@@ -57,42 +57,22 @@ linters:
       - path: _test\.go
         linters:
           - cyclop
+      # A test speaks for several people, projects and programs in one function,
+      # each with a context of its own, so one that is not the function's is
+      # what it means.
+      - path: _test\.go
+        linters:
+          - contextcheck
       # Test fakes mirror repository not-found semantics.
       - path: _test\.go
         linters:
           - nilnil
-      # The conformance package is a driver-agnostic test harness — its
-      # files are organised as one t.Run per scenario, which naturally
-      # pushes the per-function cyclomatic complexity high (and the
-      # package average with it). The actual logic inside each scenario
-      # is small; complexity is just an artifact of the table-driven
-      # shape.
-      - path: internal/repo/conformance/.*\.go
-        linters:
-          - cyclop
+
       # Repository lookups intentionally return nil, nil for not-found.
-      - path: internal/repo/memory/repo\.go
-        linters:
-          - nilnil
-      - path: internal/repo/memory/non_human_identity_delegation\.go
-        linters:
-          - nilnil
-      - path: internal/repo/memory/non_human_identity\.go
-        linters:
-          - nilnil
-      - path: internal/repo/memory/oauth_clients\.go
-        linters:
-          - nilnil
-      - path: internal/repo/memory/assurance\.go
-        linters:
-          - nilnil
-      - path: internal/repo/memory/recovery_email\.go
-        linters:
-          - nilnil
       - path: internal/repo/postgres/.*\.go
         linters:
           - nilnil
-      - path: internal/repo/sqlite/.*\.go
+      - path: internal/store/.*\.go
         linters:
           - nilnil
       - path: pkg/oauth/oidc\.go

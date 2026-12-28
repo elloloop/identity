@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -42,31 +44,14 @@ func TestLogOnlySendLogsAtWarn(t *testing.T) {
 	if got := fields["to"]; got != "u***@example.com" {
 		t.Errorf("to field: got %v, want the redacted address", got)
 	}
-	if got := fields["subject"]; got != "Welcome" {
-		t.Errorf("subject field: got %v", got)
+	if got, held := fields["subject"]; held {
+		t.Errorf("subject field: got %v, want none", got)
 	}
 	if got := fields["text_bytes"]; got != int64(len("hello there")) {
 		t.Errorf("text_bytes field: got %v", got)
 	}
 	if got := fields["html_bytes"]; got != int64(len("<p>hello there</p>")) {
 		t.Errorf("html_bytes field: got %v", got)
-	}
-}
-
-func TestLogOnlyLogsTheContextFields(t *testing.T) {
-	t.Parallel()
-
-	core, logs := observer.New(zapcore.WarnLevel)
-	ctx := ContextWithLogFields(context.Background(), zap.String("record_id", "rec-1"))
-	if err := NewLogOnly(zap.New(core)).Send(ctx, validMsg()); err != nil {
-		t.Fatalf("Send: %v", err)
-	}
-	entries := logs.All()
-	if len(entries) != 1 {
-		t.Fatalf("expected 1 log entry, got %d", len(entries))
-	}
-	if got := entries[0].ContextMap()["record_id"]; got != "rec-1" {
-		t.Errorf("record_id field: got %v, want rec-1", got)
 	}
 }
 
@@ -114,4 +99,20 @@ func TestLogOnlyValidates(t *testing.T) {
 	if !errors.Is(err, ErrInvalidMessage) {
 		t.Fatalf("want ErrInvalidMessage, got %v", err)
 	}
+}
+
+func TestLogOnlyLogsNoSubject(t *testing.T) {
+	t.Parallel()
+
+	const code = "731904"
+	core, logs := observer.New(zapcore.WarnLevel)
+	m := validMsg()
+	m.Subject, m.ID, m.Kind = code+" is your code", "message-1", "sign_in_code"
+	require.NoError(t, NewLogOnly(zap.New(core)).Send(context.Background(), m))
+
+	require.Equal(t, 1, logs.Len())
+	fields := logs.All()[0].ContextMap()
+	assert.NotContains(t, fmt.Sprint(fields), code)
+	assert.Equal(t, "message-1", fields["message_id"])
+	assert.Equal(t, "sign_in_code", fields["kind"])
 }

@@ -50,7 +50,7 @@ func projectIDs(page *ProjectPage) []string {
 // empty cursor.
 func TestAdminListProjects_PagesEveryProjectOnce(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	seedListedProjects(f, 5)
 	ctx := context.Background()
 
@@ -60,7 +60,7 @@ func TestAdminListProjects_PagesEveryProjectOnce(t *testing.T) {
 		if pages > len(f.projects.listed) {
 			t.Fatal("paging did not end")
 		}
-		page, err := f.svc.AdminListProjects(ctx, asAdmin(policyAdminSecret), 2, cursor)
+		page, err := f.svc.AdminListProjects(asOperator(ctx), 2, cursor)
 		if err != nil {
 			t.Fatalf("AdminListProjects(cursor %q): %v", cursor, err)
 		}
@@ -83,9 +83,9 @@ func TestAdminListProjects_PagesEveryProjectOnce(t *testing.T) {
 // leads to an empty one.
 func TestAdminListProjects_ExactPageIsLast(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	seedListedProjects(f, 3)
-	page, err := f.svc.AdminListProjects(context.Background(), asAdmin(policyAdminSecret), 3, "")
+	page, err := f.svc.AdminListProjects(asOperator(context.Background()), 3, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,13 +96,13 @@ func TestAdminListProjects_ExactPageIsLast(t *testing.T) {
 
 func TestAdminListProjects_ReturnsTheRecord(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	want := &ProjectSummary{
 		ID: "acme", Name: "Acme", Status: "suspended", StorageScopeID: "scope-acme",
 		CreatedAtMs: 1000, UpdatedAtMs: 2000, ConfigVersion: 7, PrimaryAuthDomain: "signin.example.com",
 	}
 	f.projects.listed = []*ProjectSummary{want}
-	page, err := f.svc.AdminListProjects(context.Background(), asAdmin(policyAdminSecret), 0, "")
+	page, err := f.svc.AdminListProjects(asOperator(context.Background()), 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,8 +113,8 @@ func TestAdminListProjects_ReturnsTheRecord(t *testing.T) {
 
 func TestAdminListProjects_NoProjectsIsAnEmptyPage(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(policyAdminSecret)
-	page, err := f.svc.AdminListProjects(context.Background(), asAdmin(policyAdminSecret), 0, "")
+	f := newAdminFixture()
+	page, err := f.svc.AdminListProjects(asOperator(context.Background()), 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestAdminListProjects_NoProjectsIsAnEmptyPage(t *testing.T) {
 
 func TestAdminListProjects_LimitDefaultsAndIsCapped(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	seedListedProjects(f, maxProjectPageSize+1)
 	ctx := context.Background()
 	for limit, want := range map[int32]int{
@@ -134,7 +134,7 @@ func TestAdminListProjects_LimitDefaultsAndIsCapped(t *testing.T) {
 		maxProjectPageSize + 1: maxProjectPageSize,
 		7:                      7,
 	} {
-		page, err := f.svc.AdminListProjects(ctx, asAdmin(policyAdminSecret), limit, "")
+		page, err := f.svc.AdminListProjects(asOperator(ctx), limit, "")
 		if err != nil {
 			t.Fatalf("limit %d: %v", limit, err)
 		}
@@ -146,7 +146,7 @@ func TestAdminListProjects_LimitDefaultsAndIsCapped(t *testing.T) {
 
 func TestAdminListProjects_MalformedCursor(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	seedListedProjects(f, 1)
 	for name, cursor := range map[string]string{
 		"not base64":  "!!!",
@@ -155,7 +155,7 @@ func TestAdminListProjects_MalformedCursor(t *testing.T) {
 		"holds a NUL": "cAAx",
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := f.svc.AdminListProjects(context.Background(), asAdmin(policyAdminSecret), 0, cursor); !errors.Is(err, ErrInvalidArgument) {
+			if _, err := f.svc.AdminListProjects(asOperator(context.Background()), 0, cursor); !errors.Is(err, ErrInvalidArgument) {
 				t.Fatalf("err = %v, want ErrInvalidArgument", err)
 			}
 		})
@@ -175,29 +175,18 @@ func TestProjectCursor_RoundTrips(t *testing.T) {
 func TestAdminListProjects_Authorization(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	seedListedProjects(f, 1)
-	for name, caller := range map[string]OperatorCredentials{
-		"wrong secret": asAdmin("wrong"),
-		"no secret":    {},
-		// A tenant_operator key opens the tenant operations only.
-		"tenant operator key": asTenantOperator("ok_public.secret"),
-	} {
-		if _, err := f.svc.AdminListProjects(ctx, caller, 0, ""); !errors.Is(err, ErrPermissionDenied) {
-			t.Errorf("%s: err = %v, want ErrPermissionDenied", name, err)
-		}
-	}
-	disabled := newAdminFixture("")
-	if _, err := disabled.svc.AdminListProjects(ctx, asAdmin("anything"), 0, ""); !errors.Is(err, ErrUnimplemented) {
-		t.Errorf("no secret configured: err = %v, want ErrUnimplemented", err)
+	if _, err := f.svc.AdminListProjects(gateAdmitted(ctx, "ListProjects", "bob", false), 0, ""); !errors.Is(err, ErrPermissionDenied) {
+		t.Errorf("somebody who is no operator: err = %v, want ErrPermissionDenied", err)
 	}
 }
 
 func TestAdminListProjects_StoreErrorSurfaces(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	f.projects.listErr = errors.New("store down")
-	if _, err := f.svc.AdminListProjects(context.Background(), asAdmin(policyAdminSecret), 0, ""); !errors.Is(err, f.projects.listErr) {
+	if _, err := f.svc.AdminListProjects(asOperator(context.Background()), 0, ""); !errors.Is(err, f.projects.listErr) {
 		t.Fatalf("err = %v, want the store's", err)
 	}
 }

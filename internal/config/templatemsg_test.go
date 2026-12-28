@@ -28,10 +28,10 @@ func TestLoad_TemplateMessageDefaults(t *testing.T) {
 }
 
 func TestValidateTemplateMessages(t *testing.T) {
-	if err := baseSMSConfig().Validate(); err != nil {
+	if err := validated(baseSMSConfig()); err != nil {
 		t.Fatalf("no provider must validate: %v", err)
 	}
-	if err := whatsAppConfig().Validate(); err != nil {
+	if err := validated(whatsAppConfig()); err != nil {
 		t.Fatalf("a complete whatsapp_cloud config must validate: %v", err)
 	}
 	cases := []struct {
@@ -53,7 +53,7 @@ func TestValidateTemplateMessages(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := whatsAppConfig()
 			tc.mutate(c)
-			err := c.Validate()
+			err := validated(c)
 			if err == nil {
 				t.Fatal("want a refusal")
 			}

@@ -1,0 +1,7 @@
+{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+  "displayName": "Warehouse",
+  "members": [
+    { "value": "u-1", "display": "alice@acme.example" }
+  ]
+}

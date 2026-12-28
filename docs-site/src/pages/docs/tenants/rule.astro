@@ -1,0 +1,243 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="The Rule of a Tenant">
+  <h1>The Rule of a Tenant</h1>
+  <p>
+    A tenant's rule says what a person must have proved before they enter it. The
+    project says which ways of signing in exist; a tenant's rule picks among
+    them and may ask for more. It is asked each time somebody asks for a{" "}
+    <a href="/identity/docs/concepts/multi-tenancy#choosing-a-tenant-for-a-token">token for the tenant</a>,
+    and it decides about that tenant only: whoever does not meet it stays signed
+    in, and enters everything else as before.
+  </p>
+
+  <h2 id="doors">Which door a person meets</h2>
+  <p>
+    A rule has up to four doors for people, one for non-human identities, and may
+    have more for <a href="#what-a-door-asks">groups</a>. A person meets exactly
+    one. A child meets <code>children</code>; anybody else in a group that has a
+    rule meets that rule; the others meet the first of these that fits:
+  </p>
+  <table>
+    <tr><th>Door</th><th>Who meets it</th></tr>
+    <tr><td><code>children</code></td><td>A child that a member manages. Where it is not set, <code>members</code>.</td></tr>
+    <tr><td><code>ours</code></td><td>Anybody who belongs by an address on one of the tenant's own domains. Where it is not set, <code>members</code> or <code>guests</code>.</td></tr>
+    <tr><td><code>guests</code></td><td>A guest.</td></tr>
+    <tr><td><code>members</code></td><td>Everybody else: members, admins and owners.</td></tr>
+    <tr><td><code>non_human</code></td><td>A non-human identity. It enters by its own key, so none of the ways of a person apply to it.</td></tr>
+  </table>
+  <p>
+    So a tenant can ask its own addresses for its own sign-in and everybody else
+    for a passkey, or parents for two steps and children for a password.
+  </p>
+
+  <h2 id="what-a-door-asks">What a door asks</h2>
+  <p>
+    Each door for people has the same fields. Everything that is set must be met.
+    The third column says what a field may be, and the last what it is in a new
+    tenant.
+  </p>
+  <table>
+    <tr><th>Field of a door</th><th>What it asks</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways</code></td><td>The ways that open the door. Empty: every way the project allows. It can never name one the project does not. A recovery code is taken wherever an authenticator is, and is not named.</td><td><code>WAY_EMAIL_CODE</code>, <code>WAY_PHONE_CODE</code>, <code>WAY_PASSWORD</code>, <code>WAY_PASSKEY</code>, <code>WAY_PROVIDER</code>, <code>WAY_COMPANY</code>, <code>WAY_AUTHENTICATOR</code></td><td>empty</td></tr>
+    <tr><td><code>providers</code></td><td>Which providers count, such as <code>google</code>. Empty: every one the project allows.</td><td>up to 20 names</td><td>empty</td></tr>
+    <tr><td><code>address</code></td><td>Which of the person's addresses must be proved. <code>ADDRESS_RULE_ANY</code>: none in particular. <code>ADDRESS_RULE_THE_ONE_THEY_BELONG_BY</code>: the one their place hangs on. <code>ADDRESS_RULE_ON_OUR_DOMAINS</code>: that one too, and it must be on a domain of the tenant. A password or a passkey proves the account, and is enough where the rule takes that way.</td><td><code>ADDRESS_RULE_ANY</code>, <code>ADDRESS_RULE_THE_ONE_THEY_BELONG_BY</code>, <code>ADDRESS_RULE_ON_OUR_DOMAINS</code></td><td>empty, which is <code>ADDRESS_RULE_ANY</code></td></tr>
+    <tr><td><code>two_steps</code></td><td>A passkey, or a second step after another way. The tenant's own sign-in counts as two when its provider says that it asked for two.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>again_after_seconds</code></td><td>How old a proof may be. After that it is asked for again. 0: as old as the session.</td><td>0 to 31622400 (366 days)</td><td>0</td></tr>
+    <tr><td><code>idle_seconds</code></td><td>How long the tenant may go unused before the door closes. 0: any time.</td><td>0 to 31622400 (366 days)</td><td>0</td></tr>
+    <tr><td><code>verified_phone</code></td><td>A phone number that was proved.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>phone_calling_codes</code></td><td>The countries whose numbers count, as digits without the plus. Empty: any.</td><td>up to 250 codes</td><td>empty</td></tr>
+    <tr><td><code>own_way_too</code></td><td>A way of the person's own as well, in the same session. Whoever runs the tenant's mail can then not come in as them.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>takes_other_tenants_steps</code></td><td>Whether a second step that another tenant controls counts here. Off: the person adds one of their own.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>takes_steps_of_tenant_ids</code></td><td>The same, for the tenants it names only.</td><td>ids of tenants</td><td>empty</td></tr>
+    <tr><td><code>networks</code></td><td>The networks people may enter from, as ranges such as <code>203.0.113.0/24</code>. Empty: any.</td><td>up to 100 ranges</td><td>empty</td></tr>
+  </table>
+  <p>The rule itself has these fields beside its doors:</p>
+  <table>
+    <tr><th>Field of the rule</th><th>What it does</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>members</code>, <code>guests</code>, <code>ours</code>, <code>children</code></td><td>The doors for people, each with the fields above.</td><td>a door</td><td>nothing asked</td></tr>
+    <tr><td><code>guests_allowed</code></td><td>Whether owners and admins may invite guests.</td><td>on, off</td><td>on</td></tr>
+    <tr><td><code>guests_end_after_days</code></td><td>Ends a guest's place that many days after it began or was last renewed. 0: never.</td><td>0 to 3650</td><td>0</td></tr>
+    <tr><td><code>guests_elsewhere</code></td><td>Whether an address on the tenant's domains may be used to belong to other tenants: anywhere, in the ones that are named, or nowhere. When it stops being allowed, those places are paused and those tenants are told.</td><td><code>GUESTS_ELSEWHERE_ANYWHERE</code>, <code>GUESTS_ELSEWHERE_NAMED</code>, <code>GUESTS_ELSEWHERE_NOWHERE</code></td><td><code>anywhere</code></td></tr>
+    <tr><td><code>guests_elsewhere_tenant_ids</code></td><td>The tenants that <code>GUESTS_ELSEWHERE_NAMED</code> means.</td><td>ids of tenants</td><td>empty</td></tr>
+    <tr><td><code>address_ways</code></td><td>How an address on the tenant's domains is proved, here and everywhere else in the project: by a code to it, a provider, or the tenant's own sign-in. Empty: a code, and the tenant's own sign-in once one is on.</td><td><code>WAY_EMAIL_CODE</code>, <code>WAY_PROVIDER</code>, <code>WAY_COMPANY</code></td><td>empty</td></tr>
+    <tr><td><code>address_providers</code></td><td>Which providers may prove such an address. At least one is named where <code>address_ways</code> has <code>WAY_PROVIDER</code>.</td><td>up to 20 names</td><td>empty</td></tr>
+    <tr><td><code>password_min_length</code></td><td>The shortest password of an account the tenant made. It may only ask for more than the project does.</td><td>0 to 72</td><td>0</td></tr>
+    <tr><td><code>app_passwords_allowed</code></td><td>Whether addresses on the tenant's domains may have <a href="/identity/docs/auth/app-passwords">app passwords</a>.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>attached_phones_allowed</code></td><td>Whether somebody whose account the tenant made may <a href="/identity/docs/users/attached-logins">sign in with a phone of their own</a> beside what the tenant gave them. Turning it off deletes the phones that were attached.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>attached_addresses_allowed</code></td><td>The same, with an email address of their own.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>non_human</code></td><td>The door for non-human identities, with the four fields below.</td><td>a door</td><td>see below</td></tr>
+    <tr><td><code>non_human.may_add</code></td><td>Who may bring in a non-human identity of their own: nobody, owners and admins, or every member.</td><td><code>NON_HUMAN_ADD_NOBODY</code>, <code>NON_HUMAN_ADD_OWNERS_AND_ADMINS</code>, <code>NON_HUMAN_ADD_MEMBERS</code></td><td><code>owners_and_admins</code></td></tr>
+    <tr><td><code>non_human.max_key_age_seconds</code></td><td>How old a key may be. An older one no longer enters. 0: as old as the project allows.</td><td>0 to 31622400 (366 days)</td><td>0</td></tr>
+    <tr><td><code>non_human.networks</code></td><td>The networks they may call from. Empty: any.</td><td>up to 100 ranges</td><td>empty</td></tr>
+    <tr><td><code>non_human.owner_within_seconds</code></td><td>Lets one enter only while the person who answers for it has been in the tenant within this time. 0: it is not asked.</td><td>0 to 31622400 (366 days)</td><td>0</td></tr>
+    <tr><td><code>programs</code></td><td>What programs may do that act for the tenant's people, such as a coding agent, with the fields below. The door a person comes in by is asked of whoever says yes to one, too. See <a href="/identity/docs/auth/programs">Programs</a>.</td><td>nine fields</td><td>see below</td></tr>
+    <tr><td><code>programs.allowed</code></td><td>Which programs: any, only those known by their web address and apps, only those the tenant allowed by name, or none.</td><td><code>PROGRAMS_ALLOWED_ANY</code>, <code>PROGRAMS_ALLOWED_KNOWN</code>, <code>PROGRAMS_ALLOWED_LISTED</code>, <code>PROGRAMS_ALLOWED_NOBODY</code></td><td><code>any</code></td></tr>
+    <tr><td><code>programs.changes_allowed</code></td><td>Whether they may change something. Off: they only read.</td><td>on, off</td><td>on</td></tr>
+    <tr><td><code>programs.longest_seconds</code></td><td>How long a yes lasts before the person has to say it again. 0: until somebody ends it.</td><td>0 to 315360000 (ten years); seconds, at least 300 where it is not 0</td><td>0</td></tr>
+    <tr><td><code>programs.tokens_by_hand_allowed</code></td><td>Whether people may make a token by hand, for a program with no browser.</td><td>on, off</td><td>on</td></tr>
+    <tr><td><code>programs.codes_allowed</code></td><td>Whether a program may show a code to type on another screen.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>programs.any_network</code></td><td>Lets programs call from networks that the rule does not name for people.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>programs.non_human_allowed</code></td><td>Whether a program may act as a non-human identity.</td><td>on, off</td><td>on</td></tr>
+    <tr><td><code>programs.guests_allowed</code></td><td>Whether guests may use programs here.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>programs.group_ids</code></td><td>The <a href="/identity/docs/tenants/members#groups">groups</a> whose members may use programs here. Empty: everybody the rest lets.</td><td>ids of groups</td><td>empty</td></tr>
+    <tr><td><code>groups</code></td><td>Rules for the people in some of the tenant's <a href="/identity/docs/tenants/members#groups">groups</a>, in order, each a group and a door. Whoever is in several of them meets the first. It holds in place of <code>ours</code>, <code>members</code> and <code>guests</code>; children keep their door. A group that has a rule cannot be removed until the rule for it is taken out. A directory that deletes the group takes the rule with it.</td><td>up to 20 groups, each with a door</td><td>empty</td></tr>
+    <tr><td><code>break_glass_user_ids</code></td><td>The owners who may come in <a href="#break-glass">when nobody can</a>.</td><td>ids of owners</td><td>whoever made the tenant</td></tr>
+    <tr><td><code>tenant_id</code>, <code>version</code>, <code>updated_at</code>, <code>updated_by</code></td><td>Whose rule it is, and who saved it last. The version is sent back with a change.</td><td>set by the server</td><td>version 0</td></tr>
+  </table>
+  <p>
+    A new tenant starts with the project's rule. The project sets it in{" "}
+    <code>ways.default_rule</code>, where each field above has its own path, such
+    as <code>ways.default_rule.guests_allowed</code> or{" "}
+    <code>ways.default_rule.members.two_steps</code>. Which groups, tenants and
+    owners a rule names is each tenant's own to say. So is whether its people may{" "}
+    <a href="/identity/docs/users/attached-logins">attach a phone or an address</a>:
+    no project turns that on for a tenant, and{" "}
+    <code>ways.default_rule.attached_phones_allowed</code> is refused like any
+    word that is no setting. The last column is what a project starts with. A
+    tenant that never saved a rule follows the project's, also when the project
+    changes it.
+  </p>
+  <p>What a person sees who does not meet the rule:</p>
+  <table>
+    <tr><th>What is missing</th><th>What the app can show</th></tr>
+    <tr><td>A way, a second step, a phone, or a proof that is too old</td><td>The steps that are left, each with the ways that would do: "Acme asks for a passkey or a code from your authenticator."</td></tr>
+    <tr><td>A way the account does not have yet</td><td>The same, with <code>add</code> set: the person adds a phone, a passkey or an authenticator first.</td></tr>
+    <tr><td>The network</td><td>"Acme lets nobody in from this network." Nothing they could prove changes that.</td></tr>
+  </table>
+
+  <h2 id="trying">Trying it first</h2>
+  <p>
+    <code>SetTenantRule</code> replaces the whole rule, so read it first. With{" "}
+    <code>tryOnly</code> nothing is saved, and the answer counts whom the rule
+    would shut out. With <code>unlessShutOut</code> it is saved if that is
+    nobody, and otherwise answers like a try, so the usual change is one call.
+    In the contract the field is <code>unless_shut_out</code>.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/GetTenantRule \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" -d '{ "tenantId": "3f9c..." }'
+# -> { "rule": { "version": "4", "guestsAllowed": true, ... },
+#      "projectWays": [ "WAY_EMAIL_CODE", "WAY_PASSKEY", ... ],
+#      "adminsMayChange": [ "members.two_steps", ... ] }
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetTenantRule \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "expectedVersion": "4", "unlessShutOut": true,
+        "rule": { "tenantId": "3f9c...", "guestsAllowed": true,
+                  "members": { "twoSteps": true },
+                  "guests": { "ways": [ "WAY_EMAIL_CODE", "WAY_PASSKEY" ] } } }'
+# -> { "saved": false, "membersWithoutAWay": 3, "guestsWithoutAWay": 0,
+#      "addressesUsedElsewhere": 2, "rule": { ... } }`}
+    lang="bash"
+  />
+  <table>
+    <tr><th>Count</th><th>Whom it counts</th></tr>
+    <tr><td><code>members_without_a_way</code>, <code>guests_without_a_way</code></td><td>People here who could not meet the rule with what their account has today.</td></tr>
+    <tr><td><code>others_without_a_way</code>, <code>other_tenants</code></td><td>People who belong to other tenants by an address of this one and could no longer prove it there, and in how many tenants they are.</td></tr>
+    <tr><td><code>addresses_used_elsewhere</code></td><td>How many of this tenant's addresses somebody uses to belong to another tenant. Which people and which tenants is never said.</td></tr>
+    <tr><td><code>attached_removed</code></td><td>Phones and addresses of people's own that the rule would delete. They still sign in with what the tenant gave them.</td></tr>
+  </table>
+  <p>
+    Save without <code>unlessShutOut</code> to shut them out all the same. Each
+    of them is told, and so is each other tenant whose guests are paused. A rule
+    somebody else saved in the meantime is not overwritten: the call is{" "}
+    <code>ABORTED</code>, and the caller reads the rule again.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.rule_tries_a_day</code></td><td>How many times in a day a tenant may try a rule to see whom it would shut out.</td><td>1 to 1000</td><td>50</td></tr>
+  </table>
+
+  <h2 id="who">Who may change it</h2>
+  <p>
+    Owners, and admins who have the <code>security</code> duty, with a passkey or
+    two steps within the last few minutes. They must meet the new rule
+    themselves, or it is refused with the steps they lack: nobody saves a door
+    they cannot walk through.
+  </p>
+  <p>
+    They change only the fields that <code>admins_may_change</code> names, such as{" "}
+    <code>members.two_steps</code>. The product's staff set that list for a
+    tenant, and may save any field of its rule, with a reason that every owner
+    and admin is told. What the staff save must leave at least one owner able to
+    enter.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.admins_may_change</code></td><td>The fields of its own rule a tenant's owners and admins may change, such as <code>members.two_steps</code>. A field that is left out is fixed for them. Empty: only the product's staff change a tenant's rule. It is the list a new tenant starts with, and the product's staff may give one tenant another.</td><td>names of fields</td><td>all of them</td></tr>
+  </table>
+
+  <h2 id="break-glass">When nobody can enter</h2>
+  <p>
+    A rule can become one that nobody meets, as when it takes only the tenant's
+    own sign-in and that sign-in is down. For that day the rule names owners in{" "}
+    <code>break_glass_user_ids</code>. A rule that takes only the tenant's own
+    sign-in is refused unless it names one. Only owners change the list, and
+    each person on it needs two steps of their own.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/RefreshToken \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "refreshToken": "rt_...", "tenantId": "3f9c...", "breakGlass": true }'
+# -> { "accessToken": "eyJ...", ... }`}
+    lang="bash"
+  />
+  <p>
+    The token says that it came in past the rule. It opens the calls that read
+    and repair the rule and the tenant's own sign-in, and nothing else: no
+    members, no apps, no data of the product. Every owner and admin is told at
+    once.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.times.break_glass_seconds</code></td><td>How long the token of an owner who came in past their tenant's rule lasts, in seconds.</td><td>60 to 3600 (one hour)</td><td>900</td></tr>
+  </table>
+  <p>
+    Where no owner is left at all, the product's staff{" "}
+    <a href="/identity/docs/concepts/multi-tenancy#operating-tenants">appoint one</a>.
+  </p>
+
+  <h2 id="signing-out">Signing people out</h2>
+  <p>
+    A new rule is met at the next entry: when a token runs out, a few minutes
+    after the change at most. <code>EndTenantVisits</code> makes one member, or
+    everybody the caller stands above, meet the rule afresh now. It signs them
+    out of this tenant and of nothing else.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/EndTenantVisits \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "userId": "5c2e..." }'
+# -> { "visitsEnded": 2 }`}
+    lang="bash"
+  />
+
+  <h2 id="login-policy">From a login policy</h2>
+  <p>
+    A server that was upgraded may have had a login policy for a tenant. Each of
+    its fields became one of the rule's, for members and guests alike:
+  </p>
+  <table>
+    <tr><th>Login policy</th><th>Rule</th></tr>
+    <tr><td><code>allowed_methods</code></td><td><code>ways</code>: <code>password</code> and <code>passkey</code> as they were, <code>email_otp</code> as <code>email_code</code>, <code>oauth</code> as <code>provider</code>, <code>sso</code> as <code>company</code></td></tr>
+    <tr><td><code>sso_required</code></td><td><code>ways</code> with <code>company</code> alone</td></tr>
+    <tr><td><code>sso_connection_json</code></td><td>A <a href="/identity/docs/tenants/sign-in-connections#after-an-upgrade">sign-in connection</a>, as a draft</td></tr>
+    <tr><td><code>require_2fa</code></td><td><code>two_steps</code></td></tr>
+    <tr><td><code>password_min_length</code></td><td><code>password_min_length</code></td></tr>
+    <tr><td><code>session_idle_timeout_seconds</code></td><td><code>idle_seconds</code></td></tr>
+    <tr><td><code>session_absolute_timeout_seconds</code></td><td><code>again_after_seconds</code></td></tr>
+    <tr><td><code>require_verified_phone</code>, <code>phone_calling_codes</code></td><td><code>verified_phone</code>, <code>phone_calling_codes</code></td></tr>
+  </table>
+  <p>
+    Only the product's staff could change a login policy, so{" "}
+    <code>admins_may_change</code> starts empty for such a tenant, until the
+    staff open fields to it.
+  </p>
+</DocsLayout>

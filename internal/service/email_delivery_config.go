@@ -6,7 +6,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/elloloop/identity/pkg/emailaddr"
 	"github.com/elloloop/identity/pkg/netguard"
 )
 
@@ -52,8 +51,6 @@ type ProjectSMTPConfig struct {
 	Username string `json:"username"`
 	// TLSMode is SMTPTLSModeStartTLS (the default) or SMTPTLSModeImplicit.
 	TLSMode string `json:"tls_mode"`
-	// From is the address mail is sent from.
-	From string `json:"from"`
 	// PasswordEnc is the login password, sealed (ProjectSecretVault). It is
 	// set only through AdminSetProjectSecret and SetProjectSecret, and no
 	// read of the config returns it.
@@ -77,11 +74,12 @@ func (s ProjectSMTPConfig) tlsMode() string {
 }
 
 // validate holds the project's email settings to what a send needs, so a
-// project cannot be left half configured: with source "project" the host,
-// the port and the from address must be there. A login name's password is not
-// part of the check: it can only be entered after the server it is for
-// (ProjectSecretDef.BoundTo), so a login without one is a state the owner
-// passes through, and a send from it is refused until it is set.
+// project cannot be left half configured: with source "project" the host
+// and the port must be there. A login name's password is not part of the check:
+// it can only be entered after the server it is for (ProjectSecretDef.BoundTo),
+// so a login without one is a state the owner passes through, and a send from
+// it is refused until it is set. Whom the mail comes from is the project's look
+// (look.sender_address).
 func (c ProjectEmailDeliveryConfig) validate() error {
 	if err := validateIntegrationSource("email_delivery.source", c.Source); err != nil {
 		return err
@@ -98,8 +96,6 @@ func (c ProjectEmailDeliveryConfig) validate() error {
 		return fmt.Errorf("%w: email_delivery.source %q needs email_delivery.smtp.host", ErrInvalidArgument, IntegrationSourceProject)
 	case smtp.Port == 0:
 		return fmt.Errorf("%w: email_delivery.source %q needs email_delivery.smtp.port", ErrInvalidArgument, IntegrationSourceProject)
-	case smtp.From == "":
-		return fmt.Errorf("%w: email_delivery.source %q needs email_delivery.smtp.from", ErrInvalidArgument, IntegrationSourceProject)
 	case smtp.Username == "" && smtp.PasswordEnc != "":
 		return fmt.Errorf("%w: a stored SMTP password needs email_delivery.smtp.username", ErrInvalidArgument)
 	}
@@ -135,19 +131,5 @@ func (s ProjectSMTPConfig) validateShape() error {
 		return fmt.Errorf("%w: email_delivery.smtp.username must be at most %d bytes with no surrounding space or control characters",
 			ErrInvalidArgument, maxSMTPUsernameLen)
 	}
-	if s.From != "" && !validFromAddress(s.From) {
-		return fmt.Errorf("%w: email_delivery.smtp.from must be one email address, such as no-reply@example.com", ErrInvalidArgument)
-	}
 	return nil
-}
-
-// validFromAddress reports whether from is a single plain address.
-func validFromAddress(from string) bool {
-	if strings.ContainsFunc(from, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '<' || r == '>' || r == ','
-	}) {
-		return false
-	}
-	_, ok := emailaddr.Mailbox(from)
-	return ok
 }

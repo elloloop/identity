@@ -2,7 +2,6 @@ package oauth
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -109,31 +108,12 @@ func (g *googleExchanger) Exchange(ctx context.Context, params ExchangeParams) (
 		return nil, fmt.Errorf("%w: missing authorization code", ErrCodeExchangeFailed)
 	}
 	if g.cfg.ClientID == "" || g.cfg.ClientSecret == "" {
-		return nil, fmt.Errorf("%w: client credentials not configured", ErrCodeExchangeFailed)
+		return nil, errNoClient
 	}
 
-	tokenURL := g.cfg.TokenURL
-	jwksURL := g.cfg.JWKSURL
-	userinfoURL := g.cfg.UserinfoURL
-	if g.cfg.DiscoveryURL != "" {
-		doc, err := fetchOIDCDiscovery(ctx, g.client, g.cfg.DiscoveryURL)
-		if err != nil {
-			return nil, err
-		}
-		tokenURL = doc.TokenEndpoint
-		jwksURL = doc.JWKSURI
-		if userinfoURL == "" {
-			userinfoURL = doc.UserinfoEndpoint
-		}
-	}
-	if tokenURL == "" {
-		tokenURL = googleTokenURL
-	}
-	if jwksURL == "" {
-		jwksURL = googleJWKSURL
-	}
-	if g.jwks == nil || g.jwks.url != jwksURL {
-		g.jwks = newJWKSCache(jwksURL, g.cfg.JWKSCacheTTL, g.client)
+	tokenURL, userinfoURL, jwks, err := g.endpoints(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	tr, err := oidcTokenExchange(ctx, g.client, tokenURL, codeExchangeForm(g.cfg.ClientID, g.cfg.ClientSecret, params))
@@ -141,54 +121,52 @@ func (g *googleExchanger) Exchange(ctx context.Context, params ExchangeParams) (
 		return nil, err
 	}
 
-	claims, err := g.verifyIDToken(ctx, tr.IDToken)
+	claims, err := g.verifyIDToken(ctx, jwks, tr.IDToken)
 	if err != nil {
 		return nil, err
 	}
-
-	if !claims.EmailVerified {
-		return nil, fmt.Errorf("%w: %s", ErrEmailNotVerified, claims.Email)
+	id := claims.identity()
+	if err := refuseUnvouched(params.AllowUnverifiedEmail, id.Email, id.EmailVerified); err != nil {
+		return nil, err
 	}
 
+	// The user info only fills what the token left empty, so a caller who does without an address does without it too.
 	userinfo, err := fetchOIDCUserInfo(ctx, g.client, userinfoURL, tr.AccessToken)
-	if err != nil {
+	if err != nil && !params.AllowUnverifiedEmail {
 		return nil, err
 	}
-
-	email := strings.ToLower(strings.TrimSpace(claims.Email))
-	name := claims.Name
-	avatarURL := claims.Picture
-	if userinfo != nil {
-		if email == "" && userinfo.Email != "" {
-			email = strings.ToLower(strings.TrimSpace(userinfo.Email))
-		}
-		if name == "" {
-			name = strings.TrimSpace(userinfo.Name)
-		}
-		if name == "" {
-			name = strings.TrimSpace(userinfo.PreferredUsername)
-		}
-		if avatarURL == "" {
-			avatarURL = strings.TrimSpace(userinfo.Picture)
-		}
+	// Only the sub says whose the user info is (OpenID Connect Core 5.3.2).
+	if userinfo != nil && userinfo.Sub == claims.Sub {
+		userinfo.fill(id)
 	}
-	if email == "" {
-		return nil, fmt.Errorf("%w: missing email", ErrIdentityVerification)
-	}
+	return id, nil
+}
 
-	return &Identity{
-		ProviderUserID: claims.Sub,
-		Email:          email,
-		EmailVerified:  true,
-		Name:           name,
-		AvatarURL:      avatarURL,
-		Provider:       "google",
-	}, nil
+// endpoints are where a code is redeemed and the user info is read, and the keys a token must be signed with: those of
+// the discovery document where there is one. Its keys may be at another address each time, so their cache is the call's
+// own and not put into the exchanger, which many sign-ins use at once.
+func (g *googleExchanger) endpoints(ctx context.Context) (tokenURL, userinfoURL string, jwks *jwksCache, err error) {
+	if g.cfg.DiscoveryURL == "" {
+		return g.cfg.TokenURL, g.cfg.UserinfoURL, g.jwks, nil
+	}
+	doc, err := fetchOIDCDiscovery(ctx, g.client, g.cfg.DiscoveryURL)
+	if err != nil {
+		return "", "", nil, err
+	}
+	jwks = g.jwks
+	if doc.JWKSURI != jwks.url {
+		jwks = newJWKSCache(doc.JWKSURI, g.cfg.JWKSCacheTTL, g.client)
+	}
+	userinfoURL = g.cfg.UserinfoURL
+	if userinfoURL == "" {
+		userinfoURL = doc.UserinfoEndpoint
+	}
+	return doc.TokenEndpoint, userinfoURL, jwks, nil
 }
 
 func (g *googleExchanger) AuthorizationURL(ctx context.Context, redirectURI, state, codeChallenge string) (string, error) {
 	if g.cfg.ClientID == "" {
-		return "", fmt.Errorf("%w: client credentials not configured", ErrCodeExchangeFailed)
+		return "", errNoClient
 	}
 	authURL := g.cfg.AuthorizationURL
 	if g.cfg.DiscoveryURL != "" && authURL == "" {
@@ -216,19 +194,35 @@ func (g *googleExchanger) AuthorizationURL(ctx context.Context, redirectURI, sta
 	return buildAuthorizationURL(authURL, params)
 }
 
-// googleIDClaims is the subset of an OIDC ID token we consume.
+// googleIDClaims is the subset of an OIDC ID token we consume. HD is the domain of the organisation that runs the
+// account; Google leaves it out for a private one.
 type googleIDClaims struct {
 	Sub           string `json:"sub"`
 	Email         string `json:"email"`
 	EmailVerified bool   `json:"email_verified"`
 	Name          string `json:"name"`
 	Picture       string `json:"picture"`
+	HD            string `json:"hd"`
+}
+
+// identity is who the claims are about, the same for the page and for the kit.
+func (c *googleIDClaims) identity() *Identity {
+	email := normalEmail(c.Email)
+	return &Identity{
+		ProviderUserID:     c.Sub,
+		Email:              email,
+		EmailVerified:      email != "" && c.EmailVerified,
+		Name:               c.Name,
+		AvatarURL:          c.Picture,
+		Provider:           "google",
+		OrganisationDomain: strings.ToLower(strings.TrimSpace(c.HD)),
+	}
 }
 
 // verifyIDToken verifies the signature, issuer, audience, and
 // expiry of a Google-issued ID token, then returns its claims.
-func (g *googleExchanger) verifyIDToken(ctx context.Context, raw string) (*googleIDClaims, error) {
-	payload, tok, err := parseVerifiedIDToken(ctx, g.jwks, raw, jwa.RS256)
+func (g *googleExchanger) verifyIDToken(ctx context.Context, jwks *jwksCache, raw string) (*googleIDClaims, error) {
+	payload, tok, err := parseVerifiedIDToken(ctx, jwks, raw, jwa.RS256)
 	if err != nil {
 		return nil, err
 	}
@@ -246,14 +240,11 @@ func (g *googleExchanger) verifyIDToken(ctx context.Context, raw string) (*googl
 	}
 
 	var claims googleIDClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return nil, fmt.Errorf("%w: decode claims: %w", ErrIdentityVerification, err)
+	if err := decodeClaims(payload, &claims); err != nil {
+		return nil, err
 	}
 	if claims.Sub == "" {
 		return nil, fmt.Errorf("%w: missing sub", ErrIdentityVerification)
-	}
-	if claims.Email == "" {
-		return nil, fmt.Errorf("%w: missing email", ErrIdentityVerification)
 	}
 	return &claims, nil
 }

@@ -3,7 +3,6 @@ package middleware
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -40,11 +39,10 @@ func lookupSamples(t *testing.T, reg *prometheus.Registry, outcome string) uint6
 func cacheAt(t *testing.T, source TenantLookup, ttl time.Duration) (*TenantStatusCache, *prometheus.Registry, *time.Time) {
 	t.Helper()
 	reg := prometheus.NewRegistry()
-	metrics, err := NewTenantStatusMetrics(reg)
+	metrics, err := NewTenantStatusMetricsWithMeter(reg, nil)
 	require.NoError(t, err)
-	c := NewTenantStatusCache(source, ttl, metrics)
 	now := time.Unix(1_900_000_000, 0)
-	c.now = func() time.Time { return now }
+	c := NewTenantStatusCache(source, ttl, func() time.Time { return now }, metrics)
 	return c, reg, &now
 }
 
@@ -63,13 +61,13 @@ func TestTenantStatusCache_ServesAFreshStatusWithoutReading(t *testing.T) {
 	assert.EqualValues(t, 2, lookupSamples(t, reg, "hit"))
 
 	// A change in the source is seen once the entry's TTL has passed.
-	source.byKey[ttProject+"/t-claimed"].Status = service.TenantStatusSuspended
+	source.byKey[ttProject+"/t-claimed"] = tenantSuspended
 	*now = now.Add(time.Minute - time.Nanosecond)
 	status, _ := c.GetTenantStatus(ctx, ttProject, "t-claimed")
 	assert.Equal(t, service.TenantStatusClaimed, status, "still within the TTL")
 	*now = now.Add(time.Nanosecond)
 	status, _ = c.GetTenantStatus(ctx, ttProject, "t-claimed")
-	assert.Equal(t, service.TenantStatusSuspended, status, "read again at the TTL")
+	assert.Equal(t, tenantSuspended, status, "read again at the TTL")
 	assert.Equal(t, 2, source.calls)
 
 	// Entries are per project and tenant, and an unknown tenant's empty
@@ -108,7 +106,7 @@ func TestTenantStatusCache_StrictModeReadsEveryTime(t *testing.T) {
 	for range 2 {
 		status, err := c.GetTenantStatus(ctx, ttProject, "t-latent")
 		require.NoError(t, err)
-		assert.Equal(t, service.TenantStatusLatent, status)
+		assert.Equal(t, tenantLatent, status)
 	}
 	assert.Equal(t, 2, source.calls)
 	assert.EqualValues(t, 2, lookupSamples(t, reg, "miss"))
@@ -190,52 +188,31 @@ func TestTenantStatusCache_SweepsAtMostOncePerTTL(t *testing.T) {
 }
 
 func TestTenantStatusCache_Construction(t *testing.T) {
-	assert.Nil(t, NewTenantStatusCache(nil, time.Minute, nil), "no source, no cache")
+	assert.Nil(t, NewTenantStatusCache(nil, time.Minute, time.Now, nil), "no source, no cache")
 
-	c := NewTenantStatusCache(newTenantLookup(), time.Minute, nil)
+	c := NewTenantStatusCache(newTenantLookup(), time.Minute, time.Now, nil)
 	status, err := c.GetTenantStatus(context.Background(), ttProject, "t-claimed")
 	require.NoError(t, err, "a cache without metrics still answers")
 	assert.Equal(t, service.TenantStatusClaimed, status)
 
 	reg := prometheus.NewRegistry()
-	_, err = NewTenantStatusMetrics(reg)
+	_, err = NewTenantStatusMetricsWithMeter(reg, nil)
 	require.NoError(t, err)
-	_, err = NewTenantStatusMetrics(reg)
+	_, err = NewTenantStatusMetricsWithMeter(reg, nil)
 	require.Error(t, err, "the histogram registers once per registry")
-	m, err := NewTenantStatusMetrics(nil)
+	m, err := NewTenantStatusMetricsWithMeter(nil, nil)
 	require.NoError(t, err)
 	assert.NotNil(t, m)
-}
-
-// Through the token check: a selected tenant is read once per TTL, not on
-// every request that carries it.
-func TestTokenTenants_SelectedTenantReadThroughTheCache(t *testing.T) {
-	signer := testSigner(t)
-	for name := range tokenTenantMiddlewares(signer, TokenTenants{Default: ttDefault}) {
-		t.Run(name, func(t *testing.T) {
-			source := newTenantLookup()
-			cache, _, _ := cacheAt(t, source, time.Minute)
-			mw := tokenTenantMiddlewares(signer, TokenTenants{Default: ttDefault, Selectable: cache})[name]
-			token := tenantToken(t, signer, ttProject, "t-claimed")
-			for range 3 {
-				cap := &tenantCapture{}
-				rec := serveWithToken(mw(cap.handler()), ttPath, token)
-				assert.Equal(t, http.StatusOK, rec.Code)
-				assert.True(t, cap.called)
-			}
-			assert.Equal(t, 1, source.calls)
-		})
-	}
 }
 
 // BenchmarkTenantStatusCacheHit is the cost a selected-tenant token adds to
 // a request once its tenant is cached.
 func BenchmarkTenantStatusCacheHit(b *testing.B) {
-	metrics, err := NewTenantStatusMetrics(prometheus.NewRegistry())
+	metrics, err := NewTenantStatusMetricsWithMeter(prometheus.NewRegistry(), nil)
 	if err != nil {
 		b.Fatal(err)
 	}
-	c := NewTenantStatusCache(newTenantLookup(), time.Minute, metrics)
+	c := NewTenantStatusCache(newTenantLookup(), time.Minute, time.Now, metrics)
 	ctx := context.Background()
 	if _, err := c.GetTenantStatus(ctx, ttProject, "t-claimed"); err != nil {
 		b.Fatal(err)
@@ -264,11 +241,11 @@ func (constantTenantLookup) GetTenantStatus(context.Context, string, string) (st
 // no benchmark outlasts: every new key is a miss at capacity between sweeps.
 func fullCache(b *testing.B, size int) *TenantStatusCache {
 	b.Helper()
-	metrics, err := NewTenantStatusMetrics(prometheus.NewRegistry())
+	metrics, err := NewTenantStatusMetricsWithMeter(prometheus.NewRegistry(), nil)
 	if err != nil {
 		b.Fatal(err)
 	}
-	c := NewTenantStatusCache(constantTenantLookup{}, time.Hour, metrics)
+	c := NewTenantStatusCache(constantTenantLookup{}, time.Hour, time.Now, metrics)
 	c.maxEntries = size
 	ctx := context.Background()
 	for i := range size + 1 {

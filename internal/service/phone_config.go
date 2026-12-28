@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/elloloop/identity/internal/config"
 )
 
 // Delivery channels of a phone verification code, as named in a project's
@@ -24,33 +26,13 @@ var phoneChannels = []string{PhoneChannelSMS, PhoneChannelMessage}
 // maxPhoneMessageTemplateLen bounds a template's name and language code.
 const maxPhoneMessageTemplateLen = 128
 
-// maxPhoneReassignAfterSeconds bounds phone.reassign_after_seconds at ten
-// years (of 365 days). A longer wait is never in practice, and the bound
-// keeps the reassignment time's arithmetic far inside int64.
-const maxPhoneReassignAfterSeconds = 10 * 365 * 24 * 60 * 60
-
-// ProjectPhoneConfig is a project's policy for phone verification. The zero
-// value leaves verification on, codes go by SMS, a number may sit on any
-// number of accounts, and every calling code is accepted, but no channel has a
+// ProjectPhoneConfig is how a project's codes reach a phone. Whether people
+// sign in with a number at all is one of its ways (ways.allowed). The zero
+// value sends codes by SMS and accepts every calling code, but no channel has a
 // sender until the project chooses where it comes from (phone.sms.source,
-// phone.whatsapp.source): a project shares no sender with the host by
-// default. A project can only narrow that: it cannot turn on a channel it has
-// no sender for.
+// phone.whatsapp.source): a project shares no sender with the host by default.
+// It cannot turn on a channel it has no sender for.
 type ProjectPhoneConfig struct {
-	// Enabled, when false, turns phone verification off for this project in
-	// a deployment that has it on. Unset follows the deployment. True
-	// changes nothing: a project cannot verify phones without a sender.
-	Enabled *bool `json:"enabled,omitempty"`
-	// Unique keeps a verified number on one account of the project: a
-	// number another account holds is refused (ErrPhoneNumberTaken) until
-	// that account removes it, or until ReassignAfterSeconds has passed.
-	Unique bool `json:"unique"`
-	// ReassignAfterSeconds lets a number move to another account that
-	// proves it, this long after its holder verified it: carriers hand a
-	// number its owner gave up to someone else. 0 (the default) means a
-	// number moves only once released; at most 315360000 (ten years). Only
-	// valid with Unique.
-	ReassignAfterSeconds int64 `json:"reassign_after_seconds"`
 	// AllowedCallingCodes limits the numbers a code is sent to and stored
 	// for to these country calling codes, as digits without the '+' ("1",
 	// "44", "91"; one code can cover several countries). Empty accepts every
@@ -130,13 +112,6 @@ func (w ProjectPhoneWhatsAppConfig) validate() error {
 }
 
 func (c ProjectPhoneConfig) validate() error {
-	if c.ReassignAfterSeconds < 0 || c.ReassignAfterSeconds > maxPhoneReassignAfterSeconds {
-		return fmt.Errorf("%w: phone.reassign_after_seconds must be between 0 and %d (ten years; 0 never reassigns)",
-			ErrInvalidArgument, maxPhoneReassignAfterSeconds)
-	}
-	if c.ReassignAfterSeconds > 0 && !c.Unique {
-		return fmt.Errorf("%w: phone.reassign_after_seconds needs phone.unique", ErrInvalidArgument)
-	}
 	if err := validateCallingCodes("phone.allowed_calling_codes", c.AllowedCallingCodes); err != nil {
 		return err
 	}
@@ -186,24 +161,6 @@ func validateCallingCodes(field string, codes []string) error {
 	return nil
 }
 
-// hasCallingCode reports whether the E.164 number phone starts with one of
-// codes. Calling codes are prefix-free, so a prefix match is the country
-// match. An empty list matches every number.
-func hasCallingCode(phone string, codes []string) bool {
-	if len(codes) == 0 {
-		return true
-	}
-	for _, code := range codes {
-		if strings.HasPrefix(phone, "+"+code) {
-			return true
-		}
-	}
-	return false
-}
-
-// off reports whether the project switched phone verification off.
-func (c ProjectPhoneConfig) off() bool { return c.Enabled != nil && !*c.Enabled }
-
 // channels is the delivery order, SMS alone when the project names none.
 func (c ProjectPhoneConfig) channels() []string {
 	if len(c.Channels) == 0 {
@@ -212,29 +169,19 @@ func (c ProjectPhoneConfig) channels() []string {
 	return c.Channels
 }
 
-// takeOverBefore is the claim time before which another account's claim on
-// a number is old enough to move at nowMs; 0 when no claim ever is. The wait
-// is clamped to its bound, so a value validate would refuse can never wrap
-// the subtraction into "every claim is old enough".
-func (c ProjectPhoneConfig) takeOverBefore(nowMs int64) int64 {
-	if c.ReassignAfterSeconds <= 0 {
-		return 0
-	}
-	return nowMs - min(c.ReassignAfterSeconds, maxPhoneReassignAfterSeconds)*1000 + 1
-}
-
-// phoneConfig is the request's project's phone policy, the zero policy when
-// the request carries no project scope, with the senders resolved for the
+// projectPhoneConfig is the request's project's phone policy, the zero policy
+// when the request carries no project scope, with the senders resolved for the
 // project (sourceForProject): a project of the host's own that uses a sender
-// and chose no source for it takes the host's.
-func (s *AuthService) phoneConfig(ctx context.Context) ProjectPhoneConfig {
+// and chose no source for it takes the host's. cfg is the server's
+// configuration.
+func projectPhoneConfig(ctx context.Context, cfg *config.Config) ProjectPhoneConfig {
 	var policy ProjectPhoneConfig
 	if scope := ProjectScopeFromContext(ctx); scope != nil {
 		policy = scope.Phone
 	}
-	projectID := s.projectID(ctx)
-	policy.WhatsApp.Source = sourceForProject(s.cfg, projectID, policy.WhatsApp.Source, policy.usesMessageChannel())
-	policy.SMS.Source = sourceForProject(s.cfg, projectID, policy.SMS.Source, policy.usesSMS())
+	projectID := ProjectIDFromContext(ctx, cfg.DefaultProjectID)
+	policy.WhatsApp.Source = sourceForProject(cfg, projectID, policy.WhatsApp.Source, policy.usesMessageChannel())
+	policy.SMS.Source = sourceForProject(cfg, projectID, policy.SMS.Source, policy.usesSMS())
 	return policy
 }
 
@@ -243,17 +190,8 @@ func (c ProjectPhoneConfig) usesMessageChannel() bool {
 	return slices.Contains(c.Channels, PhoneChannelMessage)
 }
 
-// usesSMS reports whether the project texts codes: phone verification is on
-// and its channels list SMS, which is where they start.
+// usesSMS reports whether the project's channels list SMS, which is where they
+// start.
 func (c ProjectPhoneConfig) usesSMS() bool {
-	return !c.off() && slices.Contains(c.channels(), PhoneChannelSMS)
-}
-
-// phoneSatisfies reports whether user's verified phone meets a login
-// policy's phone rule.
-func phoneSatisfies(user *User, p *LoginPolicy) bool {
-	if !user.PhoneVerified || user.PhoneNumber == "" {
-		return false
-	}
-	return hasCallingCode(user.PhoneNumber, p.PhoneCallingCodes)
+	return slices.Contains(c.channels(), PhoneChannelSMS)
 }

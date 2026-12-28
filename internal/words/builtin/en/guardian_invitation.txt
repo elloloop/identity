@@ -1,0 +1,15 @@
+Subject: An invitation to look after a child in {product}
+Button: Open the invitation
+
+You are asked to look after a child in {product}, beside whoever looks after them now.
+
+Who asks: {inviter}
+The child: {child}
+
+Say yes only if you know both of them. Anybody can type any name, so ask whoever it is if you are not sure.
+
+{link}
+
+You sign in with this email address to open it. The invitation works for {expires_in}.
+
+If you do not want this, you do not have to do anything.

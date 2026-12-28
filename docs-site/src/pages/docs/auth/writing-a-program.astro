@@ -1,0 +1,171 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Writing a program or a service">
+  <h1>Writing a program or a service</h1>
+
+  <h2>The way in one picture</h2>
+  <p>
+    What a project, a tenant and a person decide about programs is on <a href="/identity/docs/auth/programs">Programs</a>.
+  </p>
+  <Code
+    code={`program -> service:  asks, and is told where to ask
+program -> server:   sends the person to the page
+person  -> server:   says yes
+program -> server:   trades the answer for a token
+program -> service:  asks with the token
+service -> server:   is it good?`}
+    lang="text"
+  />
+  <p>
+    A program and a service that go this way are in <code>examples/program</code> of the source. Each is as small as it can be and still right. It takes these settings from the environment.
+  </p>
+  <table>
+    <tr><td><strong>Setting</strong></td><td><strong>Which of the two</strong></td><td><strong>What it says</strong></td></tr>
+    <tr><td><code>DEMO_SERVICE</code></td><td>Both</td><td>The address of the service, which is its resource too.</td></tr>
+    <tr><td><code>DEMO_PROGRAM_ADDRESS</code></td><td>Program, if it has one</td><td>The https address of the program's own document. Without one the program registers itself.</td></tr>
+    <tr><td><code>DEMO_ISSUER</code></td><td>Service</td><td>The project's own origin.</td></tr>
+    <tr><td><code>DEMO_SERVICE_ID</code></td><td>Service</td><td>The id the project gave the service.</td></tr>
+    <tr><td><code>DEMO_SERVICE_SECRET</code></td><td>Service</td><td>The secret the project gave the service.</td></tr>
+    <tr><td><code>DEMO_LISTEN</code></td><td>Service</td><td>The address the computer serves the service at.</td></tr>
+  </table>
+  <p>
+    This page says more than the example does. What follows is another way, or is not acted on there.
+  </p>
+  <table>
+    <tr><td><strong>Another way</strong></td><td><strong>Why the example leaves it</strong></td></tr>
+    <tr><td><code>/oauth/device_authorization</code>, <code>device_authorization_endpoint</code>, <code>authorization_pending</code>, <code>slow_down</code>, <code>expired_token</code></td><td>They are for a program with no browser.</td></tr>
+    <tr><td><code>/.well-known/jwks.json</code>, <code>jwks_uri</code></td><td>They are for a service that also checks a token's signature itself.</td></tr>
+    <tr><td><code>introspection_endpoint</code></td><td>The example's service makes that address from its issuer.</td></tr>
+    <tr><td><code>response_types_supported</code>, <code>response_modes_supported</code>, <code>grant_types_supported</code>, <code>token_endpoint_auth_methods_supported</code>, <code>token_endpoint_auth_signing_alg_values_supported</code></td><td>A program made for many servers chooses by them. The example asks in one way.</td></tr>
+    <tr><td><code>invalid_request</code>, <code>invalid_client</code>, <code>invalid_scope</code>, <code>unauthorized_client</code>, <code>access_denied</code>, <code>unsupported_grant_type</code></td><td>The example shows the word and stops.</td></tr>
+    <tr><td><code>temporarily_unavailable</code>, <code>invalid_target</code>, <code>invalid_redirect_uri</code>, <code>invalid_client_metadata</code></td><td>The example shows the word and stops.</td></tr>
+  </table>
+
+  <h2>Finding where to ask</h2>
+  <p>
+    A service answers a call with no token with the header that names its document. That document names the server, and the server says at <code>/.well-known/oauth-authorization-server</code> where each thing is. The service serves its document at <code>/.well-known/oauth-protected-resource</code>.
+  </p>
+  <p>
+    The document of the service has <code>resource</code>, <code>authorization_servers</code>, <code>scopes_supported</code> and <code>bearer_methods_supported</code>.
+  </p>
+  <Code
+    code={`WWW-Authenticate: Bearer resource_metadata="https://notes.example.com/.well-known/oauth-protected-resource", scope="notes:read"`}
+    lang="http"
+  />
+  <Code
+    code={`{
+  "issuer": "https://login.example.com",
+  "authorization_endpoint": "https://login.example.com/oauth/authorize",
+  "token_endpoint": "https://login.example.com/oauth/token",
+  "revocation_endpoint": "https://login.example.com/oauth/revoke",
+  "introspection_endpoint": "https://login.example.com/oauth/introspect",
+  "registration_endpoint": "https://login.example.com/oauth/register",
+  "device_authorization_endpoint": "https://login.example.com/oauth/device_authorization",
+  "jwks_uri": "https://login.example.com/.well-known/jwks.json",
+  "scopes_supported": ["notes:read", "notes:write", "offline_access"],
+  "response_types_supported": ["code"],
+  "response_modes_supported": ["query"],
+  "grant_types_supported": [
+    "authorization_code",
+    "refresh_token",
+    "urn:ietf:params:oauth:grant-type:device_code"
+  ],
+  "code_challenge_methods_supported": ["S256"],
+  "token_endpoint_auth_methods_supported": [
+    "none",
+    "private_key_jwt",
+    "client_secret_basic",
+    "client_secret_post"
+  ],
+  "token_endpoint_auth_signing_alg_values_supported": ["RS256", "PS256", "ES256", "ES384", "EdDSA"],
+  "authorization_response_iss_parameter_supported": true,
+  "client_id_metadata_document_supported": true
+}`}
+    lang="json"
+    title="metadata of the server"
+  />
+
+  <h2>Saying who you are</h2>
+  <p>
+    A program may serve a document about itself at an address of its own, and use that address as its <code>client_id</code>. Otherwise it registers at <code>/oauth/register</code>, with JSON of the same fields, and is answered its <code>client_id</code>.
+  </p>
+  <Code
+    code={`{
+  "client_id": "https://editor.example.com/oauth/client.json",
+  "client_name": "Acme Editor",
+  "redirect_uris": ["http://127.0.0.1/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "token_endpoint_auth_method": "none"
+}`}
+    lang="json"
+    title="document of a program"
+  />
+
+  <h2>Asking</h2>
+  <p>
+    Send the person to <code>/oauth/authorize</code> with <code>response_type=code</code>, the <code>client_id</code>, the <code>redirect_uri</code>, the <code>resource</code>, the <code>scope</code>, a <code>state</code>, a <code>code_challenge</code> and <code>code_challenge_method=S256</code>.
+  </p>
+
+  <h2>Trading the answer</h2>
+  <p>
+    The browser comes back with a <code>code</code> or an <code>error</code>, with your <code>state</code> and with <code>iss</code>. Check that <code>state</code> and <code>iss</code> are the ones you expect.
+  </p>
+  <p>
+    Send <code>/oauth/token</code> a form with <code>grant_type=authorization_code</code>, the <code>code</code>, the <code>code_verifier</code>, the <code>redirect_uri</code>, the <code>client_id</code> and the <code>resource</code>. Its header is <code>Content-Type: application/x-www-form-urlencoded</code>.
+  </p>
+  <p>
+    The answer has <code>access_token</code>, <code>refresh_token</code>, <code>scope</code> and <code>expires_in</code>. Call the service with <code>Authorization: Bearer</code> and the access token, never with <code>access_token</code> in the address.
+  </p>
+
+  <h2>Renewing</h2>
+  <p>
+    Send <code>grant_type=refresh_token</code> with the <code>refresh_token</code>, the <code>client_id</code> and the <code>resource</code>. An <code>invalid_grant</code> means that the person, or somebody for them, ended it. Each renewal token is good once. Keep the new one before using the access token. Sending an old one again ends the grant.
+  </p>
+
+  <h2>With no browser</h2>
+  <p>
+    Ask at <code>/oauth/device_authorization</code>, show the person the code, and ask <code>/oauth/token</code> after each interval.
+  </p>
+
+  <h2>Leaving</h2>
+  <p>
+    Give the renewal token back at <code>/oauth/revoke</code>, as <code>token</code> with your <code>client_id</code>.
+  </p>
+
+  <h2>Writing a service</h2>
+  <p>
+    A service asks <code>/oauth/introspect</code> about each token, with its own secret. It remembers an answer for ten seconds at most. Where a company names networks, it sends <code>client_address</code> with the address the program called from. It never reads a token by itself for more than ten seconds without asking.
+  </p>
+  <p>
+    It asks with a form of <code>token</code> and <code>client_address</code>, and proves who it is with <code>Authorization: Basic</code>. The answer has <code>active</code>, <code>sub</code>, <code>tenant</code>, <code>client_id</code> and <code>scope</code>.
+  </p>
+  <p>
+    Without a good token it answers 401 with the header above. A token that is dead gets <code>error="invalid_token"</code> in it. Where a scope is missing it answers 403 with <code>insufficient_scope</code> and names every scope the call needs.
+  </p>
+  <Code
+    code={`WWW-Authenticate: Bearer error="insufficient_scope", scope="notes:read notes:write", resource_metadata="https://notes.example.com/.well-known/oauth-protected-resource"`}
+    lang="http"
+  />
+
+  <h2>What goes wrong</h2>
+  <table>
+    <tr><td><strong>Error</strong></td><td><strong>What the program does</strong></td></tr>
+    <tr><td><code>invalid_request</code></td><td>Something in the ask is missing or wrong. Correct the program.</td></tr>
+    <tr><td><code>invalid_client</code></td><td>The proof of who asks is wrong. Check the secret or the key.</td></tr>
+    <tr><td><code>invalid_grant</code></td><td>The code or the renewal token is dead. Send the person to the page again.</td></tr>
+    <tr><td><code>invalid_scope</code></td><td>A scope the service does not have. Ask for the scopes the service names.</td></tr>
+    <tr><td><code>unauthorized_client</code></td><td>This program may not ask here. Stop, and tell the person.</td></tr>
+    <tr><td><code>access_denied</code></td><td>The person or a rule said no. Do not ask again by itself.</td></tr>
+    <tr><td><code>unsupported_grant_type</code></td><td>That kind of trade is off here. Use another way.</td></tr>
+    <tr><td><code>temporarily_unavailable</code></td><td>Wait, then ask again.</td></tr>
+    <tr><td><code>invalid_target</code></td><td>The service named is none. Take the resource of the service.</td></tr>
+    <tr><td><code>authorization_pending</code></td><td>The person has not typed the code yet. Ask again after the interval.</td></tr>
+    <tr><td><code>slow_down</code></td><td>Asked too often. Wait longer between asks.</td></tr>
+    <tr><td><code>expired_token</code></td><td>The code of a program with no browser ran out. Start again.</td></tr>
+    <tr><td><code>invalid_redirect_uri</code></td><td>A redirect address that is not taken. Use one of this computer.</td></tr>
+    <tr><td><code>invalid_client_metadata</code></td><td>What the program said of itself at registration is not taken. Correct it.</td></tr>
+  </table>
+</DocsLayout>

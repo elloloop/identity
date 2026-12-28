@@ -64,6 +64,59 @@ func TestMailbox(t *testing.T) {
 	}
 }
 
+func TestMailbox_RefusesAnAddressThatIsNotPlain(t *testing.T) {
+	for _, local := range []string{
+		`"alice"`, `"alice smith"`, `<alice>`, `alice(comment)`, `(comment)alice`, `group:alice`, `alice,bob`, `alice;bob`,
+		`alice@bob`, `alice\bob`, `[alice]`, "ali\x00ce", "ali\x7fce", "ali\u00a0ce", "ali\u2028ce", "ali\u200bce", "ali\xffce",
+	} {
+		if got, usable := Mailbox(local + "@example.com"); usable {
+			t.Errorf("Mailbox(%q) = %q, usable", local+"@example.com", got)
+		}
+	}
+	for _, domain := range []string{`[192.0.2.1]`, `<example.com>`, `example.com(comment)`, `example.com,b.example`, "example.com\x00"} {
+		if got, usable := Mailbox("alice@" + domain); usable {
+			t.Errorf("Mailbox(%q) = %q, usable", "alice@"+domain, got)
+		}
+	}
+}
+
+// Every character an address may hold without quotes stays allowed.
+func TestMailbox_TakesEveryPlainLocalPart(t *testing.T) {
+	for _, local := range []string{
+		"alice", "alice.smith", "alice_smith", "alice-smith", "a", "007", "o'neil", "a!b#c$d%e&f*g/h=i?j^k`l{m|n}o~p",
+		"\u017bo\u0142\u0105\u0144ski", "\u7528\u6237", "\u0930\u093e\u092e",
+		"\u0645\u06cc\u200c\u0631\u0648\u0645", "\u0915\u094d\u200d\u0937", // written with a joiner that does not print
+	} {
+		if _, usable := Mailbox(local + "@example.com"); !usable {
+			t.Errorf("Mailbox(%q) is refused", local+"@example.com")
+		}
+	}
+}
+
+func TestPlain(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"alice@example.com":           true,
+		"o'brien+tag@example.com":     true,
+		"admin@localhost":             true, // no mailbox to sign up with, but written plainly
+		"alice":                       true,
+		"":                            true,
+		`"alice"@example.com`:         false,
+		`alice smith@example.com`:     false,
+		"alice@[192.0.2.1]":           false,
+		"al\u200bice@example.com":     false, // a space of no width
+		"al\u202eice@example.com":     false, // turns the direction of the text round
+		"alice@exam\u200dple.com":     false, // no domain has a joiner once canonical
+		"\u200c@example.com":          false, // nothing to join, and nothing to see
+		"\xc3\u200d\xa9@example.com":  false, // a letter cut in two
+		"alice@example.com (comment)": false,
+		`"alice"`:                     false,
+	} {
+		if got := Plain(addr); got != want {
+			t.Errorf("Plain(%q) = %v, want %v", addr, got, want)
+		}
+	}
+}
+
 func TestSameMailbox(t *testing.T) {
 	if SameMailbox("", "") || SameMailbox("+a@corp.example", "+b@corp.example") {
 		t.Error("addresses with no mailbox are never the same mailbox")

@@ -73,8 +73,30 @@ func declaredSource(raw any) string {
 		return b.Source
 	case *ProjectOAuthOIDC:
 		return b.Source
+	case *ProjectOAuthX:
+		return b.Source
 	}
 	return ""
+}
+
+// namesClient reports whether a configured provider block names a client of the
+// project's for the hosted flow. raw is as for declaredSource.
+func namesClient(raw any) bool {
+	switch b := raw.(type) {
+	case *ProjectOAuthGoogle:
+		return b.ClientID != ""
+	case *ProjectOAuthMicrosoft:
+		return b.ClientID != ""
+	case *ProjectOAuthApple:
+		return b.ClientID != ""
+	case *ProjectOAuthGitHub:
+		return b.ClientID != ""
+	case *ProjectOAuthOIDC:
+		return b.ClientID != ""
+	case *ProjectOAuthX:
+		return b.ClientID != ""
+	}
+	return false
 }
 
 // prompt is the prompt the project asks provider's sign-in to show, or empty.
@@ -91,6 +113,13 @@ func (c ProjectOAuthConfig) prompt(provider string) string {
 		}
 	}
 	return ""
+}
+
+// WithPrompt adds to ctx what the request's project asks provider's page to
+// show, such as the choice of an account. It returns ctx unchanged when the
+// project asks for nothing.
+func (r *OAuthResolver) WithPrompt(ctx context.Context, provider string) context.Context {
+	return withPrompt(ctx, provider)
 }
 
 // withPrompt returns ctx carrying the prompt the request's project asks

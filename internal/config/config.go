@@ -13,12 +13,12 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/templatemsg"
 )
 
@@ -223,18 +223,6 @@ const DefaultSelfServiceTenantsWindowSeconds = 86400
 // days).
 const MaxSelfServiceTenantsWindowSeconds = 30 * 86400
 
-// DefaultStaffReauthMaxAgeSeconds is how old a platform admin's sign-in may
-// be for a change when GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS is unset or 0.
-const DefaultStaffReauthMaxAgeSeconds = 900
-
-// MinStaffReauthMaxAgeSeconds and MaxStaffReauthMaxAgeSeconds bound
-// GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS: long enough to finish a change after
-// signing in, short enough that a stolen token cannot make one for long.
-const (
-	MinStaffReauthMaxAgeSeconds = 60
-	MaxStaffReauthMaxAgeSeconds = 3600
-)
-
 // DefaultTenantInvitationMaxPerTenant is how many invitations one tenant may
 // send in each window when GATEWAY_TENANT_INVITATION_MAX_PER_TENANT is unset
 // or 0.
@@ -282,17 +270,6 @@ const DefaultTenantInvitationMaxPerRecipient = 10
 // GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT accepted.
 const MaxTenantInvitationMaxPerRecipient = 1000
 
-// DefaultManagedAccessTokenExpirySeconds is the lifetime of an access token
-// issued to an account a tenant manages when
-// GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS is unset or 0.
-const DefaultManagedAccessTokenExpirySeconds = 60
-
-// MaxManagedAccessTokenExpirySeconds is the largest
-// GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS accepted where managed accounts
-// are enabled: services that verify access tokens themselves see a
-// suspension, removal or reset only when the token expires.
-const MaxManagedAccessTokenExpirySeconds = 60
-
 // DefaultManagedHelpMaxPerTenant is how many help-request notices one tenant's
 // owners and admins are sent about its managed accounts in a day when
 // GATEWAY_MANAGED_HELP_MAX_PER_TENANT is unset or 0.
@@ -339,34 +316,20 @@ const DefaultTenantStatusCacheTTLSeconds = 30
 // accepted: suspending a tenant ends its tokens within it.
 const MaxTenantStatusCacheTTLSeconds = 300
 
-// DefaultAuditRetentionDays is the default audit-log retention window in days
-// (730 = 24 months). Audit events record security-relevant actions together
-// with the caller's IP address and user-agent, so retaining them forever holds
-// personal data with no storage limit; the background sweeper deletes events
-// older than this window (GDPR Art 5(1)(e) storage limitation). 24 months is
-// long enough for accountability and incident forensics yet bounded, so the
-// trail cannot grow without end. GATEWAY_AUDIT_RETENTION_DAYS=0 (or negative)
-// disables the sweep, preserving the pre-retention behaviour of keeping the
-// trail indefinitely — the explicit opt-out for a legal hold or a longer
-// statutory retention obligation.
-const DefaultAuditRetentionDays = 730
-
 // The defaults of the windows, lifetimes and lockout a Config built in code
 // leaves at zero, and the ones GATEWAY_* variables left unset get. A zero
 // never means "no limit" or "expires at once": the getters below answer the
 // default for it, and Validate refuses a negative value.
 const (
-	DefaultRateLimitWindowSeconds        = 60
-	DefaultRateLimitHostWideFactor       = 4
-	DefaultJWTExpirySeconds              = 900
-	DefaultRefreshExpirySeconds          = 604800
-	DefaultPasswordResetExpirySeconds    = 900
-	DefaultLoginChallengeExpirySeconds   = 300
-	DefaultPasskeyChallengeExpirySeconds = 300
-	DefaultQRLoginExpirySeconds          = 300
-	DefaultLoginMaxFailedAttempts        = 5
-	DefaultLoginLockoutSeconds           = 900
-	DefaultHTTPMaxBodyBytes              = 1 << 20
+	DefaultRateLimitWindowSeconds     = 60
+	DefaultRateLimitHostWideFactor    = 4
+	DefaultJWTExpirySeconds           = 900
+	DefaultRefreshExpirySeconds       = 604800
+	DefaultPasswordResetExpirySeconds = 900
+	DefaultQRLoginExpirySeconds       = 300
+	DefaultLoginMaxFailedAttempts     = 5
+	DefaultLoginLockoutSeconds        = 900
+	DefaultHTTPMaxBodyBytes           = 1 << 20
 )
 
 // DefaultProjectIDFallback is the project id used when none is configured.
@@ -391,23 +354,16 @@ type Config struct {
 	// MetricsPort is the port serving the Prometheus /metrics endpoint.
 	MetricsPort int
 
-	// RepoDriver selects the persistence driver — which Repository / DB
-	// implementation the binary wires up: "postgres" (default, the primary
-	// datastore), "sqlite" (embedded single-node), or "memory" (in-process,
-	// for local dev and tests). Driven by GATEWAY_REPO_DRIVER.
-	RepoDriver string
-
 	// DefaultTenantID is the storage-scope (shard) id the default project maps
 	// onto — the data-plane tenant zero-config requests are pinned to; distinct
 	// from DefaultProjectID. Driven by GATEWAY_DEFAULT_TENANT_ID.
 	DefaultTenantID string
 
 	// DefaultProjectID is the id of the control-plane Project the service
-	// seeds on boot (postgres driver) and pins zero-config requests to. It
+	// seeds on boot and pins zero-config requests to. It
 	// is a logical control-plane entity that MAPS ONTO the storage scope
 	// DefaultTenantID — the two are distinct values and must not be
 	// conflated. Driven by GATEWAY_DEFAULT_PROJECT_ID (default "default").
-	// Only the postgres driver has a control plane; the memory driver ignores it.
 	DefaultProjectID string
 
 	// DefaultProduct is the product slug attributed to a request that sends no
@@ -419,66 +375,39 @@ type Config struct {
 	// untagged requests unrestricted.
 	DefaultProduct string
 
-	// AdminAPISecret is the shared secret that authenticates the
-	// control-plane admin RPCs (AdminCreateProject and friends), which a
-	// PLATFORM operator uses to provision projects/tenants out-of-band.
-	// These RPCs are NOT user-authenticated: a caller proves it is the
-	// operator by presenting this exact value in the
-	// middleware.AdminAPISecretHeader header, compared in constant time.
-	//
-	// Empty (the default) DISABLES the admin RPCs — they return
-	// CodeUnimplemented — so a deployer who never sets it cannot have them
-	// reached. The one exception is the tenant operations a tenant_operator
-	// project credential authorizes (app.TenantOperatorProcedures): called
-	// with a credential and no secret, they check it, admitting a live one
-	// and refusing any other, so emptying the secret does not shut them off;
-	// revoking the credentials (AdminRevokeProjectCredential, which also
-	// takes this secret) does. Only this secret can mint such a credential.
-	// Driven by GATEWAY_ADMIN_API_SECRET. Only the postgres driver has a
-	// control plane; the memory driver ignores it.
-	//
-	// TODO(redesign): the shared secret is the shipped mechanism. Future
-	// work hardens this with mTLS client-certificate auth and an optional
-	// internal-only listener port bound away from the public RPC surface.
+	// AdminAPISecret makes the first platform admin, sent in the
+	// X-Admin-Secret header with CreateFirstPlatformAdmin while the staff
+	// project has none. It opens no other call, so take it out once the first
+	// one is there. Empty (the default) turns that call off. Driven by
+	// GATEWAY_ADMIN_API_SECRET.
 	AdminAPISecret string
 
 	// StaffProjectID names the staff project (ADR-0023): the project whose
-	// accounts may be granted platform admin, after which every operator RPC
-	// accepts their access token as it accepts AdminAPISecret. When set, the
-	// server creates the project at boot if no project has this id, with
-	// sign-up by invitation only, so a host may also point it at a project it
-	// already has. Empty (the default) leaves platform admins off. Needs the
-	// postgres driver and GATEWAY_REVOCATION_MODE=session, since a platform
-	// admin's every call reads its session. Driven by GATEWAY_STAFF_PROJECT_ID.
+	// accounts may be made platform admins, who then run the server under
+	// their own name. When set, the server creates the project at boot if no
+	// project has this id, with sign-up by invitation only, so a host may also
+	// point it at a project it already has. One that shows no name is called
+	// Staff. Empty (the default) leaves platform admins off. Needs
+	// GATEWAY_REVOCATION_MODE=session, since a platform admin's every call
+	// reads its session. Driven by GATEWAY_STAFF_PROJECT_ID.
 	StaffProjectID string
-	// StaffReauthMaxAgeSeconds bounds how old a platform admin's sign-in may
-	// be for a change: 0 selects the default, 900; otherwise 60 to 3600. A
-	// read has no such bound. Driven by GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS.
-	StaffReauthMaxAgeSeconds int
 
-	// DisableFirstAdminBootstrap closes the CreateFirstPlatformAdmin RPC, the
-	// admin secret's bootstrap of the staff project's first platform admin
-	// (ADR-0023), entirely: it is refused with FAILED_PRECONDITION whether or
-	// not any platform admin exists, for operators who make the first one
-	// another way (AdminGrantPlatformAdmin on an existing staff account, with
-	// the admin secret). It does NOT gate the other admin RPCs. Driven by
-	// GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP.
+	// DisableFirstAdminBootstrap closes CreateFirstPlatformAdmin for good, for
+	// a server that has its platform admins (ADR-0023): it is refused with
+	// FAILED_PRECONDITION also when none is left. Nothing else changes. Driven
+	// by GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP.
 	DisableFirstAdminBootstrap bool
 
 	// ProjectSecretsKey is the base64-encoded 32-byte AES-256 key that
 	// encrypts per-project secrets at rest — currently the hosted-flow OAuth
 	// provider secrets (client secrets, Apple private keys) stored in a
-	// project's config_json. It is REQUIRED whenever the postgres control
-	// plane is enabled (GATEWAY_REPO_DRIVER=postgres), because a non-default
+	// project's config_json. It is REQUIRED, because a non-default
 	// project can only store provider credentials encrypted with this key;
-	// Validate enforces that. Drivers without a control plane (memory, sqlite)
-	// pin every request to the default project, which draws its OAuth
-	// providers from the GATEWAY_OAUTH_* env vars, so the key is not required
-	// there. Driven by GATEWAY_PROJECT_SECRETS_KEY.
+	// Validate enforces that. Driven by GATEWAY_PROJECT_SECRETS_KEY.
 	ProjectSecretsKey string
 
 	// DefaultProjectAuthDomains is a comma-separated list of serving
-	// hostnames seeded onto the default project at boot (postgres driver),
+	// hostnames seeded onto the default project at boot,
 	// so the Host→project resolver maps these branded hostnames to the
 	// default project. The FIRST entry is the primary auth-domain (used to
 	// build branded links and cookie domains); the rest are additional
@@ -541,27 +470,23 @@ type Config struct {
 	// mode invite, create the account a pending tenant invitation names once
 	// its owner proves the address. Set via
 	// GATEWAY_DEFAULT_PROJECT_ADMIT_TENANT_INVITATIONS; off by default. It
-	// REQUIRES GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=invite and the postgres
-	// driver, which alone keeps tenant invitations; the server refuses to boot
-	// otherwise.
+	// REQUIRES GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=invite; the server refuses
+	// to boot otherwise.
 	DefaultProjectAdmitTenantInvitations bool
 
 	// DefaultProjectAdmitDomainJoin lets the default project, on access mode
 	// invite, create the account of an address whose domain an operator-made
 	// tenant has verified and opened to joining, once its owner proves the
 	// address. Set via GATEWAY_DEFAULT_PROJECT_ADMIT_DOMAIN_JOIN; off by
-	// default. It REQUIRES GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=invite and the
-	// postgres driver, which alone keeps tenant domains; the server refuses to
-	// boot otherwise.
+	// default. It REQUIRES GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=invite; the
+	// server refuses to boot otherwise.
 	DefaultProjectAdmitDomainJoin bool
 
 	// DefaultProjectAdmitManagedAccounts lets the default project's tenant
 	// owners and admins create accounts their tenant manages, where the
 	// server enables them (GATEWAY_MANAGED_ACCOUNTS_ENABLED); it is the
 	// default project's access.admit_managed_accounts. Set via
-	// GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS; off by default. It
-	// REQUIRES the postgres driver, which alone keeps tenants; the server
-	// refuses to boot otherwise.
+	// GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS; off by default.
 	DefaultProjectAdmitManagedAccounts bool
 
 	// DefaultProjectAdmitManagedAccountsSelfService extends
@@ -727,6 +652,14 @@ type Config struct {
 	GitHubClientID string
 	// GitHubClientSecret is the GitHub OAuth client secret.
 	GitHubClientSecret string
+	// XClientID is the X OAuth client ID.
+	XClientID string
+	// XClientSecret is the X OAuth client secret.
+	XClientSecret string
+	// XAskAddress asks X for the address a person confirmed there.
+	// X shows it only to an app it has granted that to, and refuses every
+	// sign-in of one it has not.
+	XAskAddress bool
 	// AppleClientID is the Apple Service ID used as the OAuth client ID.
 	AppleClientID string
 	// AppleTeamID is the Apple Developer Team ID.
@@ -857,7 +790,7 @@ type Config struct {
 	// the control plane that only the operator makes (AdminClaimNativeProduct);
 	// this setting is read once, at the first boot that has the claims, to
 	// record the map a deployment used to route by, and never again. Remove it
-	// afterwards. Needs GATEWAY_REPO_DRIVER=postgres.
+	// afterwards.
 	NativeOAuthProductProjects string
 
 	// Identity verification (document + selfie); the provider selects the
@@ -1088,18 +1021,14 @@ type Config struct {
 	// SCIM 2.0 inbound provisioning (#260). When SCIMEnabled is false the
 	// /scim/v2/* routes are not registered and return 404, leaving the
 	// headless RPCs untouched. Each project has its own SCIM token, which
-	// provisions that project's users and no other's (ADR-0027). With a
-	// control plane (postgres) a project's token is set with the SCIM token
-	// RPCs, and SCIMBearerToken and SCIMProjectID are only what the first
-	// boot of v6.2 imports into the project named. Without one (sqlite,
-	// memory) they are the default project's token, required to serve SCIM,
-	// and SCIMProjectID must be the default project.
+	// provisions that project's users and no other's (ADR-0027). It is set
+	// with the calls on SCIM tokens. SCIMBearerToken and SCIMProjectID are only
+	// what the first start of this version imports into the project named.
 
 	// SCIMEnabled gates the inbound SCIM 2.0 routes (default false).
 	SCIMEnabled bool // GATEWAY_SCIM_ENABLED (default false)
 	// SCIMBearerToken is the token an identity provider presents in the
-	// Authorization: Bearer header: on postgres imported once into
-	// SCIMProjectID, on sqlite and memory the default project's token.
+	// Authorization: Bearer header, imported once into SCIMProjectID.
 	SCIMBearerToken string // GATEWAY_SCIM_BEARER_TOKEN
 	// SCIMProjectID is the project SCIMBearerToken provisions; set with it.
 	SCIMProjectID string // GATEWAY_SCIM_PROJECT_ID
@@ -1113,24 +1042,6 @@ type Config struct {
 	// sign-in a tenant invitation admits, still work).
 	PasswordSignupEnabled bool
 
-	// AccountMergeEnabled turns on self-service MergeAccounts: a human
-	// merging another of their accounts into the one they are signed in to.
-	// A merge retires an account for good and announces it to applications
-	// only through the user.merged webhook, so it is OFF by default; turn it
-	// on once the applications that hold data under user ids subscribe to
-	// user.merged. Admin MergeUsers is available either way. Driven by
-	// GATEWAY_ACCOUNT_MERGE_ENABLED.
-	AccountMergeEnabled bool
-	// AccountMergeReauthMaxAgeSeconds bounds how long ago the caller of
-	// MergeAccounts may have signed in, at most 3600 seconds: the account
-	// that is kept must have
-	// been authenticated (password, passkey, provider, with any second factor)
-	// within this many seconds, so a stolen or long-lived session cannot pull
-	// another account's credentials onto it. Driven by
-	// GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS (default 300, at most
-	// 3600; 0 selects the default; the check cannot be turned off). Read it
-	// through AccountMergeReauthMaxAge.
-	AccountMergeReauthMaxAgeSeconds int
 	// PasswordResetEnabled gates RequestPasswordReset; when false the RPC stays
 	// enumeration-safe but is a no-op (admin resets still work).
 	PasswordResetEnabled bool
@@ -1168,13 +1079,9 @@ type Config struct {
 	// anti-enumeration decoy as a known one, so the endpoint never reveals which
 	// addresses exist. Mirrors PasswordSignupEnabled.
 	PasswordlessSignupEnabled bool
-	// PasswordlessCodeTTLSeconds is the one-time-code lifetime in seconds (code length is fixed at 6 digits).
-	PasswordlessCodeTTLSeconds int
 	// PasswordlessCodeMaxAttempts is the max verify attempts per OTP before it
 	// is invalidated (brute-force cap).
 	PasswordlessCodeMaxAttempts int
-	// PasswordlessMagicLinkTTLSeconds is the magic-link token lifetime in seconds.
-	PasswordlessMagicLinkTTLSeconds int
 
 	// Phone verification — standalone phone-ownership verification for an
 	// already-authenticated user, not yet a login factor. When SMSEnabled, a
@@ -1195,9 +1102,9 @@ type Config struct {
 	// SMS account unless the host says it may.
 	SMSOwnersMayChooseHostDefault bool
 	// SMSProvider selects the SMS backend: "twilio", "sns", "azure", or
-	// "local_capture", which mails each code to the account's own email
-	// address instead of texting it and is refused at boot unless every
-	// public URL, host and issuer the config names is a loopback host.
+	// "local_capture", which mails each code to the mail catcher of a
+	// developer's machine instead of texting it and is refused at boot unless
+	// every public URL, host and issuer the config names is a loopback host.
 	SMSProvider string
 
 	// SMSTwilioAccountSID is the Twilio Account SID (provider "twilio").
@@ -1233,9 +1140,9 @@ type Config struct {
 
 	// TemplateMessageProvider selects the template-message backend:
 	// "whatsapp_cloud" (the WhatsApp Business Cloud API), or "local_capture",
-	// which mails each code to the account's own email address instead and is
-	// refused at boot unless every public URL, host and issuer the config
-	// names is a loopback host. Empty wires none.
+	// which mails each code to the mail catcher of a developer's machine
+	// instead and is refused at boot unless every public URL, host and issuer
+	// the config names is a loopback host. Empty wires none.
 	TemplateMessageProvider string
 	// TemplateMessageWhatsAppAccessToken is the WhatsApp Business Cloud API
 	// access token, a system user's token with the
@@ -1271,8 +1178,6 @@ type Config struct {
 	// relay unless the host says it may.
 	EmailOwnersMayChooseHostDefault bool
 
-	// PhoneCodeTTLSeconds is the phone-verification OTP lifetime in seconds.
-	PhoneCodeTTLSeconds int
 	// PhoneCodeMaxAttempts is the max wrong-code guesses before the OTP is invalidated.
 	PhoneCodeMaxAttempts int
 	// CodeGuessBudget is the most wrong guesses at emailed or texted codes one
@@ -1313,11 +1218,6 @@ type Config struct {
 	// TOTP secrets at rest. Throwaway dev key if unset; required in prod (a
 	// deterministic dev fallback must never be used in production).
 	TOTPEncryptionKey string
-	// TOTPIssuer is the issuer name shown in users' authenticator apps, for a
-	// project whose branding.source is "host_default" and that names none of
-	// its own. The default is the neutral DefaultTOTPIssuer; set it to your
-	// product's name.
-	TOTPIssuer string
 
 	// Pepper used as the HMAC-SHA-256 key for recovery-code hashing.
 	// Base64-encoded; must decode to >= 32 bytes. Required whenever
@@ -1325,12 +1225,6 @@ type Config struct {
 	// pepper turns a stolen DB into a brute-force-resistant artifact:
 	// without it, an attacker cannot precompute or enumerate hashes.
 	TOTPRecoveryPepper string
-
-	// LoginChallengeExpirySeconds is the window (seconds) after a password
-	// success in which the user must complete the 2FA challenge, where zero
-	// selects the default and a negative value is refused at boot. Read it
-	// through LoginChallengeExpiry.
-	LoginChallengeExpirySeconds int
 
 	// WebAuthn / Passkeys.
 
@@ -1371,10 +1265,6 @@ type Config struct {
 	// link lifetimes and cooldowns). Off, only the operator assigns them. A
 	// project that has not been given them uses the compiled defaults.
 	ProjectPolicyOwnersMayChooseHostDefault bool
-	// PasskeyChallengeExpirySeconds is the lifetime in seconds of registration
-	// and login challenges, where zero selects the default and a negative
-	// value is refused at boot. Read it through PasskeyChallengeExpiry.
-	PasskeyChallengeExpirySeconds int
 	// PasskeySignupEnabled gates passkey-first signup (the unauthenticated
 	// BeginPasskeySignup / CompletePasskeySignup pair that creates a brand-new
 	// account from a passkey); set false to disable it while leaving
@@ -1450,15 +1340,6 @@ type Config struct {
 	// the operator.
 	CORSOwnersMayChooseHostDefault bool
 
-	// Cookie settings.
-
-	// CookieDomain is the Domain attribute set on auth cookies (empty = host-only).
-	CookieDomain string
-	// CookieSecure sets the Secure attribute on auth cookies; enable in prod (HTTPS-only).
-	CookieSecure bool
-	// CookieSameSite is the SameSite attribute on auth cookies — "Lax", "Strict", or "None".
-	CookieSameSite string
-
 	// AuthAllowLocal enables local username/password auth; set false to require
 	// OAuth (intended for development).
 	AuthAllowLocal bool
@@ -1491,94 +1372,28 @@ type Config struct {
 	// a failover chain in order; overrides the single-provider SMTP_* vars.
 	SMTPProviders string
 
-	// Email branding defaults — the host default of the per-project branding
-	// block (config_json branding.*). A project uses them, field by field
-	// where it sets none of its own, only when its branding.source is
-	// "host_default"; every other project gets no branding it did not write
-	// itself.
+	// ProjectWaysJSON is the ways a new project starts with: a JSON object in
+	// the shape of the ways section of a project's settings. Empty starts it
+	// with every default.
+	ProjectWaysJSON string
+	// ProjectLookJSON is the server's own look, which a project shows for what
+	// it leaves empty while its look.source is host_default: a JSON object in
+	// the shape of the look section of a project's settings.
+	ProjectLookJSON string
+	// LookOwnersMayChooseHostDefault lets a project's owners and admins set
+	// their project's look back to the server's own in the console
+	// (look.source "host_default"). False, the default, leaves that choice to
+	// the operator.
+	LookOwnersMayChooseHostDefault bool
 
-	// EmailBrandProductName is the product name shown in email bodies.
-	EmailBrandProductName string
-	// EmailBrandFrom is the From address for transactional mail (falls back to SMTPFrom).
-	EmailBrandFrom string
-	// EmailBrandFromName is the From display name (rendered as "Name" <addr>).
-	EmailBrandFromName string
-	// EmailBrandLogoURL is the absolute https logo URL shown in HTML email.
-	EmailBrandLogoURL string
-	// EmailBrandPrimaryColor is the CSS colour used to tint branded HTML email.
-	EmailBrandPrimaryColor string
-	// EmailBrandSupportEmail is the support address shown in footers and set as the Reply-To header.
-	EmailBrandSupportEmail string
-	// EmailListUnsubscribe is the List-Unsubscribe header value applied to
-	// configured mail (e.g. "<mailto:unsubscribe@example.com>"). Empty omits the
-	// header; auth/transactional mail stays deliverable either way.
-	EmailListUnsubscribe string
-	// BrandingOwnersMayChooseHostDefault lets a project's owners and admins
-	// choose the server's branding defaults for their project in the console
-	// (branding.source "host_default"): the email branding, the unsubscribe
-	// header and the authenticator issuer. False, the default, leaves that
-	// choice to the operator.
-	BrandingOwnersMayChooseHostDefault bool
-
-	// AppBaseURL (GATEWAY_APP_BASE_URL, e.g. "https://app.example.com") is
-	// the public address of the app that emailed links and the cross-device
-	// login QR code point to. It is the host's default: the default,
-	// developer and staff projects use it, and any other project only when
-	// it chose the host's defaults (links.source "host_default").
-	AppBaseURL string
-	// LinksOwnersMayChooseHostDefault lets a project's owners and admins
-	// choose the host's link defaults (AppBaseURL, EmailLinkBaseURL,
-	// TenantInvitationPageURL, TenantMembersPageURL) for their project in the
-	// console (links.source "host_default"). False, the default, leaves that
-	// choice to the operator.
-	LinksOwnersMayChooseHostDefault bool
-
-	// EmailLinkBaseURL is the base URL of the pages that redeem password-reset
-	// and email-verification links, for deployments that serve those pages
-	// outside identity (e.g. a sign-in hub). When set, the links are
-	// <base>/reset-password?token=… and <base>/verify-email?token=… for every
-	// project that chose the host's link defaults (links.source
-	// "host_default") and sets no branding.email_link_base_url of its own,
-	// ahead of the project's primary auth domain; the developer project's go
-	// to the project console instead while it is on. When empty, or for a
-	// project that did not choose it, they stay on <app base>/auth/…, where
-	// the app base is the project's own (links.app_base_url, else its primary
-	// auth domain). Magic-link, email-change
-	// and invitation links are unaffected (a tenant invitation's page is
-	// TenantInvitationPageURL). Must be an absolute https URL (http only for
-	// a loopback host) without userinfo, query, fragment, space or other
-	// character a URL must percent-encode; a path prefix is kept. Driven by
-	// GATEWAY_EMAIL_LINK_BASE_URL.
-	EmailLinkBaseURL string
-
-	// TenantInvitationPageURL is the page a tenant-invitation email links to,
-	// for deployments whose app accepts invitations somewhere other than
-	// /auth/accept-invitation. When set, the link is <page>?token=… for every
-	// project that chose the host's link defaults (links.source
-	// "host_default") and sets no links.tenant_invitation_page_url of its
-	// own; otherwise it is <app base>/auth/accept-invitation?token=….
-	// The page redeems the token with AcceptTenantInvitation; the link does
-	// not name the project, so one page takes every project's invitations.
-	// InviteUser's account-setup link is not moved. Must be an absolute https
-	// URL (http only for a loopback host) without userinfo, query, fragment,
-	// space or other character a URL must percent-encode; the path is kept
-	// exactly, trailing slash included. Driven by
-	// GATEWAY_TENANT_INVITATION_PAGE_URL.
-	TenantInvitationPageURL string
-
-	// TenantMembersPageURL is the page where a tenant's owners and admins
-	// manage its members. A help request about an account the tenant manages
-	// mails them a notice whose Open Members button links to
-	// <page>?tenant_id=…; with it empty, or for a project that did not
-	// choose the host's link defaults (links.source "host_default") and sets
-	// no links.tenant_members_page_url, the notice has no button. Must be an
-	// absolute https URL (http only for a loopback host) without userinfo,
-	// query, fragment, space or other character a URL must percent-encode;
-	// the path is kept exactly. Driven by GATEWAY_TENANT_MEMBERS_PAGE_URL.
-	TenantMembersPageURL string
-
-	// How long an email-verification or password-reset token is valid for.
-	EmailTokenExpirySeconds int // GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS (default 86400)
+	// EmailRelaySPF is the name that the SPF record of a domain must include
+	// for its mail to go through the server's own relay.
+	EmailRelaySPF string
+	// EmailRelayDKIM is the DKIM names that a domain must have for its mail to
+	// go through the server's own relay: name=target, with a comma between two.
+	// Without one, no project sends from an address of its own through the
+	// relay.
+	EmailRelayDKIM string
 
 	// How long a tenant-membership invitation is valid for before it must be
 	// reissued. Longer than an email token because joining a team is a less
@@ -1671,10 +1486,11 @@ type Config struct {
 	// GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR.
 	RateLimitHostWideFactor int
 	// RateLimitSignupPerIP is the per-IP request cap per window on the
-	// account-creating RPCs. PasswordSignup, UsernameSignup and
-	// SignUpWithTenantInvitation share one budget; SignInAnonymously,
-	// UpgradeAnonymousAccount, CreateManagedChildAccount, BeginPasskeySignup
-	// and CreateNonHumanIdentity each get their own budget of the same size.
+	// account-creating RPCs. PasswordSignup, UsernameSignup,
+	// SignUpWithTenantInvitation and AcceptInvitation share one budget;
+	// SignInAnonymously, UpgradeAnonymousAccount, CreateManagedChildAccount,
+	// BeginPasskeySignup, CompletePasskeySignup, CreateNonHumanIdentity and
+	// CreateProgramToken each get their own budget of the same size.
 	RateLimitSignupPerIP int
 	// RateLimitUsernameTakenPerIP caps how many "that username is taken"
 	// answers UsernameSignup gives one client IP per rate-limit window
@@ -1683,18 +1499,29 @@ type Config struct {
 	// cannot be used to list which usernames exist. 0 disables the cap.
 	// Driven by GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP.
 	RateLimitUsernameTakenPerIP int
-	// RateLimitLoginPerIP is the per-IP request cap per window on the login endpoints.
+	// RateLimitLoginPerIP is the per-IP request cap per window on the login
+	// endpoints. Every call that compares a password or a short code shares
+	// one budget: FinishProof, PasswordLogin, MergeAccounts,
+	// VerifyEmailLoginCode, VerifyTotp, VerifyEmail, ConfirmEmailChange,
+	// VerifyPhoneCode and GetAskingProgram. The calls that begin a proof
+	// (StartProof, RequestEmailLoginCode and RequestEmailChange) share another
+	// of the same size, and FindWays, CompletePasskeyLogin and the calls that
+	// begin or finish a sign-in at a provider have one each.
 	RateLimitLoginPerIP int
-	// RateLimitResetPerIP is the per-IP request cap per window on RequestPasswordReset.
+	// RateLimitResetPerIP is the per-IP request cap per window on
+	// RequestPasswordReset and ConfirmPasswordReset, one budget for both.
 	RateLimitResetPerIP int
 	// RateLimitVerifyPerIP is the per-IP request cap per window on the
 	// verification endpoints, and the size of two more budgets, each its own:
-	// GetProjectEmailDelivery's and GetTenantInvitation's.
+	// GetProjectEmailDelivery's, and one that GetTenantInvitation and
+	// ReportInvitation share.
 	RateLimitVerifyPerIP int
-	// RateLimitPasswordlessPerIP is the per-IP cap per window on
-	// RequestEmailLoginCode and on RequestMagicLink, each its own budget, and
-	// the size of two more: one RequestRecoveryEmail and RemoveRecoveryEmail
-	// share, and VerifyRecoveryEmail's.
+	// RateLimitPasswordlessPerIP is the per-IP cap per window on the codes
+	// that are sent to sign in or to prove an address or a number, one budget
+	// for every call that sends one, and the size of four more: one
+	// RequestRecoveryEmail and
+	// RemoveRecoveryEmail share, VerifyRecoveryEmail's, RequestAdminHelp's and
+	// AskTenantForProgram's.
 	RateLimitPasswordlessPerIP int
 	// RateLimitAssurancePerIP is the per-IP request cap per window on the
 	// client-assurance endpoints. These are unauthenticated and each
@@ -1709,8 +1536,9 @@ type Config struct {
 	// RequestPhoneVerification and RemovePhone, one budget for both.
 	RateLimitPhonePerIP int
 	// RateLimitInvitationPerIP is the per-IP cap per window on
-	// CreateTenantInvitation, where every admitted call sends an email. 0
-	// disables it. Driven by GATEWAY_RATE_LIMIT_INVITATION_PER_IP.
+	// CreateTenantInvitation and CreateTenantInvitations together, where every
+	// admitted call sends an email. 0 disables it. Driven by
+	// GATEWAY_RATE_LIMIT_INVITATION_PER_IP.
 	RateLimitInvitationPerIP int
 	// RateLimitDomainPerIP is the per-IP cap per window on CreateDomain and
 	// VerifyDomain together, where a verification looks up a DNS name the
@@ -1723,7 +1551,8 @@ type Config struct {
 	RateLimitBootstrapPerIP int
 	// RateLimitDirectoryPerIP is the per-IP cap per window on each surface a
 	// project credential authenticates: LookupUsers and
-	// MatchTenantMemberPhones (directory_reader, a budget each) and the
+	// MatchTenantMemberPhones (directory_reader, a budget each),
+	// ReportDelivery (delivery_reporter) and the
 	// tenant operations called with a tenant_operator credential, across the
 	// HTTP and native gRPC surfaces;
 	// unlike the other per-IP caps it cannot be switched off, so zero selects
@@ -1786,11 +1615,10 @@ type Config struct {
 	// collects it mints a session. Zero disables it.
 	RateLimitQrPollPerIP int
 
-	// Postgres (the primary persistence driver).
+	// Postgres, the database.
 
 	// PostgresDSN is the Postgres connection string (e.g.
-	// "postgres://user:pass@host:5432/identity?sslmode=disable"); required when
-	// RepoDriver is "postgres" (the default).
+	// "postgres://user:pass@host:5432/identity?sslmode=disable"); required.
 	PostgresDSN string
 	// PostgresMaxConns is the connection-pool size.
 	PostgresMaxConns int
@@ -1805,15 +1633,6 @@ type Config struct {
 	// dirty, so run `identity migrate` first.
 	PostgresAutoMigrate bool
 
-	// SQLite (lightweight embedded / single-node persistence driver), selected
-	// with GATEWAY_REPO_DRIVER=sqlite — pure-Go modernc.org/sqlite, no cgo.
-
-	// SQLitePath is the SQLite database file path, or ":memory:" for an
-	// ephemeral in-process database; required when RepoDriver is "sqlite".
-	SQLitePath string
-	// SQLiteMaxConns is the connection-pool size for a file database.
-	SQLiteMaxConns int
-
 	// OpenTelemetry caller-trace trust settings. By default incoming traceparent
 	// headers start a new linked root trace instead of joining the caller's
 	// trace, preventing untrusted external callers from injecting trace/sampling
@@ -1825,20 +1644,6 @@ type Config struct {
 	// TraceTrustAllCallers joins incoming valid traceparent headers from every
 	// caller when true (intended only for isolated private networks); false by default.
 	TraceTrustAllCallers bool
-
-	// Sweeper (#94) — a background goroutine that periodically deletes
-	// expired-but-uncollected rows from the ephemeral tables (WebAuthn
-	// challenges, email-verification / password-reset / email-change tokens,
-	// login challenges) that would otherwise grow unboundedly.
-
-	// SweeperIntervalSeconds is the sweep tick interval in seconds; 0 disables
-	// sweeping entirely (for tests or deployers who run their own GC).
-	SweeperIntervalSeconds int
-	// SweeperBatchSize is the per-table, per-tick deletion cap.
-	SweeperBatchSize int
-	// SweeperGraceSeconds is extra grace past expires_at before a row is
-	// eligible for deletion (covers flows that just consumed the token).
-	SweeperGraceSeconds int
 
 	// AccountDeletionGraceDays is the self-service deletion grace window (GDPR
 	// Art 17): the number of days a PENDING_DELETION account is retained before
@@ -1880,51 +1685,12 @@ type Config struct {
 	// was on stay as they are and still cannot sign in. Driven by
 	// GATEWAY_NON_HUMAN_IDENTITIES_ENABLED (default false).
 	NonHumanIdentitiesEnabled bool
-	// NonHumanIdentityDelegationEnabled enables native OAuth-only delegated
-	// non-human identity access. Requires non-human identities, session
-	// revocation, HTTPS issuer and authenticated resource credentials.
-	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED defaults to false.
-	NonHumanIdentityDelegationEnabled bool
-	// NonHumanIdentityDelegationAccessSeconds bounds delegated access JWTs to
-	// 1–900 seconds. GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS
-	// defaults to 300.
-	NonHumanIdentityDelegationAccessSeconds int
-	// NonHumanIdentityDelegationConsentSeconds bounds an explicit grant's
-	// lifetime, also capped by its original human session.
-	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS defaults to 86400
-	// and cannot exceed thirty days.
-	NonHumanIdentityDelegationConsentSeconds int
-	// NonHumanIdentityDelegationRefreshIdleSeconds bounds a refresh
-	// credential's idle lifetime.
-	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS defaults to
-	// 3600.
-	NonHumanIdentityDelegationRefreshIdleSeconds int
-	// NonHumanIdentityDelegationResourceCredentialsJSON is a bounded JSON
-	// array of project, resource audience, credential ID and SHA-256 secret
-	// digest bindings: the resource servers that authenticate to the
-	// introspection endpoint. With postgres each project registers its own
-	// and this is only imported into them, once, at the first boot of
-	// v6.2.0; with sqlite or memory it is the default project's, and an entry
-	// naming another project refuses the boot.
-	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON contains
-	// no plaintext secret.
-	NonHumanIdentityDelegationResourceCredentialsJSON string
-	// NonHumanIdentityDelegationProtocolPerIP sets the protocol budget per
-	// configured rate-limit window.
-	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP defaults to 30;
-	// zero selects default.
-	NonHumanIdentityDelegationProtocolPerIP int
-	// NonHumanIdentityDelegationIntrospectionPerIP sets the authenticated
-	// resource budget.
-	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP defaults to
-	// 1200.
-	NonHumanIdentityDelegationIntrospectionPerIP int
 
 	// OIDCProviderEnabled lets projects act as an OpenID Connect provider for
 	// their own registered relying parties (ADR-0026): discovery,
 	// /oidc/authorize, /oidc/token, /oidc/userinfo and /oidc/end-session.
 	// Each project, the default project included, also turns it on with its
-	// stored oidc_provider.enabled. Requires GATEWAY_REPO_DRIVER=postgres,
+	// stored oidc_provider.enabled. Requires
 	// GATEWAY_REVOCATION_MODE=session, an HTTPS GATEWAY_JWT_ISSUER origin,
 	// and GATEWAY_JWT_AUDIENCE with GATEWAY_JWT_REQUIRE_AUD=true.
 	// GATEWAY_OIDC_PROVIDER_ENABLED defaults to false.
@@ -1940,11 +1706,6 @@ type Config struct {
 	// 30; zero selects the default and a negative value is refused.
 	OIDCProviderTokenPerIP int
 
-	// SelfServiceTenantsEnabled lets a signed-in user of the DEFAULT project
-	// create a tenant they own (CreateTenant). Other projects turn it on with
-	// tenants.self_service in their own config_json. Default OFF. Driven by
-	// GATEWAY_SELF_SERVICE_TENANTS_ENABLED.
-	SelfServiceTenantsEnabled bool
 	// SelfServiceTenantsMaxPerUser caps how many tenants one user may create
 	// in each window, from 0 to 1000 (0 selects the default, 10); a creation
 	// past it is RESOURCE_EXHAUSTED. Deployment-wide. Driven by
@@ -1970,12 +1731,11 @@ type Config struct {
 	// default. Driven by GATEWAY_DEVELOPER_PROJECT_ID.
 	DeveloperProjectID string
 	// TenantSelectionEnabled lets RefreshToken put a tenant the caller may
-	// act in into the new access token's "tenant" claim, on postgres only;
-	// turn it on only once every replica runs this release and every
-	// resource server that checks "tenant" accepts a selected one. Default
-	// off. The tenant is RefreshTokenRequest.tenant_id. An older replica
-	// answers a selected tenant's token with 401, and turning this off again
-	// rejects every outstanding one at once. Driven by
+	// act in into the new access token's "tenant" claim, and a sign-in give
+	// such a token, on postgres only. Default on; a resource server that
+	// checks "tenant" has to accept a selected one. The tenant is
+	// RefreshTokenRequest.tenant_id. Turning it off rejects every outstanding
+	// selected tenant's token at once. Driven by
 	// GATEWAY_TENANT_SELECTION_ENABLED.
 	TenantSelectionEnabled bool
 	// ManagedAccountsEnabled lets tenant owners and admins create accounts
@@ -1988,16 +1748,6 @@ type Config struct {
 	// access.admit_managed_accounts config. Driven by
 	// GATEWAY_MANAGED_ACCOUNTS_ENABLED.
 	ManagedAccountsEnabled bool
-	// ManagedAccessTokenExpirySeconds is the lifetime of an access token
-	// issued to an account a tenant manages (its managed claim true), from 0
-	// to 60 where managed accounts are enabled (0 selects the default, 60);
-	// a larger value, which boot allows only with them off, is still used as
-	// 60. Never longer than GATEWAY_JWT_EXPIRY_SECONDS. A service that
-	// verifies access tokens itself sees the account's suspension, removal
-	// or reset within this time; the refresh that follows checks the
-	// account's standing. Driven by
-	// GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS.
-	ManagedAccessTokenExpirySeconds int
 	// ManagedHelpMaxPerTenant caps how many help-request notices one tenant's
 	// owners and admins are sent about its managed accounts in a day, from 0
 	// to 1000 (0 selects the default, 20); past it a request is answered as
@@ -2016,17 +1766,6 @@ type Config struct {
 	// within this long. Driven by GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS.
 	TenantStatusCacheTTLSeconds int
 
-	// AuditRetentionDays is the audit-log retention window in days: on each tick
-	// the background sweeper deletes audit events whose occurred-at instant is
-	// older than now - AuditRetentionDays, so the service stops holding
-	// audit/security logs (which record IP address and user-agent) indefinitely
-	// (GDPR Art 5(1)(e) storage limitation). Driven by
-	// GATEWAY_AUDIT_RETENTION_DAYS (default 730 = 24 months). A value <= 0
-	// DISABLES retention — the sweep becomes a no-op and the trail is kept
-	// forever — the explicit opt-out for a legal hold or a longer statutory
-	// retention obligation.
-	AuditRetentionDays int
-
 	// Outbound webhooks / user-lifecycle eventing (#261). When disabled
 	// (the default), the service emits events to a no-op publisher: there is
 	// no observable behaviour change and no background worker runs. When
@@ -2039,10 +1778,6 @@ type Config struct {
 	// eventing; when false the service emits to a no-op publisher and runs no
 	// delivery worker. Driven by GATEWAY_WEBHOOKS_ENABLED (default false).
 	WebhooksEnabled bool
-	// WebhooksMaxAttempts is the per-delivery retry budget before a webhook is
-	// abandoned and surfaced via the structured logger. Driven by
-	// GATEWAY_WEBHOOKS_MAX_ATTEMPTS (default 6).
-	WebhooksMaxAttempts int
 	// WebhooksBackoffBaseSeconds is the first-retry delay; it doubles per
 	// attempt up to the ceiling. Driven by GATEWAY_WEBHOOKS_BACKOFF_BASE_SECONDS
 	// (default 2).
@@ -2080,13 +1815,12 @@ type Config struct {
 
 	// WebhookSubscriptions is the raw JSON array declaring webhook endpoints,
 	// each a WebhookSubscription. Each project has its own subscriptions
-	// (ADR-0027). With a control plane (postgres) they are registered with
+	// (ADR-0027). They are registered with
 	// the webhook subscription RPCs, and this is only what the first boot of
 	// v6.2 imports into the project each entry names (the default project for
-	// an entry that names none); it is never read for delivery after. Without
-	// one (sqlite, memory) it is the default project's subscriptions, and an
-	// entry naming another project refuses the boot. Every delivery connects
-	// through the outbound address guard (OutboundAllowCIDRs). Driven by
+	// an entry that names none); it is never read for delivery after. Every
+	// delivery connects through the outbound address guard
+	// (OutboundAllowCIDRs). Driven by
 	// GATEWAY_WEBHOOK_SUBSCRIPTIONS. The secret in each entry is sensitive
 	// and never logged.
 	WebhookSubscriptions string
@@ -2099,6 +1833,9 @@ type Config struct {
 	// removed in a breaking release. Nil for a Config built in code, which
 	// is the point — see the comment on detectRemovedEnvVars.
 	removedEnvVarErr error
+
+	// unreadEnvVars are the variables that are set and that nothing reads any more. Nil for a Config built in code.
+	unreadEnvVars []string
 }
 
 // Load reads configuration from environment variables with GATEWAY_
@@ -2108,6 +1845,7 @@ func Load() *Config {
 	// Stamped here so Validate stays a pure receiver check; see
 	// removedEnvVarErr.
 	c.removedEnvVarErr = detectRemovedEnvVars()
+	c.unreadEnvVars = detectUnreadEnvVars()
 
 	// The anonymous retention window must outlive the refresh lifetime, or
 	// the sweep reaps accounts whose only credential is still valid. That
@@ -2142,15 +1880,12 @@ func loadFromEnv() *Config {
 		ConnectPort: envInt("GATEWAY_CONNECT_PORT", 80),
 		MetricsPort: envInt("GATEWAY_METRICS_PORT", 9090),
 
-		RepoDriver: envStr("GATEWAY_REPO_DRIVER", "postgres"),
-
 		DefaultTenantID:            envStr("GATEWAY_DEFAULT_TENANT_ID", "local"),
 		DefaultProjectID:           envStr("GATEWAY_DEFAULT_PROJECT_ID", DefaultProjectIDFallback),
 		DefaultProduct:             envStr("GATEWAY_DEFAULT_PRODUCT", DefaultProductFallback),
 		AdminAPISecret:             envStr("GATEWAY_ADMIN_API_SECRET", ""),
 		DisableFirstAdminBootstrap: envBool("GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP", false),
 		StaffProjectID:             envStr("GATEWAY_STAFF_PROJECT_ID", ""),
-		StaffReauthMaxAgeSeconds:   envInt("GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS", DefaultStaffReauthMaxAgeSeconds),
 		ProjectSecretsKey:          envStr("GATEWAY_PROJECT_SECRETS_KEY", ""),
 		DefaultProjectAuthDomains:  envStr("GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS", ""),
 		// Default project access mode defaults to "closed" (deny-all): a
@@ -2205,6 +1940,9 @@ func loadFromEnv() *Config {
 		MicrosoftAllowedTenants: envStr("GATEWAY_OAUTH_MICROSOFT_ALLOWED_TENANTS", ""),
 		GitHubClientID:          envStr("GATEWAY_OAUTH_GITHUB_CLIENT_ID", ""),
 		GitHubClientSecret:      envStr("GATEWAY_OAUTH_GITHUB_CLIENT_SECRET", ""),
+		XClientID:               envStr("GATEWAY_OAUTH_X_CLIENT_ID", ""),
+		XClientSecret:           envStr("GATEWAY_OAUTH_X_CLIENT_SECRET", ""),
+		XAskAddress:             envBool("GATEWAY_OAUTH_X_ASK_ADDRESS", false),
 		AppleClientID:           envStr("GATEWAY_OAUTH_APPLE_CLIENT_ID", ""),
 		AppleTeamID:             envStr("GATEWAY_OAUTH_APPLE_TEAM_ID", ""),
 		AppleKeyID:              envStr("GATEWAY_OAUTH_APPLE_KEY_ID", ""),
@@ -2287,18 +2025,14 @@ func loadFromEnv() *Config {
 		SCIMBearerToken: envStr("GATEWAY_SCIM_BEARER_TOKEN", ""),
 		SCIMProjectID:   envStr("GATEWAY_SCIM_PROJECT_ID", ""),
 
-		PasswordSignupEnabled:           envBool("GATEWAY_PASSWORD_SIGNUP_ENABLED", true),
-		AccountMergeEnabled:             envBool("GATEWAY_ACCOUNT_MERGE_ENABLED", false),
-		AccountMergeReauthMaxAgeSeconds: envInt("GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS", DefaultAccountMergeReauthMaxAgeSeconds),
-		PasswordResetEnabled:            envBool("GATEWAY_PASSWORD_RESET_ENABLED", true),
-		PasswordResetExpirySeconds:      envInt("GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS", DefaultPasswordResetExpirySeconds),
+		PasswordSignupEnabled:      envBool("GATEWAY_PASSWORD_SIGNUP_ENABLED", true),
+		PasswordResetEnabled:       envBool("GATEWAY_PASSWORD_RESET_ENABLED", true),
+		PasswordResetExpirySeconds: envInt("GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS", DefaultPasswordResetExpirySeconds),
 
 		GuardianStepUpAllowNoPassword: envBool("GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD", false),
 
-		PasswordlessSignupEnabled:       envBool("GATEWAY_PASSWORDLESS_SIGNUP_ENABLED", true),
-		PasswordlessCodeTTLSeconds:      envInt("GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS", DefaultEmailCodeTTLSeconds),
-		PasswordlessCodeMaxAttempts:     envInt("GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS", DefaultCodeMaxAttempts),
-		PasswordlessMagicLinkTTLSeconds: envInt("GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS", DefaultMagicLinkTTLSeconds),
+		PasswordlessSignupEnabled:   envBool("GATEWAY_PASSWORDLESS_SIGNUP_ENABLED", true),
+		PasswordlessCodeMaxAttempts: envInt("GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS", DefaultCodeMaxAttempts),
 
 		SMSEnabled:                    envBool("GATEWAY_SMS_ENABLED", false),
 		SMSOwnersMayChooseHostDefault: envBool("GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
@@ -2327,7 +2061,6 @@ func loadFromEnv() *Config {
 		PasskeyOwnersMayChooseHostDefault:         envBool("GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 		CORSOwnersMayChooseHostDefault:            envBool("GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
 
-		PhoneCodeTTLSeconds:      envInt("GATEWAY_PHONE_CODE_TTL_SECONDS", DefaultPhoneCodeTTLSeconds),
 		PhoneCodeMaxAttempts:     envInt("GATEWAY_PHONE_CODE_MAX_ATTEMPTS", DefaultCodeMaxAttempts),
 		CodeGuessBudget:          envInt("GATEWAY_CODE_GUESS_BUDGET", DefaultCodeGuessBudget),
 		PhoneCodeCooldownSeconds: envInt("GATEWAY_PHONE_CODE_COOLDOWN_SECONDS", DefaultPhoneCodeCooldownSeconds),
@@ -2337,10 +2070,7 @@ func loadFromEnv() *Config {
 		SAMLSigningCert: envStr("GATEWAY_SAML_SIGNING_CERT", ""),
 
 		TOTPEncryptionKey:  envStr("GATEWAY_TOTP_ENCRYPTION_KEY", ""),
-		TOTPIssuer:         envStr("GATEWAY_TOTP_ISSUER", DefaultTOTPIssuer),
 		TOTPRecoveryPepper: envStr("GATEWAY_TOTP_RECOVERY_PEPPER", ""),
-
-		LoginChallengeExpirySeconds: envInt("GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS", DefaultLoginChallengeExpirySeconds),
 
 		PasskeyRPID:                             envStr("GATEWAY_PASSKEY_RP_ID", DefaultPasskeyRPID),
 		PasskeyRPName:                           envStr("GATEWAY_PASSKEY_RP_NAME", "Identity"),
@@ -2348,7 +2078,6 @@ func loadFromEnv() *Config {
 		PasskeyRelyingPartiesJSON:               envStr("GATEWAY_PASSKEY_RELYING_PARTIES", ""),
 		ProjectPolicyBoundsJSON:                 envStr("GATEWAY_PROJECT_POLICY_BOUNDS", ""),
 		ProjectPolicyOwnersMayChooseHostDefault: envBool("GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
-		PasskeyChallengeExpirySeconds:           envInt("GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS", DefaultPasskeyChallengeExpirySeconds),
 		PasskeySignupEnabled:                    envBool("GATEWAY_PASSKEY_SIGNUP_ENABLED", true),
 
 		QRLoginExpirySeconds: envInt("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", DefaultQRLoginExpirySeconds),
@@ -2362,10 +2091,6 @@ func loadFromEnv() *Config {
 
 		AllowedOrigins: envStr("GATEWAY_ALLOWED_ORIGINS", "http://localhost:9002,http://localhost:3000"),
 
-		CookieDomain:   envStr("GATEWAY_COOKIE_DOMAIN", ""),
-		CookieSecure:   envBool("GATEWAY_COOKIE_SECURE", false),
-		CookieSameSite: envStr("GATEWAY_COOKIE_SAMESITE", "Lax"),
-
 		AuthAllowLocal:           envBool("GATEWAY_AUTH_ALLOW_LOCAL", true),
 		AuthRequireVerifiedEmail: envBool("GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL", true),
 
@@ -2377,22 +2102,12 @@ func loadFromEnv() *Config {
 		SMTPTLS:       envBool("GATEWAY_SMTP_TLS", true),
 		SMTPProviders: envStr("GATEWAY_SMTP_PROVIDERS", ""),
 
-		EmailBrandProductName:  envStr("GATEWAY_EMAIL_BRAND_PRODUCT_NAME", ""),
-		EmailBrandFrom:         envStr("GATEWAY_EMAIL_BRAND_FROM", ""),
-		EmailBrandFromName:     envStr("GATEWAY_EMAIL_BRAND_FROM_NAME", ""),
-		EmailBrandLogoURL:      envStr("GATEWAY_EMAIL_BRAND_LOGO_URL", ""),
-		EmailBrandPrimaryColor: envStr("GATEWAY_EMAIL_BRAND_PRIMARY_COLOR", ""),
-		EmailBrandSupportEmail: envStr("GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL", ""),
-		EmailListUnsubscribe:   envStr("GATEWAY_EMAIL_LIST_UNSUBSCRIBE", ""),
+		ProjectWaysJSON:                envStr("GATEWAY_PROJECT_WAYS", ""),
+		ProjectLookJSON:                envStr("GATEWAY_PROJECT_LOOK", ""),
+		LookOwnersMayChooseHostDefault: envBool("GATEWAY_LOOK_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
+		EmailRelaySPF:                  envStr("GATEWAY_EMAIL_RELAY_SPF", ""),
+		EmailRelayDKIM:                 envStr("GATEWAY_EMAIL_RELAY_DKIM", ""),
 
-		BrandingOwnersMayChooseHostDefault: envBool("GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
-		LinksOwnersMayChooseHostDefault:    envBool("GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT", false),
-
-		AppBaseURL:              envStr("GATEWAY_APP_BASE_URL", DefaultAppBaseURL),
-		EmailLinkBaseURL:        envStr("GATEWAY_EMAIL_LINK_BASE_URL", ""),
-		TenantInvitationPageURL: envStr("GATEWAY_TENANT_INVITATION_PAGE_URL", ""),
-		TenantMembersPageURL:    envStr("GATEWAY_TENANT_MEMBERS_PAGE_URL", ""),
-		EmailTokenExpirySeconds: envInt("GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS", DefaultEmailTokenExpirySeconds),
 		// Seven days: team invitations are less time-sensitive than password
 		// resets.
 		TenantInvitationExpirySeconds: envInt("GATEWAY_TENANT_INVITATION_EXPIRY_SECONDS", DefaultTenantInvitationExpirySeconds),
@@ -2445,48 +2160,30 @@ func loadFromEnv() *Config {
 		PostgresConnTimeoutMs: envInt("GATEWAY_POSTGRES_CONN_TIMEOUT_MS", DefaultPostgresConnTimeoutMs),
 		PostgresAutoMigrate:   envBool("GATEWAY_POSTGRES_AUTO_MIGRATE", false),
 
-		SQLitePath:     envStr("GATEWAY_SQLITE_PATH", ""),
-		SQLiteMaxConns: envInt("GATEWAY_SQLITE_MAX_CONNS", 4),
-
 		TraceTrustedCallers:  envStr("GATEWAY_TRACE_TRUSTED_CALLERS", ""),
 		TraceTrustAllCallers: envBool("GATEWAY_TRACE_TRUST_ALL_CALLERS", false),
 
-		SweeperIntervalSeconds: envInt("GATEWAY_SWEEPER_INTERVAL_SECONDS", 300),
-		SweeperBatchSize:       envInt("GATEWAY_SWEEPER_BATCH_SIZE", 500),
-		SweeperGraceSeconds:    envInt("GATEWAY_SWEEPER_GRACE_SECONDS", 60),
-
-		AccountDeletionGraceDays:                          envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS", DefaultAccountDeletionGraceDays),
-		AccountDeletionGraceDaysMin:                       envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN", MinProjectRetentionValue),
-		AccountDeletionGraceDaysMax:                       envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MAX", 0),
-		ExportMaxAuditEvents:                              envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS", DefaultExportMaxAuditEvents),
-		ExportMaxAuditEventsMin:                           envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN", MinProjectRetentionValue),
-		ExportMaxAuditEventsMax:                           envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MAX", 0),
-		NonHumanIdentitiesEnabled:                         envBool("GATEWAY_NON_HUMAN_IDENTITIES_ENABLED", false),
-		NonHumanIdentityDelegationProtocolPerIP:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP", DefaultNonHumanIdentityDelegationProtocolPerIP),
-		NonHumanIdentityDelegationIntrospectionPerIP:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", DefaultNonHumanIdentityDelegationIntrospectionPerIP),
-		NonHumanIdentityDelegationEnabled:                 envBool("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED", false),
-		OIDCProviderEnabled:                               envBool("GATEWAY_OIDC_PROVIDER_ENABLED", false),
-		OIDCProviderPerIP:                                 envInt("GATEWAY_OIDC_PROVIDER_PER_IP", DefaultOIDCProviderPerIP),
-		OIDCProviderTokenPerIP:                            envInt("GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP", DefaultOIDCProviderTokenPerIP),
-		NonHumanIdentityDelegationAccessSeconds:           envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS", DefaultNonHumanIdentityDelegationAccessSeconds),
-		NonHumanIdentityDelegationConsentSeconds:          envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS", DefaultNonHumanIdentityDelegationConsentSeconds),
-		NonHumanIdentityDelegationRefreshIdleSeconds:      envInt("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS", DefaultNonHumanIdentityDelegationRefreshIdleSeconds),
-		NonHumanIdentityDelegationResourceCredentialsJSON: envStr("GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON", ""),
-		SelfServiceTenantsEnabled:                         envBool("GATEWAY_SELF_SERVICE_TENANTS_ENABLED", false),
-		SelfServiceTenantsMaxPerUser:                      envInt("GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", DefaultSelfServiceTenantsMaxPerUser),
-		SelfServiceTenantsWindowSeconds:                   envInt("GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", DefaultSelfServiceTenantsWindowSeconds),
-		ConsoleEnabled:                                    envBool("GATEWAY_CONSOLE_ENABLED", false),
-		DeveloperProjectID:                                strings.TrimSpace(envStr("GATEWAY_DEVELOPER_PROJECT_ID", "")),
-		TenantSelectionEnabled:                            envBool("GATEWAY_TENANT_SELECTION_ENABLED", false),
-		ManagedAccountsEnabled:                            envBool("GATEWAY_MANAGED_ACCOUNTS_ENABLED", false),
-		ManagedAccessTokenExpirySeconds:                   envInt("GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS", DefaultManagedAccessTokenExpirySeconds),
-		ManagedHelpMaxPerTenant:                           envInt("GATEWAY_MANAGED_HELP_MAX_PER_TENANT", DefaultManagedHelpMaxPerTenant),
-		ManagedHelpMaxPerSource:                           envInt("GATEWAY_MANAGED_HELP_MAX_PER_SOURCE", DefaultManagedHelpMaxPerSource),
-		TenantStatusCacheTTLSeconds:                       envInt("GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS", DefaultTenantStatusCacheTTLSeconds),
-		AuditRetentionDays:                                envInt("GATEWAY_AUDIT_RETENTION_DAYS", DefaultAuditRetentionDays),
+		AccountDeletionGraceDays:        envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS", DefaultAccountDeletionGraceDays),
+		AccountDeletionGraceDaysMin:     envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN", MinProjectRetentionValue),
+		AccountDeletionGraceDaysMax:     envInt("GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MAX", 0),
+		ExportMaxAuditEvents:            envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS", DefaultExportMaxAuditEvents),
+		ExportMaxAuditEventsMin:         envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN", MinProjectRetentionValue),
+		ExportMaxAuditEventsMax:         envInt("GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MAX", 0),
+		NonHumanIdentitiesEnabled:       envBool("GATEWAY_NON_HUMAN_IDENTITIES_ENABLED", false),
+		OIDCProviderEnabled:             envBool("GATEWAY_OIDC_PROVIDER_ENABLED", false),
+		OIDCProviderPerIP:               envInt("GATEWAY_OIDC_PROVIDER_PER_IP", DefaultOIDCProviderPerIP),
+		OIDCProviderTokenPerIP:          envInt("GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP", DefaultOIDCProviderTokenPerIP),
+		SelfServiceTenantsMaxPerUser:    envInt("GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER", DefaultSelfServiceTenantsMaxPerUser),
+		SelfServiceTenantsWindowSeconds: envInt("GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS", DefaultSelfServiceTenantsWindowSeconds),
+		ConsoleEnabled:                  envBool("GATEWAY_CONSOLE_ENABLED", false),
+		DeveloperProjectID:              strings.TrimSpace(envStr("GATEWAY_DEVELOPER_PROJECT_ID", "")),
+		TenantSelectionEnabled:          envBool("GATEWAY_TENANT_SELECTION_ENABLED", true),
+		ManagedAccountsEnabled:          envBool("GATEWAY_MANAGED_ACCOUNTS_ENABLED", false),
+		ManagedHelpMaxPerTenant:         envInt("GATEWAY_MANAGED_HELP_MAX_PER_TENANT", DefaultManagedHelpMaxPerTenant),
+		ManagedHelpMaxPerSource:         envInt("GATEWAY_MANAGED_HELP_MAX_PER_SOURCE", DefaultManagedHelpMaxPerSource),
+		TenantStatusCacheTTLSeconds:     envInt("GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS", DefaultTenantStatusCacheTTLSeconds),
 
 		WebhooksEnabled:               envBool("GATEWAY_WEBHOOKS_ENABLED", false),
-		WebhooksMaxAttempts:           envInt("GATEWAY_WEBHOOKS_MAX_ATTEMPTS", 6),
 		WebhooksBackoffBaseSeconds:    envInt("GATEWAY_WEBHOOKS_BACKOFF_BASE_SECONDS", 2),
 		WebhooksBackoffMaxSeconds:     envInt("GATEWAY_WEBHOOKS_BACKOFF_MAX_SECONDS", 300),
 		WebhooksWorkerIntervalSeconds: envInt("GATEWAY_WEBHOOKS_WORKER_INTERVAL_SECONDS", 1),
@@ -2530,39 +2227,14 @@ const DefaultWhatsAppCloudAPIVersion = "v26.0"
 // they cannot disagree about whether the host has one.
 func (c *Config) HasDefaultSMS() bool { return c.SMSEnabled }
 
-// CapturesSMS reports whether SMS verification codes are mailed to the
-// account's own email address instead of texted.
+// CapturesSMS reports whether SMS verification codes are mailed to a mail
+// catcher instead of texted.
 func (c *Config) CapturesSMS() bool {
 	return c.SMSEnabled && c.SMSProvider == SMSProviderLocalCapture
 }
 
-// DefaultTOTPIssuer is the issuer authenticator apps show when neither the
-// project nor the host names one.
-const DefaultTOTPIssuer = "Identity"
-
-// HasBrandingHostDefault reports whether the host configured any branding for
-// its projects to use: a brand, a List-Unsubscribe value or an authenticator
-// issuer other than the neutral default.
-func (c *Config) HasBrandingHostDefault() bool {
-	return c.EmailBrandProductName != "" || c.EmailBrandFrom != "" || c.EmailBrandFromName != "" ||
-		c.EmailBrandLogoURL != "" || c.EmailBrandPrimaryColor != "" || c.EmailBrandSupportEmail != "" ||
-		c.EmailListUnsubscribe != "" || c.TOTPIssuer != DefaultTOTPIssuer
-}
-
-// DefaultAppBaseURL is the app address when GATEWAY_APP_BASE_URL is not set: a
-// local development address, not a deployment's own.
-const DefaultAppBaseURL = "http://localhost:9002"
-
-// HasLinksHostDefault reports whether the host configured an address for its
-// projects' emailed links: an app base other than the local development
-// default, or any of the link or page bases.
-func (c *Config) HasLinksHostDefault() bool {
-	return (c.AppBaseURL != "" && c.AppBaseURL != DefaultAppBaseURL) || c.EmailLinkBaseURL != "" ||
-		c.TenantInvitationPageURL != "" || c.TenantMembersPageURL != ""
-}
-
 // CapturesTemplateMessages reports whether template-message verification
-// codes are mailed to the account's own email address instead of sent.
+// codes are mailed to a mail catcher instead of sent.
 func (c *Config) CapturesTemplateMessages() bool {
 	return c.TemplateMessageProvider == TemplateMessageProviderLocalCapture
 }
@@ -2854,18 +2526,6 @@ func (c *Config) HostWideRateLimit(perProject int) int {
 	return perProject * factor
 }
 
-// LoginChallengeExpiry is how long a user has to complete the second factor
-// after a password: the configured value, or the default when unset.
-func (c *Config) LoginChallengeExpiry() time.Duration {
-	return secondsOrDefault(c.LoginChallengeExpirySeconds, DefaultLoginChallengeExpirySeconds)
-}
-
-// PasskeyChallengeExpiry is the lifetime of a passkey registration or login
-// challenge: the configured value, or the default when unset.
-func (c *Config) PasskeyChallengeExpiry() time.Duration {
-	return secondsOrDefault(c.PasskeyChallengeExpirySeconds, DefaultPasskeyChallengeExpirySeconds)
-}
-
 // QRLoginExpiry is the lifetime of a QR login session: the configured value,
 // or the default when unset.
 func (c *Config) QRLoginExpiry() time.Duration {
@@ -2896,21 +2556,6 @@ func (c *Config) MaxBodyBytes() int64 {
 		return DefaultHTTPMaxBodyBytes
 	}
 	return c.HTTPMaxBodyBytes
-}
-
-// ManagedAccessTokenExpiry is the lifetime of an access token issued to an
-// account a tenant manages: the configured value, or the default when unset,
-// never longer than MaxManagedAccessTokenExpirySeconds, whether or not
-// managed accounts are on, and never longer than JWTExpiry. Validate refuses
-// a longer value only where managed accounts are on; with them off, the
-// accounts that already exist still get at most a minute.
-func (c *Config) ManagedAccessTokenExpiry() time.Duration {
-	seconds := c.ManagedAccessTokenExpirySeconds
-	if seconds <= 0 {
-		seconds = DefaultManagedAccessTokenExpirySeconds
-	}
-	seconds = min(seconds, MaxManagedAccessTokenExpirySeconds)
-	return min(time.Duration(seconds)*time.Second, c.JWTExpiry())
 }
 
 // AssuranceWebTokenTTL returns the WEB arm's token lifetime, falling back
@@ -3034,15 +2679,40 @@ const (
 	releaseV6  = "v6.0.0"
 	releaseV62 = "v6.2.0"
 	releaseV7  = "v7.0.0"
+	releaseV8  = "v8.0.0"
 )
 
 // envNonHumanIdentitiesEnabled is the switch of the accounts that are not a
 // human's and of everything they do, their sign-in included.
 const envNonHumanIdentitiesEnabled = "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED"
 
+// What replaced the settings of delegation, which programs that act for a person took the place of.
+const (
+	programsOnReplacement       = "the project setting ways.programs.on"
+	programsTokenReplacement    = "the project setting ways.programs.token_seconds"
+	programsLongestReplacement  = "the project setting ways.programs.longest_days"
+	programsUnusedReplacement   = "the project setting ways.programs.unused_days"
+	programsProtocolReplacement = "GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP, GATEWAY_OIDC_PROVIDER_PER_IP and " +
+		"GATEWAY_RATE_LIMIT_SIGNUP_PER_IP"
+	programsIntrospectReplacement = "nothing: this server holds how often a service may ask to a number of its own"
+	programsServiceReplacement    = "the call RegisterProjectResourceServer or AdminRegisterResourceServer for each " +
+		"service; where the services of this variable were never imported, start a release from v6.2.0 before v8.0.0 " +
+		"with it once first"
+)
+
+// pageReplacement answers the two variables that named one page each, and proofTimeReplacement every variable that said
+// how long one kind of code, link or question lasted: they last one time now.
+const (
+	pageReplacement      = "nothing: the page is under link_base in GATEWAY_PROJECT_LOOK"
+	proofTimeReplacement = "times.proof_seconds in GATEWAY_PROJECT_WAYS"
+)
+
 // samlIdentityReplacement is what replaced the server-wide SAML entityID and
 // endpoints: each project's own, derived from its origin.
 const samlIdentityReplacement = "the project setting saml_idp.enabled, which derives each project's entityID and endpoints from its own origin"
+
+// oneDatabaseReplacement is what is left of the choice of a database.
+const oneDatabaseReplacement = "GATEWAY_POSTGRES_DSN alone: Postgres is the one database"
 
 // removedEnvVar is an environment variable a breaking release removed: the
 // variable an operator must set instead, and the release that removed it.
@@ -3063,46 +2733,111 @@ type removedEnvVar struct {
 // identity that signs in by itself. v6.0.0 also renamed the switch of the
 // accounts that are not a human's and of their delegated access: the eight
 // variables of the two carry their v5 names here, each pointing to the
-// variable that replaces it, and the per-owner cap, which became a project
-// setting, to that setting. Validate fails boot instead.
+// variable that replaced it, and the per-owner cap, which became a project
+// setting, to that setting. v8.0.0 removed delegation for programs that act
+// for a person: each of its variables, by either name, says what to set
+// instead. It also moved what people see and the ways to sign in out of
+// single variables into two, GATEWAY_PROJECT_LOOK and GATEWAY_PROJECT_WAYS,
+// and left Postgres as the one database. Validate fails boot instead.
 var removedEnvVars = map[string]removedEnvVar{
-	"GATEWAY_CAPTCHA_ENABLED":                       {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
-	"GATEWAY_CAPTCHA_PROVIDER":                      {"GATEWAY_ASSURANCE_WEB_PROVIDER", releaseV4},
-	"GATEWAY_CAPTCHA_TURNSTILE_SECRET":              {"GATEWAY_ASSURANCE_TURNSTILE_SECRET", releaseV4},
-	"GATEWAY_CAPTCHA_TURNSTILE_SITE_KEY":            {"GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", releaseV4},
-	"GATEWAY_CAPTCHA_RECAPTCHA_SECRET":              {"GATEWAY_ASSURANCE_RECAPTCHA_SECRET", releaseV4},
-	"GATEWAY_CAPTCHA_RECAPTCHA_SCORE_THRESHOLD":     {"GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_SIGNUP":       {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_LOGIN":        {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_RESET":        {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":      {"GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":            {"GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", releaseV4},
-	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":        {"GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", releaseV4},
-	"GATEWAY_TEAMMATE_KEYS_ENABLED":                 {envNonHumanIdentitiesEnabled, releaseV5},
-	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED":       {envNonHumanIdentitiesEnabled, releaseV6},
-	"GATEWAY_AGENTS_ENABLED":                        {envNonHumanIdentitiesEnabled, releaseV6},
-	"GATEWAY_AGENTS_MAX_PER_OWNER":                  {"the project setting non_human_identities.max_per_owner", releaseV6},
-	"GATEWAY_AGENT_OAUTH_ENABLED":                   {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED", releaseV6},
-	"GATEWAY_AGENT_OAUTH_ACCESS_SECONDS":            {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS", releaseV6},
-	"GATEWAY_AGENT_OAUTH_CONSENT_SECONDS":           {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS", releaseV6},
-	"GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS":      {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS", releaseV6},
-	"GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON": {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON", releaseV6},
-	"GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP":           {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP", releaseV6},
-	"GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP":      {"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP", releaseV6},
-	"GATEWAY_AGENT_MACHINE_ENABLED":                 {envNonHumanIdentitiesEnabled, releaseV6},
-	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP":        {envNonHumanIdentitiesEnabled, releaseV6},
-	"GATEWAY_SAML_ENTITY_ID":                        {samlIdentityReplacement, releaseV62},
-	"GATEWAY_SAML_SSO_URL":                          {samlIdentityReplacement, releaseV62},
-	"GATEWAY_SAML_SLO_URL":                          {samlIdentityReplacement, releaseV62},
-	"GATEWAY_OTEL_ENABLED":                          {"OTEL_EXPORTER_OTLP_ENDPOINT", releaseV7},
-	"GATEWAY_OTEL_EXPORTER_ENDPOINT":                {"OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", releaseV7},
-	"GATEWAY_OTEL_EXPORTER_PROTOCOL":                {"OTEL_EXPORTER_OTLP_PROTOCOL or OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", releaseV7},
-	"GATEWAY_OTEL_SAMPLE_RATIO":                     {"OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG", releaseV7},
-	"GATEWAY_OTEL_DEPLOYMENT_ENV":                   {"OTEL_RESOURCE_ATTRIBUTES", releaseV7},
-	"GATEWAY_OTEL_SERVICE_VERSION":                  {"OTEL_RESOURCE_ATTRIBUTES", releaseV7},
-	"GATEWAY_OTEL_LOGS_ENABLED":                     {"OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", releaseV7},
-	"GATEWAY_OTEL_LOGS_ENDPOINT":                    {"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", releaseV7},
+	"GATEWAY_CAPTCHA_ENABLED":                                         {"GATEWAY_ASSURANCE_ENABLED", releaseV4},
+	"GATEWAY_CAPTCHA_PROVIDER":                                        {"GATEWAY_ASSURANCE_WEB_PROVIDER", releaseV4},
+	"GATEWAY_CAPTCHA_TURNSTILE_SECRET":                                {"GATEWAY_ASSURANCE_TURNSTILE_SECRET", releaseV4},
+	"GATEWAY_CAPTCHA_TURNSTILE_SITE_KEY":                              {"GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY", releaseV4},
+	"GATEWAY_CAPTCHA_RECAPTCHA_SECRET":                                {"GATEWAY_ASSURANCE_RECAPTCHA_SECRET", releaseV4},
+	"GATEWAY_CAPTCHA_RECAPTCHA_SCORE_THRESHOLD":                       {"GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_SIGNUP":                         {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_LOGIN":                          {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_RESET":                          {"GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":                        {"GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":                              {"GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK", releaseV4},
+	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":                          {"GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP", releaseV4},
+	"GATEWAY_TEAMMATE_KEYS_ENABLED":                                   {envNonHumanIdentitiesEnabled, releaseV5},
+	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED":                         {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_AGENTS_ENABLED":                                          {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_AGENTS_MAX_PER_OWNER":                                    {"the project setting non_human_identities.max_per_owner", releaseV6},
+	"GATEWAY_AGENT_OAUTH_ENABLED":                                     {programsOnReplacement, releaseV6},
+	"GATEWAY_AGENT_OAUTH_ACCESS_SECONDS":                              {programsTokenReplacement, releaseV6},
+	"GATEWAY_AGENT_OAUTH_CONSENT_SECONDS":                             {programsLongestReplacement, releaseV6},
+	"GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS":                        {programsUnusedReplacement, releaseV6},
+	"GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON":                   {programsServiceReplacement, releaseV6},
+	"GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP":                             {programsProtocolReplacement, releaseV6},
+	"GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP":                        {programsIntrospectReplacement, releaseV6},
+	"GATEWAY_AGENT_MACHINE_ENABLED":                                   {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP":                          {envNonHumanIdentitiesEnabled, releaseV6},
+	"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED":                   {programsOnReplacement, releaseV8},
+	"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS":            {programsTokenReplacement, releaseV8},
+	"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS":           {programsLongestReplacement, releaseV8},
+	"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS":      {programsUnusedReplacement, releaseV8},
+	"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP":           {programsProtocolReplacement, releaseV8},
+	"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP":      {programsIntrospectReplacement, releaseV8},
+	"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON": {programsServiceReplacement, releaseV8},
+	"GATEWAY_SAML_ENTITY_ID":                                          {samlIdentityReplacement, releaseV62},
+	"GATEWAY_SAML_SSO_URL":                                            {samlIdentityReplacement, releaseV62},
+	"GATEWAY_SAML_SLO_URL":                                            {samlIdentityReplacement, releaseV62},
+	"GATEWAY_OTEL_ENABLED":                                            {"OTEL_EXPORTER_OTLP_ENDPOINT", releaseV7},
+	"GATEWAY_OTEL_EXPORTER_ENDPOINT":                                  {"OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", releaseV7},
+	"GATEWAY_OTEL_EXPORTER_PROTOCOL":                                  {"OTEL_EXPORTER_OTLP_PROTOCOL or OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", releaseV7},
+	"GATEWAY_OTEL_SAMPLE_RATIO":                                       {"OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG", releaseV7},
+	"GATEWAY_OTEL_DEPLOYMENT_ENV":                                     {"OTEL_RESOURCE_ATTRIBUTES", releaseV7},
+	"GATEWAY_OTEL_SERVICE_VERSION":                                    {"OTEL_RESOURCE_ATTRIBUTES", releaseV7},
+	"GATEWAY_OTEL_LOGS_ENABLED":                                       {"OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", releaseV7},
+	"GATEWAY_OTEL_LOGS_ENDPOINT":                                      {"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", releaseV7},
+	"GATEWAY_EMAIL_BRAND_PRODUCT_NAME":                                {"name in GATEWAY_PROJECT_LOOK", releaseV8},
+	"GATEWAY_EMAIL_BRAND_FROM":                                        {"sender_address in GATEWAY_PROJECT_LOOK", releaseV8},
+	"GATEWAY_EMAIL_BRAND_FROM_NAME":                                   {"sender_name in GATEWAY_PROJECT_LOOK", releaseV8},
+	"GATEWAY_EMAIL_BRAND_LOGO_URL":                                    {"logo_url and logo_hosts in GATEWAY_PROJECT_LOOK", releaseV8},
+	"GATEWAY_EMAIL_BRAND_PRIMARY_COLOR":                               {"color in GATEWAY_PROJECT_LOOK", releaseV8},
+	"GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL":                               {"support in GATEWAY_PROJECT_LOOK", releaseV8},
+	"GATEWAY_EMAIL_LINK_BASE_URL":                                     {"link_base in GATEWAY_PROJECT_LOOK", releaseV8},
+	"GATEWAY_APP_BASE_URL":                                            {"link_base in GATEWAY_PROJECT_LOOK", releaseV8},
+	"GATEWAY_TOTP_ISSUER":                                             {"authenticator_name in GATEWAY_PROJECT_LOOK", releaseV8},
+	"GATEWAY_REPO_DRIVER":                                             {oneDatabaseReplacement, releaseV8},
+	"GATEWAY_SQLITE_PATH":                                             {oneDatabaseReplacement, releaseV8},
+	"GATEWAY_SQLITE_MAX_CONNS":                                        {oneDatabaseReplacement, releaseV8},
+	"GATEWAY_TENANT_INVITATION_PAGE_URL":                              {pageReplacement, releaseV8},
+	"GATEWAY_TENANT_MEMBERS_PAGE_URL":                                 {pageReplacement, releaseV8},
+	"GATEWAY_EMAIL_LIST_UNSUBSCRIBE":                                  {"nothing: a message says itself whether it can be stopped", releaseV8},
+	"GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT":                 {"GATEWAY_LOOK_OWNERS_MAY_CHOOSE_HOST_DEFAULT", releaseV8},
+	"GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT":                    {"GATEWAY_LOOK_OWNERS_MAY_CHOOSE_HOST_DEFAULT", releaseV8},
+	"GATEWAY_SELF_SERVICE_TENANTS_ENABLED":                            {"companies in GATEWAY_PROJECT_WAYS", releaseV8},
+	"GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS":                     {"times.tenant_account_token_seconds in GATEWAY_PROJECT_WAYS", releaseV8},
+	"GATEWAY_ACCOUNT_MERGE_ENABLED":                                   {"merge_accounts in GATEWAY_PROJECT_WAYS", releaseV8},
+	"GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS":                    {"times.recent_seconds in GATEWAY_PROJECT_WAYS", releaseV8},
+	"GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS":                           {proofTimeReplacement, releaseV8},
+	"GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS":                     {proofTimeReplacement, releaseV8},
+	"GATEWAY_PHONE_CODE_TTL_SECONDS":                                  {proofTimeReplacement, releaseV8},
+	"GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS":                              {proofTimeReplacement, releaseV8},
+	"GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS":                          {proofTimeReplacement, releaseV8},
+	"GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS":                        {proofTimeReplacement, releaseV8},
 }
+
+// unreadEnvVars are the variables v8.0.0 stopped reading that may stay set: they stop no start, and for one release
+// each is one warning at boot. Every cookie is Secure and for its own host only, and the server times its own clean-ups.
+var unreadEnvVars = []string{
+	"GATEWAY_AUDIT_RETENTION_DAYS",
+	"GATEWAY_COOKIE_DOMAIN",
+	"GATEWAY_COOKIE_SAMESITE",
+	"GATEWAY_COOKIE_SECURE",
+	"GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS",
+	"GATEWAY_SWEEPER_BATCH_SIZE",
+	"GATEWAY_SWEEPER_GRACE_SECONDS",
+	"GATEWAY_SWEEPER_INTERVAL_SECONDS",
+	"GATEWAY_WEBHOOKS_MAX_ATTEMPTS",
+}
+
+func detectUnreadEnvVars() []string {
+	var set []string
+	for _, name := range unreadEnvVars {
+		if _, ok := os.LookupEnv(name); ok {
+			set = append(set, name)
+		}
+	}
+	return set
+}
+
+// UnreadVariables are the names of the variables Load found set that nothing reads any more.
+func (c *Config) UnreadVariables() []string { return slices.Clone(c.unreadEnvVars) }
 
 // removedEnvVarErr is stamped by Load when a removed variable is still
 // present in the environment, and returned by Validate.
@@ -3136,9 +2871,6 @@ func detectRemovedEnvVars() error {
 }
 
 func (c *Config) Validate() error {
-	if err := c.ValidateNonHumanIdentityDelegation(); err != nil {
-		return err
-	}
 	if err := c.ValidateOIDCProvider(); err != nil {
 		return err
 	}
@@ -3174,9 +2906,6 @@ func (c *Config) Validate() error {
 	if err := c.validateTenantGovernance(); err != nil {
 		return err
 	}
-	if err := c.validateAccountMerge(); err != nil {
-		return err
-	}
 
 	if err := c.validatePhoneDelivery(); err != nil {
 		return err
@@ -3208,15 +2937,7 @@ func (c *Config) Validate() error {
 		return err
 	}
 
-	if err := c.validateProjectSecrets(); err != nil {
-		return err
-	}
-
-	if err := c.validateBrandingHostDefaults(); err != nil {
-		return err
-	}
-
-	return c.validateEmailedLinks()
+	return c.validateProjectSecrets()
 }
 
 // validateRevocation checks how sessions are revoked: the mode, the access
@@ -3247,18 +2968,6 @@ func (c *Config) validateRevocation() error {
 	return nil
 }
 
-// validateAccountMerge bounds how recent a sign-in an account merge needs.
-func (c *Config) validateAccountMerge() error {
-	if c.AccountMergeReauthMaxAgeSeconds < 0 || c.AccountMergeReauthMaxAgeSeconds > MaxAccountMergeReauthMaxAgeSeconds {
-		return fmt.Errorf(
-			"config: GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS=%d must be between 0 and %d (0 selects the default, %d; "+
-				"a longer window would let an old session count as a recent sign-in, and the check cannot be turned off)",
-			c.AccountMergeReauthMaxAgeSeconds, MaxAccountMergeReauthMaxAgeSeconds, DefaultAccountMergeReauthMaxAgeSeconds,
-		)
-	}
-	return nil
-}
-
 // validateSignInProviders checks the federated sign-in the server offers and
 // serves: SAML, OpenID Connect, native mobile OAuth and Microsoft tenants.
 func (c *Config) validateSignInProviders() error {
@@ -3272,17 +2981,6 @@ func (c *Config) validateSignInProviders() error {
 		return err
 	}
 	return c.validateMicrosoftTenants()
-}
-
-// validateEmailedLinks checks the host's addresses emailed links are built on.
-func (c *Config) validateEmailedLinks() error {
-	if err := c.validateEmailLinkBaseURL(); err != nil {
-		return err
-	}
-	if err := c.validateTenantInvitationPageURL(); err != nil {
-		return err
-	}
-	return validateEmailedLinkVar("GATEWAY_TENANT_MEMBERS_PAGE_URL", c.TenantMembersPageURL)
 }
 
 // validateLifetimes refuses a negative window, lifetime, lockout or cooldown.
@@ -3299,8 +2997,6 @@ func (c *Config) validateLifetimes() error {
 		{EnvJwtExpirySeconds, int64(c.JWTExpirySeconds), defaultNote(DefaultJWTExpirySeconds)},
 		{EnvRefreshExpirySeconds, int64(c.RefreshExpirySeconds), defaultNote(DefaultRefreshExpirySeconds)},
 		{EnvPasswordResetExpirySeconds, int64(c.PasswordResetExpirySeconds), defaultNote(DefaultPasswordResetExpirySeconds)},
-		{EnvLoginChallengeExpirySeconds, int64(c.LoginChallengeExpirySeconds), defaultNote(DefaultLoginChallengeExpirySeconds)},
-		{EnvPasskeyChallengeExpirySeconds, int64(c.PasskeyChallengeExpirySeconds), defaultNote(DefaultPasskeyChallengeExpirySeconds)},
 		{EnvQrLoginExpirySeconds, int64(c.QRLoginExpirySeconds), defaultNote(DefaultQRLoginExpirySeconds)},
 		{EnvLoginMaxFailedAttempts, int64(c.LoginMaxFailedAttempts), defaultNote(DefaultLoginMaxFailedAttempts)},
 		{EnvLoginLockoutSeconds, int64(c.LoginLockoutSeconds), defaultNote(DefaultLoginLockoutSeconds)},
@@ -3322,60 +3018,18 @@ func defaultNote(def int) string {
 	return fmt.Sprintf("0 selects the default, %d", def)
 }
 
-// validateBrandingHostDefaults fails boot on a host branding default a
-// project that chose it would put into a header or an authenticator label as
-// it is: GATEWAY_EMAIL_LIST_UNSUBSCRIBE and GATEWAY_TOTP_ISSUER, held to the
-// rules a project's own values are.
-func (c *Config) validateBrandingHostDefaults() error {
-	if err := email.ValidateListUnsubscribe(c.EmailListUnsubscribe); err != nil {
-		return fmt.Errorf("GATEWAY_EMAIL_LIST_UNSUBSCRIBE: %w", err)
-	}
-	if err := ValidateTOTPIssuer(c.TOTPIssuer); err != nil {
-		return fmt.Errorf("GATEWAY_TOTP_ISSUER: %w", err)
-	}
-	return nil
-}
-
-// validateEmailLinkBaseURL fails boot on a GATEWAY_EMAIL_LINK_BASE_URL that
-// would put a broken or downgradeable link into every reset and verification
-// email (ValidateEmailedLinkURL). Empty is valid and keeps the links on the
-// app base.
-func (c *Config) validateEmailLinkBaseURL() error {
-	return validateEmailedLinkVar("GATEWAY_EMAIL_LINK_BASE_URL", c.EmailLinkBaseURL)
-}
-
-// validateTenantInvitationPageURL fails boot on a
-// GATEWAY_TENANT_INVITATION_PAGE_URL that would put a broken or downgradeable
-// link into every tenant-invitation email (ValidateEmailedLinkURL). Empty is
-// valid and keeps the link on the app base.
-func (c *Config) validateTenantInvitationPageURL() error {
-	return validateEmailedLinkVar("GATEWAY_TENANT_INVITATION_PAGE_URL", c.TenantInvitationPageURL)
-}
-
-// validateEmailedLinkVar is ValidateEmailedLinkURL for the variable name.
-func validateEmailedLinkVar(name, raw string) error {
-	if err := ValidateEmailedLinkURL(raw); err != nil {
-		return fmt.Errorf("config: %s: %w", name, err)
-	}
-	return nil
-}
-
 // projectSecretsKeyBytes is the required decoded length of
 // GATEWAY_PROJECT_SECRETS_KEY (AES-256).
 const projectSecretsKeyBytes = 32
 
 // validateProjectSecrets enforces the per-project secrets-encryption invariant:
-// GATEWAY_PROJECT_SECRETS_KEY is REQUIRED when the postgres control plane is
-// enabled, because a non-default project can only store OAuth provider secrets
-// encrypted with it. When set (on any driver) it must be base64 that decodes to
-// exactly 32 bytes, failing fast rather than at first decrypt.
+// GATEWAY_PROJECT_SECRETS_KEY is REQUIRED, because a non-default project can
+// only store OAuth provider secrets encrypted with it. It must be base64 that
+// decodes to exactly 32 bytes, failing fast rather than at first decrypt.
 func (c *Config) validateProjectSecrets() error {
 	if c.ProjectSecretsKey == "" {
-		if c.RepoDriver == "postgres" {
-			return errors.New("config: GATEWAY_PROJECT_SECRETS_KEY is required when GATEWAY_REPO_DRIVER=postgres " +
-				"(it encrypts per-project OAuth provider secrets at rest); set a base64-encoded 32-byte key")
-		}
-		return nil
+		return errors.New("config: GATEWAY_PROJECT_SECRETS_KEY is required " +
+			"(it encrypts per-project OAuth provider secrets at rest); set a base64-encoded 32-byte key")
 	}
 	key, err := base64.StdEncoding.DecodeString(c.ProjectSecretsKey)
 	if err != nil {
@@ -3395,10 +3049,6 @@ func (c *Config) validateProjectSecrets() error {
 // GATEWAY_NATIVE_OAUTH_ENABLED=true with no env audiences is valid). It also
 // rejects a malformed product=projectID map.
 func (c *Config) validateNativeOAuth() error {
-	if c.NativeOAuthProductProjects != "" && c.RepoDriver != "" && c.RepoDriver != "postgres" {
-		return fmt.Errorf("config: %s needs %s=postgres: native product selectors are claims in the control plane (got %q)",
-			EnvNativeOauthProductProjects, EnvRepoDriver, c.RepoDriver)
-	}
 	if !c.NativeOAuthEnabled {
 		return nil
 	}
@@ -3445,7 +3095,7 @@ func (c *Config) validateMicrosoftTenants() error {
 // OIDC provider may not reuse, so its registration cannot silently shadow
 // a first-class provider.
 var reservedOAuthProviderKeys = map[string]bool{
-	"google": true, "microsoft": true, "github": true, "apple": true,
+	"google": true, "microsoft": true, "github": true, "apple": true, "x": true,
 }
 
 // validateOIDC enforces the generic config-driven OIDC provider invariants:
@@ -3472,46 +3122,6 @@ func (c *Config) validateOIDC() error {
 	return nil
 }
 
-// MinSCIMBearerTokenLength is the floor for GATEWAY_SCIM_BEARER_TOKEN. The
-// token is the sole credential guarding account lifecycle operations across a
-// whole project, so it must carry enough entropy to resist guessing; 32 chars
-// is the minimum a generated secret should ever be.
-const MinSCIMBearerTokenLength = 32
-
-// ValidateSCIMEnvironmentToken checks the SCIM token the environment
-// declares. Each project has its own token (ADR-0027). With a control plane
-// (postgres) the pair is only what the first boot imports into the project
-// it names, and is read only until it has been imported, so a stale value
-// cannot stop the server; SCIM may be on with neither, each project's token
-// being set with the SCIM token RPCs. Without one (sqlite, memory) the pair
-// is the one project's token, and the boot refuses SCIM without it
-// (buildProjectRegistrations). Either way a token and its project go
-// together, and a token is long enough to resist guessing. Neither set is
-// valid.
-func (c *Config) ValidateSCIMEnvironmentToken() error {
-	if c.SCIMBearerToken == "" && c.SCIMProjectID == "" {
-		return nil
-	}
-	if c.SCIMBearerToken == "" {
-		return errors.New(
-			"config: GATEWAY_SCIM_PROJECT_ID is set but GATEWAY_SCIM_BEARER_TOKEN is not; set both or neither",
-		)
-	}
-	if len(c.SCIMBearerToken) < MinSCIMBearerTokenLength {
-		return fmt.Errorf(
-			"config: GATEWAY_SCIM_BEARER_TOKEN must be at least %d characters (got %d)",
-			MinSCIMBearerTokenLength, len(c.SCIMBearerToken),
-		)
-	}
-	if c.SCIMProjectID == "" {
-		return errors.New(
-			"config: GATEWAY_SCIM_BEARER_TOKEN is set but GATEWAY_SCIM_PROJECT_ID is not; " +
-				"set the project the token provisions",
-		)
-	}
-	return nil
-}
-
 // validateWebhooks enforces the outbound-eventing invariants: the retry and
 // backoff knobs must be positive, the cap must not be smaller than the base,
 // and every declared subscription must be well-formed. The knob checks only
@@ -3532,9 +3142,6 @@ func (c *Config) validateWebhooks() error {
 			)
 		}
 		return nil
-	}
-	if c.WebhooksMaxAttempts < 1 {
-		return fmt.Errorf("config: GATEWAY_WEBHOOKS_MAX_ATTEMPTS=%d must be >= 1", c.WebhooksMaxAttempts)
 	}
 	if c.WebhooksBackoffBaseSeconds < 1 {
 		return fmt.Errorf("config: GATEWAY_WEBHOOKS_BACKOFF_BASE_SECONDS=%d must be >= 1", c.WebhooksBackoffBaseSeconds)
@@ -3595,11 +3202,11 @@ func (c *Config) validateAgeGate() error {
 // validateSAML enforces the SAML-IdP invariant: enabling the IdP requires a
 // signing key + certificate, and an HTTPS GATEWAY_JWT_ISSUER origin, which
 // is the identity of the default project when it has no auth domain of its
-// own. A disabled deployment is unconstrained — the no-op issuer is wired
-// and the fields are ignored. The cryptographic validity of the key/cert
-// pair is checked when the issuer is constructed (samlidp.NewRSAIssuer);
-// here we only fail closed on missing required values so the server never
-// boots an "enabled but unusable" SAML surface.
+// own. A disabled deployment is unconstrained, and the fields are ignored.
+// Whether the key and the certificate belong together is checked where the
+// server reads them (samlidp.KeyPair.Check); here we only fail closed on
+// missing required values so the server never boots an "enabled but unusable"
+// SAML surface.
 func (c *Config) validateSAML() error {
 	if !c.SAMLIDPEnabled {
 		return nil
@@ -3946,9 +3553,8 @@ func (c *Config) validateAssuranceArms() error {
 	//
 	// A per-project deployment (app identities in each project's config_json)
 	// is legitimate, but it must SAY so: GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY
-	// is the single, driver-independent acknowledgement. Exempting the
-	// control-plane drivers automatically would be unsound — the default
-	// driver IS postgres, so the invariant would never fire by default, and
+	// is the single acknowledgement. Taking it for granted would be unsound:
+	// every deployment has projects, so the invariant would never fire, and
 	// the WEB arm is deployment-global by design (ADR-0012), so no amount of
 	// per-project config can ever restore a missing web provider.
 	hasWeb := c.AssuranceWebProvider != ""
@@ -4048,14 +3654,6 @@ func envBool(key string, def bool) bool {
 	}
 }
 
-// DefaultAccountMergeReauthMaxAgeSeconds is how recent a sign-in MergeAccounts
-// requires of the account that is kept when the deployment sets none.
-const DefaultAccountMergeReauthMaxAgeSeconds = 300
-
-// MaxAccountMergeReauthMaxAgeSeconds caps the window: a sign-in an hour old is
-// as recent as "recent" gets. Beyond it the check stops meaning anything.
-const MaxAccountMergeReauthMaxAgeSeconds = 3600
-
 // boundedSetting is a configured value as a getter answers it: def when the
 // value is unset (0 or below), ceiling when it is above ceiling. Validate
 // refuses an out-of-range value at boot; a Config built in code without it
@@ -4077,31 +3675,17 @@ func (c *Config) SelfServiceTenantsLimit() int {
 	return boundedSetting(c.SelfServiceTenantsMaxPerUser, DefaultSelfServiceTenantsMaxPerUser, MaxSelfServiceTenantsMaxPerUser)
 }
 
-// StaffReauthMaxAge is how old a platform admin's sign-in may be for a
-// change: the configured value, or the default when unset.
-func (c *Config) StaffReauthMaxAge() time.Duration {
-	return time.Duration(boundedSetting(c.StaffReauthMaxAgeSeconds, DefaultStaffReauthMaxAgeSeconds, MaxStaffReauthMaxAgeSeconds)) * time.Second
-}
-
 // validateStaff checks the staff project's settings: platform admins read a
 // session on every call, so they need session revocation and the postgres
 // control plane, and the staff project may not be the default project,
 // whose accounts are a product's users.
 func (c *Config) validateStaff() error {
-	v := c.StaffReauthMaxAgeSeconds
-	if v != 0 && (v < MinStaffReauthMaxAgeSeconds || v > MaxStaffReauthMaxAgeSeconds) {
-		return fmt.Errorf("config: GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS=%d must be 0 (the default, %d) or between %d and %d",
-			v, DefaultStaffReauthMaxAgeSeconds, MinStaffReauthMaxAgeSeconds, MaxStaffReauthMaxAgeSeconds)
-	}
 	id := strings.TrimSpace(c.StaffProjectID)
 	if id == "" {
 		return nil
 	}
 	if id != c.StaffProjectID {
 		return fmt.Errorf("config: GATEWAY_STAFF_PROJECT_ID=%q must not have surrounding spaces", c.StaffProjectID)
-	}
-	if c.RepoDriver != "" && c.RepoDriver != "postgres" {
-		return fmt.Errorf("config: GATEWAY_STAFF_PROJECT_ID needs GATEWAY_REPO_DRIVER=postgres (got %q)", c.RepoDriver)
 	}
 	if c.RevocationMode != RevocationModeSession {
 		return fmt.Errorf("config: GATEWAY_STAFF_PROJECT_ID needs GATEWAY_REVOCATION_MODE=session (got %q): a platform admin's every call reads its session", c.RevocationMode)
@@ -4213,9 +3797,7 @@ func (c *Config) validateDeveloperProject() error {
 }
 
 // validateTenantGovernance checks the tenant settings: the limits in range,
-// selection given the default tenant it falls back to, and the features
-// that need the postgres governance stores refused on any other driver,
-// where their RPCs would only answer UNIMPLEMENTED.
+// and selection given the default tenant it falls back to.
 func (c *Config) validateTenantGovernance() error {
 	const noOff = "; the limit cannot be turned off"
 	ranges := []struct {
@@ -4256,20 +3838,6 @@ func (c *Config) validateTenantGovernance() error {
 	if err := c.validateDeveloperProject(); err != nil {
 		return err
 	}
-	if c.RepoDriver != "" && c.RepoDriver != "postgres" {
-		if c.ConsoleEnabled {
-			return fmt.Errorf("config: GATEWAY_CONSOLE_ENABLED needs GATEWAY_REPO_DRIVER=postgres (got %q)", c.RepoDriver)
-		}
-		if c.SelfServiceTenantsEnabled {
-			return fmt.Errorf("config: GATEWAY_SELF_SERVICE_TENANTS_ENABLED needs GATEWAY_REPO_DRIVER=postgres (got %q)", c.RepoDriver)
-		}
-		if c.TenantSelectionEnabled {
-			return fmt.Errorf("config: GATEWAY_TENANT_SELECTION_ENABLED needs GATEWAY_REPO_DRIVER=postgres (got %q)", c.RepoDriver)
-		}
-		if c.ManagedAccountsEnabled {
-			return fmt.Errorf("config: GATEWAY_MANAGED_ACCOUNTS_ENABLED needs GATEWAY_REPO_DRIVER=postgres (got %q)", c.RepoDriver)
-		}
-	}
 	if c.ManagedAccountsEnabled && c.RevocationMode != RevocationModeSession {
 		return fmt.Errorf("config: GATEWAY_MANAGED_ACCOUNTS_ENABLED needs GATEWAY_REVOCATION_MODE=session (got %q)", c.RevocationMode)
 	}
@@ -4277,30 +3845,7 @@ func (c *Config) validateTenantGovernance() error {
 		return fmt.Errorf("config: GATEWAY_MANAGED_ACCOUNTS_ENABLED needs GATEWAY_SESSION_CACHE_TTL_SECONDS at most %d (got %d), so a revoked session stops on every replica within it",
 			MaxManagedAccountsSessionCacheTTLSeconds, c.SessionCacheTTLSeconds)
 	}
-	if c.ManagedAccessTokenExpirySeconds < 0 {
-		return fmt.Errorf("config: GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS=%d must not be negative (0 selects the default, %d)",
-			c.ManagedAccessTokenExpirySeconds, DefaultManagedAccessTokenExpirySeconds)
-	}
-	if c.ManagedAccountsEnabled && c.ManagedAccessTokenExpirySeconds > MaxManagedAccessTokenExpirySeconds {
-		return fmt.Errorf("config: GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS=%d must be at most %d where GATEWAY_MANAGED_ACCOUNTS_ENABLED is on",
-			c.ManagedAccessTokenExpirySeconds, MaxManagedAccessTokenExpirySeconds)
-	}
 	return nil
-}
-
-// AccountMergeReauthMaxAge is how recent the kept account's sign-in must be
-// for MergeAccounts: the configured value, or the default when unset.
-func (c *Config) AccountMergeReauthMaxAge() time.Duration {
-	switch {
-	case c.AccountMergeReauthMaxAgeSeconds <= 0:
-		return DefaultAccountMergeReauthMaxAgeSeconds * time.Second
-	case c.AccountMergeReauthMaxAgeSeconds > MaxAccountMergeReauthMaxAgeSeconds:
-		// Validate refuses this at boot; a Config built in code without it
-		// still never gets a longer window.
-		return MaxAccountMergeReauthMaxAgeSeconds * time.Second
-	default:
-		return time.Duration(c.AccountMergeReauthMaxAgeSeconds) * time.Second
-	}
 }
 
 // validateNonHumanIdentities refuses a server that turns non-human identities

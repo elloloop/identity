@@ -6,21 +6,18 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/pkg/email"
-	"github.com/elloloop/identity/pkg/jwt/jwttest"
 	"github.com/elloloop/identity/pkg/oauth"
-	"github.com/elloloop/identity/pkg/passkeys"
 )
 
 func testCredential(provider string) string {
@@ -28,7 +25,7 @@ func testCredential(provider string) string {
 }
 
 func TestBuildOAuthRegistry(t *testing.T) {
-	empty := buildOAuthRegistry(&config.Config{}, nil)
+	empty := buildOAuthRegistry(&config.Config{}, http.DefaultClient, oauth.Endpoints{}, time.Now, nil)
 	if empty == nil {
 		t.Fatal("empty registry is nil")
 	}
@@ -41,24 +38,26 @@ func TestBuildOAuthRegistry(t *testing.T) {
 		MicrosoftClientID: "microsoft-client",
 		MicrosoftTenantID: "common",
 		GitHubClientID:    "github-client",
+		XClientID:         "x-client",
 		AppleClientID:     "apple-client",
 	}
 	cfg.GoogleClientSecret = testCredential("google")
 	cfg.MicrosoftClientSecret = testCredential("microsoft")
 	cfg.GitHubClientSecret = testCredential("github")
+	cfg.XClientSecret = testCredential("x")
 	cfg.ApplePrivateKey = testCredential("apple")
 	cfg.AppleTeamID = "team"
 	cfg.AppleKeyID = "key"
 
-	registry := buildOAuthRegistry(cfg, zap.NewNop())
-	if registry.Len() != 4 {
+	registry := outsideRegistry(cfg)
+	if registry.Len() != 5 {
 		t.Fatalf("registry Len = %d", registry.Len())
 	}
 	got := make(map[string]bool)
 	for _, provider := range registry.Providers() {
 		got[provider] = true
 	}
-	for _, provider := range []string{"google", "microsoft", "github", "apple"} {
+	for _, provider := range []string{"google", "microsoft", "github", "x", "apple"} {
 		if !got[provider] {
 			t.Fatalf("provider %q not registered; got %v", provider, registry.Providers())
 		}
@@ -73,6 +72,7 @@ func TestEnvOAuthProviders_PartialCredentialsAreNotConfigured(t *testing.T) {
 			GoogleClientID: "google-client", GoogleClientSecret: testCredential("google"),
 			MicrosoftClientID: "microsoft-client", MicrosoftClientSecret: testCredential("microsoft"),
 			GitHubClientID: "github-client", GitHubClientSecret: testCredential("github"),
+			XClientID: "x-client", XClientSecret: testCredential("x"),
 			AppleClientID: "apple-client", AppleTeamID: "team", AppleKeyID: "key", ApplePrivateKey: testCredential("apple"),
 		}
 	}
@@ -86,6 +86,8 @@ func TestEnvOAuthProviders_PartialCredentialsAreNotConfigured(t *testing.T) {
 		{"microsoft", "client secret", func(c *config.Config) { c.MicrosoftClientSecret = "" }},
 		{"github", "client id", func(c *config.Config) { c.GitHubClientID = "" }},
 		{"github", "client secret", func(c *config.Config) { c.GitHubClientSecret = "" }},
+		{"x", "client id", func(c *config.Config) { c.XClientID = "" }},
+		{"x", "client secret", func(c *config.Config) { c.XClientSecret = "" }},
 		{"apple", "client id", func(c *config.Config) { c.AppleClientID = "" }},
 		{"apple", "team id", func(c *config.Config) { c.AppleTeamID = "" }},
 		{"apple", "key id", func(c *config.Config) { c.AppleKeyID = "" }},
@@ -93,14 +95,14 @@ func TestEnvOAuthProviders_PartialCredentialsAreNotConfigured(t *testing.T) {
 	} {
 		cfg := full()
 		tc.clear(cfg)
-		registry := buildOAuthRegistry(cfg, zap.NewNop())
+		registry := outsideRegistry(cfg)
 		if _, ok := registry.Get(tc.provider); ok {
 			t.Errorf("%s without its %s: registered", tc.provider, tc.missing)
 		}
-		if registry.Len() != 3 {
-			t.Errorf("%s without its %s: registry Len = %d, want the other three", tc.provider, tc.missing, registry.Len())
+		if registry.Len() != 4 {
+			t.Errorf("%s without its %s: registry Len = %d, want the other four", tc.provider, tc.missing, registry.Len())
 		}
-		if _, ok := envOAuthProviderBuilder(cfg)(tc.provider, "host-client", "host-secret"); ok {
+		if _, ok := outsideBuilder(cfg)(tc.provider, "host-client", "host-secret"); ok {
 			t.Errorf("%s without its %s: the builder rebuilt it", tc.provider, tc.missing)
 		}
 	}
@@ -108,13 +110,13 @@ func TestEnvOAuthProviders_PartialCredentialsAreNotConfigured(t *testing.T) {
 
 func TestBuildNativeOAuthVerifier(t *testing.T) {
 	// Disabled → nil verifier (RPC stays off).
-	if v := buildNativeOAuthVerifier(&config.Config{}, nil); v != nil {
+	if v := outsideVerifier(&config.Config{}); v != nil {
 		t.Fatal("disabled native oauth should yield a nil verifier")
 	}
 	// Enabled → a real verifier even with no env audiences: audiences are now
 	// resolved per-request from the project scope (config_json), so a deployment
 	// that configures native audiences only per-project still gets a verifier.
-	if v := buildNativeOAuthVerifier(&config.Config{NativeOAuthEnabled: true}, zap.NewNop()); v == nil {
+	if v := outsideVerifier(&config.Config{NativeOAuthEnabled: true}); v == nil {
 		t.Fatal("enabled native oauth should yield a verifier")
 	}
 	// Enabled + env audiences → a real verifier (default-project seed logged).
@@ -124,7 +126,7 @@ func TestBuildNativeOAuthVerifier(t *testing.T) {
 		NativeOAuthAppleAudiences:     "dev.acme.example",
 		NativeOAuthMicrosoftAudiences: "ms-client",
 	}
-	if v := buildNativeOAuthVerifier(cfg, zap.NewNop()); v == nil {
+	if v := outsideVerifier(cfg); v == nil {
 		t.Fatal("enabled native oauth with audiences should yield a verifier")
 	}
 }
@@ -140,7 +142,7 @@ func TestBuildOAuthRegistry_GenericOIDCKeyNormalized(t *testing.T) {
 		OIDCClientID:     "okta-client",
 		OIDCClientSecret: "okta-secret",
 	}
-	registry := buildOAuthRegistry(cfg, zap.NewNop())
+	registry := outsideRegistry(cfg)
 	if _, ok := registry.Get("okta"); !ok {
 		t.Fatalf("generic OIDC provider not registered under normalized key %q; got %v",
 			"okta", registry.Providers())
@@ -163,8 +165,8 @@ func TestBuildOAuthRegistry_DisabledOIDCKeepsBuiltIns(t *testing.T) {
 	}
 	cfg.GoogleClientSecret = testCredential("google")
 	for name, e := range map[string]func() (oauth.Exchanger, bool){
-		"registry": func() (oauth.Exchanger, bool) { return buildOAuthRegistry(cfg, zap.NewNop()).Get("google") },
-		"builder":  func() (oauth.Exchanger, bool) { return envOAuthProviderBuilder(cfg)("google", "env-google", "s") },
+		"registry": func() (oauth.Exchanger, bool) { return outsideRegistry(cfg).Get("google") },
+		"builder":  func() (oauth.Exchanger, bool) { return outsideBuilder(cfg)("google", "env-google", "s") },
 	} {
 		exchanger, ok := e()
 		if !ok {
@@ -178,7 +180,7 @@ func TestBuildOAuthRegistry_DisabledOIDCKeepsBuiltIns(t *testing.T) {
 			t.Fatalf("%s: google authorization url %q is not the env Google client", name, u)
 		}
 	}
-	if n := buildOAuthRegistry(cfg, zap.NewNop()).Len(); n != 1 {
+	if n := outsideRegistry(cfg).Len(); n != 1 {
 		t.Fatalf("registry Len = %d, want 1 (google only)", n)
 	}
 }
@@ -268,63 +270,6 @@ func TestBuildEmailTransportFailsWhenEveryProviderFails(t *testing.T) {
 	}
 }
 
-func TestNewBuildsHealthHandler(t *testing.T) {
-	signer := jwttest.NewSigner(t, "app-test")
-	passkeyService, err := passkeys.NewWebAuthnService(passkeys.Config{
-		RPID:   "localhost",
-		RPName: "Identity Test",
-		Origin: "http://localhost:9002",
-	})
-	if err != nil {
-		t.Fatalf("NewWebAuthnService: %v", err)
-	}
-	repo := memory.New()
-	built, err := New(Deps{
-		Config: &config.Config{ // #nosec G101 -- passkey relying-party settings are public WebAuthn metadata.
-			DefaultTenantID:               "tenant",
-			AuthAllowLocal:                true,
-			PasswordSignupEnabled:         true,
-			PasswordResetEnabled:          true,
-			AllowedOrigins:                "http://localhost:9002",
-			JWTExpirySeconds:              900,
-			RefreshExpirySeconds:          604800,
-			LoginMaxFailedAttempts:        5,
-			LoginLockoutSeconds:           900,
-			LoginChallengeExpirySeconds:   300,
-			PasskeyRPID:                   "localhost",
-			PasskeyRPName:                 "Identity Test",
-			PasskeyOrigin:                 "http://localhost:9002",
-			PasskeyChallengeExpirySeconds: 300,
-			AppBaseURL:                    "http://localhost:9002",
-			QRLoginExpirySeconds:          300,
-			TOTPIssuer:                    "Identity Test",
-			PasswordResetExpirySeconds:    3600,
-		},
-		Logger:             zap.NewNop(),
-		Signer:             signer,
-		Repo:               repo,
-		DB:                 repo,
-		Passkeys:           passkeyService,
-		TOTPKey:            []byte("01234567890123456789012345678901"),
-		TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	built.Start()
-	handler := built.Handler
-	t.Cleanup(built.Stop)
-
-	rr := httptest.NewRecorder()
-	handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-	if rr.Code != http.StatusOK {
-		t.Fatalf("health status = %d body=%q", rr.Code, rr.Body.String())
-	}
-	if rr.Body.String() != `{"status":"ok"}` {
-		t.Fatalf("health body = %q", rr.Body.String())
-	}
-}
-
 // The env provider builder rebuilds an env provider with another client: the
 // client changes, every other env setting (endpoints, the Microsoft tenant,
 // Apple's signing identity) is kept, and a provider the env does not
@@ -335,6 +280,7 @@ func TestEnvOAuthProviderBuilder(t *testing.T) {
 		GoogleAuthorizationURL: "https://accounts.example/authorize",
 		MicrosoftClientID:      "env-microsoft",
 		MicrosoftTenantID:      "acme-tenant",
+		XClientID:              "env-x",
 		AppleClientID:          "example.env.web",
 		AppleTeamID:            "team",
 		AppleKeyID:             "key",
@@ -346,9 +292,10 @@ func TestEnvOAuthProviderBuilder(t *testing.T) {
 	}
 	cfg.GoogleClientSecret = testCredential("google")
 	cfg.MicrosoftClientSecret = testCredential("microsoft")
+	cfg.XClientSecret = testCredential("x")
 	cfg.ApplePrivateKey = testCredential("apple")
 
-	build := envOAuthProviderBuilder(cfg)
+	build := outsideBuilder(cfg)
 	authURL := func(t *testing.T, provider, clientID string) string {
 		t.Helper()
 		e, ok := build(provider, clientID, "override-secret")
@@ -369,6 +316,7 @@ func TestEnvOAuthProviderBuilder(t *testing.T) {
 	for _, tc := range []struct{ provider, clientID, keeps string }{
 		{"google", "override-google", "https://accounts.example/authorize?"},
 		{"microsoft", "override-microsoft", "/acme-tenant/"},
+		{"x", "override-x", "https://x.com/"},
 		{"apple", "example.override.web", "https://appleid.apple.com/"},
 	} {
 		u := authURL(t, tc.provider, tc.clientID)
@@ -392,7 +340,8 @@ func TestEnvOAuthProviderBuilder(t *testing.T) {
 	}
 	// A kind the constructor does not know builds nothing, so a provider
 	// listed under a new kind before its constructor exists fails closed.
-	if e, ok := newEnvOAuthProvider(cfg, "acme", "unknown", "c", "s"); ok || e != nil {
+	unknown := envOAuthProvider{key: "acme", kind: "unknown", clientID: "c", clientSecret: "s"}
+	if e, ok := newEnvOAuthProvider(cfg, http.DefaultClient, oauth.Endpoints{}, time.Now, unknown); ok || e != nil {
 		t.Errorf("an unknown kind built %v, %v; want nil, false", e, ok)
 	}
 }

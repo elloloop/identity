@@ -8,10 +8,9 @@
 //   - Chain transport that tries multiple transports in order, providing
 //     primary/secondary/tertiary failover.
 //   - LogOnly transport, used when no SMTP is configured; it emits a WARN
-//     log that a message was dropped (redacted recipient, subject, body
-//     sizes), never its body. Point SMTP at a mail catcher to read messages
-//     locally.
+//     log that a message was dropped (redacted recipient, the message's ID
+//     and kind, body sizes), never its subject or body. Point SMTP at a mail
+//     catcher to read messages locally.
 //
-// A small templates sub-package embeds plain text+HTML templates for common
-// transactional emails (password reset, email verification, invitations).
+// What a mail says is the caller's: this package only sends it.
 package email

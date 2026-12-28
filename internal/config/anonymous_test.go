@@ -180,7 +180,7 @@ func TestLoad_AnonymousRetentionDefaultNeverBreaksBoot(t *testing.T) {
 			t.Setenv("GATEWAY_REFRESH_EXPIRY_SECONDS", strconv.Itoa(refreshDays*86400))
 
 			c := Load()
-			if err := c.Validate(); err != nil {
+			if err := validated(c); err != nil {
 				t.Fatalf("a deployment that never enabled anonymous failed to boot: %v", err)
 			}
 			// The effective window must still outlive the refresh lifetime,
@@ -222,7 +222,7 @@ func TestLoad_EmptyAnonymousRetentionIsTreatedAsUnset(t *testing.T) {
 			t.Setenv("GATEWAY_ANONYMOUS_RETENTION_DAYS", raw)
 
 			c := Load()
-			if err := c.Validate(); err != nil {
+			if err := validated(c); err != nil {
 				t.Fatalf("a set-but-empty window failed the boot: %v", err)
 			}
 			if c.AnonymousRetentionDays <= 90 {

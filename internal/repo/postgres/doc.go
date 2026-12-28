@@ -48,6 +48,5 @@
 //
 // Postgres unique-violation errors (SQLSTATE 23505) are mapped to
 // service.ErrAlreadyExists by errors.go::wrapPgErr. ErrNoRows is
-// surfaced as a nil result (not an error), matching the existing
-// in-memory driver.
+// surfaced as a nil result (not an error).
 package postgres

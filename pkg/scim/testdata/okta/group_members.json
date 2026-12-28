@@ -1,0 +1,13 @@
+{
+  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+  "Operations": [
+    {
+      "op": "replace",
+      "path": "members",
+      "value": [
+        { "value": "u-1", "display": "alice@acme.example" },
+        { "value": "u-2", "display": "bob@acme.example" }
+      ]
+    }
+  ]
+}

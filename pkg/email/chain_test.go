@@ -3,10 +3,13 @@ package email
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest"
@@ -84,51 +87,6 @@ func TestChainAllFailReturnsLast(t *testing.T) {
 	}
 }
 
-// Every line the chain logs for a Send carries the fields on its context, and
-// fields added later keep the earlier ones.
-func TestChainLogsTheContextFields(t *testing.T) {
-	t.Parallel()
-
-	for name, tc := range map[string]struct {
-		transports []Transport
-		wantLines  []string
-	}{
-		"second accepts": {
-			transports: []Transport{&mockTransport{err: errors.New("down")}, &mockTransport{}},
-			wantLines:  []string{"email_send_attempt_failed", "email_sent"},
-		},
-		"every one fails": {
-			transports: []Transport{&mockTransport{err: errors.New("down")}},
-			wantLines:  []string{"email_send_attempt_failed", "email_send_failed"},
-		},
-		"no transports": {
-			wantLines: []string{"email_send_failed"},
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			core, logs := observer.New(zapcore.DebugLevel)
-			ctx := ContextWithLogFields(context.Background(), zap.String("record_id", "rec-1"))
-			ctx = ContextWithLogFields(ctx, zap.String("trace_id", "trace-1"))
-			_ = NewChain(zap.New(core), tc.transports...).Send(ctx, validMsg())
-
-			entries := logs.All()
-			if len(entries) != len(tc.wantLines) {
-				t.Fatalf("got %d log lines, want %d", len(entries), len(tc.wantLines))
-			}
-			for i, e := range entries {
-				if e.Message != tc.wantLines[i] {
-					t.Errorf("line %d: got %q, want %q", i, e.Message, tc.wantLines[i])
-				}
-				fields := e.ContextMap()
-				if fields["record_id"] != "rec-1" || fields["trace_id"] != "trace-1" {
-					t.Errorf("%s: fields %v lack the context fields", e.Message, fields)
-				}
-			}
-		})
-	}
-}
-
 func TestChainOnAttemptHook(t *testing.T) {
 	t.Parallel()
 
@@ -200,4 +158,94 @@ func TestChainNilLoggerSafe(t *testing.T) {
 	if atomic.LoadInt32(&attempts) != 1 {
 		t.Fatalf("attempts: got %d want 1", attempts)
 	}
+}
+
+// A project may put the code into the subject, so no line of the chain holds
+// it; the message is known by its ID and Kind.
+func TestChainLogsNoSubject(t *testing.T) {
+	t.Parallel()
+
+	const code = "731904"
+	down := errors.New("down")
+	for name, tc := range map[string]struct {
+		transports []Transport
+		wantLines  []string
+	}{
+		"sent":          {[]Transport{&mockTransport{}}, []string{"email_sent"}},
+		"failed once":   {[]Transport{&mockTransport{err: down}, &mockTransport{}}, []string{"email_send_attempt_failed", "email_sent"}},
+		"failed by all": {[]Transport{&mockTransport{err: down}}, []string{"email_send_attempt_failed", "email_send_failed"}},
+		"no transports": {nil, []string{"email_send_failed"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			core, logs := observer.New(zapcore.DebugLevel)
+			m := validMsg()
+			m.Subject, m.ID, m.Kind = code+" is your code", "message-1", "sign_in_code"
+			_ = NewChain(zap.New(core), tc.transports...).Send(context.Background(), m)
+
+			entries := logs.All()
+			require.Len(t, entries, len(tc.wantLines))
+			for i, e := range entries {
+				assert.Equal(t, tc.wantLines[i], e.Message)
+				fields := e.ContextMap()
+				assert.Equal(t, "message-1", fields["message_id"], e.Message)
+				assert.Equal(t, "sign_in_code", fields["kind"], e.Message)
+				assert.Equal(t, Redact(m.To), fields["to"], e.Message)
+				assert.NotContains(t, fmt.Sprint(fields), code, e.Message)
+			}
+		})
+	}
+
+	t.Run("a message without an ID and a Kind", func(t *testing.T) {
+		t.Parallel()
+		core, logs := observer.New(zapcore.DebugLevel)
+		require.NoError(t, NewChain(zap.New(core), &mockTransport{}).Send(context.Background(), validMsg()))
+
+		require.Equal(t, 1, logs.Len())
+		fields := logs.All()[0].ContextMap()
+		assert.NotContains(t, fields, "message_id")
+		assert.NotContains(t, fields, "kind")
+	})
+}
+
+// A server often repeats the address it refuses. The caller gets its words as
+// they are, and no line holds the address.
+func TestChainLogsNoAddress(t *testing.T) {
+	t.Parallel()
+
+	m := validMsg()
+	refused := fmt.Errorf("%w: RCPT TO: 450 4.2.1 <%s>: try again later", ErrTransport, m.To)
+	core, logs := observer.New(zapcore.DebugLevel)
+	err := NewChain(zap.New(core), &mockTransport{err: refused}).Send(context.Background(), m)
+
+	assert.Equal(t, refused, err)
+	require.Equal(t, 2, logs.Len())
+	for _, e := range logs.All() {
+		fields := e.ContextMap()
+		assert.Equal(t, ErrTransport.Error()+": RCPT TO: 450 4.2.1 <address>: try again later", fields["error"], e.Message)
+		assert.NotContains(t, fmt.Sprint(fields), m.To, e.Message)
+	}
+}
+
+func TestChainStopsWhereThereIsNoMailbox(t *testing.T) {
+	t.Parallel()
+
+	refused := fmt.Errorf("%w: %w: RCPT TO", ErrTransport, ErrNoMailbox)
+	first, second := &mockTransport{err: refused}, &mockTransport{}
+	core, logs := observer.New(zapcore.DebugLevel)
+	err := NewChain(zap.New(core), first, second).Send(context.Background(), validMsg())
+
+	assert.Equal(t, refused, err, "the first one's error")
+	assert.Equal(t, 1, first.calls)
+	assert.Zero(t, second.calls, "the second provider is not asked")
+	failed := logs.FilterMessage("email_send_failed").All()
+	require.Len(t, failed, 1)
+	assert.Equal(t, int64(1), failed[0].ContextMap()["attempts"], "only the providers that were asked are counted")
+
+	// A provider that only failed says nothing about the address.
+	down := &mockTransport{err: ErrTransport}
+	err = NewChain(zap.NewNop(), down, first, second).Send(context.Background(), validMsg())
+	assert.Equal(t, refused, err)
+	assert.Equal(t, 1, down.calls)
+	assert.Zero(t, second.calls)
 }

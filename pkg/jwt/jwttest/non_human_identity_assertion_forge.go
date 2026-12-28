@@ -24,9 +24,6 @@ const (
 	NonHumanIdentityRotationType  = "non-human-identity-rotation+jwt"
 	// NonHumanIdentityAssertionMaxLifetime is the most exp may be after iat.
 	NonHumanIdentityAssertionMaxLifetime = 60 * time.Second
-	// NonHumanIdentityAssertionLead is how far ahead of the server's clock
-	// an assertion's iat may be.
-	NonHumanIdentityAssertionLead = 10 * time.Second
 	// The bounds of a jti, in characters of the URL-safe alphabet.
 	NonHumanIdentityJTIMinLength = 22
 	NonHumanIdentityJTIMaxLength = 128

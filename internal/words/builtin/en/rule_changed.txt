@@ -1,0 +1,12 @@
+Subject: How people come in to {tenant} was changed
+
+Hello {name},
+
+Somebody changed what people need to come in to {tenant} in {product}.
+
+Who did it: {who}
+When: {asked_at}
+
+Open {product} to see what {tenant} asks for now.
+
+If you did not expect this, ask the person who changed it.

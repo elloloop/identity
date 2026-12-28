@@ -1,0 +1,11 @@
+Subject: Your email address in {product} belongs to {tenant}
+
+Hello {name},
+
+{tenant} has shown that it runs the email address you use in {product}, and every other address with the same ending.
+
+{tenant} can now say how people with such an address come in to it, and can take the address back, for example when somebody leaves.
+
+You can go on signing in to {product} as before.
+
+To keep a way in that is yours alone, open {product} and add an email address or a phone number of your own.

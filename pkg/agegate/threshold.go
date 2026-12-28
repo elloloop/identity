@@ -19,7 +19,7 @@ type ThresholdDeterminer struct {
 	adultAge    int
 }
 
-// NewThreshold builds the enabled, threshold-based provider. It validates the
+// NewThreshold draws the two lines. It validates the
 // invariant 0 <= childMaxAge < adultAge so a misconfiguration is caught at
 // startup rather than silently classifying every user as a child.
 func NewThreshold(childMaxAge, adultAge int) (*ThresholdDeterminer, error) {
@@ -32,13 +32,8 @@ func NewThreshold(childMaxAge, adultAge int) (*ThresholdDeterminer, error) {
 	return &ThresholdDeterminer{childMaxAge: childMaxAge, adultAge: adultAge}, nil
 }
 
-// Name implements Determiner.
-func (ThresholdDeterminer) Name() string { return "threshold" }
-
-// Enabled implements Determiner; always true.
-func (ThresholdDeterminer) Enabled() bool { return true }
-
-// Determine implements Determiner. An absent, future or implausibly old dobMs yields an
+// Determine classifies dobMs, a date of birth in epoch milliseconds, as it is
+// at now. An absent, future or implausibly old dobMs yields an
 // unknown, non-minor decision (HasDOB=false).
 func (d ThresholdDeterminer) Determine(dobMs *int64, now time.Time) Decision {
 	if dobMs == nil {

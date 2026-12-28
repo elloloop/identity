@@ -180,7 +180,11 @@ for the records that name it.
 
 `prompt` handling:
 
-- `prompt=none` is always `login_required`.
+- `prompt=none` is always `login_required`. For an app of a tenant that holds in
+  a frame alone; anywhere else the person is asked. Anybody can found a tenant,
+  and a link on this origin must not lead somebody unknown to an app of theirs
+  (RFC 9700, 4.11.2). For the same reason an error of such an app's request ends
+  on a page of this service.
 - `prompt=login` and `prompt=select_account` take only a sign-in made after
   the request, as every request does (5).
 - `prompt=consent` asks for consent even if it was given before.
@@ -368,8 +372,9 @@ lists, and a claim left out could be the one that withholds a role.
 - **An invalid hint** is refused with 400.
 
 The browser returns to `post_logout_redirect_uri`, with `state`, only when it
-is one the client registered, matched exactly. Otherwise it goes to a
-signed-out page that runs no script.
+is one the client registered, matched exactly, and for an app of a tenant only
+when somebody was signed in to it until then. Otherwise it goes to a signed-out
+page that runs no script.
 
 Both are echoed, into the confirmation page or the redirect, so both are
 bounded as the authorization request bounds them: `state` at 1024 bytes and

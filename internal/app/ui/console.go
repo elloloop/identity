@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"html/template"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -135,13 +136,16 @@ type consolePage struct {
 }
 
 // ConsoleHandler serves the project console page with the options it reads
-// for each request.
-func ConsoleHandler(options func(*http.Request) (ConsoleOptions, error)) http.Handler {
+// for each request: at ConsolePath, and at each of linked, the pages right
+// under it that the links in the developer project's mail lead to. The page
+// reads from its address which of them it opens.
+func ConsoleHandler(linked []string, options func(*http.Request) (ConsoleOptions, error)) http.Handler {
 	page := template.Must(template.ParseFS(consoleFS, consolePageFile))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The page builds every address it calls relative to ConsolePath, so
-		// it is served there and nowhere else under it.
-		if r.URL.Path != ConsolePath {
+		// it is served right under it and nowhere else.
+		link, under := strings.CutPrefix(r.URL.Path, ConsolePath)
+		if !under || link != "" && !slices.Contains(linked, link) {
 			http.NotFound(w, r)
 			return
 		}

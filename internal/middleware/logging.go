@@ -53,36 +53,6 @@ func TrustedCallerSet(callers []string) map[string]bool {
 	return out
 }
 
-// LoggingMiddleware preserves basic request logging for standalone unit tests.
-func LoggingMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			start := time.Now()
-			wrapped := &responseWriter{ResponseWriter: w, statusCode: http.StatusOK}
-
-			next.ServeHTTP(wrapped, r)
-
-			fields := []zap.Field{
-				zap.String("method", observability.SanitizeLogValue(r.Method)),
-				zap.String("path", observability.SanitizeLogValue(r.URL.Path)),
-				zap.Int("status", wrapped.statusCode),
-				zap.Duration("duration", time.Since(start)),
-				zap.String("remote_addr", r.RemoteAddr),
-			}
-			if traceID := requestTraceID(r); traceID != "" {
-				fields = append(fields, zap.String(observability.TraceIDLogField, traceID))
-			}
-			if requestID := headerToken(r.Header.Get(requestIDHeader), maxRequestIDLen); requestID != "" {
-				fields = append(fields, zap.String("request_id", requestID))
-			}
-			if product := userAgentProduct(r.UserAgent()); product != "" {
-				fields = append(fields, zap.String("user_agent_product", product))
-			}
-			logger.Info("request", fields...)
-		})
-	}
-}
-
 // RequestTelemetryMiddleware wraps each HTTP request in a server span (joining
 // incoming traceparent only for trusted callers and linking untrusted ones on a
 // new root trace) and emits one structured completion line plus at most one
@@ -421,15 +391,6 @@ func httpStatusToFaultCause(code int) string {
 		return observability.SanitizeLogValue(strings.ToLower(strings.ReplaceAll(text, " ", "_")))
 	}
 	return "internal"
-}
-
-// requestTraceID reads the trace from the request's traceparent header, not
-// only from its context: the RPC's server span is started inside this
-// middleware, so r's context carries a span only when something outside the
-// handler started one.
-func requestTraceID(r *http.Request) string {
-	ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
-	return observability.TraceIDFromContext(ctx)
 }
 
 // userAgentProduct keeps only the User-Agent's first product token

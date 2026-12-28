@@ -10,7 +10,6 @@
 //   - Adjacent window of +/-1 (~30s) absorbs clock drift
 //   - Recovery code hashes require a server-side pepper; a leaked DB
 //     dump alone is insufficient to brute-force codes offline
-//   - All comparisons of recovery hashes use hmac.Equal (constant-time)
 //   - No secrets are ever logged
 package totp
 
@@ -23,9 +22,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
 
-	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 )
 
@@ -70,35 +67,6 @@ func GenerateQRURI(secret, email, issuer string) string {
 	params.Set("digits", "6")
 	params.Set("period", "30")
 	return "otpauth://totp/" + url.PathEscape(label) + "?" + params.Encode()
-}
-
-// VerifyCode verifies a 6-digit TOTP code against the secret.
-// It checks the current time step plus +/-1 window (for clock drift).
-func VerifyCode(secret, code string) bool {
-	if secret == "" || code == "" {
-		return false
-	}
-	// Normalize: strip whitespace and non-digit chars, keep digits only
-	var stripped strings.Builder
-	for _, ch := range code {
-		if ch >= '0' && ch <= '9' {
-			stripped.WriteRune(ch)
-		}
-	}
-	if stripped.Len() != 6 {
-		return false
-	}
-
-	valid, err := totp.ValidateCustom(stripped.String(), secret, time.Now(), totp.ValidateOpts{
-		Period:    30,
-		Skew:      1, // +/-1 window
-		Digits:    otp.DigitsSix,
-		Algorithm: otp.AlgorithmSHA1,
-	})
-	if err != nil {
-		return false
-	}
-	return valid
 }
 
 // GenerateRecoveryCodes returns n cryptographically-random recovery codes.
@@ -157,15 +125,4 @@ func HashRecoveryCode(code string, pepper []byte) string {
 	mac := hmac.New(sha256.New, pepper)
 	mac.Write([]byte(canonical))
 	return hex.EncodeToString(mac.Sum(nil))
-}
-
-// VerifyRecoveryCode checks a recovery code against a stored HMAC-SHA-256
-// hash. Comparison uses hmac.Equal, which is constant-time over the
-// length of the inputs.
-func VerifyRecoveryCode(code, hash string, pepper []byte) bool {
-	computed := HashRecoveryCode(code, pepper)
-	if computed == "" || hash == "" {
-		return false
-	}
-	return hmac.Equal([]byte(computed), []byte(hash))
 }

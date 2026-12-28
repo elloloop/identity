@@ -86,8 +86,15 @@ func (s *ProjectStore) CreateOwnedProject(ctx context.Context, req service.Owned
 	if now == 0 {
 		now = nowMs()
 	}
+	id, configJSON := req.ID, req.ConfigJSON
+	if id == "" {
+		id = newID()
+	}
+	if configJSON == "" {
+		configJSON = "{}"
+	}
 	project := &service.MemberProject{
-		ID:             newID(),
+		ID:             id,
 		Name:           req.Name,
 		Role:           service.ProjectRoleOwner,
 		PublishableKey: req.PublishableKey,
@@ -98,8 +105,8 @@ func (s *ProjectStore) CreateOwnedProject(ctx context.Context, req service.Owned
 		INSERT INTO projects (
 			id, storage_scope_id, name, status, config_json,
 			created_at_ms, updated_at_ms
-		) VALUES ($1, $1, $2, $3, '{}'::jsonb, $4, $4)`,
-		project.ID, project.Name, projectStatusActive, now,
+		) VALUES ($1, $1, $2, $3, $4::jsonb, $5, $5)`,
+		project.ID, project.Name, projectStatusActive, configJSON, now,
 	); err != nil {
 		return nil, wrapPgErr("CreateOwnedProject(project)", err)
 	}

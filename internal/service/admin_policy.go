@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
+	"time"
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
-	"github.com/elloloop/identity/pkg/passwords"
 )
 
 // maxConfigWriteAttempts bounds the optimistic-concurrency retries a config_json
@@ -62,15 +61,6 @@ func (s *ControlPlaneAdminService) mutateProjectConfigOnce(ctx context.Context, 
 	return s.projects.UpdateProjectConfig(ctx, projectID, version, next)
 }
 
-// maxSessionTimeoutSeconds bounds the idle/absolute session timeouts an
-// operator may author. The enforcement path converts these to epoch-ms by
-// multiplying by msPerSecond (1000); a value near math.MaxInt64 would overflow
-// int64 on that multiply and wrap negative, silently disabling the timeout.
-// 100 years is far longer than any real session lifetime yet comfortably below
-// math.MaxInt64/1000 (~2.9e8 years), so the *1000 conversion can never
-// overflow.
-const maxSessionTimeoutSeconds = 100 * 365 * 24 * 60 * 60
-
 // This file adds the operator-authored write/read surface for the two pieces
 // of governance state the login path already ENFORCES but nothing could
 // author: a tenant's LoginPolicy (allowed methods / SSO-required /
@@ -80,155 +70,6 @@ const maxSessionTimeoutSeconds = 100 * 365 * 24 * 60 * 60
 // the trail. They are postgres-only: a build with no governance plane wires a
 // nil policies store, which makes the LoginPolicy methods return
 // ErrUnimplemented (mirroring the nil-projects → Unimplemented behaviour).
-
-// normalizeAllowedMethods validates the comma-separated AllowedMethods list,
-// rejecting any unknown token and returning the canonical (trimmed,
-// deduplicated, lower-cased) list. An empty list is valid and means "no
-// restriction" — the login path then falls back to its safe default rather
-// than locking the tenant out.
-func normalizeAllowedMethods(allowed string) (string, error) {
-	if strings.TrimSpace(allowed) == "" {
-		return "", nil
-	}
-	seen := map[string]struct{}{}
-	out := make([]string, 0)
-	for _, raw := range strings.Split(allowed, ",") {
-		tok := strings.ToLower(strings.TrimSpace(raw))
-		if tok == "" {
-			continue
-		}
-		if !slices.Contains(loginMethods, tok) {
-			return "", fmt.Errorf("%w: unknown login method %q", ErrInvalidArgument, tok)
-		}
-		if _, dup := seen[tok]; dup {
-			continue
-		}
-		seen[tok] = struct{}{}
-		out = append(out, tok)
-	}
-	return strings.Join(out, ","), nil
-}
-
-// UpsertLoginPolicy authors (inserts or replaces) the LoginPolicy the login
-// path enforces for a tenant within a project while it governs sign-in
-// (governsSignIn). project_id and tenant_id are required; AllowedMethods is
-// validated against the known method tokens. The mutation emits an audit
-// event. When this build has no governance plane (nil policies store) it
-// returns ErrUnimplemented.
-func (s *ControlPlaneAdminService) UpsertLoginPolicy(ctx context.Context, caller OperatorCredentials, p *LoginPolicy) (*LoginPolicy, error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
-	if err != nil {
-		return nil, err
-	}
-	ctx = op.bind(ctx)
-	if s.policies == nil {
-		return nil, ErrUnimplemented
-	}
-	if p == nil {
-		return nil, fmt.Errorf("%w: missing policy", ErrInvalidArgument)
-	}
-	projectID, tenantID, err := requireTenantRef(p.ProjectID, p.TenantID)
-	if err != nil {
-		return nil, err
-	}
-	allowed, err := normalizeAllowedMethods(p.AllowedMethods)
-	if err != nil {
-		return nil, err
-	}
-	if p.PasswordMinLength < 0 || p.SessionIdleTimeoutSeconds < 0 || p.SessionAbsoluteTimeoutSeconds < 0 {
-		return nil, fmt.Errorf("%w: password/session governance values must be non-negative", ErrInvalidArgument)
-	}
-	// A minimum above bcrypt's max byte length would make every password both
-	// too short (vs the floor) and too long (vs the bcrypt cap) at once,
-	// locking the tenant out of all password signups/resets. Reject it so the
-	// operator learns immediately rather than silently breaking the tenant.
-	if p.PasswordMinLength > passwords.MaxPasswordLength {
-		return nil, fmt.Errorf("%w: password_min_length must not exceed %d (bcrypt's maximum)", ErrInvalidArgument, passwords.MaxPasswordLength)
-	}
-	// Bound the timeouts so the seconds→ms (*1000) conversion in the
-	// enforcement path can never overflow int64 and wrap negative.
-	if p.SessionIdleTimeoutSeconds > maxSessionTimeoutSeconds || p.SessionAbsoluteTimeoutSeconds > maxSessionTimeoutSeconds {
-		return nil, fmt.Errorf("%w: session timeout seconds must not exceed %d", ErrInvalidArgument, maxSessionTimeoutSeconds)
-	}
-	if err := validateCallingCodes("phone_calling_codes", p.PhoneCallingCodes); err != nil {
-		return nil, err
-	}
-	if len(p.PhoneCallingCodes) > 0 && !p.RequireVerifiedPhone {
-		return nil, fmt.Errorf("%w: phone_calling_codes needs require_verified_phone", ErrInvalidArgument)
-	}
-	policy := &LoginPolicy{
-		ProjectID:                     projectID,
-		TenantID:                      tenantID,
-		AllowedMethods:                allowed,
-		SSORequired:                   p.SSORequired,
-		SSOConnectionJSON:             strings.TrimSpace(p.SSOConnectionJSON),
-		Require2FA:                    p.Require2FA,
-		PasswordMinLength:             p.PasswordMinLength,
-		SessionIdleTimeoutSeconds:     p.SessionIdleTimeoutSeconds,
-		SessionAbsoluteTimeoutSeconds: p.SessionAbsoluteTimeoutSeconds,
-		RequireVerifiedPhone:          p.RequireVerifiedPhone,
-		PhoneCallingCodes:             p.PhoneCallingCodes,
-	}
-	if _, err := s.policies.UpsertLoginPolicy(ctx, policy); err != nil {
-		return nil, err
-	}
-	s.audit.Log(ctx, audit.EventLoginPolicyUpserted, audit.WithSuccess(true), audit.WithDetails(map[string]any{
-		"project_id":                 projectID,
-		"tenant_id":                  tenantID,
-		"allowed_methods":            allowed,
-		"sso_required":               policy.SSORequired,
-		"require_2fa":                policy.Require2FA,
-		"password_min_length":        policy.PasswordMinLength,
-		"session_idle_timeout_s":     policy.SessionIdleTimeoutSeconds,
-		"session_absolute_timeout_s": policy.SessionAbsoluteTimeoutSeconds,
-		"require_verified_phone":     policy.RequireVerifiedPhone,
-		"phone_calling_codes":        policy.PhoneCallingCodes,
-	}))
-	return policy, nil
-}
-
-// GetLoginPolicy returns the LoginPolicy for (projectID, tenantID), or
-// (nil, nil) when none is set. project_id and tenant_id are required. caller
-// presents the admin secret or a tenant_operator credential of the project.
-func (s *ControlPlaneAdminService) GetLoginPolicy(ctx context.Context, caller OperatorCredentials, projectID, tenantID string) (*LoginPolicy, error) {
-	if _, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorRead); err != nil {
-		return nil, err
-	}
-	if s.policies == nil {
-		return nil, ErrUnimplemented
-	}
-	projectID, tenantID, err := requireTenantRef(projectID, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	return s.policies.GetLoginPolicy(ctx, projectID, tenantID)
-}
-
-// DeleteLoginPolicy clears a tenant's LoginPolicy, reverting the login
-// path to its safe default for that tenant. It is idempotent (deleting an
-// absent policy is a no-op) and emits an audit event.
-func (s *ControlPlaneAdminService) DeleteLoginPolicy(ctx context.Context, caller OperatorCredentials, projectID, tenantID string) error {
-	op, err := s.authorize(ctx, caller, operatorWrite)
-	if err != nil {
-		return err
-	}
-	ctx = op.bind(ctx)
-	if s.policies == nil {
-		return ErrUnimplemented
-	}
-	projectID, tenantID, err = requireTenantRef(projectID, tenantID)
-	if err != nil {
-		return err
-	}
-	if err := s.policies.DeleteLoginPolicy(ctx, projectID, tenantID); err != nil {
-		return err
-	}
-	s.audit.Log(ctx, audit.EventLoginPolicyDeleted, audit.WithSuccess(true), audit.WithDetails(map[string]any{
-		"project_id": projectID,
-		"tenant_id":  tenantID,
-	}))
-	return nil
-}
 
 // validateProjectConfigJSON reports, as ErrInvalidArgument, a config blob a
 // project may not store: one that does not decode to the typed config, or
@@ -250,7 +91,8 @@ func validateProjectConfigJSON(host *config.Config, configJSON string) error {
 // allows (HostBounds), so the operator's ceilings bind every such writer, the
 // operator included. A value the write leaves as it is is not checked again, so
 // a host that narrows a bound later does not refuse every other write to a
-// project that chose within the old one.
+// project that chose within the old one. The lockout is held to how long the
+// project keeps its proofs in the same way (validateLockout).
 func validateProjectConfigWithin(current, configJSON string, bounds HostBounds) error {
 	cfg, err := parseValidProjectConfig(bounds.cfg, configJSON)
 	if err != nil {
@@ -260,7 +102,42 @@ func validateProjectConfigWithin(current, configJSON string, bounds HostBounds) 
 	if err != nil {
 		stored = ProjectConfig{}
 	}
-	return cfg.validateAgainst(bounds, stored)
+	if err := cfg.validateAgainst(bounds, stored); err != nil {
+		return err
+	}
+	return cfg.validateLockout(bounds, stored)
+}
+
+// proofsKeptPath is the setting that says how long a project keeps its ended
+// proofs.
+const proofsKeptPath = "ways.times.proof_kept_seconds"
+
+// validateLockout refuses a lockout longer than the project keeps its proofs,
+// where the write changes either of the two against stored. Failed tries are
+// counted from the proofs that are kept, so a longer lockout would end when
+// they are deleted. Two values stored before and left as they are stop nothing.
+func (c ProjectConfig) validateLockout(bounds HostBounds, stored ProjectConfig) error {
+	lockout, kept := c.lockoutSeconds(bounds), c.Ways.Times.ProofKeptSeconds
+	if lockout == stored.lockoutSeconds(bounds) && kept == stored.Ways.Times.ProofKeptSeconds {
+		return nil
+	}
+	if lockout > kept {
+		return fmt.Errorf("%w: %s (%d) must not be above %s (%d): failed tries are counted from the proofs that are kept",
+			ErrInvalidArgument, config.PolicyLockoutSeconds, lockout, proofsKeptPath, kept)
+	}
+	return nil
+}
+
+// lockoutSeconds is how long a locked account stays locked under this config. A
+// config that names no source for its login settings is read as one on the
+// server's: which project it belongs to is not known here, and the host's own
+// projects run on the server's values.
+func (c ProjectConfig) lockoutSeconds(bounds HostBounds) int64 {
+	sections := c.policySections()
+	if sections.login.Source == "" {
+		sections.login.Source = IntegrationSourceHostDefault
+	}
+	return int64(AuthPolicy{cfg: bounds.config(), sections: &sections}.LoginLockout() / time.Second)
 }
 
 func parseValidProjectConfig(host *config.Config, configJSON string) (ProjectConfig, error) {
@@ -286,7 +163,8 @@ func parseValidProjectConfig(host *config.Config, configJSON string) (ProjectCon
 // only the secret RPCs set or clear, and each of those is audited
 // (refuseAmbiguousKeys, refuseProjectSecretsIn). A secret whose object the
 // config removes is kept with it, and keepConfigSecrets and
-// restoreProjectSecrets leave the stored ciphertext as the only one.
+// restoreProjectSecrets leave the stored ciphertext as the only one. The
+// project's address keys are kept the same way (keepAddressKeys).
 func replacementConfig(host *config.Config, current, configJSON string) (string, error) {
 	if err := refuseAmbiguousKeys(configJSON); err != nil {
 		return "", err
@@ -298,11 +176,17 @@ func replacementConfig(host *config.Config, current, configJSON string) (string,
 	if err := refuseProjectSecretsIn(written); err != nil {
 		return "", err
 	}
+	if err := refuseAddressKeysIn(written); err != nil {
+		return "", err
+	}
 	next, err := keepConfigSecrets(current, configJSON)
 	if err != nil {
 		return "", err
 	}
 	if next, err = restoreProjectSecrets(current, next); err != nil {
+		return "", err
+	}
+	if next, err = keepAddressKeys(current, next); err != nil {
 		return "", err
 	}
 	if err := validateProjectConfigJSON(host, next); err != nil {
@@ -333,8 +217,8 @@ func replacementConfig(host *config.Config, current, configJSON string) (string,
 // at: the write is then one compare-and-swap, ErrProjectConfigConflict once
 // any other write has moved the version. Unset, the write replaces whatever
 // is stored, retrying past concurrent writers.
-func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, caller OperatorCredentials, projectID, configJSON string, expectedVersion *int64) (stored string, version int64, err error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, projectID, configJSON string, expectedVersion *int64) (stored string, version int64, err error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return "", 0, err
 	}
@@ -348,7 +232,7 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 	}
 	// The written config is the caller's with the stored secrets it left out
 	// kept (replacementConfig), so the checks run on what will be stored.
-	var movedBases []LinkBaseChange
+	var moved map[string]any
 	replace := func(current string) (string, error) {
 		next, err := replacementConfig(s.serverConfig, current, configJSON)
 		if err != nil {
@@ -360,22 +244,19 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 		if err := validateProjectConfigWithin(current, next, NewHostBounds(s.serverConfig)); err != nil {
 			return "", err
 		}
-		if op.isPlatformAdmin() && projectID == s.staff.ProjectID {
+		if projectID == s.staff.ProjectID {
 			parsed, err := ParseProjectConfig(next)
 			if err != nil {
 				return "", fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 			}
-			if err := s.refuseStaffLockout(ctx, op, projectID, parsed); err != nil {
+			if err := s.refuseStaffLockout(ctx, op, parsed); err != nil {
 				return "", err
 			}
 		}
 		if err := checkNewHostKeys(current, next); err != nil {
 			return "", err
 		}
-		if err := checkNewEmailFromDomains(ctx, s.projects, projectID, current, next); err != nil {
-			return "", err
-		}
-		if movedBases, err = changedLinkBases(current, next); err != nil {
+		if moved, err = linkBaseMoved(projectID, current, next); err != nil {
 			return "", fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
 		}
 		return next, nil
@@ -394,7 +275,7 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 	s.audit.Log(ctx, audit.EventProjectConfigUpdated, audit.WithSuccess(true), audit.WithDetails(map[string]any{
 		"project_id": projectID,
 	}))
-	auditLinkBaseChange(ctx, s.audit, projectID, movedBases)
+	auditLinkBaseMoved(ctx, s.audit, projectID, moved)
 	stored, err = redactConfigSecrets(stored)
 	if err != nil {
 		return "", 0, err
@@ -406,8 +287,8 @@ func (s *ControlPlaneAdminService) UpsertProjectConfig(ctx context.Context, call
 // without the value of any secret setting (redactConfigSecrets), and its
 // config version, the value UpsertProjectConfig compares.
 // project_id is required; an unknown project surfaces ErrNotFound.
-func (s *ControlPlaneAdminService) GetProjectConfig(ctx context.Context, caller OperatorCredentials, projectID string) (configJSON string, version int64, err error) {
-	op, err := s.authorize(ctx, caller, operatorRead)
+func (s *ControlPlaneAdminService) GetProjectConfig(ctx context.Context, projectID string) (configJSON string, version int64, err error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return "", 0, err
 	}

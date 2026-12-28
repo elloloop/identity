@@ -18,7 +18,7 @@ func TestMetricsMiddleware_RecordsRedCounters(t *testing.T) {
 	t.Parallel()
 
 	reg := prometheus.NewRegistry()
-	m, err := NewRPCMetrics(reg)
+	m, err := NewRPCMetricsWithMeter(reg, nil)
 	if err != nil {
 		t.Fatalf("NewRPCMetrics: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestMetricsMiddleware_NonRPCPathsSkipped(t *testing.T) {
 	t.Parallel()
 
 	reg := prometheus.NewRegistry()
-	m, err := NewRPCMetrics(reg)
+	m, err := NewRPCMetricsWithMeter(reg, nil)
 	if err != nil {
 		t.Fatalf("NewRPCMetrics: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestMetricsMiddleware_MapsHTTPStatusToConnectCode(t *testing.T) {
 			t.Parallel()
 
 			reg := prometheus.NewRegistry()
-			m, err := NewRPCMetrics(reg)
+			m, err := NewRPCMetricsWithMeter(reg, nil)
 			if err != nil {
 				t.Fatalf("NewRPCMetrics: %v", err)
 			}
@@ -116,12 +116,12 @@ func TestMetricsMiddleware_MapsHTTPStatusToConnectCode(t *testing.T) {
 func TestNewRPCMetrics_NilRegistryUsesFreshOne(t *testing.T) {
 	t.Parallel()
 
-	_, err := NewRPCMetrics(nil)
+	_, err := NewRPCMetricsWithMeter(nil, nil)
 	if err != nil {
-		t.Fatalf("first NewRPCMetrics(nil): %v", err)
+		t.Fatalf("first NewRPCMetricsWithMeter(nil, nil): %v", err)
 	}
-	if _, err := NewRPCMetrics(nil); err != nil {
-		t.Fatalf("second NewRPCMetrics(nil): %v", err)
+	if _, err := NewRPCMetricsWithMeter(nil, nil); err != nil {
+		t.Fatalf("second NewRPCMetricsWithMeter(nil, nil): %v", err)
 	}
 }
 
@@ -132,10 +132,10 @@ func TestNewRPCMetrics_DuplicateRegistrationFails(t *testing.T) {
 	t.Parallel()
 
 	reg := prometheus.NewRegistry()
-	if _, err := NewRPCMetrics(reg); err != nil {
+	if _, err := NewRPCMetricsWithMeter(reg, nil); err != nil {
 		t.Fatalf("first: %v", err)
 	}
-	if _, err := NewRPCMetrics(reg); err == nil {
+	if _, err := NewRPCMetricsWithMeter(reg, nil); err == nil {
 		t.Fatal("second registration should have failed")
 	}
 }

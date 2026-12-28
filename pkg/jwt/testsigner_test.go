@@ -118,14 +118,6 @@ func (m *memSigner) SignClaims(ctx context.Context, claims map[string]any) (stri
 	return m.signClaims(ctx, claims, "JWT")
 }
 
-func (m *memSigner) SignDelegatedAccessToken(ctx context.Context, claims DelegatedAccessClaims) (string, error) {
-	claimMap, err := claims.ClaimsMap()
-	if err != nil {
-		return "", err
-	}
-	return m.signClaims(ctx, claimMap, DelegatedAccessTokenType)
-}
-
 func (m *memSigner) signClaims(_ context.Context, claims map[string]any, profile string) (string, error) {
 	k, ok := m.byKID[m.activeKID]
 	if !ok {

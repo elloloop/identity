@@ -109,9 +109,10 @@ func (t *tracedExchangerWithAuthorizer) AuthorizationURL(ctx context.Context, re
 	return url, err
 }
 
-// TracedMailer wraps an email.Transport with client-kind spans. The
-// span is tagged with subject but not the recipient — addresses are
-// PII and we already redact them in the existing email logger.
+// TracedMailer wraps an email.Transport with client-kind spans. The span is
+// tagged with the message's ID and kind where it has them. It has neither the
+// recipient, whose address is personal data, nor the subject, which may hold a
+// sign-in code.
 type TracedMailer struct {
 	inner email.Transport
 }
@@ -125,10 +126,14 @@ func WrapMailer(t email.Transport) email.Transport {
 }
 
 func (m *TracedMailer) Send(ctx context.Context, msg email.Message) error {
-	ctx, end := StartClient(
-		ctx, "email.Send",
-		attribute.String("email.subject", msg.Subject),
-	)
+	var attrs []attribute.KeyValue
+	if msg.ID != "" {
+		attrs = append(attrs, attribute.String("email.message_id", msg.ID))
+	}
+	if msg.Kind != "" {
+		attrs = append(attrs, attribute.String("email.kind", msg.Kind))
+	}
+	ctx, end := StartClient(ctx, "email.Send", attrs...)
 	err := m.inner.Send(ctx, msg)
 	end(addressFreeSendError(err))
 	return err

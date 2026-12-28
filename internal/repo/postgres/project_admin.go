@@ -27,10 +27,6 @@ var _ service.ActiveProjectStore = (*ProjectStore)(nil)
 // the credential read the directory lookup authenticates against.
 var _ service.DirectoryCredentialStore = (*ProjectStore)(nil)
 
-// The ProjectStore is also the postgres driver's service.ProjectLister: the
-// project listing the stored-email repair walks.
-var _ service.ProjectLister = (*ProjectStore)(nil)
-
 // ActiveProjectByID resolves an ACTIVE control-plane project by id as the
 // driver-agnostic service.AdminProject, or (nil, nil) when no such active
 // project exists. It delegates to GetProjectByID and treats a suspended
@@ -70,12 +66,10 @@ func (s *ProjectStore) ActiveProjectByID(ctx context.Context, projectID string) 
 		ReturnURLs:     returnURLs,
 		Jurisdictions:  cfg.Jurisdictions,
 		Accounts:       cfg.Accounts,
-		Branding:       cfg.Branding,
 		Login:          cfg.Login,
 		Sessions:       cfg.Sessions,
 		Lifetimes:      cfg.Lifetimes,
 		Cooldowns:      cfg.Cooldowns,
-		Links:          cfg.Links,
 	}, nil
 }
 
@@ -86,6 +80,7 @@ func (s *ProjectStore) CreateProject(ctx context.Context, p *service.AdminProjec
 		ID:             p.ID,
 		StorageScopeID: p.StorageScopeID,
 		Name:           p.Name,
+		ConfigJSON:     p.ConfigJSON,
 	}
 	id, err := s.createProject(ctx, row)
 	if err != nil {

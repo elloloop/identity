@@ -24,7 +24,7 @@ func TestProjectConsole_IDVRequirementIsTheHostsToGrant(t *testing.T) {
 	f.settings.version[projectID] = 2
 
 	update := func(settings string) error {
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, settings, f.settings.version[projectID], "", "")
+		_, _, err := f.updateSettings(consoleCtx(), testConsoleOwner, projectID, settings, f.settings.version[projectID], "", "")
 		return err
 	}
 	stored := func(want string) {
@@ -91,7 +91,7 @@ func TestProjectConsole_ClearingTheDefaultProjectsSourceIsChoosingTheHostDefault
 		f.settings.version[projectID] = 2
 	}
 	update := func(projectID string) error {
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, cleared, f.settings.version[strings.TrimSpace(projectID)], "", "")
+		_, _, err := f.updateSettings(consoleCtx(), testConsoleOwner, projectID, cleared, f.settings.version[strings.TrimSpace(projectID)], "", "")
 		return err
 	}
 
@@ -124,10 +124,9 @@ func TestProjectConsole_ClearingTheDefaultProjectsSourceIsChoosingTheHostDefault
 // source, is refused.
 func TestUpsertProjectConfig_IDVRequirement(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
-	caller := OperatorCredentials{AdminSecret: policyAdminSecret}
-	projectID, err := f.svc.AdminCreateProject(ctx, caller, "P", "scope-p")
+	projectID, err := f.svc.AdminCreateProject(asOperator(ctx), "P", "scope-p")
 	if err != nil {
 		t.Fatalf("AdminCreateProject: %v", err)
 	}
@@ -137,7 +136,7 @@ func TestUpsertProjectConfig_IDVRequirement(t *testing.T) {
 		`{"idv":{"required":true,"required_source":"project"}}`,
 		`{"idv":{"required":true}}`,
 	} {
-		stored, _, err := f.svc.UpsertProjectConfig(ctx, caller, projectID, cfg, nil)
+		stored, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), projectID, cfg, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", cfg, err)
 		}
@@ -151,7 +150,7 @@ func TestUpsertProjectConfig_IDVRequirement(t *testing.T) {
 		`{"idv":{"required":true,"required_source":"none"}}`,
 		`{"idv":{"required":"yes"}}`,
 	} {
-		if _, _, err := f.svc.UpsertProjectConfig(ctx, caller, projectID, cfg, nil); !errors.Is(err, ErrInvalidArgument) {
+		if _, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), projectID, cfg, nil); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("%s: err = %v, want ErrInvalidArgument", cfg, err)
 		}
 	}

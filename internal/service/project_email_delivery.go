@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/message"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 )
@@ -29,9 +30,8 @@ const (
 
 const (
 	// projectSMTPSendSlots is how many sends one project's own SMTP server may
-	// hold at once. Every send holds one of the server's background send slots
-	// (maxInFlightEmailSends) until it ends, so a server that stalls would
-	// otherwise take them all from every other project's mail.
+	// hold at once, so a server that stalls does not take what sends every
+	// other project's mail.
 	projectSMTPSendSlots = 4
 	// projectSMTPSendTimeout caps one send to a project's own server. The
 	// operator's relay keeps the longer deadline of the caller: a project's
@@ -160,8 +160,9 @@ type projectMailTransport struct {
 // its password cannot be read. A refusal never falls back to another source.
 // Policy is read at the last handoff so delayed sends cannot use a stale
 // request snapshot, and a failed lookup must never fall back to the shared
-// relay.
-func NewProjectMailTransport(deps ProjectMailTransportDeps) email.Transport {
+// relay. Whose server a send would go through can be asked without sending
+// (message.Mail.Route).
+func NewProjectMailTransport(deps ProjectMailTransportDeps) message.Mail {
 	if deps.Logger == nil {
 		deps.Logger = zap.NewNop()
 	}
@@ -176,7 +177,33 @@ func NewProjectMailTransport(deps ProjectMailTransportDeps) email.Transport {
 	}
 }
 
-func (m *projectMailTransport) Send(ctx context.Context, message email.Message) error {
+// Route says whose server carries the project's mail now: its own, the host's,
+// or none, where a send would be refused for the project's choice or because
+// the host has no relay that delivers. An own server whose settings are
+// incomplete is still the project's own, since nothing else may send for it.
+// It sends nothing and records nothing, and a send decides again.
+func (m *projectMailTransport) Route(ctx context.Context) (string, error) {
+	cfg, err := projectEmailDeliveryConfig(ctx, m.deps.Config, m.deps.DefaultProjectID, m.deps.Projects)
+	if err != nil {
+		return "", fmt.Errorf("reading whose server carries the project's mail: %w", err)
+	}
+	switch {
+	case cfg.off():
+		return message.FromNone, nil
+	case cfg.source() == IntegrationSourceProject:
+		return message.FromProject, nil
+	case cfg.source() == IntegrationSourceHostDefault && m.hostDelivers():
+		return message.FromHost, nil
+	default:
+		return message.FromNone, nil
+	}
+}
+
+// hostDelivers reports whether the host has a relay that hands mail over. A
+// relay that only logs is none.
+func (m *projectMailTransport) hostDelivers() bool { return m.deps.Host != nil && m.deps.HostDelivers }
+
+func (m *projectMailTransport) Send(ctx context.Context, msg email.Message) error {
 	cfg, err := projectEmailDeliveryConfig(ctx, m.deps.Config, m.deps.DefaultProjectID, m.deps.Projects)
 	if err != nil {
 		return err
@@ -186,13 +213,13 @@ func (m *projectMailTransport) Send(ctx context.Context, message email.Message) 
 	}
 	switch cfg.source() {
 	case IntegrationSourceHostDefault:
-		if m.deps.Host == nil || !m.deps.HostDelivers {
+		if !m.hostDelivers() {
 			m.refuse(ctx, emailRefusedHostDefaultMissing)
 			return ErrEmailDeliveryDisabled
 		}
-		return m.deps.Host.Send(ctx, message)
+		return m.deps.Host.Send(ctx, msg)
 	case IntegrationSourceProject:
-		return m.sendThroughProjectServer(ctx, cfg, message)
+		return m.sendThroughProjectServer(ctx, cfg, msg)
 	default:
 		m.refuse(ctx, emailRefusedSourceNone)
 		return ErrEmailDeliveryDisabled
@@ -203,7 +230,7 @@ func (m *projectMailTransport) Send(ctx context.Context, message email.Message) 
 // that server's share of sends in flight and a deadline of its own. A server
 // that stalls then holds its few slots for a few seconds, not the shared pool
 // for the caller's whole deadline; one with its share taken is refused at once.
-func (m *projectMailTransport) sendThroughProjectServer(ctx context.Context, cfg ProjectEmailDeliveryConfig, message email.Message) error {
+func (m *projectMailTransport) sendThroughProjectServer(ctx context.Context, cfg ProjectEmailDeliveryConfig, msg email.Message) error {
 	key := requestProjectID(ctx, m.deps.DefaultProjectID) + "\x00" + strings.ToLower(cfg.SMTP.Host) + ":" + strconv.Itoa(cfg.SMTP.Port)
 	release, ok := m.serverSlots.acquire(key)
 	if !ok {
@@ -217,7 +244,7 @@ func (m *projectMailTransport) sendThroughProjectServer(ctx context.Context, cfg
 	if err != nil {
 		return err
 	}
-	return transport.Send(ctx, message)
+	return transport.Send(ctx, msg)
 }
 
 // projectTransport builds the transport of the project's own SMTP server. The
@@ -256,7 +283,6 @@ func (m *projectMailTransport) projectTransport(ctx context.Context, cfg Project
 		Port:     smtp.Port,
 		User:     smtp.Username,
 		Pass:     password,
-		From:     smtp.From,
 		TLS:      smtp.tlsMode() == SMTPTLSModeImplicit,
 		StartTLS: smtp.tlsMode() == SMTPTLSModeStartTLS,
 		Dialer:   m.deps.Dialer,

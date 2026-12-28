@@ -306,18 +306,22 @@ func TestProvider_ReplaceRejectsEmptyUserName(t *testing.T) {
 	}
 }
 
-func TestProvider_PatchUnsupportedAttributeRejected(t *testing.T) {
+func TestProvider_PatchLeavesOutWhatIsNotModelled(t *testing.T) {
 	st := newMemStore()
 	u, _ := st.CreateUser(context.Background(), User{UserName: "x@example.com", Email: "x@example.com", Active: true})
 	h := NewProvider(st).Handler(DefaultBasePath)
-	// An attribute this server does not model is still rejected cleanly (400),
-	// not silently ignored.
+	// A directory sends every attribute it has. One that this server does not
+	// model changes nothing, and refusing it would hold up what came with it.
 	rec := do(t, h, http.MethodPatch, "/scim/v2/Users/"+u.ID, `{
 		"schemas":["`+SchemaPatchOp+`"],
 		"Operations":[{"op":"replace","path":"password","value":"hunter2"}]
 	}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("patch unsupported attr = %d, want 400", rec.Code)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch of an attribute that is not modelled = %d, want 200", rec.Code)
+	}
+	got, _ := st.GetUser(context.Background(), u.ID)
+	if got.UserName != "x@example.com" || got.Email != "x@example.com" || !got.Active {
+		t.Fatalf("the patch changed the account: %+v", got)
 	}
 }
 

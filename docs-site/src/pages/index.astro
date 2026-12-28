@@ -7,8 +7,7 @@ import { Code } from "astro-expressive-code/components";
   <h1>Identity</h1>
   <p>
     Authentication and user-management as a single, deployable container.
-    Pull a pinned image, point it at a datastore (Postgres for production,
-    or embedded SQLite for a single node),
+    Pull a pinned image, point it at a PostgreSQL database,
     and you have email/password signup, passkeys, TOTP, OAuth, JWT issuance,
     sessions, and an admin user-management surface — all over Connect-RPC
     on HTTP/JSON.
@@ -36,25 +35,23 @@ import { Code } from "astro-expressive-code/components";
     Prometheus metrics.
   </p>
 
-  <Code code={`docker run -p 80:80 -p 9090:9090 \\
-  -e GATEWAY_REPO_DRIVER=postgres \\
-  -e GATEWAY_POSTGRES_DSN=postgres://identity:secret@postgres:5432/identity \\
-  -e GATEWAY_DEFAULT_PROJECT_ID=proj_my_product \\
-  -e GATEWAY_PASSKEY_RP_ID=my-product.com \\
-  -e GATEWAY_PASSKEY_ORIGIN=https://my-product.com \\
-  -e GATEWAY_TOTP_ISSUER="My Product" \\
-  ghcr.io/elloloop/identity:1.2.0`} lang="bash" title="docker run" />
+  <Code code={`docker run --rm -e GATEWAY_POSTGRES_DSN -e GATEWAY_PROJECT_SECRETS_KEY \\
+  ghcr.io/elloloop/identity:8.0.0 migrate
+
+docker run -d -p 80:80 -p 9090:9090 -e GATEWAY_POSTGRES_DSN -e GATEWAY_PROJECT_SECRETS_KEY \\
+  ghcr.io/elloloop/identity:8.0.0`} lang="bash" title="docker run" />
 
   <h2>Storage layout</h2>
   <p>
-    All persistent state lives in the datastore (Postgres or SQLite) as
+    All persistent state lives in PostgreSQL as
     plain relational tables. Every row is scoped by <code>project_id</code>,
     which is the isolation boundary — multiple Projects can share one
     Postgres instance without seeing each other's data.
   </p>
   <table>
     <tr><th>Table</th><th>Holds</th></tr>
-    <tr><td>users</td><td>Identities, one per <code>(project_id, email)</code></td></tr>
+    <tr><td>users</td><td>Accounts</td></tr>
+    <tr><td>identifiers</td><td>The addresses and other names an account signs in with</td></tr>
     <tr><td>groups</td><td>Groups and memberships</td></tr>
     <tr><td>refresh_tokens</td><td>Sessions (hashed refresh tokens)</td></tr>
     <tr><td>passkeys</td><td>WebAuthn credentials</td></tr>

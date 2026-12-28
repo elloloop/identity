@@ -15,7 +15,7 @@ func baseSAMLConfig() *Config {
 func TestValidateSAML_DisabledIsAlwaysValid(t *testing.T) {
 	c := baseSAMLConfig()
 	c.SAMLIDPEnabled = false
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatalf("disabled SAML must validate: %v", err)
 	}
 }
@@ -24,7 +24,7 @@ func TestValidateSAML_EnabledRequiresSigningMaterial(t *testing.T) {
 	c := baseSAMLConfig()
 	c.SAMLIDPEnabled = true
 	c.JWTIssuer = "https://id.example.test"
-	if err := c.Validate(); err == nil {
+	if err := validated(c); err == nil {
 		t.Fatal("enabled SAML without signing key/cert must fail")
 	}
 }
@@ -39,7 +39,7 @@ func TestValidateSAML_EnabledRequiresHTTPSIssuerOrigin(t *testing.T) {
 			c.SAMLSigningKey = "-----BEGIN-----"
 			c.SAMLSigningCert = "-----BEGIN-----"
 			c.JWTIssuer = issuer
-			require.ErrorContains(t, c.Validate(), EnvSamlIdpEnabled+" requires "+EnvJwtIssuer)
+			require.ErrorContains(t, validated(c), EnvSamlIdpEnabled+" requires "+EnvJwtIssuer)
 		})
 	}
 }
@@ -50,7 +50,7 @@ func TestValidateSAML_EnabledHappyPath(t *testing.T) {
 	c.JWTIssuer = "https://id.example.test"
 	c.SAMLSigningKey = "-----BEGIN-----"
 	c.SAMLSigningCert = "-----BEGIN-----"
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatalf("complete SAML config must validate: %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,11 +13,6 @@ func oidcProviderConfig() *Config {
 
 func TestValidateOIDCProvider_FailsClosed(t *testing.T) {
 	require.NoError(t, (&Config{}).ValidateOIDCProvider(), "off needs nothing")
-	require.NoError(t, (&Config{RepoDriver: "memory"}).ValidateOIDCProvider(), "off needs no driver")
-	explicit := oidcProviderConfig()
-	explicit.RepoDriver = "postgres"
-	require.NoError(t, explicit.ValidateOIDCProvider())
-
 	defaulted := oidcProviderConfig()
 	require.NoError(t, defaulted.ValidateOIDCProvider())
 	require.Equal(t, DefaultOIDCProviderPerIP, defaulted.OIDCProviderPerIP)
@@ -36,12 +32,33 @@ func TestValidateOIDCProvider_FailsClosed(t *testing.T) {
 		"audience not required":  func(c *Config) { c.JWTRequireAudience = false },
 		"client-shaped audience": func(c *Config) { c.JWTAudience = OIDCClientIDPrefix + "x" },
 		"the provider's issuer":  func(c *Config) { c.JWTIssuer = "https://id.example.test/oidc" },
-		"memory driver":          func(c *Config) { c.RepoDriver = "memory" },
-		"sqlite driver":          func(c *Config) { c.RepoDriver = "sqlite" },
 	} {
 		c := oidcProviderConfig()
 		mutate(c)
 		require.Error(t, c.ValidateOIDCProvider(), name)
-		require.Error(t, c.Validate(), "%s: Validate runs it", name)
+		require.Error(t, validated(c), "%s: Validate runs it", name)
+	}
+}
+
+func TestTheIssuerIsAnOriginOnly(t *testing.T) {
+	const origin = "https://auth.example.test"
+	require.NoError(t, (&Config{JWTIssuer: origin}).requireHTTPSIssuerOrigin("FEATURE"))
+	for name, issuer := range map[string]string{
+		"none":            "",
+		"not HTTPS":       "http://auth.example.test",
+		"a path":          origin + "/identity",
+		"an encoded path": origin + "/%69dentity",
+		"encoded slash":   origin + "/%2Fidentity",
+		"trailing slash":  origin + "/",
+		"empty query":     origin + "?",
+		"a query":         origin + "?x=1",
+		"empty fragment":  origin + "#",
+		"too long":        "https://" + strings.Repeat("x", maxIssuerBytes),
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := (&Config{JWTIssuer: issuer}).requireHTTPSIssuerOrigin("FEATURE")
+			require.ErrorContains(t, err, "FEATURE requires")
+			require.ErrorContains(t, err, "HTTPS origin")
+		})
 	}
 }

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Sign out?</title>
+<style>{{.Style}}</style>
+</head>
+<body>
+<main>
+<h1>Sign out?</h1>
+<p>{{with .Data.ClientName}}<strong>{{.}}</strong>{{else}}An app{{end}} asked to end your sign-in. Sign out only if you meant to. If you did not, close this page and nothing changes.</p>
+<form method="post" action="{{.Data.Action}}">
+<input type="hidden" name="confirm_ticket" value="{{.Data.Ticket}}">
+<input type="hidden" name="client_id" value="{{.Data.ClientID}}">
+<input type="hidden" name="post_logout_redirect_uri" value="{{.Data.ReturnTo}}">
+<input type="hidden" name="state" value="{{.Data.State}}">
+<button class="primary" type="submit">Sign out</button>
+</form>
+</main>
+</body>
+</html>

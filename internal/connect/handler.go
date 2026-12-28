@@ -18,30 +18,19 @@
 package connect
 
 import (
-	"context"
-	"net/http"
-	"slices"
-	"strconv"
-	"strings"
-
+	"github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/service"
-	"github.com/elloloop/identity/pkg/assurance"
 )
 
 // IdentityHandler implements identityconnect.IdentityServiceHandler.
 // Each method delegates to the appropriate service, translating between
 // proto and service-layer types.
 type IdentityHandler struct {
-	auth    *service.AuthService
-	admin   *service.AdminService
-	groups  *service.GroupService
-	help    *service.HelpService
-	profile *service.ProfileService
-	idv     *service.IdentityVerificationService
-	domains *service.DomainService
-	members *service.MembershipService
+	unbuilt
+
+	auth *service.AuthService
 	// controlAdmin backs the control-plane admin RPCs (AdminCreateProject and
 	// friends), authenticated by the shared admin secret rather than a user
 	// JWT. nil on memory (no control plane), which disables the surface
@@ -54,20 +43,14 @@ type IdentityHandler struct {
 	// which a signed-in account of the default project calls. nil unless
 	// GATEWAY_CONSOLE_ENABLED is on and the build has a control plane, which
 	// disables them (CodeUnimplemented).
-	console                    *service.ProjectConsoleService
-	nonHumanIdentityDelegation *service.NonHumanIdentityDelegationService
-	// oidcProvider backs the hosted OpenID Connect sign-in page's calls. nil
-	// unless GATEWAY_OIDC_PROVIDER_ENABLED, which answers them
-	// FAILED_PRECONDITION.
-	oidcProvider *service.OIDCProviderService
-	// directory backs LookupUsers and MatchTenantMemberPhones, authenticated
-	// by a directory_reader project credential rather than a user JWT. nil
-	// when the build has no control plane (memory, sqlite), which disables
-	// both (CodeUnimplemented).
-	directory                 *service.DirectoryService
-	cfg                       *config.Config
-	managedChildAuthorization *service.ManagedChildAuthorizationService
-	accountClassification     *service.AccountClassificationService
+	console *service.ProjectConsoleService
+	cfg     *config.Config
+}
+
+// unbuilt answers Unimplemented for a call no handler serves. It sits one level
+// deeper than a handler that is embedded beside it, so that one wins.
+type unbuilt struct {
+	identityv1connect.UnimplementedIdentityServiceHandler
 }
 
 // NewIdentityHandler creates a new IdentityHandler wired to the service
@@ -87,52 +70,14 @@ type IdentityHandler struct {
 // MatchTenantMemberPhones to return CodeUnimplemented.
 func NewIdentityHandler(
 	auth *service.AuthService,
-	admin *service.AdminService,
-	groups *service.GroupService,
-	help *service.HelpService,
-	profile *service.ProfileService,
-	idv *service.IdentityVerificationService,
-	domains *service.DomainService,
-	members *service.MembershipService,
 	controlAdmin *service.ControlPlaneAdminService,
-	directory *service.DirectoryService,
 	cfg *config.Config,
 ) *IdentityHandler {
 	return &IdentityHandler{
 		auth:         auth,
-		admin:        admin,
-		groups:       groups,
-		help:         help,
-		profile:      profile,
-		idv:          idv,
-		domains:      domains,
-		members:      members,
 		controlAdmin: controlAdmin,
-		directory:    directory,
 		cfg:          cfg,
 	}
-}
-
-// requireAssurance runs the client-assurance gate for an unauthenticated
-// endpoint. It returns nil (skip) when assurance is globally disabled or the
-// request's project demands no token on any of endpoints: the host's
-// GATEWAY_ASSURANCE_ENFORCE_* settings are the floor, and the project's own
-// assurance.enforce settings add to it. Otherwise the request must carry a
-// valid assurance token (obtained via IssueAssuranceToken) in the
-// X-Assurance-Token header; a missing or invalid token surfaces to the
-// client as CodePermissionDenied.
-func (h *IdentityHandler) requireAssurance(ctx context.Context, hdr http.Header, endpoints ...service.AssuranceEndpoint) error {
-	if h.cfg == nil || !h.cfg.AssuranceEnabled {
-		return nil
-	}
-	if !slices.ContainsFunc(endpoints, func(e service.AssuranceEndpoint) bool { return h.auth.AssuranceEnforced(ctx, e) }) {
-		return nil
-	}
-	if _, err := h.auth.VerifyAssuranceToken(ctx, hdr.Get(assurance.HeaderName)); err != nil {
-		h.auth.NoteAssuranceRefused(ctx)
-		return err
-	}
-	return nil
 }
 
 // headerReader is a minimal interface satisfied by connect.Request (which
@@ -148,27 +93,6 @@ func authenticatedUserID(headers headerReader) string {
 	return headers.Get("X-Authenticated-User-Id")
 }
 
-// authenticatedAuthTime returns the verified session's sign-in time (epoch
-// seconds) the auth middleware injected, or 0 when there is none.
-func authenticatedAuthTime(headers headerReader) int64 {
-	v, err := strconv.ParseInt(headers.Get(middleware.AuthenticatedAuthTimeHeader), 10, 64)
-	if err != nil {
-		return 0
-	}
-	return v
-}
-
-// authenticatedSignIn returns what the verified token the auth middleware
-// read says about the caller's session and the sign-in that opened it.
-func authenticatedSignIn(headers headerReader) service.SessionSignIn {
-	return service.SessionSignIn{
-		AuthTimeSec:     authenticatedAuthTime(headers),
-		AMR:             strings.Fields(headers.Get(middleware.AuthenticatedAMRHeader)),
-		RecoveryEmailID: headers.Get(middleware.AuthenticatedRecoveryEmailIDHeader),
-		SessionID:       headers.Get(middleware.AuthenticatedSessionIDHeader),
-	}
-}
-
 // clientIP returns the client IP resolved by ClientIPMiddleware via the
 // trusted-proxy allowlist, or "" where it did not run. Nothing else is read:
 // X-Forwarded-For and X-Real-Ip come from the client, so a call that reached
@@ -182,15 +106,4 @@ func clientIP(headers headerReader) string {
 // clientUserAgent extracts the User-Agent header.
 func clientUserAgent(headers headerReader) string {
 	return headers.Get("User-Agent")
-}
-
-func (h *IdentityHandler) WithNonHumanIdentityDelegation(oauth *service.NonHumanIdentityDelegationService) *IdentityHandler {
-	h.nonHumanIdentityDelegation = oauth
-	return h
-}
-
-// WithOIDCProvider wires the hosted OpenID Connect sign-in page's calls.
-func (h *IdentityHandler) WithOIDCProvider(provider *service.OIDCProviderService) *IdentityHandler {
-	h.oidcProvider = provider
-	return h
 }

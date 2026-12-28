@@ -14,8 +14,8 @@ func (s *ControlPlaneAdminService) WithProjectConsole(console *ProjectConsoleSer
 // members, as authorize admits any operator call, on a server that serves the
 // console. It returns the call's context bound to whoever made it, so the
 // records it writes name a platform admin as their actor.
-func (s *ControlPlaneAdminService) authorizeProjectMembers(ctx context.Context, caller OperatorCredentials, access operatorAccess) (context.Context, error) {
-	op, err := s.authorize(ctx, caller, access)
+func (s *ControlPlaneAdminService) authorizeProjectMembers(ctx context.Context) (context.Context, error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -30,8 +30,8 @@ func (s *ControlPlaneAdminService) authorizeProjectMembers(ctx context.Context, 
 // list (console.owner_admission): an existing developer account at once, an
 // invitation mailed to an address, or a claim the first developer account to
 // prove an address redeems. A method not listed is ErrOwnerAdmissionDisabled.
-func (s *ControlPlaneAdminService) AdminAppointProjectOwner(ctx context.Context, caller OperatorCredentials, req OwnerAppointment) (*OwnerAppointmentResult, error) {
-	ctx, err := s.authorizeProjectMembers(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminAppointProjectOwner(ctx context.Context, req OwnerAppointment) (*OwnerAppointmentResult, error) {
+	ctx, err := s.authorizeProjectMembers(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -41,8 +41,8 @@ func (s *ControlPlaneAdminService) AdminAppointProjectOwner(ctx context.Context,
 // AdminListProjectMembers returns a project's console members and the
 // appointments still waiting on a human: invitations not yet accepted,
 // expired ones included, and claims nobody has redeemed.
-func (s *ControlPlaneAdminService) AdminListProjectMembers(ctx context.Context, caller OperatorCredentials, projectID string) ([]*ProjectMemberAccount, []*OwnerAdmission, error) {
-	ctx, err := s.authorizeProjectMembers(ctx, caller, operatorRead)
+func (s *ControlPlaneAdminService) AdminListProjectMembers(ctx context.Context, projectID string) ([]*ProjectMemberAccount, []*OwnerAdmission, error) {
+	ctx, err := s.authorizeProjectMembers(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -53,8 +53,8 @@ func (s *ControlPlaneAdminService) AdminListProjectMembers(ctx context.Context, 
 // (userID), or withdraws an appointment still waiting on a human
 // (admissionID); exactly one is named. A withdrawn invitation's link stops
 // working.
-func (s *ControlPlaneAdminService) AdminRemoveProjectMember(ctx context.Context, caller OperatorCredentials, projectID, userID, admissionID string) error {
-	ctx, err := s.authorizeProjectMembers(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminRemoveProjectMember(ctx context.Context, projectID, userID, admissionID string) error {
+	ctx, err := s.authorizeProjectMembers(ctx)
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,15 @@
+Subject: The staff of {product} changed something in {tenant}
+
+Hello {name},
+
+The staff of {product} changed something in {tenant}.
+
+What changed: {what}
+Reason: {reason}
+When: {asked_at}
+
+If you know about this, you do not have to do anything.
+
+If you do not, open {product} and look at what was done in {tenant}.
+
+If you have a question, ask {support}.

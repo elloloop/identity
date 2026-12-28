@@ -2,6 +2,7 @@ package oauth
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
 	"github.com/lestrrat-go/jwx/v2/jws"
 )
 
@@ -116,23 +116,32 @@ func TestJWKSCache_BadJSON(t *testing.T) {
 	}
 }
 
-// TestVerifyJWS_BadAlg ensures alg-substitution attacks are rejected
-// (signature with HS256 but JWKS contains an RSA key — wrong alg).
+// TestVerifyJWS_BadAlg ensures that only the algorithms a provider signs with
+// are taken: whoever may choose the algorithm could sign with the public key as
+// a secret, or not at all.
 func TestVerifyJWS_BadAlg(t *testing.T) {
 	t.Parallel()
-	// Construct an HS256-signed JWS using a symmetric key so verifyJWS
-	// must reject the alg before even attempting verification.
-	hsKey, err := jwk.FromRaw([]byte("0123456789abcdef0123456789abcdef"))
+	key := newTestKey(t, "kid-x")
+	public, err := x509.MarshalPKIXPublicKey(key.Priv.Public())
 	if err != nil {
-		t.Fatalf("jwk.FromRaw: %v", err)
+		t.Fatalf("public key: %v", err)
 	}
-	signed, err := jws.Sign([]byte(`{"sub":"x"}`), jws.WithKey(jwa.HS256, hsKey))
-	if err != nil {
-		t.Fatalf("sign: %v", err)
+	headers := jws.NewHeaders()
+	if err := headers.Set(jws.KeyIDKey, key.KID); err != nil {
+		t.Fatalf("kid: %v", err)
 	}
-	rsa := newTestKey(t, "kid-x")
-	if _, err := verifyJWS(string(signed), rsa.JWKSet); err == nil {
-		t.Fatal("expected verification to fail on HS256 alg")
+	for name, by := range map[string]jws.SignOption{
+		"the public key as a secret":         jws.WithKey(jwa.HS256, public, jws.WithProtectedHeaders(headers)),
+		"the right key in another algorithm": jws.WithKey(jwa.PS256, key.Priv, jws.WithProtectedHeaders(headers)),
+		"nobody":                             jws.WithInsecureNoSignature(jws.WithProtectedHeaders(headers)),
+	} {
+		signed, err := jws.Sign([]byte(`{"sub":"x"}`), by)
+		if err != nil {
+			t.Fatalf("%s: sign: %v", name, err)
+		}
+		if _, _, err := verifyJWS(string(signed), key.JWKSet, jwa.RS256); !errors.Is(err, errAlgRefused) {
+			t.Errorf("signed by %s: %v", name, err)
+		}
 	}
 }
 
@@ -142,14 +151,14 @@ func TestVerifyJWS_NoKidMatch(t *testing.T) {
 	signing := newTestKey(t, "kid-A")
 	other := newTestKey(t, "kid-B") // serving set has different kid
 	idToken := signing.signRawJWS(t, []byte(`{"sub":"x"}`))
-	if _, err := verifyJWS(idToken, other.JWKSet); err == nil {
+	if _, _, err := verifyJWS(idToken, other.JWKSet, jwa.RS256); err == nil {
 		t.Fatal("expected error when JWKS is missing the signing kid")
 	}
 }
 
 // TestGoogle_JWKSRotationRetrySucceeds verifies that a JWKS rotation
 // (cached set has stale keys; new fetch carries the matching kid) is
-// recovered transparently via Invalidate + retry.
+// recovered transparently: the keys are read again.
 func TestGoogle_JWKSRotationRetrySucceeds(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 5, 3, 12, 0, 0, 0, time.UTC)
@@ -313,7 +322,7 @@ func TestGitHub_EmailEndpointBadJSON(t *testing.T) {
 func TestVerifyJWS_BadJWS(t *testing.T) {
 	t.Parallel()
 	rsa := newTestKey(t, "kid-x")
-	if _, err := verifyJWS("not-a-jws", rsa.JWKSet); err == nil {
+	if _, _, err := verifyJWS("not-a-jws", rsa.JWKSet, jwa.RS256); err == nil {
 		t.Fatal("expected parse error")
 	}
 }

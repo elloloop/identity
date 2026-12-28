@@ -1,0 +1,7 @@
+Subject: You can open {tenant} again
+
+Hello {name},
+
+You can open {tenant} in {product} again.
+
+It is there the next time you open {product}.

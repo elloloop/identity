@@ -1,0 +1,10 @@
+Subject: Somebody cannot get in to {tenant}
+
+Hello {name},
+
+Somebody cannot sign in to {product} and asks an admin of {tenant} for help.
+
+Account: {account}
+When: {asked_at}
+
+Talk to the person first, to be sure that it is them who asked. Then open {product}, look at the people of {tenant}, and reset the account.

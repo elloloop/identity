@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -40,6 +41,20 @@ func (f *fakeProjectResolver) ResolveByHostname(_ context.Context, hostname stri
 		return nil, f.err
 	}
 	return f.byHost[hostname], nil
+}
+
+func (f *fakeProjectResolver) ResolveByID(_ context.Context, projectID string) (*service.ResolvedProject, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	for _, byName := range []map[string]*service.ResolvedProject{f.byKey, f.byHost} {
+		for _, project := range byName {
+			if project.ID == projectID {
+				return project, nil
+			}
+		}
+	}
+	return nil, nil
 }
 
 // projectScopeCapture records the project scope the downstream handler sees.
@@ -482,7 +497,7 @@ func TestProjectResolver_NonOAuthRoute_QueryParamIgnored(t *testing.T) {
 // Both the default pin and a resolved project carry the self-service tenant
 // policy, so CreateTenant judges every project by its own setting.
 func TestProjectResolver_CarriesTenants(t *testing.T) {
-	tenants := service.ProjectTenantsConfig{SelfService: true}
+	tenants := service.ProjectTenantsConfig{}
 	cap := &projectScopeCapture{}
 	h := NewProjectResolver(DefaultProject{ProjectID: defProjectID, StorageScopeID: defScopeID, Tenants: tenants}, nil, nil)(cap.handler())
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/x", nil))
@@ -543,7 +558,7 @@ func TestProjectResolver_OIDCSignInPage_TakesItsProjectFromTheHost(t *testing.T)
 		byKey:  map[string]*service.ResolvedProject{"pk_other": {ID: "other", StorageScopeID: "other"}},
 		byHost: map[string]*service.ResolvedProject{"login.acme.example.test": {ID: "acme", StorageScopeID: "acme"}},
 	}
-	for _, path := range []string{service.OIDCSignInPagePath, service.OIDCSignedOutPagePath} {
+	for _, path := range []string{identity.AppSignInPath, identity.AppSignInPath + "/signed-out"} {
 		rec, cap := serve(t, resolver, defProjectID, defScopeID, func(r *http.Request) {
 			r.Method = http.MethodGet
 			r.Host = "login.acme.example.test"
@@ -667,4 +682,53 @@ func TestProjectResolver_TheDefaultProjectsExplicitSourcesWinOverTheHosts(t *tes
 	assert.Equal(t, none, got.scope.AgeGate.Source)
 	assert.Equal(t, service.IntegrationSourceProject, got.scope.Guardian.Source)
 	assert.Equal(t, none, got.scope.Jurisdictions.Source)
+}
+
+// A request that names no project by its host or its key may still name one by a product, so whether it did is said,
+// and the default project reached by its own host or key was named like any other.
+func TestProjectResolver_SaysWhetherTheRequestNamedAProject(t *testing.T) {
+	project := func(id string) *service.ResolvedProject {
+		return &service.ResolvedProject{ID: id, StorageScopeID: id}
+	}
+	resolver := &fakeProjectResolver{
+		byKey:  map[string]*service.ResolvedProject{"pk_acme": project("acme"), "pk_default": project(defProjectID)},
+		byHost: map[string]*service.ResolvedProject{"auth.acme.example": project("acme"), "auth.default.example": project(defProjectID)},
+	}
+	keyed := func(key string) func(*http.Request) {
+		return func(r *http.Request) { r.Header.Set(ProjectKeyHeader, key) }
+	}
+	at := func(host string) func(*http.Request) { return func(r *http.Request) { r.Host = host } }
+	for name, tt := range map[string]struct {
+		resolver  service.ProjectResolver
+		defaultID string
+		mutate    func(*http.Request)
+		unnamed   bool
+	}{
+		"a key":                              {resolver, defProjectID, keyed("pk_acme"), false},
+		"the default project's key":          {resolver, defProjectID, keyed("pk_default"), false},
+		"a host":                             {resolver, defProjectID, at("auth.acme.example"), false},
+		"the default project's host":         {resolver, defProjectID, at("auth.default.example"), false},
+		"a host nobody has":                  {resolver, defProjectID, at("other.example"), true},
+		"a host nobody has, without default": {resolver, "", at("other.example"), true},
+		"no resolver":                        {nil, defProjectID, keyed("pk_acme"), true},
+		"no resolver and no default":         {nil, "", nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			served, unnamed, pinned := false, false, false
+			next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				served, unnamed = true, ProjectUnnamed(r.Context())
+				scope := service.ProjectScopeFromContext(r.Context())
+				pinned = scope != nil && scope.Pinned
+			})
+			req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/StartProof", nil)
+			if tt.mutate != nil {
+				tt.mutate(req)
+			}
+			NewProjectResolver(DefaultProject{ProjectID: tt.defaultID}, tt.resolver, nil)(next).ServeHTTP(httptest.NewRecorder(), req)
+			require.True(t, served)
+			assert.Equal(t, tt.unnamed, unnamed)
+			assert.Equal(t, tt.unnamed && tt.defaultID != "", pinned, "its stored rules are still to be read")
+		})
+	}
+	assert.False(t, ProjectUnnamed(t.Context()), "where nothing says how the project was found, it was named")
 }

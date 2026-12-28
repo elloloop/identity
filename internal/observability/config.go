@@ -83,13 +83,6 @@ func LoadConfig() (Config, error) {
 	return loadConfig(os.Getenv)
 }
 
-// ValidateEnv validates every standard OTEL_* setting in the environment so
-// malformed endpoints, protocols, exporters, or samplers fail startup cleanly.
-func ValidateEnv() error {
-	_, err := LoadConfig()
-	return err
-}
-
 func loadConfig(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		ServiceName:      ServiceName,

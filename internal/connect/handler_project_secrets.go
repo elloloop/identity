@@ -24,22 +24,11 @@ func projectSecretStatusesToProto(statuses []service.ProjectSecretStatus) []*ide
 	return out
 }
 
-func (h *IdentityHandler) AdminSetProjectSecret(ctx context.Context, req *connect.Request[identitypb.AdminSetProjectSecretRequest]) (*connect.Response[identitypb.AdminSetProjectSecretResponse], error) {
-	if h.controlAdmin == nil {
-		return nil, errOperatorSurfaceOff
-	}
-	status, err := h.controlAdmin.AdminSetProjectSecret(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()), req.Msg.GetName(), req.Msg.GetValue())
-	if err != nil {
-		return nil, toConnectError(err)
-	}
-	return connect.NewResponse(&identitypb.AdminSetProjectSecretResponse{Secret: projectSecretStatusToProto(status)}), nil
-}
-
 func (h *IdentityHandler) AdminListProjectSecrets(ctx context.Context, req *connect.Request[identitypb.AdminListProjectSecretsRequest]) (*connect.Response[identitypb.AdminListProjectSecretsResponse], error) {
 	if h.controlAdmin == nil {
 		return nil, errOperatorSurfaceOff
 	}
-	statuses, err := h.controlAdmin.AdminListProjectSecrets(ctx, operatorCall(req.Header(), req.Msg.GetProjectId()))
+	statuses, err := h.controlAdmin.AdminListProjectSecrets(ctx, req.Msg.GetProjectId())
 	if err != nil {
 		return nil, toConnectError(err)
 	}

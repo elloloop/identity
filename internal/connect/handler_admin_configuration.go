@@ -23,26 +23,12 @@ func (h *IdentityHandler) AdminDescribeProjectSettings(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	catalog, err := h.controlAdmin.AdminDescribeProjectSettings(ctx, operatorCredentials(req.Header()))
+	catalog, err := h.controlAdmin.AdminDescribeProjectSettings(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	out := &identitypb.AdminDescribeProjectSettingsResponse{
-		Sections: make([]*identitypb.ProjectSettingsSection, 0, len(catalog.Sections)),
-		Settings: make([]*identitypb.ProjectSettingDescriptor, 0, len(catalog.Settings)),
-	}
-	for _, s := range catalog.Sections {
-		out.Sections = append(out.Sections, &identitypb.ProjectSettingsSection{
-			Name:                              s.Name,
-			Description:                       s.Description,
-			MemberEditable:                    s.MemberEditable,
-			OperatorOnlyWithProductGuardrails: s.OperatorOnlyWithProductGuardrails,
-		})
-	}
-	for _, s := range catalog.Settings {
-		out.Settings = append(out.Settings, projectSettingToProto(s))
-	}
-	return connect.NewResponse(out), nil
+	sections, described := settingsOut(catalog)
+	return connect.NewResponse(&identitypb.AdminDescribeProjectSettingsResponse{Sections: sections, Settings: described}), nil
 }
 
 // AdminGetServerSettings returns the server's GATEWAY_* settings with the
@@ -54,7 +40,7 @@ func (h *IdentityHandler) AdminGetServerSettings(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	settings, err := h.controlAdmin.AdminGetServerSettings(ctx, operatorCredentials(req.Header()))
+	settings, err := h.controlAdmin.AdminGetServerSettings(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -85,7 +71,7 @@ func (h *IdentityHandler) AdminListProjects(
 	if h.controlAdmin == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, service.ErrUnimplemented)
 	}
-	page, err := h.controlAdmin.AdminListProjects(ctx, operatorCredentials(req.Header()), req.Msg.Limit, req.Msg.Cursor)
+	page, err := h.controlAdmin.AdminListProjects(ctx, req.Msg.Limit, req.Msg.Cursor)
 	if err != nil {
 		return nil, toConnectError(err)
 	}

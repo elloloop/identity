@@ -1,0 +1,11 @@
+Subject: You cannot open {tenant} for now
+
+Hello {name},
+
+You cannot open {tenant} in {product} for now.
+
+When it was paused: {asked_at}
+
+Nothing of yours was deleted, and your account works as before.
+
+If you want to know why, or for how long, ask an admin of {tenant}.

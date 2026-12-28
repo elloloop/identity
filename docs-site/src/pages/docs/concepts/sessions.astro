@@ -6,129 +6,226 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Sessions">
   <h1>Sessions</h1>
   <p>
-    A session is a stored refresh token. Identity treats every refresh
-    token as a session row in the datastore, with metadata (device name, IP, user
-    non-human identity, timestamps) attached for the user-facing session list.
+    A session is one sign-in on one device. It keeps what the person proved, and
+    when. Every <a href="/identity/docs/concepts/auth-model">token</a> is made from
+    it, and names it in <code>sid</code>.
   </p>
 
-  <h2>Lifecycle</h2>
+  <h2 id="lifecycle">Lifecycle</h2>
   <ol>
     <li>
-      <strong>Issue.</strong> On successful login (password, OAuth, passkey,
-      QR-approved, TOTP-completed), Identity creates a
-      <code>RefreshToken</code> row. The raw token is returned
-      to the caller; only a hash is stored.
+      <strong>It begins</strong> with a{" "}
+      <a href="/identity/docs/auth/signing-in">sign-in</a>. The app gets an access
+      token and a refresh token. The database keeps only a hash of the refresh token.
     </li>
     <li>
-      <strong>Use.</strong> Calling <code>RefreshToken(refreshToken)</code>
-      verifies the hash, deletes the old node, and issues a new
-      access/refresh pair. This is <strong>refresh-token rotation</strong>:
-      a stolen refresh token is invalidated the moment the legitimate
-      client uses theirs. With <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code>
-      on, a refresh for an account whose address is unverified is refused
-      with <code>FailedPrecondition</code> ("email verification required")
-      before the token is consumed. Stop retrying and ask the user to verify:
-      call <code>SendEmailVerification</code> while the access token is
-      still valid (under <code>GATEWAY_REVOCATION_MODE=session</code> the
-      refusal ends it), or else send the user to sign in again (a password,
-      passkey or provider sign-in is refused but mails a verification link;
-      a passwordless code or magic link proves the address and starts a
-      fresh session). The same refresh token rotates again once the link is
-      redeemed. A refresh that names a tenant (<code>tenant_id</code>) and is
-      refused for it carries a <code>TenantSelectionRefusedDetails</code>
-      error detail and leaves the token unspent: refresh again without
-      <code>tenant_id</code>. Any other refusal of a refresh that names a
-      tenant may have spent the token, so retry only when that detail is
-      present (see
-      <a href="/identity/docs/concepts/multi-tenancy#choosing-a-tenant-for-a-token">Choosing a tenant for a token</a>).
+      <strong>It is renewed</strong> with <code>RefreshToken</code>. The answer has a
+      new token of each kind, and the old refresh token is used up. Keep the new one
+      before you do anything else.
     </li>
     <li>
-      <strong>Revoke.</strong>
-      <code>Logout</code> deletes one session.
-      <code>RevokeSession</code> deletes a specific session by ID
-      (admin/self).
-      <code>RevokeAllSessions</code> and <code>SignOutEverywhere</code>
-      require password confirmation and delete all sessions for the user.
-    </li>
-    <li>
-      <strong>Expire.</strong> Sessions older than
-      <code>GATEWAY_REFRESH_EXPIRY_SECONDS</code> are rejected at refresh
-      time. There is no background expiry sweeper — expired rows linger
-      until the user touches them.
+      <strong>It ends</strong> when somebody ends it, when a refresh token comes a
+      second time, or when nobody renews it for as long as a refresh token lasts:
+      seven days, unless the project sets{" "}
+      <code>sessions.refresh_token_seconds</code>.
     </li>
   </ol>
-
-  <h2>What's in a session row</h2>
-  <Code code={`Session {
-  string session_id     // refresh-token node id (NOT the raw token)
-  string device_name
-  string ip_address
-  string user_agent
-  Timestamp created_at
-  Timestamp last_used_at
-  Timestamp expires_at
-  bool current          // true on the session whose token made the request
-}`} lang="proto" />
-
-  <h2>Listing sessions</h2>
-  <p>Authenticated user lists their own sessions:</p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/ListMySessions \\
-  -H "Authorization: Bearer $TOKEN" \\
-  -H 'Content-Type: application/json' -d '{}'`} lang="bash" />
-
-  <h2>Revoking sessions</h2>
-  <Code code={`# Revoke one session (the user can do this without re-auth)
-curl -sX POST http://localhost/identity.v1.IdentityService/RevokeSession \\
-  -H "Authorization: Bearer $TOKEN" \\
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/RefreshToken \\
   -H 'Content-Type: application/json' \\
-  -d '{"sessionId":"sess_01HZ..."}'
+  -d '{ "refreshToken": "rt_..." }'
 
-# Sign out everywhere — requires password confirmation
-curl -sX POST http://localhost/identity.v1.IdentityService/SignOutEverywhere \\
-  -H "Authorization: Bearer $TOKEN" \\
-  -H 'Content-Type: application/json' \\
-  -d '{"password":"correct horse battery"}'`} lang="bash" />
-
-  <h2>Access-token revocation</h2>
+# ->
+# { "accessToken": "eyJ...", "refreshToken": "rt_...", "expiresIn": 900 }`}
+    lang="bash"
+  />
+  <p>What a refused renewal means:</p>
+  <table>
+    <tr><th>Code</th><th>What happened</th><th>What to do</th></tr>
+    <tr>
+      <td><code>UNAUTHENTICATED</code></td>
+      <td>The session is over, or there never was one. The answer does not say why.</td>
+      <td>Forget both tokens and sign the person in again.</td>
+    </tr>
+    <tr>
+      <td><code>FAILED_PRECONDITION</code> or <code>PERMISSION_DENIED</code>, with a detail</td>
+      <td>
+        Something is missing for what was asked, such as a proof the tenant's rule
+        wants, a date of birth, or a new password.
+      </td>
+      <td>
+        Do what the detail says and send the same refresh token again. It was not used
+        up. See{" "}
+        <a href="/identity/docs/concepts/multi-tenancy#choosing-a-tenant-for-a-token">choosing a tenant</a>.
+      </td>
+    </tr>
+    <tr>
+      <td><code>UNAVAILABLE</code>, or no answer</td>
+      <td>The server could not be asked.</td>
+      <td>Try again with the same refresh token.</td>
+    </tr>
+  </table>
   <p>
-    Revoking a session invalidates its <em>refresh</em> token. Under the
-    default <code>GATEWAY_REVOCATION_MODE=ttl</code> the associated
-    <em>access</em> token continues to verify until <code>exp</code> — up to
-    15 minutes. Under <code>GATEWAY_REVOCATION_MODE=session</code> each
-    access token names its session, Identity's own API checks that session on every
-    request, and a revoked session's access token is rejected (within
-    <code>GATEWAY_SESSION_CACHE_TTL_SECONDS</code> on other replicas). Logout,
-    a session timeout, an expired refresh token, refresh-token replay, and a
-    refresh refused because the account's address is unverified or the
-    account is no longer active all revoke it. A refresh refused because the
-    account is locked out after failed sign-ins does not, and keeps its
-    refresh token, which rotates normally once the lockout ends.
+    Renew in one place of your app at a time. Of two renewals with one token at the
+    same moment, one is refused and nothing ends. A token that comes back later has
+    been copied by somebody, so every session of the account ends.
   </p>
 
-  <h2 id="refused-refresh-audit">Auditing a refused refresh</h2>
+  <h2 id="the-proofs-of-a-session">The proofs of a session</h2>
   <p>
-    A refresh refused because the account's address is unverified, because it
-    has no date of birth on file (<code>GATEWAY_AGEGATE_REQUIRE_DOB</code>), or
-    because the account is locked out keeps its refresh token, so a client can
-    replay it without limit. Each replay is refused, but its audit row
-    (<code>login_failure</code> with <code>gate: refresh</code> and reason
-    <code>email_not_verified</code> or <code>dob_required</code>, or
-    <code>login_locked</code> with <code>gate: refresh</code>) is written at most once per account and reason
-    every <strong>10 minutes</strong> on each replica. The window is fixed: no
-    setting changes it. A refused sign-in is audited every time. Alerting that
-    counts refused refreshes therefore counts accounts per window, not
-    attempts.
+    A session keeps each way it was opened with and the time it was proved. A person
+    who proves another way later, such as an authenticator that a tenant asks for,
+    adds it to the same session.
+  </p>
+  <p>A tenant's rule is asked against them at each entry and each renewal there:</p>
+  <ul>
+    <li>which ways count, and how many steps they make;</li>
+    <li>how old they are. A rule may ask for a proof of the last few hours;</li>
+    <li>whose they are. Only the ways that tenant may count are counted.</li>
+  </ul>
+  <p>
+    What is missing comes back as steps, and the person is asked only for those. When
+    a way is removed from the account, its proofs go from every session, and a session
+    with none left ends.
   </p>
   <p>
-    QR sign-in is paced the same way, on the same window. A poll refused
-    because the account's address is unverified or the account is locked out
-    leaves the hand-off approved, so the device replays the refusal on every
-    poll; its row (<code>login_failure</code> with <code>gate: qr_poll</code>
-    and reason <code>email_not_verified</code>, or <code>login_locked</code>
-    with <code>gate: qr_poll</code>) is written at most once per account and
-    reason every 10 minutes on each replica. An approval refused because the
-    approving account is locked out can be repeated with the access token the
-    approver still holds; its <code>login_locked</code> row, with
-    <code>gate: qr_approve</code>, is paced the same way.
+    A session from before the server kept proofs goes on after the{" "}
+    <a href="https://github.com/elloloop/identity/blob/main/docs/UPGRADE.md">upgrade</a>.
+    It counts as one step of the way it was opened by, made when it began, and never
+    as a recent one. Where a rule wants more, the person is asked for it once.
+  </p>
+
+  <h2 id="being-inside-a-tenant">Being inside a tenant</h2>
+  <p>
+    Entering a tenant is a visit, and not another session. A renewal with a{" "}
+    <code>tenant_id</code> enters it, and the next ones with it go on with the visit.
+    One session may be inside several tenants at once, each with a token of its own.
+  </p>
+  <p>
+    An admin with the duty <code>security</code> ends visits with{" "}
+    <code>EndTenantVisits</code>: those of one person, or of everybody they stand over.
+    Each has to meet the tenant's rule afresh to come back.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/EndTenantVisits \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \\
+  -d '{ "tenantId": "3f9c...", "userId": "0d3f..." }'
+
+# ->
+# { "visitsEnded": 2 }`}
+    lang="bash"
+  />
+  <p>
+    That ends no session. A tenant does not own somebody's sign-in, so the person stays
+    in their own space and in every other tenant.
+  </p>
+
+  <h2 id="listing-sessions">Listing sessions</h2>
+  <p>A person sees every place they are signed in, the last used first:</p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ListMySessions \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{}'
+
+# ->
+# {
+#   "sessions": [
+#     {
+#       "sessionId": "b71a...",
+#       "deviceName": "Firefox on Linux",
+#       "ipAddress": "203.0.113.7",
+#       "userAgent": "Mozilla/5.0 ...",
+#       "createdAt": "2026-03-02T09:00:00Z",
+#       "lastUsedAt": "2026-03-04T08:12:00Z",
+#       "expiresAt": "2026-03-11T08:12:00Z",
+#       "current": true
+#     }
+#   ]
+# }`}
+    lang="bash"
+  />
+  <p>
+    <code>sessionId</code> is the <code>sid</code> of its tokens. The browser, the
+    network and the times are for the person to know the device by. The server decides
+    nothing by them.
+  </p>
+
+  <h2 id="revoking-sessions">Revoking sessions</h2>
+  <Code
+    code={`# One of them, from the list.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/RevokeSession \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \\
+  -d '{ "sessionId": "b71a..." }'
+
+# Every one, this one too.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/SignOutEverywhere \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \\
+  -d '{ "password": "Horse-Battery-Staple-7" }'
+
+# ->
+# { "revokedCount": 3 }`}
+    lang="bash"
+  />
+  <table>
+    <tr><th>Call</th><th>What it ends</th><th>What it asks</th></tr>
+    <tr><td><code>Logout</code></td><td>The session whose refresh token it gets</td><td>That token. It answers the same when the session is over already.</td></tr>
+    <tr><td><code>RevokeSession</code></td><td>One session of the person's list</td><td>Their own space. An unknown one is <code>NOT_FOUND</code>.</td></tr>
+    <tr><td><code>SignOutEverywhere</code></td><td>Every session, with the one that asks</td><td>The account's password. An account without one proves a way of its own a moment before.</td></tr>
+    <tr><td><code>RevokeAllSessions</code></td><td>The same, under its other name</td><td>The same</td></tr>
+  </table>
+  <p>
+    An app the person opened with this sign-in has to learn of it too. The lists of
+    apps say <a href="/identity/docs/auth/single-sign-on#logout">how each one does</a>.
+  </p>
+
+  <h2 id="why-a-session-ended">Why a session ended</h2>
+  <p>
+    The app is told only that the session is over. Whoever it was that held the token,
+    they learn nothing more. The reason is in the{" "}
+    <a href="/identity/docs/operations/audit-logging#why-a-session-ended">audit log</a>,
+    which has them all. These are the ones you will meet:
+  </p>
+  <table>
+    <tr><th>What changed</th><th>Which sessions end</th><th>Reason</th></tr>
+    <tr><td>The person signed out</td><td>That one, or every one</td><td><code>signed_out</code>, <code>signed_out_elsewhere</code>, <code>signed_out_everywhere</code></td></tr>
+    <tr><td>Nobody renewed it in time</td><td>That one</td><td><code>expired</code></td></tr>
+    <tr><td>A refresh token came a second time</td><td>Every one of the account</td><td><code>renewal_reused</code></td></tr>
+    <tr><td>The password was changed, or set anew by mail</td><td>Every one of the account</td><td><code>password_changed</code></td></tr>
+    <tr><td>A way in was removed</td><td>Those that have no other proof</td><td><code>ways_changed</code></td></tr>
+    <tr><td>A tenant took an address back</td><td>Those that have no other proof</td><td><code>way_taken_back</code></td></tr>
+    <tr><td>A tenant reset an account it made, or let it go</td><td>Every one of the account</td><td><code>account_reset</code>, <code>account_released</code></td></tr>
+    <tr><td>The account was suspended, closed, or became part of another</td><td>Every one of the account</td><td><code>account_suspended</code>, <code>account_closed</code>, <code>account_merged</code></td></tr>
+    <tr><td>Nothing. The session is from before version 8, and the account has ways of the person's own and of a tenant, or of two tenants</td><td>That one, the first time it is used after the upgrade</td><td><code>way_unknown</code></td></tr>
+  </table>
+  <p>
+    Leaving a tenant, a stricter rule and a suspended tenant end the visits there, and
+    no session. Another role in a project ends nothing: the server reads roles at each
+    call.
+  </p>
+
+  <h2 id="access-token-revocation">Access-token revocation</h2>
+  <p>
+    A refresh token stops at once. An access token was handed out already, and{" "}
+    <code>GATEWAY_REVOCATION_MODE</code> says what becomes of it:
+  </p>
+  <table>
+    <tr><th>Mode</th><th>What happens to an access token of an ended session</th></tr>
+    <tr>
+      <td><code>ttl</code>, the starting value</td>
+      <td>It is good until its <code>exp</code>, so for some minutes.</td>
+    </tr>
+    <tr>
+      <td><code>session</code></td>
+      <td>
+        This server refuses it. It looks the session up and keeps the answer for{" "}
+        <code>GATEWAY_SESSION_CACHE_TTL_SECONDS</code>, sixty at first, so another
+        server of the same deployment may take that long.
+      </td>
+    </tr>
+  </table>
+  <p>
+    A service of yours that checks tokens by their signature does not hear of it in
+    either mode. It serves the token until <code>exp</code>, which is why a token for a
+    tenant is short. Where the server is in the mode <code>session</code>, a service
+    that has to know sooner calls <code>GetCurrentUser</code> with the token.
   </p>
 </DocsLayout>

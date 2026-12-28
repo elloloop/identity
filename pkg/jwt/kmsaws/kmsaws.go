@@ -79,7 +79,8 @@ type Config struct {
 	// a stub.
 	API API
 
-	// Now overrides time.Now() for tests.
+	// Now is the clock keys are in force by and tokens are dated and
+	// checked by. nil is the machine's, in UTC.
 	Now func() time.Time
 }
 
@@ -226,6 +227,10 @@ func validateKMSKey(out *kms.GetPublicKeyOutput) error {
 	return nil
 }
 
+// Now is the time on the signer's clock, which the tokens it signs are
+// checked by.
+func (s *Signer) Now() time.Time { return s.now() }
+
 // ActiveKID returns the kid the signer stamps on new tokens.
 func (s *Signer) ActiveKID() string {
 	s.mu.RLock()
@@ -274,14 +279,6 @@ func (s *Signer) SignClaims(ctx context.Context, claims map[string]any) (string,
 
 func (s *Signer) SignOIDCLogoutTicket(ctx context.Context, t jwt.OIDCLogoutTicket) (string, error) {
 	return s.signClaims(ctx, t.ClaimsMap(), jwt.OIDCLogoutTicketType)
-}
-
-func (s *Signer) SignDelegatedAccessToken(ctx context.Context, claims jwt.DelegatedAccessClaims) (string, error) {
-	m, err := claims.ClaimsMap()
-	if err != nil {
-		return "", err
-	}
-	return s.signClaims(ctx, m, jwt.DelegatedAccessTokenType)
 }
 
 func (s *Signer) signClaims(ctx context.Context, claims map[string]any, profile string) (string, error) {

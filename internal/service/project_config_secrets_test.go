@@ -98,14 +98,13 @@ func TestKeepConfigSecrets(t *testing.T) {
 
 // The operator RPCs read without secrets and write back with them kept.
 func TestProjectConfig_SecretsAreWriteOnly(t *testing.T) {
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
-	secret := OperatorCredentials{AdminSecret: testAdminSecret}
 	const projectID = "proj-secrets"
 	f.projects.projects[projectID] = &AdminProject{ID: projectID}
 	f.projects.configs[projectID] = storedWithSecrets
 
-	read, version, err := f.svc.GetProjectConfig(ctx, secret, projectID)
+	read, version, err := f.svc.GetProjectConfig(asOperator(ctx), projectID)
 	if err != nil {
 		t.Fatalf("GetProjectConfig: %v", err)
 	}
@@ -113,7 +112,7 @@ func TestProjectConfig_SecretsAreWriteOnly(t *testing.T) {
 		t.Fatalf("GetProjectConfig returned a secret: %s", read)
 	}
 
-	written, _, err := f.svc.UpsertProjectConfig(ctx, secret, projectID, read, &version)
+	written, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), projectID, read, &version)
 	if err != nil {
 		t.Fatalf("writing back the read config: %v", err)
 	}

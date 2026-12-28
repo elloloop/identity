@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/message"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
 )
@@ -109,7 +110,7 @@ func (f *emailFixture) ownSMTP(t *testing.T, projectID, host string) ProjectEmai
 	t.Helper()
 	cfg := ProjectEmailDeliveryConfig{
 		Source: IntegrationSourceProject,
-		SMTP:   ProjectSMTPConfig{Host: host, Port: 587, Username: "mailer", From: "no-reply@" + strings.SplitN(host, ".", 2)[1]},
+		SMTP:   ProjectSMTPConfig{Host: host, Port: 587, Username: "mailer"},
 	}
 	cfg.SMTP.PasswordEnc = sealForTest(t, f.vault, projectID, ProjectSecretSMTPPassword, testSMTPPassword, cfg)
 	return cfg
@@ -180,7 +181,6 @@ func TestEmailSource_EachProjectSendsThroughItsOwnServer(t *testing.T) {
 	assert.False(t, acme.TLS)
 	assert.Equal(t, "mailer", acme.User)
 	assert.Equal(t, testSMTPPassword, acme.Pass, "the password opens with the project's own key binding")
-	assert.Equal(t, "no-reply@acme-mail.example.com", acme.From)
 	assert.Equal(t, "smtp.globex-mail.example.com", other.Host)
 	assert.Equal(t, 465, other.Port)
 	assert.True(t, other.TLS)
@@ -193,8 +193,8 @@ func TestEmailSource_APasswordThatCannotBeOpenedFailsClosedAndNeverFallsBack(t *
 	other := f.ownSMTP(t, "elsewhere", "smtp.example.com")
 	for name, cfg := range map[string]ProjectEmailDeliveryConfig{
 		"sealed for another project": other,
-		"not a ciphertext":           {Source: IntegrationSourceProject, SMTP: ProjectSMTPConfig{Host: "smtp.example.com", Port: 587, Username: "u", From: "a@example.com", PasswordEnc: "garbage"}},
-		"never set":                  {Source: IntegrationSourceProject, SMTP: ProjectSMTPConfig{Host: "smtp.example.com", Port: 587, Username: "u", From: "a@example.com"}},
+		"not a ciphertext":           {Source: IntegrationSourceProject, SMTP: ProjectSMTPConfig{Host: "smtp.example.com", Port: 587, Username: "u", PasswordEnc: "garbage"}},
+		"never set":                  {Source: IntegrationSourceProject, SMTP: ProjectSMTPConfig{Host: "smtp.example.com", Port: 587, Username: "u"}},
 		"incomplete":                 {Source: IntegrationSourceProject},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -226,7 +226,7 @@ func TestEmailSource_NoPasswordReachesAnErrorOrTheAuditTrail(t *testing.T) {
 	err := f.send("acme")
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), testSMTPPassword)
-	f.project("broken", ProjectEmailDeliveryConfig{Source: IntegrationSourceProject, SMTP: ProjectSMTPConfig{Host: "smtp.example.com", Port: 587, Username: "u", From: "a@example.com", PasswordEnc: "garbage"}})
+	f.project("broken", ProjectEmailDeliveryConfig{Source: IntegrationSourceProject, SMTP: ProjectSMTPConfig{Host: "smtp.example.com", Port: 587, Username: "u", PasswordEnc: "garbage"}})
 	err = f.send("broken")
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), testSMTPPassword)
@@ -239,7 +239,7 @@ func TestEmailSource_NoPasswordReachesAnErrorOrTheAuditTrail(t *testing.T) {
 func TestEmailSource_APolicyLookupThatFailsSendsNothing(t *testing.T) {
 	f := newEmailFixture(t, true)
 	f.project("acme", ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault})
-	f.projects.err = ErrServiceUnavailable
+	f.projects.err = errors.New("the database is away")
 	require.ErrorIs(t, f.send("acme"), ErrUnavailable)
 	assert.Empty(t, f.host.Sent())
 }
@@ -247,7 +247,7 @@ func TestEmailSource_APolicyLookupThatFailsSendsNothing(t *testing.T) {
 func TestProjectEmailDeliveryConfig_Validation(t *testing.T) {
 	t.Parallel()
 	own := func(mutate func(*ProjectSMTPConfig)) ProjectEmailDeliveryConfig {
-		smtp := ProjectSMTPConfig{Host: "smtp.example.com", Port: 587, Username: "mailer", From: "no-reply@example.com", PasswordEnc: "enc"}
+		smtp := ProjectSMTPConfig{Host: "smtp.example.com", Port: 587, Username: "mailer", PasswordEnc: "enc"}
 		mutate(&smtp)
 		return ProjectEmailDeliveryConfig{Source: IntegrationSourceProject, SMTP: smtp}
 	}
@@ -273,7 +273,6 @@ func TestProjectEmailDeliveryConfig_Validation(t *testing.T) {
 		"project with nothing":    {Source: IntegrationSourceProject},
 		"no host":                 own(func(s *ProjectSMTPConfig) { s.Host = "" }),
 		"no port":                 own(func(s *ProjectSMTPConfig) { s.Port = 0 }),
-		"no from":                 own(func(s *ProjectSMTPConfig) { s.From = "" }),
 		"password without login":  own(func(s *ProjectSMTPConfig) { s.Username = "" }),
 		"port not allowed":        own(func(s *ProjectSMTPConfig) { s.Port = 6379 }),
 		"unknown tls mode":        own(func(s *ProjectSMTPConfig) { s.TLSMode = "none" }),
@@ -282,13 +281,20 @@ func TestProjectEmailDeliveryConfig_Validation(t *testing.T) {
 		"host with a port":        own(func(s *ProjectSMTPConfig) { s.Host = "smtp.example.com:25" }),
 		"host with a scheme":      own(func(s *ProjectSMTPConfig) { s.Host = "smtp://smtp.example.com" }),
 		"host with credentials":   own(func(s *ProjectSMTPConfig) { s.Host = "user@smtp.example.com" }),
-		"from with a display":     own(func(s *ProjectSMTPConfig) { s.From = "Acme <no-reply@example.com>" }),
-		"from with two addresses": own(func(s *ProjectSMTPConfig) { s.From = "a@example.com,b@example.com" }),
 		"username with a newline": own(func(s *ProjectSMTPConfig) { s.Username = "mailer\nRCPT TO:<x@example.com>" }),
 	}
 	for name, cfg := range invalid {
 		t.Run("invalid "+name, func(t *testing.T) { require.ErrorIs(t, cfg.validate(), ErrInvalidArgument) })
 	}
+}
+
+// Whom a project's mail comes from is its look, so its server is complete without a sender.
+func TestEmailDelivery_AProjectsOwnServerNeedsNoSender(t *testing.T) {
+	t.Parallel()
+	parsed, err := ParseProjectConfig(`{"email_delivery":{"source":"project","smtp":{"host":"smtp.acme.example","port":587}}}`)
+	require.NoError(t, err)
+	assert.Equal(t, IntegrationSourceProject, parsed.EmailDelivery.Source)
+	assert.Empty(t, parsed.Look.SenderAddress)
 }
 
 func TestEmailDelivery_HostDefaultIsTheOperatorsUnlessTheHostLetsOwners(t *testing.T) {
@@ -315,7 +321,7 @@ func TestAdoptHostDefaults_EmailGoesToProjectsThatSentBefore(t *testing.T) {
 		"a project with email switched off":     {`{"email_delivery":{"disabled":true}}`, host, false},
 		"a project that chose a source":         {`{"email_delivery":{"source":"none"}}`, host, false},
 		"a host with no relay":                  {`{}`, HostDefaults{}, false},
-		"another section survives":              {`{"branding":{"product_name":"Acme"}}`, host, true},
+		"another section survives":              {`{"look":{"name":"Acme"}}`, host, true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -330,8 +336,8 @@ func TestAdoptHostDefaults_EmailGoesToProjectsThatSentBefore(t *testing.T) {
 			parsed, err := ParseProjectConfig(next)
 			require.NoError(t, err)
 			assert.Equal(t, IntegrationSourceHostDefault, parsed.EmailDelivery.Source)
-			if strings.Contains(tc.config, "branding") {
-				assert.Equal(t, "Acme", parsed.Branding.ProductName)
+			if strings.Contains(tc.config, "look") {
+				assert.Equal(t, "Acme", parsed.Look.Name)
 			}
 		})
 	}
@@ -344,7 +350,7 @@ func TestProjectSecrets_ThePasswordIsSetThroughTheSameMechanism(t *testing.T) {
 	assert.NotContains(t, f.storedConfig(), testSMTPPassword)
 	assert.Contains(t, f.storedConfig(), "password_enc")
 
-	listed, err := f.svc.AdminListProjectSecrets(context.Background(), f.call())
+	listed, err := f.svc.AdminListProjectSecrets(asOperator(context.Background()), f.projectID)
 	require.NoError(t, err)
 	var password ProjectSecretStatus
 	for _, status := range listed {
@@ -354,7 +360,7 @@ func TestProjectSecrets_ThePasswordIsSetThroughTheSameMechanism(t *testing.T) {
 	}
 	assert.True(t, password.Set)
 
-	read, _, err := f.svc.GetProjectConfig(context.Background(), f.creds, f.projectID)
+	read, _, err := f.svc.GetProjectConfig(asOperator(context.Background()), f.projectID)
 	require.NoError(t, err)
 	assert.NotContains(t, read, "password_enc")
 
@@ -382,4 +388,84 @@ func TestEmailSource_WithoutAGuardedDialerOnlyTheHostRelaySends(t *testing.T) {
 
 	require.NoError(t, f.send("globex"))
 	require.Len(t, f.host.Sent(), 1)
+}
+
+func (f *emailFixture) route(t *testing.T, projectID string) string {
+	t.Helper()
+	mail, ok := f.transport.(message.Mail)
+	require.True(t, ok, "who sends mail can ask whose server carries it")
+	whose, err := mail.Route(WithProjectScope(context.Background(), &ProjectScope{ProjectID: projectID}))
+	require.NoError(t, err)
+	return whose
+}
+
+func TestMailRoute(t *testing.T) {
+	incomplete := ProjectEmailDeliveryConfig{Source: IntegrationSourceProject, SMTP: ProjectSMTPConfig{Host: "mail.acme.example"}}
+	for _, tc := range []struct {
+		name     string
+		delivers bool
+		delivery func(t *testing.T, f *emailFixture) ProjectEmailDeliveryConfig
+		want     string
+	}{
+		{"its own server", true, func(t *testing.T, f *emailFixture) ProjectEmailDeliveryConfig {
+			t.Helper()
+			return f.ownSMTP(t, "project-a", "mail.acme.example")
+		}, message.FromProject},
+		{"its own server, not yet complete", true, func(*testing.T, *emailFixture) ProjectEmailDeliveryConfig {
+			return incomplete
+		}, message.FromProject},
+		{"the host's", true, func(*testing.T, *emailFixture) ProjectEmailDeliveryConfig {
+			return ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}
+		}, message.FromHost},
+		{"the host's, which only logs", false, func(*testing.T, *emailFixture) ProjectEmailDeliveryConfig {
+			return ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault}
+		}, message.FromNone},
+		{"nothing chosen", true, func(*testing.T, *emailFixture) ProjectEmailDeliveryConfig {
+			return ProjectEmailDeliveryConfig{}
+		}, message.FromNone},
+		{"its own server, turned off", true, func(t *testing.T, f *emailFixture) ProjectEmailDeliveryConfig {
+			t.Helper()
+			own := f.ownSMTP(t, "project-a", "mail.acme.example")
+			own.Disabled = true
+			return own
+		}, message.FromNone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newEmailFixture(t, tc.delivers)
+			f.project("project-a", tc.delivery(t, f))
+			assert.Equal(t, tc.want, f.route(t, "project-a"))
+			assert.Empty(t, f.host.Sent(), "asking sends nothing")
+			assert.Empty(t, f.factory.built)
+			assert.Empty(t, f.refusals(), "and is no refused send")
+		})
+	}
+
+	t.Run("two projects in turn", func(t *testing.T) {
+		f := newEmailFixture(t, true)
+		f.project("project-a", f.ownSMTP(t, "project-a", "mail.acme.example"))
+		f.project("project-b", ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault})
+		for range 2 {
+			assert.Equal(t, message.FromProject, f.route(t, "project-a"))
+			assert.Equal(t, message.FromHost, f.route(t, "project-b"))
+		}
+	})
+
+	t.Run("the send decides again", func(t *testing.T) {
+		f := newEmailFixture(t, true)
+		f.project("project-a", ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault})
+		require.Equal(t, message.FromHost, f.route(t, "project-a"))
+
+		f.project("project-a", ProjectEmailDeliveryConfig{Source: IntegrationSourceHostDefault, Disabled: true})
+		require.ErrorIs(t, f.send("project-a"), ErrEmailDeliveryDisabled)
+		assert.Empty(t, f.host.Sent())
+	})
+
+	t.Run("a project that cannot be read has no answer", func(t *testing.T) {
+		f := newEmailFixture(t, true)
+		mail, ok := f.transport.(message.Mail)
+		require.True(t, ok)
+		whose, err := mail.Route(WithProjectScope(context.Background(), &ProjectScope{ProjectID: "project-gone"}))
+		require.ErrorIs(t, err, ErrUnavailable)
+		assert.Empty(t, whose)
+	})
 }

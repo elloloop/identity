@@ -52,12 +52,12 @@ func TestSMSCaptchaSecrets_AreWriteOnlyAndNeverInAReadAnAuditRecord(t *testing.T
 			require.NoError(t, err)
 			assert.Contains(t, stored, def.ConfigPath()[strings.LastIndex(def.ConfigPath(), ".")+1:])
 
-			read, _, err := f.svc.GetProjectConfig(ctx, f.creds, f.projectID)
+			read, _, err := f.svc.GetProjectConfig(asOperator(ctx), f.projectID)
 			require.NoError(t, err)
 			assert.NotContains(t, read, value)
 			assert.NotContains(t, read, "_enc", "no read of the config returns a ciphertext")
 
-			statuses, err := f.svc.AdminListProjectSecrets(ctx, f.call())
+			statuses, err := f.svc.AdminListProjectSecrets(asOperator(ctx), f.projectID)
 			require.NoError(t, err)
 			encoded, err := json.Marshal(statuses)
 			require.NoError(t, err)
@@ -297,7 +297,7 @@ func TestConsoleSettings_AnOwnerCannotBringTheirOwnCaptchaWithoutTheHostsOptIn(t
 	_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
 	settings := `{"assurance":{"web":{"source":"project","provider":"turnstile","site_key":"` + testWebSiteKey + `"},"enforce":{"password_login":true}}}`
 
-	_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, settings, version, "", "")
+	_, _, err = f.updateSettings(consoleCtx(), call.CallerID, testUsersProject, settings, version, "", "")
 
 	require.ErrorIs(t, err, ErrPermissionDenied)
 	assert.Contains(t, err.Error(), config.EnvAssuranceWebOwnersMayChooseOwn, "the refusal names the setting that would allow it")
@@ -319,7 +319,7 @@ func TestConsoleSettings_OwnersChooseTheSMSAndCaptchaHostDefaultsOnlyWhereTheHos
 			f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_editable_settings": ["` + tc.section + `"]}}`
 			update := func() error {
 				_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
-				_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, tc.settings, version, "", "")
+				_, _, err := f.updateSettings(consoleCtx(), call.CallerID, testUsersProject, tc.settings, version, "", "")
 				return err
 			}
 
@@ -351,7 +351,7 @@ func TestConsoleSettings_AnOwnerSetsTheirOwnCaptchaAndSMSAccountAndTheEndpointsT
 			"enforce": {"password_login": true, "password_signup": true}
 		}
 	}`
-	_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, settings, version, "", "")
+	_, _, err = f.updateSettings(consoleCtx(), call.CallerID, testUsersProject, settings, version, "", "")
 	require.NoError(t, err, "the secrets an owner set complete their own account and CAPTCHA")
 
 	stored := f.settings.config[testUsersProject]
@@ -377,7 +377,7 @@ func TestConsoleSettings_AnOwnerNeverReachesTheAppIdentities(t *testing.T) {
 		`{"assurance":{"ios":{"team_id":"ACME000000","bundle_id":"com.example.app"}}}`,
 		`{"assurance":{"android":{"package_name":"com.example.app"}}}`,
 	} {
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, settings, version, "", "")
+		_, _, err := f.updateSettings(consoleCtx(), call.CallerID, testUsersProject, settings, version, "", "")
 		require.ErrorIs(t, err, ErrInvalidArgument, settings)
 	}
 	assert.NotContains(t, f.settings.config[testUsersProject], "com.example.app")
@@ -398,12 +398,11 @@ func TestAdoptHostDefaults_SMSAndCaptcha(t *testing.T) {
 		"a project listing only the message channel does not text": {
 			`{"phone":{"channels":["message"],"message_template":"c"}}`, HostDefaults{SMS: true}, nil,
 		},
-		"a project that switched phone off": {`{"phone":{"enabled":false}}`, HostDefaults{SMS: true}, nil},
-		"a host with no sms sender":         {`{}`, HostDefaults{WebCaptcha: true}, []string{"assurance.web.source"}},
-		"a host with no captcha":            {`{}`, HostDefaults{SMS: true}, []string{"phone.sms.source"}},
-		"a host with neither":               {`{}`, HostDefaults{}, nil},
-		"both":                              {`{}`, both, []string{"assurance.web.source", "phone.sms.source"}},
-		"a project that chose sms none":     {`{"phone":{"sms":{"source":"none"}}}`, HostDefaults{SMS: true}, nil},
+		"a host with no sms sender":     {`{}`, HostDefaults{WebCaptcha: true}, []string{"assurance.web.source"}},
+		"a host with no captcha":        {`{}`, HostDefaults{SMS: true}, []string{"phone.sms.source"}},
+		"a host with neither":           {`{}`, HostDefaults{}, nil},
+		"both":                          {`{}`, both, []string{"assurance.web.source", "phone.sms.source"}},
+		"a project that chose sms none": {`{"phone":{"sms":{"source":"none"}}}`, HostDefaults{SMS: true}, nil},
 		"a project with its own captcha": {
 			`{"assurance":{"web":{"source":"project","provider":"turnstile","site_key":"k","secret_enc":"x"}}}`, HostDefaults{WebCaptcha: true}, nil,
 		},
@@ -440,8 +439,8 @@ func TestHostDefaultAdoption_SMSAndCaptchaRunOnceAndAuditEachProject(t *testing.
 	f := newSecretsFixture(t)
 	ctx := context.Background()
 	using := f.projectID
-	f.projects.configs[using] = `{"branding":{"product_name":"Acme"}}`
-	own, err := f.svc.AdminCreateProject(ctx, f.creds, "Own", "scope-own")
+	f.projects.configs[using] = `{"look":{"name":"Acme"}}`
+	own, err := f.svc.AdminCreateProject(asOperator(ctx), "Own", "scope-own")
 	require.NoError(t, err)
 	f.projects.configs[own] = `{"phone":{"sms":{"source":"project","provider":"twilio","twilio":{"account_sid":"` + testTwilioSID + `","from":"+14155550000","auth_token_enc":"x"}}},` +
 		`"assurance":{"web":{"source":"none"}}}`
@@ -450,7 +449,7 @@ func TestHostDefaultAdoption_SMSAndCaptchaRunOnceAndAuditEachProject(t *testing.
 
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
 	auditLog := audit.NewLogger(f.audit, "test-project", zap.NewNop())
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{SMS: true, WebCaptcha: true}, auditLog, zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{SMS: true, WebCaptcha: true}, auditLog)
 
 	result, err := adoption.Run(ctx)
 	require.NoError(t, err)
@@ -460,7 +459,7 @@ func TestHostDefaultAdoption_SMSAndCaptchaRunOnceAndAuditEachProject(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, IntegrationSourceHostDefault, parsed.Phone.SMS.Source)
 	assert.Equal(t, IntegrationSourceHostDefault, parsed.Assurance.Web.Source)
-	assert.Equal(t, "Acme", parsed.Branding.ProductName)
+	assert.Equal(t, "Acme", parsed.Look.Name)
 	assert.Contains(t, f.projects.configs[own], `"source":"project"`, "a project's own account is left as it chose")
 	assert.NotContains(t, f.projects.configs[own], "host_default")
 
@@ -471,7 +470,7 @@ func TestHostDefaultAdoption_SMSAndCaptchaRunOnceAndAuditEachProject(t *testing.
 	assert.Contains(t, steps.done, adoptionStepSMS)
 	assert.Contains(t, steps.done, adoptionStepWebCaptcha)
 
-	late, err := f.svc.AdminCreateProject(ctx, f.creds, "Late", "scope-late")
+	late, err := f.svc.AdminCreateProject(asOperator(ctx), "Late", "scope-late")
 	require.NoError(t, err)
 	f.projects.configs[late] = `{}`
 	again, err := adoption.Run(ctx)
@@ -488,7 +487,7 @@ func TestHostDefaultAdoption_ADatabaseThatRanTheEarlierStepStillAdoptsSMSAndCapt
 	f.projects.listed = []*ProjectSummary{{ID: f.projectID}}
 	steps := &fakeUpgradeSteps{done: map[string]int64{adoptionStepName: 1}}
 	host := HostDefaults{TemplateMessages: true, SMS: true, WebCaptcha: true}
-	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	result, err := adoption.Run(context.Background())
 	require.NoError(t, err)
@@ -512,7 +511,7 @@ func TestHostDefaultAdoption_EveryPendingStepRunsInOnePassWithOneEventPerProject
 	f.projects.listed = []*ProjectSummary{{ID: f.projectID}}
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
 	host := HostDefaults{TemplateMessages: true, SMS: true, WebCaptcha: true}
-	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	_, err := adoption.Run(context.Background())
 	require.NoError(t, err)
@@ -533,14 +532,14 @@ func TestHostDefaultAdoption_SMSAndCaptchaReachOnlyProjectsThatExistedWhenTheirS
 	const began = int64(1_800_000_000_000)
 	f := newSecretsFixture(t)
 	older := f.projectID
-	newer, err := f.svc.AdminCreateProject(context.Background(), f.creds, "Newer", "scope-newer")
+	newer, err := f.svc.AdminCreateProject(asOperator(context.Background()), "Newer", "scope-newer")
 	require.NoError(t, err)
 	f.projects.configs[older] = `{}`
 	f.projects.configs[newer] = `{}`
 	f.projects.listed = []*ProjectSummary{{ID: older, CreatedAtMs: began - 1}, {ID: newer, CreatedAtMs: began + 1}}
 	slices.SortFunc(f.projects.listed, func(a, b *ProjectSummary) int { return strings.Compare(a.ID, b.ID) })
 	steps := &fakeUpgradeSteps{done: map[string]int64{adoptionStepName: 1}}
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{SMS: true, WebCaptcha: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{SMS: true, WebCaptcha: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 	adoption.nowFunc = func() time.Time { return time.UnixMilli(began) }
 
 	result, err := adoption.Run(context.Background())
@@ -560,7 +559,7 @@ func TestHostDefaultAdoption_AnUnparseableConfigKeepsSMSAndCaptchaPending(t *tes
 	f.projects.configs[f.projectID] = `{"phone":{"reassign_after_seconds":-1}} not json`
 	f.projects.listed = []*ProjectSummary{{ID: f.projectID}}
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{SMS: true, WebCaptcha: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{SMS: true, WebCaptcha: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	result, err := adoption.Run(context.Background())
 	require.NoError(t, err)

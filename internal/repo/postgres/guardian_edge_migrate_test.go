@@ -2,15 +2,12 @@ package postgres
 
 import (
 	"context"
-	"fmt"
-	"net/url"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
@@ -58,35 +55,9 @@ func TestMigration0031_GuardianEdgeBackfill(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	// Provision a throwaway database owned by a NON-superuser role, so every
-	// statement below — migrations included — runs under RLS as the owner.
-	suffix := time.Now().UnixNano()
-	role := fmt.Sprintf("mig0031_role_%d", suffix)
-	dbName := fmt.Sprintf("mig0031_db_%d", suffix)
-	admin, err := pgx.Connect(ctx, adminDSN)
-	require.NoError(t, err)
-	defer func() { _ = admin.Close(ctx) }()
-	_, err = admin.Exec(ctx, fmt.Sprintf(
-		`CREATE ROLE %s LOGIN PASSWORD 'mig0031_pw' NOSUPERUSER NOBYPASSRLS`, role,
-	))
-	require.NoError(t, err)
-	_, err = admin.Exec(ctx, fmt.Sprintf(`CREATE DATABASE %s OWNER %s`, dbName, role))
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		c, cErr := pgx.Connect(context.Background(), adminDSN)
-		if cErr != nil {
-			return
-		}
-		defer func() { _ = c.Close(context.Background()) }()
-		_, _ = c.Exec(context.Background(), `DROP DATABASE IF EXISTS `+dbName)
-		_, _ = c.Exec(context.Background(), `DROP ROLE IF EXISTS `+role)
-	})
-
-	u, err := url.Parse(adminDSN)
-	require.NoError(t, err)
-	u.User = url.UserPassword(role, "mig0031_pw")
-	u.Path = "/" + dbName
-	dsn := u.String()
+	// A throwaway database owned by a NON-superuser role, so every statement
+	// below — migrations included — runs under RLS as the owner.
+	dsn := ownedScratchDatabase(ctx, t, adminDSN)
 
 	// Migrations 0001→0030, then seed the pre-0031 world.
 	migrateToVersion(t, dsn, 30)

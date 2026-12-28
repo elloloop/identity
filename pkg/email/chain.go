@@ -2,6 +2,7 @@ package email
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"go.uber.org/zap"
@@ -33,55 +34,41 @@ func NewChain(logger *zap.Logger, transports ...Transport) *Chain {
 }
 
 // Send tries each inner transport in order. Returns nil on first success.
-// If all fail, returns the last error. Each line it logs carries the fields
-// ContextWithLogFields put on ctx.
+// If all fail, returns the last error. It stops at an ErrNoMailbox and returns
+// that one: the next provider would be told the same, and every message to a
+// mailbox that does not exist lowers our standing with the mailbox's host. Each
+// line it logs carries the message's ID and Kind, and never the subject or an
+// address that a provider's error repeats.
 func (c *Chain) Send(ctx context.Context, m Message) error {
 	if err := m.Validate(); err != nil {
 		return err
 	}
-	logger := c.logger.With(logFieldsFrom(ctx)...)
+	logger := c.logger.With(sendFields(m)...)
 	if len(c.transports) == 0 {
 		err := fmt.Errorf("%w: chain has no transports", ErrTransport)
-		logger.Error(
-			"email_send_failed",
-			zap.String("to", Redact(m.To)),
-			zap.String("subject", m.Subject),
-			zap.Error(err),
-		)
+		logger.Error("email_send_failed", zap.Error(err))
 		return err
 	}
 
 	var lastErr error
+	attempts := 0
 	for idx, t := range c.transports {
+		attempts++
 		err := t.Send(ctx, m)
 		if c.OnAttempt != nil {
 			c.OnAttempt(idx, err)
 		}
 		if err == nil {
-			logger.Info(
-				"email_sent",
-				zap.Int("provider_idx", idx),
-				zap.String("to", Redact(m.To)),
-				zap.String("subject", m.Subject),
-			)
+			logger.Info("email_sent", zap.Int("provider_idx", idx))
 			return nil
 		}
-		logger.Warn(
-			"email_send_attempt_failed",
-			zap.Int("provider_idx", idx),
-			zap.String("to", Redact(m.To)),
-			zap.String("subject", m.Subject),
-			zap.Error(err),
-		)
+		logger.Warn("email_send_attempt_failed", zap.Int("provider_idx", idx), zap.String("error", RedactText(err.Error())))
 		lastErr = err
+		if errors.Is(err, ErrNoMailbox) {
+			break
+		}
 	}
 
-	logger.Error(
-		"email_send_failed",
-		zap.String("to", Redact(m.To)),
-		zap.String("subject", m.Subject),
-		zap.Int("attempts", len(c.transports)),
-		zap.Error(lastErr),
-	)
+	logger.Error("email_send_failed", zap.Int("attempts", attempts), zap.String("error", RedactText(lastErr.Error())))
 	return lastErr
 }

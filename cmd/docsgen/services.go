@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	_ "github.com/elloloop/identity/gen/go/identity/v1"
+	"github.com/elloloop/identity/internal/apps"
+	"github.com/elloloop/identity/internal/identity"
 	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
@@ -21,7 +23,9 @@ type rpcDoc struct {
 	Request     string `json:"request"`
 	Response    string `json:"response"`
 	Group       string `json:"group"`
+	Asks        string `json:"asks"`
 	Auth        string `json:"auth"`
+	RunsAs      string `json:"runsAs,omitempty"`
 	Description string `json:"description,omitempty"`
 }
 
@@ -41,11 +45,13 @@ type httpRouteDoc struct {
 
 type servicesPayload struct {
 	Package    string         `json:"package"`
+	Groups     []string       `json:"groups"`
 	Services   []serviceDoc   `json:"services"`
 	HTTPRoutes []httpRouteDoc `json:"httpRoutes"`
 }
 
-func generateServices(root string) (servicesPayload, error) {
+// generateServices lists every call of the contract with what its row in asks says of who may make it.
+func generateServices(root string, asks map[string]identity.Rule) (servicesPayload, error) {
 	fd, err := protoregistry.GlobalFiles.FindFileByPath("identity/v1/identity.proto")
 	if err != nil {
 		return servicesPayload{}, fmt.Errorf("load identity.proto descriptor: %w", err)
@@ -54,11 +60,8 @@ func generateServices(root string) (servicesPayload, error) {
 	if err != nil {
 		return servicesPayload{}, err
 	}
-	authInfo, err := parseIdentityAuthInfo(root)
-	if err != nil {
-		return servicesPayload{}, err
-	}
 
+	filled := map[string]bool{}
 	svcs := fd.Services()
 	out := make([]serviceDoc, 0, svcs.Len())
 	for i := range svcs.Len() {
@@ -69,13 +72,28 @@ func generateServices(root string) (servicesPayload, error) {
 			m := methods.Get(j)
 			name := string(m.Name())
 			proc := fmt.Sprintf("/%s/%s", svc.FullName(), name)
+			rule, asked := asks[name]
+			if !asked {
+				return servicesPayload{}, fmt.Errorf("%s has no row of what it asks", name)
+			}
+			who, err := whoMayMake(name, rule)
+			if err != nil {
+				return servicesPayload{}, err
+			}
+			group, err := groupOf(name, rule)
+			if err != nil {
+				return servicesPayload{}, err
+			}
+			filled[group] = true
 			rpcs = append(rpcs, rpcDoc{
 				Name:        name,
 				Procedure:   proc,
 				Request:     string(m.Input().Name()),
 				Response:    string(m.Output().Name()),
-				Group:       classifyRPCGroup(name, authInfo),
-				Auth:        classifyRPCAuth(name, proc, authInfo),
+				Group:       group,
+				Asks:        string(rule.Ask),
+				Auth:        who,
+				RunsAs:      rule.As,
 				Description: comments[name],
 			})
 		}
@@ -89,12 +107,21 @@ func generateServices(root string) (servicesPayload, error) {
 		return servicesPayload{}, fmt.Errorf("no services found in %s", fd.Path())
 	}
 
+	var groups []string
+	for _, group := range callGroups {
+		if !filled[group.name] {
+			return servicesPayload{}, fmt.Errorf("no call is under %q in the reference", group.name)
+		}
+		groups = append(groups, group.name)
+	}
+
 	routes, err := extractIdentityHTTPRoutes(root)
 	if err != nil {
 		return servicesPayload{}, err
 	}
 	return servicesPayload{
 		Package:    string(fd.Package()),
+		Groups:     groups,
 		Services:   out,
 		HTTPRoutes: routes,
 	}, nil
@@ -152,320 +179,164 @@ func parseIdentityProtoComments(path string) (map[string]string, error) {
 	return out, nil
 }
 
-type handlerAuthInfo struct {
-	exempt         map[string]bool
-	tenantOperator map[string]bool
-	controlAdmin   map[string]bool
-	projectAdmin   map[string]bool
-	console        map[string]bool
-	serviceKey     map[string]bool
+const (
+	// staffCallsGroup holds the calls of those who run the server and of a product's own staff.
+	staffCallsGroup = "Operators and staff"
+	// olderCallsGroup holds the calls that run as a newer one until they are taken away.
+	olderCallsGroup = "Older calls"
+)
+
+// callGroups are the parts of the reference in the order they are shown, each with the pieces of a call's name that put
+// the call there. The longest piece wins, so CreateProjectNonHumanIdentity stands with the non-human identities and not
+// with the projects.
+var callGroups = []struct {
+	name   string
+	pieces []string
+}{
+	{"Signing in and signing up", []string{
+		"FindWays", "StartProof", "FinishProof", "PasskeySignup", "PasswordSignup", "UsernameSignup", "SignInAnonymously",
+		"UpgradeAnonymousAccount", "QrLogin", "QrLoginSession", "PasswordReset", "RequiredPasswordChange",
+		"Reauthentication", "AcceptInvitation",
+	}},
+	{"A person's names and ways in", []string{
+		"Identifier", "Passkey", "Totp", "RecoveryCodes", "ChangePassword", "MergeAccounts",
+	}},
+	{"Sessions and the account", []string{
+		"RefreshToken", "Logout", "SignOutEverywhere", "Session", "CurrentUser", "UpdateProfile", "AccountMarket",
+		"DeleteMyAccount", "AccountDeletion", "ExportMyData", "IdentityVerification", "RequestAdminHelp",
+	}},
+	{"Proof that it is the real app", []string{"Assurance"}},
+	{"Tenants, their domains and their rule", []string{"Tenant", "Domain", "TenantAuditEvent"}},
+	{"Members, invitations and groups of a tenant", []string{
+		"TenantMember", "TenantInvitation", "TenantGroup", "TenantVisit", "TenantAddress", "ReportInvitation",
+		"Membership", "ManagedAddress", "Address", "AttachedLogin", "ReleaseAccount", "ResetManagedAccount",
+	}},
+	{"A tenant's own sign-in", []string{"SignInConnection"}},
+	{"A tenant's directory", []string{"Directory"}},
+	{"Apps that sign in with this login", []string{"OIDCClient", "OIDCAuthorization", "TenantApp", "MyApps", "AppAccess"}},
+	{"Programs that act for a person", []string{"Program", "ProjectProgram", "ResourceServer"}},
+	{"Passwords for other apps", []string{"AppPassword", "CheckSender"}},
+	{"What people see and are sent", []string{
+		"GetLook", "TenantLook", "Surface", "Message", "ReportDelivery", "EmailDelivery",
+	}},
+	{"Projects", []string{"Project", "AuthDomain", "ProjectUserPasswordReset"}},
+	{"The users of a project", []string{
+		"User", "Group", "ClassifyAccounts", "MatchTenantMemberPhones", "AuditEvent", "HelpRequest",
+	}},
+	{staffCallsGroup, nil},
+	{"Children and their guardians", []string{"ManagedChild", "Guardian", "ParentalConsent", "DateOfBirth"}},
+	{"Non-human identities", []string{"NonHumanIdentit"}},
+	{olderCallsGroup, nil},
 }
 
-func parseIdentityAuthInfo(root string) (handlerAuthInfo, error) {
-	info := handlerAuthInfo{
-		exempt:         map[string]bool{},
-		tenantOperator: map[string]bool{},
-		controlAdmin:   map[string]bool{},
-		projectAdmin:   map[string]bool{},
-		console:        map[string]bool{},
-		serviceKey:     map[string]bool{},
+// groupOf says under which heading of the reference a call stands. It guesses nothing: a call whose name no piece
+// takes, or two headings take alike, stops the generator.
+func groupOf(name string, rule identity.Rule) (string, error) {
+	if rule.As != "" {
+		return olderCallsGroup, nil
 	}
-	if err := collectAuthExemptPaths(filepath.Join(root, "internal", "middleware", "auth.go"), info.exempt); err != nil {
-		return info, err
+	if rule.Ask == identity.AskOperator || strings.HasPrefix(name, "Admin") {
+		return staffCallsGroup, nil
 	}
-	if err := collectTenantOperatorProcedures(filepath.Join(root, "internal", "app", "app.go"), info.tenantOperator); err != nil {
-		return info, err
-	}
-	serviceAdmins, err := collectServiceAdminMethods(filepath.Join(root, "internal", "service"))
-	if err != nil {
-		return info, err
-	}
-	if err := collectConnectMethodAuth(filepath.Join(root, "internal", "connect"), serviceAdmins, &info); err != nil {
-		return info, err
-	}
-	return info, nil
-}
-
-func collectAuthExemptPaths(path string, out map[string]bool) error {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, path, nil, 0)
-	if err != nil {
-		return fmt.Errorf("parse %s: %w", path, err)
-	}
-	ast.Inspect(file, func(n ast.Node) bool {
-		vs, ok := n.(*ast.ValueSpec)
-		if !ok || len(vs.Names) == 0 || vs.Names[0].Name != "AuthExemptPaths" {
-			return true
-		}
-		for _, v := range vs.Values {
-			ast.Inspect(v, func(inner ast.Node) bool {
-				kv, ok := inner.(*ast.KeyValueExpr)
-				if !ok {
-					return true
-				}
-				if s, ok := stringLit(kv.Key); ok && strings.HasPrefix(s, "/identity.v1.") {
-					out[s] = true
-				}
-				return true
-			})
-		}
-		return false
-	})
-	if len(out) == 0 {
-		return fmt.Errorf("no RPC paths parsed from AuthExemptPaths in %s", path)
-	}
-	return nil
-}
-
-func collectTenantOperatorProcedures(path string, out map[string]bool) error {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, path, nil, 0)
-	if err != nil {
-		return fmt.Errorf("parse %s: %w", path, err)
-	}
-	const prefix = "IdentityService"
-	const suffix = "Procedure"
-	ast.Inspect(file, func(n ast.Node) bool {
-		vs, ok := n.(*ast.ValueSpec)
-		if !ok || len(vs.Names) == 0 || vs.Names[0].Name != "TenantOperatorProcedures" {
-			return true
-		}
-		for _, v := range vs.Values {
-			ast.Inspect(v, func(inner ast.Node) bool {
-				sel, ok := inner.(*ast.SelectorExpr)
-				if !ok {
-					return true
-				}
-				name := sel.Sel.Name
-				if strings.HasPrefix(name, prefix) && strings.HasSuffix(name, suffix) {
-					rpcName := strings.TrimSuffix(strings.TrimPrefix(name, prefix), suffix)
-					out["/identity.v1.IdentityService/"+rpcName] = true
-				}
-				return true
-			})
-		}
-		return false
-	})
-	if len(out) == 0 {
-		return fmt.Errorf("no procedures parsed from TenantOperatorProcedures in %s", path)
-	}
-	return nil
-}
-
-func collectServiceAdminMethods(serviceDir string) (map[string]bool, error) {
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, serviceDir, func(fi os.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
-	if err != nil {
-		return nil, fmt.Errorf("parse %s: %w", serviceDir, err)
-	}
-	adminMethods := map[string]bool{}
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			for _, decl := range file.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if !ok || fn.Recv == nil || fn.Body == nil || !fn.Name.IsExported() {
-					continue
-				}
-				if callsAnyIdentOrSel(fn.Body, map[string]bool{
-					"requireAdmin":       true,
-					"requireAdminChange": true,
-					"requireAdminActor":  true,
-				}) {
-					adminMethods[fn.Name.Name] = true
-				}
+	found, other, longest := "", "", 0
+	for _, group := range callGroups {
+		for _, piece := range group.pieces {
+			switch {
+			case !strings.Contains(name, piece) || len(piece) < longest:
+			case len(piece) > longest:
+				found, other, longest = group.name, "", len(piece)
+			case group.name != found:
+				other = group.name
 			}
 		}
 	}
-	return adminMethods, nil
+	if found == "" {
+		return "", fmt.Errorf("%s stands under no heading of the reference: add a piece of its name to callGroups", name)
+	}
+	if other != "" {
+		return "", fmt.Errorf("%s stands under two headings of the reference, %q and %q", name, found, other)
+	}
+	return found, nil
 }
 
-func callsAnyIdentOrSel(body *ast.BlockStmt, targets map[string]bool) bool {
-	found := false
-	ast.Inspect(body, func(n ast.Node) bool {
-		if found {
-			return false
+// whoMayMake says in words what a call's row asks of whoever makes it. A kind of asking without words stops the
+// generator.
+func whoMayMake(name string, rule identity.Rule) (string, error) {
+	asked := whoIsAsked(rule)
+	if asked == "" {
+		return "", fmt.Errorf("%s asks for %q, which the reference has no words for", name, rule.Ask)
+	}
+	said := []string{asked}
+	add := func(when bool, sentence string) {
+		if when {
+			said = append(said, sentence)
 		}
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		switch f := call.Fun.(type) {
-		case *ast.Ident:
-			if targets[f.Name] {
-				found = true
-			}
-		case *ast.SelectorExpr:
-			if targets[f.Sel.Name] {
-				found = true
-			}
-		}
-		return !found
-	})
-	return found
+	}
+	add(rule.Duty != "", "An admin with duties needs the "+rule.Duty+" duty.")
+	add(rule.Recent && (rule.Ask == identity.AskTenant || rule.Ask == identity.AskProject || rule.Ask == identity.AskOperator),
+		"A person needs two steps proved a short while ago.")
+	add(rule.Human, "No non-human identity may.")
+	add(rule.NoChild, "Not an account in a guardian's care.")
+	add(rule.Self, "Anybody with a place in the tenant may do it to themselves.")
+	add(rule.Staff, "The product's staff may too.")
+	add(rule.Credential == "app_client", "Or the app's own client id and secret, for its own sessions.")
+	add(rule.Credential != "" && rule.Credential != "app_client", "Or the project's "+rule.Credential+" credential.")
+	add(rule.Guardian != "" && rule.ProjectRole != "", "The child's guardian may too.")
+	add(rule.Guardian != "" && rule.ProjectRole == "", "Only the child's guardian.")
+	add(rule.Ticket != "", "Or an "+rule.Ticket+" ticket.")
+	return strings.Join(said, " "), nil
 }
 
-func collectConnectMethodAuth(connectDir string, serviceAdmins map[string]bool, info *handlerAuthInfo) error {
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, connectDir, func(fi os.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
-	if err != nil {
-		return fmt.Errorf("parse %s: %w", connectDir, err)
-	}
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			for _, decl := range file.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if !ok || fn.Recv == nil || fn.Body == nil || !recvIsIdentityHandler(fn.Recv) {
-					continue
-				}
-				inspectHandlerBody(fn.Name.Name, fn.Body, serviceAdmins, info)
-			}
-		}
-	}
-	return nil
-}
-
-func recvIsIdentityHandler(fl *ast.FieldList) bool {
-	if len(fl.List) == 0 {
-		return false
-	}
-	star, ok := fl.List[0].Type.(*ast.StarExpr)
-	if !ok {
-		return false
-	}
-	id, ok := star.X.(*ast.Ident)
-	return ok && id.Name == "IdentityHandler"
-}
-
-func inspectHandlerBody(method string, body *ast.BlockStmt, serviceAdmins map[string]bool, info *handlerAuthInfo) {
-	ast.Inspect(body, func(n ast.Node) bool {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok {
-			return true
-		}
-		switch sel.Sel.Name {
-		case "controlAdmin", "adminSecret":
-			info.controlAdmin[method] = true
+func whoIsAsked(rule identity.Rule) string {
+	switch rule.Ask {
+	case identity.AskNothing:
+		return "Anybody. The call is public, or carries its own proof."
+	case identity.AskSession:
+		return "Anybody signed in."
+	case identity.AskTenant:
+		switch rule.Role {
+		case "owner":
+			return "An owner of the tenant."
 		case "admin":
-			if isHandlerField(sel.X) {
-				info.projectAdmin[method] = true
-			}
-		case "console":
-			if isHandlerField(sel.X) {
-				info.console[method] = true
-			}
-		case "DirectoryKeyHeader", "ManagedChildReaderKeyHeader":
-			info.serviceKey[method] = true
-		default:
-			if sub, ok := sel.X.(*ast.SelectorExpr); ok && isHandlerField(sub.X) && serviceAdmins[sel.Sel.Name] {
-				info.projectAdmin[method] = true
-			}
+			return "An admin or owner of the tenant."
 		}
-		return true
-	})
-	if method == "LookupUsers" || method == "ClassifyAccounts" || method == "MatchTenantMemberPhones" || method == "GetManagedChildAuthorization" {
-		info.serviceKey[method] = true
+		return "Anybody with a place in the tenant."
+	case identity.AskItsOwner:
+		return "Whoever owns the non-human identity."
+	case identity.AskOwnSpace:
+		return "Somebody signed in, for their own account."
+	case identity.AskOwnSpaceRecent:
+		return "Somebody signed in who proved a way of theirs a short while ago."
+	case identity.AskProject:
+		if rule.ProjectRole == "owner" {
+			return "The owner of the project."
+		}
+		return "An admin or the owner of the project."
+	case identity.AskOperator:
+		return "The staff who run the server."
 	}
+	return ""
 }
 
-func isHandlerField(expr ast.Expr) bool {
-	id, ok := expr.(*ast.Ident)
-	return ok && id.Name == "h"
-}
-
-func classifyRPCAuth(name, proc string, info handlerAuthInfo) string {
-	switch {
-	case info.tenantOperator[proc]:
-		return "admin secret / platform admin / tenant_operator key"
-	case info.controlAdmin[name]:
-		return "admin secret or platform admin bearer"
-	case info.serviceKey[name]:
-		return "project machine credential"
-	case !info.exempt[proc] && info.console[name]:
-		return "bearer (project console + recent 2FA)"
-	case !info.exempt[proc] && info.projectAdmin[name]:
-		return "bearer (project admin)"
-	case !info.exempt[proc]:
-		return "bearer"
-	case name == "GetCurrentUser":
-		return "optional bearer"
-	case name == "BeginPasskeyRegistration" || name == "CompletePasskeyRegistration":
-		return "bearer or enrolment ticket"
-	default:
-		return "none / credential in body"
+// programRoutes are the addresses at which programs and the people they act for reach the service, read from the
+// constants of the file that holds them.
+func programRoutes(path string) ([]httpRouteDoc, error) {
+	consts, err := extractStringConsts(path)
+	if err != nil {
+		return nil, err
 	}
-}
-
-func classifyRPCGroup(name string, info handlerAuthInfo) string {
-	if info.controlAdmin[name] {
-		return "Platform operator & control plane"
-	}
-	if info.console[name] {
-		return "Project console"
-	}
-	for _, rule := range []struct {
-		match func(string) bool
-		group string
-	}{
-		{func(s string) bool {
-			return strings.Contains(s, "NonHumanIdentity") || strings.Contains(s, "NonHumanIdentities")
-		}, "Non-human identities & delegation"},
-		{func(s string) bool {
-			return strings.Contains(s, "OAuth") || strings.Contains(s, "OIDC") || s == "BeginOAuthLogin" || s == "OAuthLogin"
-		}, "OAuth clients, OIDC & federated sign-in"},
-		{func(s string) bool {
-			return strings.Contains(s, "Passkey")
-		}, "Passkey / WebAuthn"},
-		{func(s string) bool {
-			return strings.Contains(s, "Totp") || strings.Contains(s, "RecoveryCodes")
-		}, "Two-factor (TOTP)"},
-		{func(s string) bool {
-			return strings.Contains(s, "QrLogin")
-		}, "QR cross-device login"},
-		{func(s string) bool {
-			return strings.Contains(s, "EmailLoginCode") || strings.Contains(s, "MagicLink") ||
-				strings.Contains(s, "Password") || strings.Contains(s, "Email") ||
-				strings.Contains(s, "LinkedIdentit") || s == "LinkIdentity" || s == "UnlinkIdentity" ||
-				s == "UsernameSignup" || s == "SignInAnonymously" || s == "UpgradeAnonymousAccount"
-		}, "Authentication, passwordless & recovery"},
-		{func(s string) bool {
-			return strings.Contains(s, "Assurance")
-		}, "Client assurance"},
-		{func(s string) bool {
-			return strings.Contains(s, "Phone") || strings.Contains(s, "IdentityVerification")
-		}, "Phone & identity verification"},
-		{func(s string) bool {
-			return strings.Contains(s, "ParentalConsent") || strings.Contains(s, "ManagedChild") ||
-				strings.Contains(s, "Guardian") || strings.Contains(s, "ManagedA") || s == "SubmitDateOfBirth"
-		}, "Age gating, guardians & managed children"},
-		{func(s string) bool {
-			return strings.Contains(s, "Session") || strings.Contains(s, "Reauthentication") ||
-				s == "Logout" || s == "RefreshToken" ||
-				s == "SignOutEverywhere" || s == "GetCurrentUser" || s == "UpdateProfile" ||
-				s == "SetAccountMarket" || s == "DeleteMyAccount" || s == "CancelAccountDeletion" ||
-				s == "ExportMyData" || s == "MergeAccounts"
-		}, "Sessions & self-service profile"},
-		{func(s string) bool {
-			return strings.Contains(s, "Tenant") || strings.Contains(s, "Domain")
-		}, "Tenants, domains & invitations"},
-		{func(s string) bool {
-			return strings.Contains(s, "Group")
-		}, "Groups"},
-		{func(s string) bool {
-			return strings.Contains(s, "LookupUsers") || strings.Contains(s, "ClassifyAccounts") ||
-				strings.Contains(s, "MatchTenant") || strings.Contains(s, "AuditEvent") ||
-				strings.Contains(s, "User") || strings.Contains(s, "Invitation") ||
-				strings.Contains(s, "HelpRequest") || s == "RequestAdminHelp"
-		}, "Users, directory & audit"},
+	var routes []httpRouteDoc
+	for _, key := range []string{
+		"MetadataPath", "RegisterPath", "AuthorizePath", "DevicePath", "TokenPath", "IntrospectPath", "RevokePath",
+		"AskPage", "CodePage",
 	} {
-		if rule.match(name) {
-			return rule.group
+		p := consts[key]
+		if p == "" {
+			return nil, fmt.Errorf("missing program constant %s", key)
 		}
+		routes = append(routes, httpRouteDoc{Path: p, Auth: "program / browser", Surface: "Programs", Description: key})
 	}
-	return "Other"
+	return routes, nil
 }
 
 func extractIdentityHTTPRoutes(root string) ([]httpRouteDoc, error) {
@@ -487,40 +358,24 @@ func extractIdentityHTTPRoutes(root string) ([]httpRouteDoc, error) {
 		routes = append(routes, httpRouteDoc{Path: p, Auth: "none", Surface: "metrics port", Description: "Prometheus metrics endpoint"})
 	}
 
-	oidcConsts, err := extractStringConsts(filepath.Join(root, "internal", "service", "oidc_provider.go"))
-	if err != nil {
-		return nil, err
-	}
-	for _, key := range []string{
-		"OIDCDiscoveryPath", "OIDCAuthorizePath", "OIDCTokenPath",
-		"OIDCUserInfoPath", "OIDCEndSessionPath", "OIDCJWKSPath",
-		"OIDCSignInPagePath", "OIDCSignedOutPagePath",
+	for _, at := range []struct{ path, what string }{
+		{apps.DiscoveryPath, "What the provider offers, for an app to set itself up"},
+		{apps.AuthorizePath, "Where an app sends somebody to sign in"},
+		{apps.TokenPath, "Where an app trades its code for tokens"},
+		{apps.UserInfoPath, "What an app may know of who signed in"},
+		{apps.EndSessionPath, "Where an app signs somebody out"},
+		{apps.KeysPath, "The keys that tokens are signed with"},
+		{apps.SignInPath, "The page where somebody signs in to an app"},
+		{apps.SignedOutPath, "The page that says that somebody is signed out"},
 	} {
-		p := resolveOIDCPathConst(key, oidcConsts)
-		if p == "" {
-			return nil, fmt.Errorf("missing OIDC constant %s", key)
-		}
-		routes = append(routes, httpRouteDoc{Path: p, Auth: "OIDC client / browser", Surface: "OIDC & JWKS", Description: key})
+		routes = append(routes, httpRouteDoc{Path: at.path, Auth: "OIDC client / browser", Surface: "OIDC & JWKS", Description: at.what})
 	}
 
-	nhiConsts, err := extractStringConsts(filepath.Join(root, "internal", "app", "non_human_identity_delegation.go"))
+	programs, err := programRoutes(filepath.Join(root, "internal", "grant", "types.go"))
 	if err != nil {
 		return nil, err
 	}
-	for _, key := range []string{
-		"nonHumanIdentityDelegationMetadataPath",
-		"nonHumanIdentityDelegationAuthorizePath",
-		"nonHumanIdentityDelegationTokenPath",
-		"nonHumanIdentityDelegationIntrospectPath",
-		"nonHumanIdentityDelegationRevokePath",
-		"nonHumanIdentityDelegationConsentPath",
-	} {
-		p := nhiConsts[key]
-		if p == "" {
-			return nil, fmt.Errorf("missing delegation constant %s", key)
-		}
-		routes = append(routes, httpRouteDoc{Path: p, Auth: "OAuth client / browser", Surface: "Delegated OAuth", Description: key})
-	}
+	routes = append(routes, programs...)
 
 	samlConsts, err := extractStringConsts(filepath.Join(root, "pkg", "samlidp", "samlidp.go"))
 	if err != nil {
@@ -534,11 +389,18 @@ func extractIdentityHTTPRoutes(root string) ([]httpRouteDoc, error) {
 	if err != nil {
 		return nil, err
 	}
-	scimPrefix := authConsts["SCIMPathPrefix"]
-	hostedPrefix := authConsts["hostedOAuthPrefix"]
-	authPrefix := authConsts["authUIPrefix"]
-	if scimPrefix == "" || hostedPrefix == "" || authPrefix == "" {
-		return nil, fmt.Errorf("missing auth route prefix consts: scim=%q hosted=%q auth=%q", scimPrefix, hostedPrefix, authPrefix)
+	projectConsts, err := extractStringConsts(filepath.Join(root, "internal", "middleware", "project.go"))
+	if err != nil {
+		return nil, err
+	}
+	hostedConsts, err := extractStringConsts(filepath.Join(root, "internal", "app", "hosted_pages.go"))
+	if err != nil {
+		return nil, err
+	}
+	scimPrefix, authPrefix := authConsts["SCIMPathPrefix"], projectConsts["authUIPathPrefix"]
+	hostedStart, hostedCallback := hostedConsts["hostedStartPath"], hostedConsts["hostedCallbackPath"]
+	if scimPrefix == "" || authPrefix == "" || hostedStart == "" || hostedCallback == "" {
+		return nil, fmt.Errorf("missing page address consts: scim=%q auth=%q start=%q callback=%q", scimPrefix, authPrefix, hostedStart, hostedCallback)
 	}
 	consoleConsts, err := extractStringConsts(filepath.Join(root, "internal", "service", "project_console.go"))
 	if err != nil {
@@ -547,6 +409,20 @@ func extractIdentityHTTPRoutes(root string) ([]httpRouteDoc, error) {
 	consolePrefix := consoleConsts["ConsolePagePath"]
 	if consolePrefix == "" {
 		return nil, fmt.Errorf("missing ConsolePagePath const")
+	}
+	appConsts, err := extractStringConsts(filepath.Join(root, "internal", "app", "routes.go"))
+	if err != nil {
+		return nil, err
+	}
+	companyReturn := appConsts["companyReturnPath"]
+	if companyReturn == "" {
+		return nil, fmt.Errorf("missing companyReturnPath const")
+	}
+	for _, method := range []string{"GET", "POST"} {
+		routes = append(routes, httpRouteDoc{
+			Path: method + " " + companyReturn, Auth: "browser", Surface: "Company sign-in",
+			Description: "Where a tenant's identity provider sends people back to",
+		})
 	}
 	codePageConsts, err := extractStringConsts(filepath.Join(root, "internal", "app", "ui", "code_page.go"))
 	if err != nil {
@@ -557,8 +433,8 @@ func extractIdentityHTTPRoutes(root string) ([]httpRouteDoc, error) {
 		return nil, fmt.Errorf("missing CodePagePath const")
 	}
 	routes = append(routes,
-		httpRouteDoc{Path: hostedPrefix + "start/{provider}", Auth: "browser", Surface: "Hosted OAuth", Description: "Start hosted OAuth sign-in"},
-		httpRouteDoc{Path: hostedPrefix + "callback/{provider}", Auth: "browser", Surface: "Hosted OAuth", Description: "Complete hosted OAuth callback"},
+		httpRouteDoc{Path: hostedStart + "{provider}", Auth: "browser", Surface: "Hosted OAuth", Description: "Start hosted OAuth sign-in"},
+		httpRouteDoc{Path: hostedCallback + "{provider}", Auth: "browser", Surface: "Hosted OAuth", Description: "Complete hosted OAuth callback"},
 		httpRouteDoc{Path: codePagePath, Auth: "browser", Surface: "Hosted OAuth", Description: "Hosted OAuth code-display page"},
 		httpRouteDoc{Path: scimPrefix + "*", Auth: "SCIM bearer token", Surface: "SCIM 2.0", Description: "Inbound SCIM 2.0 user provisioning"},
 		httpRouteDoc{Path: consolePrefix + "*", Auth: "browser (session in page RPCs)", Surface: "Project console", Description: "Hosted project console UI"},
@@ -567,15 +443,6 @@ func extractIdentityHTTPRoutes(root string) ([]httpRouteDoc, error) {
 
 	sort.Slice(routes, func(i, j int) bool { return routes[i].Path < routes[j].Path })
 	return routes, nil
-}
-
-func resolveOIDCPathConst(key string, consts map[string]string) string {
-	if key == "OIDCDiscoveryPath" {
-		if base := consts["OIDCIssuerPath"]; base != "" {
-			return base + "/.well-known/openid-configuration"
-		}
-	}
-	return consts[key]
 }
 
 func extractHealthPaths(path string) ([]string, error) {

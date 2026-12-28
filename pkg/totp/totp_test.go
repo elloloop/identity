@@ -64,6 +64,18 @@ func TestGenerateQRURI_ContainsEmail(t *testing.T) {
 	}
 }
 
+// verifyCode says whether code is the secret's now, or was or will be one step away.
+func verifyCode(secret, code string) bool {
+	_, ok := StepOf(secret, code, time.Now())
+	return ok
+}
+
+// verifyRecoveryCode says whether hash is what is kept of code.
+func verifyRecoveryCode(code, hash string, pepper []byte) bool {
+	computed := HashRecoveryCode(code, pepper)
+	return computed != "" && computed == hash
+}
+
 func TestVerifyCode_CurrentCode(t *testing.T) {
 	secret, err := GenerateSecret()
 	if err != nil {
@@ -79,7 +91,7 @@ func TestVerifyCode_CurrentCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generating code: %v", err)
 	}
-	if !VerifyCode(secret, code) {
+	if !verifyCode(secret, code) {
 		t.Errorf("VerifyCode should accept a freshly generated code")
 	}
 }
@@ -89,7 +101,7 @@ func TestVerifyCode_WrongCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateSecret returned error: %v", err)
 	}
-	if VerifyCode(secret, "000000") {
+	if verifyCode(secret, "000000") {
 		// Technically possible but astronomically unlikely
 		t.Log("Warning: 000000 happened to be valid (extremely rare)")
 	}
@@ -100,13 +112,13 @@ func TestVerifyCode_EmptyCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateSecret returned error: %v", err)
 	}
-	if VerifyCode(secret, "") {
+	if verifyCode(secret, "") {
 		t.Error("VerifyCode should return false for empty code")
 	}
 }
 
 func TestVerifyCode_EmptySecret(t *testing.T) {
-	if VerifyCode("", "123456") {
+	if verifyCode("", "123456") {
 		t.Error("VerifyCode should return false for empty secret")
 	}
 }
@@ -116,7 +128,7 @@ func TestVerifyCode_NonDigitCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateSecret returned error: %v", err)
 	}
-	if VerifyCode(secret, "abcdef") {
+	if verifyCode(secret, "abcdef") {
 		t.Error("VerifyCode should return false for non-digit code")
 	}
 }
@@ -211,14 +223,14 @@ func TestHashRecoveryCode_ShortPepperRejected(t *testing.T) {
 func TestVerifyRecoveryCode_Correct(t *testing.T) {
 	code := "ABCDEFGHJK"
 	hash := HashRecoveryCode(code, testPepper)
-	if !VerifyRecoveryCode(code, hash, testPepper) {
+	if !verifyRecoveryCode(code, hash, testPepper) {
 		t.Error("VerifyRecoveryCode should return true for correct code")
 	}
 }
 
 func TestVerifyRecoveryCode_Wrong(t *testing.T) {
 	hash := HashRecoveryCode("ABCDEFGHJK", testPepper)
-	if VerifyRecoveryCode("ZZZZZZZZZZ", hash, testPepper) {
+	if verifyRecoveryCode("ZZZZZZZZZZ", hash, testPepper) {
 		t.Error("VerifyRecoveryCode should return false for wrong code")
 	}
 }
@@ -227,7 +239,7 @@ func TestVerifyRecoveryCode_PepperMismatch(t *testing.T) {
 	code := "ABCDEFGHJK"
 	hash := HashRecoveryCode(code, testPepper)
 	wrongPepper := []byte("a-completely-different-pepper-32by") // 32 bytes
-	if VerifyRecoveryCode(code, hash, wrongPepper) {
+	if verifyRecoveryCode(code, hash, wrongPepper) {
 		t.Error("VerifyRecoveryCode must fail when the pepper does not match the one used to hash")
 	}
 }
@@ -235,7 +247,7 @@ func TestVerifyRecoveryCode_PepperMismatch(t *testing.T) {
 func TestVerifyRecoveryCode_CaseInsensitive(t *testing.T) {
 	code := "ABCDEFGHJK"
 	hash := HashRecoveryCode(code, testPepper)
-	if !VerifyRecoveryCode("abcdefghjk", hash, testPepper) {
+	if !verifyRecoveryCode("abcdefghjk", hash, testPepper) {
 		t.Error("VerifyRecoveryCode should be case-insensitive")
 	}
 }
@@ -243,17 +255,17 @@ func TestVerifyRecoveryCode_CaseInsensitive(t *testing.T) {
 func TestVerifyRecoveryCode_StripsWhitespace(t *testing.T) {
 	code := "ABCDEFGHJK"
 	hash := HashRecoveryCode(code, testPepper)
-	if !VerifyRecoveryCode(" abcd efgh jk ", hash, testPepper) {
+	if !verifyRecoveryCode(" abcd efgh jk ", hash, testPepper) {
 		t.Error("VerifyRecoveryCode should ignore whitespace/separators")
 	}
 }
 
 func TestVerifyRecoveryCode_EmptyInputs(t *testing.T) {
 	hash := HashRecoveryCode("ABCDEFGHJK", testPepper)
-	if VerifyRecoveryCode("", hash, testPepper) {
+	if verifyRecoveryCode("", hash, testPepper) {
 		t.Error("VerifyRecoveryCode should return false for empty code")
 	}
-	if VerifyRecoveryCode("ABCDEFGHJK", "", testPepper) {
+	if verifyRecoveryCode("ABCDEFGHJK", "", testPepper) {
 		t.Error("VerifyRecoveryCode should return false for empty hash")
 	}
 }
@@ -272,7 +284,7 @@ func TestVerifyRecoveryCode_ConstantTime(t *testing.T) {
 	} else {
 		tampered[0] = 'a'
 	}
-	if VerifyRecoveryCode(code, string(tampered), testPepper) {
+	if verifyRecoveryCode(code, string(tampered), testPepper) {
 		t.Error("VerifyRecoveryCode must reject a hash that differs from the real one")
 	}
 }

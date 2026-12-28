@@ -28,75 +28,46 @@ func (s *adminControlStore) ListProjects(_ context.Context, afterID string, limi
 	return page, nil
 }
 
-// callConfigurationRPCs calls each configuration reference RPC with secret
-// and returns the errors by RPC name.
-func callConfigurationRPCs(client identityconnectgen.IdentityServiceClient, secret string) map[string]error {
+// callConfigurationRPCs calls each configuration reference RPC and returns the
+// errors by RPC name.
+func callConfigurationRPCs(client identityconnectgen.IdentityServiceClient) map[string]error {
 	ctx := context.Background()
 	errs := map[string]error{}
-	_, errs["AdminDescribeProjectSettings"] = client.AdminDescribeProjectSettings(ctx, withAdminSecret(&identitypb.AdminDescribeProjectSettingsRequest{}, secret))
-	_, errs["AdminGetServerSettings"] = client.AdminGetServerSettings(ctx, withAdminSecret(&identitypb.AdminGetServerSettingsRequest{}, secret))
-	_, errs["AdminListProjects"] = client.AdminListProjects(ctx, withAdminSecret(&identitypb.AdminListProjectsRequest{}, secret))
+	_, errs["AdminDescribeProjectSettings"] = client.AdminDescribeProjectSettings(ctx, connect.NewRequest(&identitypb.AdminDescribeProjectSettingsRequest{}))
+	_, errs["AdminGetServerSettings"] = client.AdminGetServerSettings(ctx, connect.NewRequest(&identitypb.AdminGetServerSettingsRequest{}))
+	_, errs["AdminListProjects"] = client.AdminListProjects(ctx, connect.NewRequest(&identitypb.AdminListProjectsRequest{}))
 	return errs
 }
 
 func TestAdminConfigurationRPCs_NoControlPlane_Unimplemented(t *testing.T) {
 	t.Parallel()
-	for rpc, err := range callConfigurationRPCs(startAdminServer(t, nil), handlerAdminSecret) {
-		t.Run(rpc, func(t *testing.T) { requireCode(t, err, connect.CodeUnimplemented) })
-	}
-}
-
-func TestAdminConfigurationRPCs_NoSecretConfigured_Unimplemented(t *testing.T) {
-	t.Parallel()
-	svc, _, _ := newAdminControlSvc("")
-	svc.WithServerConfig(testConfig())
-	for rpc, err := range callConfigurationRPCs(startAdminServer(t, svc), "anything") {
+	for rpc, err := range callConfigurationRPCs(startAdminServer(t, nil)) {
 		t.Run(rpc, func(t *testing.T) { requireCode(t, err, connect.CodeUnimplemented) })
 	}
 }
 
 func TestAdminConfigurationRPCs_WrongSecret_Denied(t *testing.T) {
 	t.Parallel()
-	svc, _, _ := newAdminControlSvc(handlerAdminSecret)
+	svc, _ := newAdminControlSvc()
 	svc.WithServerConfig(testConfig())
-	client := startAdminServer(t, svc)
-	for name, secret := range map[string]string{"wrong": "nope", "missing": ""} {
-		for rpc, err := range callConfigurationRPCs(client, secret) {
-			t.Run(name+"/"+rpc, func(t *testing.T) { requireCode(t, err, connect.CodePermissionDenied) })
-		}
+	for rpc, err := range callConfigurationRPCs(startAdminServerFor(t, svc, somebody)) {
+		t.Run(rpc, func(t *testing.T) { requireCode(t, err, connect.CodePermissionDenied) })
 	}
-}
-
-// A tenant_operator key opens the tenant operations and nothing else.
-func TestAdminConfigurationRPCs_TenantOperatorKey_Denied(t *testing.T) {
-	t.Parallel()
-	svc, _, _ := newAdminControlSvc(handlerAdminSecret)
-	svc.WithServerConfig(testConfig())
-	client := startAdminServer(t, svc)
-	ctx := context.Background()
-	const key = "ok_public.secret"
-
-	_, err := client.AdminDescribeProjectSettings(ctx, withTenantOperatorKey(&identitypb.AdminDescribeProjectSettingsRequest{}, key))
-	requireCode(t, err, connect.CodePermissionDenied)
-	_, err = client.AdminGetServerSettings(ctx, withTenantOperatorKey(&identitypb.AdminGetServerSettingsRequest{}, key))
-	requireCode(t, err, connect.CodePermissionDenied)
-	_, err = client.AdminListProjects(ctx, withTenantOperatorKey(&identitypb.AdminListProjectsRequest{}, key))
-	requireCode(t, err, connect.CodePermissionDenied)
 }
 
 // The response carries the service's catalog whole: every field of every
 // section, setting and key, with each kind and format on the wire.
 func TestAdminDescribeProjectSettings_Handler(t *testing.T) {
 	t.Parallel()
-	svc, _, _ := newAdminControlSvc(handlerAdminSecret)
+	svc, _ := newAdminControlSvc()
 	client := startAdminServer(t, svc)
 	ctx := context.Background()
 
-	resp, err := client.AdminDescribeProjectSettings(ctx, withAdminSecret(&identitypb.AdminDescribeProjectSettingsRequest{}, handlerAdminSecret))
+	resp, err := client.AdminDescribeProjectSettings(ctx, connect.NewRequest(&identitypb.AdminDescribeProjectSettingsRequest{}))
 	if err != nil {
 		t.Fatalf("AdminDescribeProjectSettings: %v", err)
 	}
-	want, err := svc.AdminDescribeProjectSettings(ctx, service.OperatorCredentials{AdminSecret: handlerAdminSecret})
+	want, err := svc.AdminDescribeProjectSettings(asOperator(ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,23 +164,23 @@ func TestSettingEnums_EveryValueIsOnTheWire(t *testing.T) {
 // boolean away from their defaults, and an integer at its default.
 func serverSettingsConfig() *config.Config {
 	return &config.Config{
-		AdminAPISecret:       handlerAdminSecret,
+		AdminAPISecret:       "the-operators-own-secret",
 		PostgresDSN:          "postgres://identity:dsn-password@db.example.com:5432/identity",
 		JWTIssuer:            "https://id.example.com",
 		JWTExpirySeconds:     600,
-		CookieSecure:         true,
+		JWTRequireAudience:   true,
 		RefreshExpirySeconds: 604800,
 	}
 }
 
 func TestAdminGetServerSettings_Handler(t *testing.T) {
 	t.Parallel()
-	svc, _, _ := newAdminControlSvc(handlerAdminSecret)
+	svc, _ := newAdminControlSvc()
 	cfg := serverSettingsConfig()
 	svc.WithServerConfig(cfg)
 	client := startAdminServer(t, svc)
 
-	resp, err := client.AdminGetServerSettings(context.Background(), withAdminSecret(&identitypb.AdminGetServerSettingsRequest{}, handlerAdminSecret))
+	resp, err := client.AdminGetServerSettings(context.Background(), connect.NewRequest(&identitypb.AdminGetServerSettingsRequest{}))
 	if err != nil {
 		t.Fatalf("AdminGetServerSettings: %v", err)
 	}
@@ -245,7 +216,7 @@ func TestAdminGetServerSettings_Handler(t *testing.T) {
 		"GATEWAY_JWT_EXPIRY_SECONDS": func(s *identitypb.ServerSetting) bool {
 			return !s.GetRedacted() && s.GetValue() == "600" && s.GetDefaultValue() == "900" && s.GetDiffersFromDefault()
 		},
-		"GATEWAY_COOKIE_SECURE": func(s *identitypb.ServerSetting) bool {
+		"GATEWAY_JWT_REQUIRE_AUD": func(s *identitypb.ServerSetting) bool {
 			return !s.GetRedacted() && s.GetValue() == "true" && s.GetIsSet() && s.GetDiffersFromDefault()
 		},
 		"GATEWAY_REFRESH_EXPIRY_SECONDS": func(s *identitypb.ServerSetting) bool {
@@ -259,7 +230,7 @@ func TestAdminGetServerSettings_Handler(t *testing.T) {
 
 	// Nothing of either secret is anywhere in the response.
 	text := prototext.Format(resp.Msg)
-	for _, secret := range []string{handlerAdminSecret, "dsn-password", cfg.PostgresDSN} {
+	for _, secret := range []string{cfg.AdminAPISecret, "dsn-password", cfg.PostgresDSN} {
 		if strings.Contains(text, secret) {
 			t.Errorf("the response holds the secret %q", secret)
 		}
@@ -269,15 +240,15 @@ func TestAdminGetServerSettings_Handler(t *testing.T) {
 // A service that was given no server configuration has none to describe.
 func TestAdminGetServerSettings_NoServerConfig_Unimplemented(t *testing.T) {
 	t.Parallel()
-	svc, _, _ := newAdminControlSvc(handlerAdminSecret)
+	svc, _ := newAdminControlSvc()
 	client := startAdminServer(t, svc)
-	_, err := client.AdminGetServerSettings(context.Background(), withAdminSecret(&identitypb.AdminGetServerSettingsRequest{}, handlerAdminSecret))
+	_, err := client.AdminGetServerSettings(context.Background(), connect.NewRequest(&identitypb.AdminGetServerSettingsRequest{}))
 	requireCode(t, err, connect.CodeUnimplemented)
 }
 
 func TestAdminListProjects_Handler(t *testing.T) {
 	t.Parallel()
-	svc, store, _ := newAdminControlSvc(handlerAdminSecret)
+	svc, store := newAdminControlSvc()
 	for i := 1; i <= 3; i++ {
 		store.listed = append(store.listed, &service.ProjectSummary{
 			ID:                fmt.Sprintf("p-%d", i),
@@ -293,7 +264,7 @@ func TestAdminListProjects_Handler(t *testing.T) {
 	client := startAdminServer(t, svc)
 	ctx := context.Background()
 
-	first, err := client.AdminListProjects(ctx, withAdminSecret(&identitypb.AdminListProjectsRequest{Limit: 2}, handlerAdminSecret))
+	first, err := client.AdminListProjects(ctx, connect.NewRequest(&identitypb.AdminListProjectsRequest{Limit: 2}))
 	if err != nil {
 		t.Fatalf("AdminListProjects: %v", err)
 	}
@@ -308,7 +279,7 @@ func TestAdminListProjects_Handler(t *testing.T) {
 		t.Fatalf("second project = %v", got)
 	}
 
-	second, err := client.AdminListProjects(ctx, withAdminSecret(&identitypb.AdminListProjectsRequest{Limit: 2, Cursor: first.Msg.GetNextCursor()}, handlerAdminSecret))
+	second, err := client.AdminListProjects(ctx, connect.NewRequest(&identitypb.AdminListProjectsRequest{Limit: 2, Cursor: first.Msg.GetNextCursor()}))
 	if err != nil {
 		t.Fatalf("second page: %v", err)
 	}
@@ -316,14 +287,14 @@ func TestAdminListProjects_Handler(t *testing.T) {
 		t.Fatalf("second page = %v, want p-3 alone and no cursor", second.Msg)
 	}
 
-	_, err = client.AdminListProjects(ctx, withAdminSecret(&identitypb.AdminListProjectsRequest{Cursor: "!!!"}, handlerAdminSecret))
+	_, err = client.AdminListProjects(ctx, connect.NewRequest(&identitypb.AdminListProjectsRequest{Cursor: "!!!"}))
 	requireCode(t, err, connect.CodeInvalidArgument)
 }
 
 func TestAdminListProjects_NoProjects_EmptyPage(t *testing.T) {
 	t.Parallel()
-	svc, _, _ := newAdminControlSvc(handlerAdminSecret)
-	resp, err := startAdminServer(t, svc).AdminListProjects(context.Background(), withAdminSecret(&identitypb.AdminListProjectsRequest{}, handlerAdminSecret))
+	svc, _ := newAdminControlSvc()
+	resp, err := startAdminServer(t, svc).AdminListProjects(context.Background(), connect.NewRequest(&identitypb.AdminListProjectsRequest{}))
 	if err != nil {
 		t.Fatalf("AdminListProjects: %v", err)
 	}
@@ -336,17 +307,17 @@ func TestAdminListProjects_NoProjects_EmptyPage(t *testing.T) {
 // version it read is refused once another write has landed.
 func TestAdminRPCs_ProjectConfigVersion_Handler(t *testing.T) {
 	t.Parallel()
-	svc, _, _ := newAdminControlSvc(handlerAdminSecret)
+	svc, _ := newAdminControlSvc()
 	client := startAdminServer(t, svc)
 	ctx := context.Background()
 	const first, second = `{"anonymous":{"enabled":true}}`, `{"tenants":{"self_service":true}}`
 	upsert := func(cfg string, expected *int64) (*connect.Response[identitypb.UpsertProjectConfigResponse], error) {
-		return client.UpsertProjectConfig(ctx, withAdminSecret(
-			&identitypb.UpsertProjectConfigRequest{ProjectId: "p", ConfigJson: cfg, ExpectedVersion: expected}, handlerAdminSecret))
+		return client.UpsertProjectConfig(ctx, connect.NewRequest(
+			&identitypb.UpsertProjectConfigRequest{ProjectId: "p", ConfigJson: cfg, ExpectedVersion: expected}))
 	}
 	read := func() *identitypb.GetProjectConfigResponse {
 		t.Helper()
-		got, err := client.GetProjectConfig(ctx, withAdminSecret(&identitypb.GetProjectConfigRequest{ProjectId: "p"}, handlerAdminSecret))
+		got, err := client.GetProjectConfig(ctx, connect.NewRequest(&identitypb.GetProjectConfigRequest{ProjectId: "p"}))
 		if err != nil {
 			t.Fatalf("GetProjectConfig: %v", err)
 		}

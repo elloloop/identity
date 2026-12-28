@@ -24,32 +24,21 @@ func (s *countingTenantStore) GetTenantStatus(context.Context, string, string) (
 	return service.TenantStatusClaimed, nil
 }
 
-// Selection is off unless GATEWAY_TENANT_SELECTION_ENABLED is on and the
-// driver has the governance stores; off, RefreshToken gets a nil interface
-// (never a typed nil) and the token check accepts only the default tenant.
+// Selection is off unless GATEWAY_TENANT_SELECTION_ENABLED is on; off, the
+// token check accepts only the default tenant.
 func TestTenantSelectionWiring_OffByDefault(t *testing.T) {
-	for name, deps := range map[string]Deps{
-		"switch off": {
-			Config:          &config.Config{DefaultTenantID: "default"},
-			MembershipStore: &stubMembershipStore{},
-			TenantStore:     &countingTenantStore{},
-		},
-		"no stores": {Config: &config.Config{DefaultTenantID: "default", TenantSelectionEnabled: true}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			assert.Nil(t, tenantSelectionReader(deps))
-			tenants, err := tokenTenants(deps, zap.NewNop())
-			require.NoError(t, err)
-			assert.Equal(t, "default", tenants.Default)
-			assert.Nil(t, tenants.Selectable)
-		})
-	}
+	tenants, err := tokenTenants(Deps{
+		Config:      &config.Config{DefaultTenantID: "default"},
+		TenantStore: &countingTenantStore{},
+	}, zap.NewNop())
+	require.NoError(t, err)
+	assert.Equal(t, "default", tenants.Default)
+	assert.Nil(t, tenants.Selectable)
 }
 
-// On, RefreshToken reads the membership store and the token check reads the
-// tenant store through the cache: once per TTL, or on every request at TTL 0.
+// On, the token check reads the tenant store through the cache: once per
+// TTL, or on every request at TTL 0.
 func TestTenantSelectionWiring_On(t *testing.T) {
-	members := &stubMembershipStore{}
 	for ttl, wantReads := range map[int]int{30: 1, 0: 3} {
 		store := &countingTenantStore{}
 		reg := prometheus.NewRegistry()
@@ -57,10 +46,8 @@ func TestTenantSelectionWiring_On(t *testing.T) {
 			Config: &config.Config{
 				DefaultTenantID: "default", TenantSelectionEnabled: true, TenantStatusCacheTTLSeconds: ttl,
 			},
-			MembershipStore: members, TenantStore: store, MetricsRegistry: reg,
+			TenantStore: store, MetricsRegistry: reg,
 		}
-		assert.Same(t, members, tenantSelectionReader(deps))
-
 		tenants, err := tokenTenants(deps, zap.NewNop())
 		require.NoError(t, err)
 		require.NotNil(t, tenants.Selectable)

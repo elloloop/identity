@@ -105,6 +105,4 @@ func TestSigner_SignClaimsPropagates(t *testing.T) {
 	}
 }
 
-func TestDelegatedTestProfile(t *testing.T) { AssertDelegatedProfile(t, NewSigner(t, "delegated")) }
-
 func TestLogoutProfile(t *testing.T) { AssertLogoutProfile(t, NewSigner(t, "logout")) }

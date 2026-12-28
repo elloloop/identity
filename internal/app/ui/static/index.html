@@ -266,6 +266,15 @@
             <button type="submit" class="submit-btn" id="submit-btn">Log in</button>
         </form>
 
+        <form id="code-form" style="display: none;">
+            <div class="form-group">
+                <label for="code">Code</label>
+                <input type="text" id="code" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false">
+            </div>
+
+            <button type="submit" class="submit-btn" id="code-submit">Continue</button>
+        </form>
+
         <div class="toggle-mode">
             <span id="toggle-text">Don't have an account?</span>
             <button type="button" id="toggle-link">Sign up</button>
@@ -283,6 +292,10 @@
         const title = document.getElementById('title');
         const subtitle = document.getElementById('subtitle');
         const submitBtn = document.getElementById('submit-btn');
+        const codeForm = document.getElementById('code-form');
+        const codeInput = document.getElementById('code');
+        const codeSubmit = document.getElementById('code-submit');
+        const toggleMode = document.querySelector('.toggle-mode');
         const toggleText = document.getElementById('toggle-text');
         const toggleLink = document.getElementById('toggle-link');
         const errorMsg = document.getElementById('error-message');
@@ -493,75 +506,110 @@
                 return;
             }
 
-            submitBtn.disabled = true;
-            submitBtn.textContent = 'Please wait...';
-            errorMsg.style.display = 'none';
-            successMsg.style.display = 'none';
-            resultData.style.display = 'none';
+            startWaiting(submitBtn);
 
             // A sign-up identifier with an '@' creates an email account;
             // without one, a username account. Sign-in takes either.
             const usernameMode = !isLogin && !email.includes('@');
-            const endpoint = isLogin
-                ? '/identity.v1.IdentityService/PasswordLogin'
-                : usernameMode
-                    ? '/identity.v1.IdentityService/UsernameSignup'
-                    : '/identity.v1.IdentityService/PasswordSignup';
-
+            const method = isLogin ? 'PasswordLogin' : usernameMode ? 'UsernameSignup' : 'PasswordSignup';
             const payload = usernameMode ? { username: email, password } : { email, password };
 
             try {
-                const headers = { 'Content-Type': 'application/json' };
-                // Scope the RPC to the routed project when this page was
-                // reached through the hub with a project_key — the browser
-                // cannot rely on Host-based resolution there.
-                if (projectKey) headers['X-Project-Key'] = projectKey;
+                const headers = {};
                 if (captchaRequired()) {
                     // Exchange the captcha solution for an assurance token:
                     // the auth RPCs read X-Assurance-Token, never a raw
                     // captcha in the body.
-                    const exchange = await fetch('/identity.v1.IdentityService/IssueAssuranceToken', {
-                        method: 'POST',
-                        headers,
-                        body: JSON.stringify({ platform: 'web', webToken: captchaToken })
-                    });
-                    const exchangeData = await exchange.json();
-                    if (!exchange.ok) {
-                        resetCaptcha();
-                        throw new Error(exchangeData.message || exchangeData.code || 'Verification failed');
-                    }
-                    headers['X-Assurance-Token'] = exchangeData.assuranceToken;
+                    const proof = await call('IssueAssuranceToken', { platform: 'web', webToken: captchaToken });
+                    headers['X-Assurance-Token'] = proof.assuranceToken;
                 }
-                const response = await fetch(endpoint, {
-                    method: 'POST',
-                    headers,
-                    body: JSON.stringify(payload)
-                });
-
-                const data = await response.json();
-
-                if (!response.ok) {
-                    // A used/expired token can't be replayed — mint a fresh one.
-                    if (captchaRequired()) resetCaptcha();
-                    throw new Error(data.message || data.code || 'Authentication failed');
-                }
-                
-                successMsg.textContent = isLogin ? 'Successfully logged in!' : 'Account created successfully!';
-                successMsg.style.display = 'block';
-                
-                if (data.accessToken || data.access_token) {
-                    const token = data.accessToken || data.access_token;
-                    resultData.textContent = 'Token: ' + token.substring(0, 30) + '...';
-                    resultData.style.display = 'block';
+                const answer = await call(method, payload, headers);
+                if (answer.totpRequired) {
+                    askCode(answer.loginChallengeId);
+                } else if (isLogin) {
+                    showSession('Successfully logged in!', answer);
+                } else if (usernameMode || answer.accessToken) {
+                    showSession('Account created successfully!', answer);
+                } else {
+                    showSession('Account created. A code is on its way to ' + email + ': log in, and enter it when you are asked.', answer);
                 }
             } catch (err) {
-                errorMsg.textContent = err.message;
-                errorMsg.style.display = 'block';
+                // A used/expired token can't be replayed — mint a fresh one.
+                if (captchaRequired()) resetCaptcha();
+                showError(err);
             } finally {
-                submitBtn.disabled = false;
-                submitBtn.textContent = isLogin ? 'Log in' : 'Sign up';
+                stopWaiting(submitBtn, isLogin ? 'Log in' : 'Sign up');
             }
         });
+
+        // The second step of a login: the code mailed to an address nobody has
+        // proved yet, or the one an authenticator shows.
+        let challenge = '';
+
+        function askCode(loginChallengeId) {
+            challenge = loginChallengeId;
+            form.style.display = 'none';
+            toggleMode.style.display = 'none';
+            codeForm.style.display = 'block';
+            subtitle.textContent = 'Enter the code mailed to you, or the one your authenticator app shows';
+            codeInput.focus();
+        }
+
+        codeForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            startWaiting(codeSubmit);
+            try {
+                const answer = await call('VerifyTotp', { loginChallengeId: challenge, code: codeInput.value.trim() });
+                codeForm.style.display = 'none';
+                showSession('Successfully logged in!', answer);
+            } catch (err) {
+                showError(err);
+            } finally {
+                stopWaiting(codeSubmit, 'Continue');
+            }
+        });
+
+        async function call(method, body, more) {
+            const headers = Object.assign({ 'Content-Type': 'application/json' }, more);
+            // Scope the RPC to the routed project when this page was
+            // reached through the hub with a project_key — the browser
+            // cannot rely on Host-based resolution there.
+            if (projectKey) headers['X-Project-Key'] = projectKey;
+            const response = await fetch('/identity.v1.IdentityService/' + method, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(body)
+            });
+            const answer = await response.json();
+            if (!response.ok) throw new Error(answer.message || answer.code || 'Authentication failed');
+            return answer;
+        }
+
+        function startWaiting(button) {
+            button.disabled = true;
+            button.textContent = 'Please wait...';
+            errorMsg.style.display = 'none';
+            successMsg.style.display = 'none';
+            resultData.style.display = 'none';
+        }
+
+        function stopWaiting(button, words) {
+            button.disabled = false;
+            button.textContent = words;
+        }
+
+        function showSession(words, answer) {
+            successMsg.textContent = words;
+            successMsg.style.display = 'block';
+            if (!answer.accessToken) return;
+            resultData.textContent = 'Token: ' + answer.accessToken.substring(0, 30) + '...';
+            resultData.style.display = 'block';
+        }
+
+        function showError(err) {
+            errorMsg.textContent = err.message;
+            errorMsg.style.display = 'block';
+        }
     </script>
 </body>
 </html>

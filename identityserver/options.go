@@ -3,11 +3,13 @@ package identityserver
 import (
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/app"
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/assurance"
@@ -65,38 +67,6 @@ type Options struct {
 	// from standard OTEL_* environment variables.
 	MeterProvider metric.MeterProvider
 
-	// GRPCTrustAuthTime lets the native-gRPC bridge pass
-	// x-authenticated-auth-time through to the handlers. Set it only when
-	// the host's gRPC auth interceptor deletes any value the client sent and
-	// sets it from the verified token's auth_time claim (see the embedding
-	// guide). Left false, the bridge drops it, and MergeAccounts and the
-	// recovery-email changes over native gRPC are refused
-	// reauthentication_required: a host interceptor written before the key
-	// existed cannot let a client vouch for its own recent sign-in.
-	GRPCTrustAuthTime bool
-	// GRPCTrustAMR lets the native-gRPC bridge pass x-authenticated-amr and
-	// x-authenticated-recovery-email-id through to the handlers. Set it only
-	// when the host's gRPC auth interceptor deletes any value the client sent
-	// for either and sets them from the verified token's amr claim, its values
-	// separated by spaces, and its recovery_email_id claim (see the embedding
-	// guide). Every handler that limits a session by how it was opened reads
-	// them. Left false, the bridge replaces the amr with "unvouched" and drops
-	// the id, so every session over native gRPC is treated as one a recovery
-	// email may have opened, which cannot name its address: in a project
-	// whose recovery emails sign in (recovery_emails.sign_in) it makes no
-	// account security change, approves no QR sign-in and ListMyTenants lists
-	// its explicit memberships only, hold or not; elsewhere it makes no
-	// account security change and approves no QR sign-in while a recovery
-	// hold is in force on its account. Without it a client could say no
-	// recovery email opened its session, or name an address its account still
-	// holds, and an interceptor that forwards no amr would say the first for
-	// every session. RegisterGRPC logs grpc_amr_not_trusted when another key
-	// is trusted and this one is not.
-	GRPCTrustAMR bool
-	// GRPCTrustSessionID requires the host interceptor to strip caller metadata
-	// and supply X-Authenticated-Session-Id from a verified human token.
-	GRPCTrustSessionID bool
-
 	// MetricsRegistry is where identity records its Prometheus RED
 	// metrics. nil uses prometheus.DefaultRegisterer (what the container
 	// wants). Tests pass an isolated registry to avoid collisions.
@@ -111,12 +81,6 @@ type Options struct {
 	// fallback key when no keys file is configured.
 	Signer jwt.Signer
 
-	// Repo and DB are the persistence adapters. They must be supplied
-	// together: either both nil (New builds them from Config.RepoDriver)
-	// or both set (New uses them and skips driver construction).
-	Repo service.Repository
-	DB   service.DB
-
 	// EmailTransport delivers outbound mail. nil builds a transport from
 	// the SMTP settings in Config (falling back to log-only). A supplied
 	// transport is taken to deliver: Send returning nil reports a tenant
@@ -125,7 +89,8 @@ type Options struct {
 
 	// SMSSender delivers outbound SMS for phone verification. nil builds a
 	// sender from the GATEWAY_SMS_* settings in Config (log-only when SMS
-	// is disabled).
+	// is disabled). A project that sends by the host's account sends
+	// nothing, here too, unless Config.SMSEnabled says that there is one.
 	SMSSender sms.Sender
 
 	// TemplateMessageSender delivers phone verification codes as
@@ -159,22 +124,35 @@ type Options struct {
 	// DNSResolver is the TXT-lookup boundary VerifyDomain uses to confirm a
 	// custom domain's ownership challenge. nil defaults to net.DefaultResolver
 	// — the production behaviour. A host (or a full-stack test) supplies its
-	// own resolver to verify domains without touching real DNS. Has effect
-	// only on the postgres control-plane driver, where the DomainService is
-	// wired; other drivers leave the domain RPCs Unimplemented.
+	// own resolver to verify domains without touching real DNS.
 	DNSResolver service.DNSResolver
 
-	// SynchronousEmailSend forces request-phase credential emails to send
-	// inline rather than on a detached goroutine, for full-stack tests that
-	// read the recording mailer immediately after a request. Never set it in a
-	// deployment: inline, a password-reset, email-code or magic-link request
-	// takes as long as the account lookup, token write and SMTP send it
-	// triggers, so its response time tells a caller whether the address has an
-	// account (or, for a code, whether the project would mail it).
-	SynchronousEmailSend bool
-
-	// Clock overrides wall-clock time in AuthService when non-nil (for tests).
+	// Clock is what the server reads the time from: how old a session, a token
+	// or a budget is, and when a record was made. nil is the machine's.
 	Clock func() time.Time
+
+	// Outside says how the server reaches what is not part of it. The zero
+	// value is the world as it is.
+	Outside Outside
+
+	// ByHand leaves the timers off: the server does by the clock only what
+	// Server.Work is called for.
+	ByHand bool
+
+	// DatabasePool changes the settings of the pool of connections before New
+	// opens it, for a host that traces its statements or reaches its database
+	// in a way of its own. Every setting has its value when it is called; one
+	// it sets wins. PrepareConn is what holds each statement to its own
+	// project, so a hook of the host calls the one it finds there.
+	DatabasePool func(*pgxpool.Config)
+}
+
+// handTo puts what the host says of the world and of the time into what the
+// server is made from.
+func (o Options) handTo(deps *app.Deps) {
+	deps.Outside = app.Outside(o.Outside)
+	deps.Clock = o.Clock
+	deps.ByHand = o.ByHand
 }
 
 // OptionsFromEnv loads Options from the environment exactly as the

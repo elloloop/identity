@@ -52,9 +52,9 @@ need migration time. Internal-only code never qualifies.
 Three similar lines is better than a premature interface. Don't design
 for hypothetical second implementations until they exist.
 
-But once a second implementation exists (e.g. Postgres + EntDB drivers
-behind `service.Repository`), the abstraction is real and must be used
-correctly — not bypassed by one of the implementations.
+But once a second implementation exists (e.g. the transports behind
+`email.Transport`), the abstraction is real and must be used correctly —
+not bypassed by one of the implementations.
 
 ## 5. Comments are for the why, never the what.
 
@@ -76,16 +76,15 @@ Never write:
 If a feature is being added, it lands complete: the implementation, the
 tests, the wiring, the documentation it warrants. Do not land a stub
 with a TODO and ship the rest in a follow-up PR. If the work is too big
-for one change, split it along feature boundaries (e.g. "Postgres
-driver" + "Postgres CI integration" as separate complete units), not
+for one change, split it along feature boundaries (e.g. "SMTP
+transport" + "delivery reports" as separate complete units), not
 along completeness boundaries ("the function" + "tests for it later").
 
 ## 7. Tests are part of the change, not after it.
 
 Every new function gets tests. Every bug fix gets a regression test
-that fails before the fix and passes after. Conformance suites for
-swappable backends (e.g. `internal/repo/conformance/`) get extended,
-not bypassed, when a new backend lands.
+that fails before the fix and passes after. Whatever a caller can see is
+proved once more by a journey (`tests/ways/`), against a running server.
 
 ## 8. Commit messages: clean, human, no AI attribution.
 
@@ -147,7 +146,7 @@ panel, parallel reviewer swarm, or separate synthesizer agent):
     data exposure, enumeration/timing oracles, rate limiting, supply chain
     (§10), and `project_id` / RLS isolation.
   - **Correctness, Data & Compatibility**: bugs, races, leaks, swallowed
-    errors, driver parity & conformance (§7), migrations up/down &
+    errors, migrations up/down &
     indexes, proto/wire compatibility & generated code, `GATEWAY_*`
     fail-closed validation, performance, tests (§6/§7), docs, and
     maintainability.

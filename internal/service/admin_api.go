@@ -2,10 +2,9 @@ package service
 
 import (
 	"context"
-	"crypto/subtle"
-	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,8 +12,6 @@ import (
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
-	"github.com/elloloop/identity/pkg/emailaddr"
-	"github.com/elloloop/identity/pkg/passwords"
 )
 
 // adminPublicIDBytes / adminSecretBytes size the two halves of a minted
@@ -39,23 +36,38 @@ const (
 	// CredentialKindManagedChildReader authorizes only the live guardian-child proof.
 	CredentialKindManagedChildReader = "managed_child_reader"
 	CredentialKindAccountClassifier  = "account_classifier"
-	// CredentialKindTenantOperator authorizes the tenant operations
-	// OperatorCredentials names on its own project, in place of the admin
-	// secret, presented in X-Tenant-Operator-Key.
+	// CredentialKindTenantOperator authorizes the tenant operations of its own
+	// project, presented in X-Tenant-Operator-Key.
 	CredentialKindTenantOperator = "tenant_operator"
+	// CredentialKindProjectDirectoryReader authorizes the directory reads
+	// that name no tenant and so are answered for the whole project.
+	CredentialKindProjectDirectoryReader = "project_directory_reader"
+	// CredentialKindDeliveryReporter authorizes only the report that a
+	// message to one of the project's accounts was not delivered. Whoever
+	// carries the project's mail holds it.
+	CredentialKindDeliveryReporter = "delivery_reporter"
+	// CredentialKindMailHost authorizes only what the product's own mail
+	// service says of the project's companies: which of their domains it keeps
+	// the mailboxes of, the domains it gives them under the product's own, and
+	// the addresses it hands out.
+	CredentialKindMailHost = "mail_host"
 )
 
 // Credential public-id prefixes, so a key is self-describing at a glance
 // (Stripe-style): pk_ for publishable, sk_ for secret, dk_ for directory, ck_
 // for managed-child authorization, ok_ for a tenant operator, ak_ for an
-// account classifier.
+// account classifier, pdk_ for the directory of a whole project, rk_ for a
+// delivery reporter, mk_ for the product's mail service.
 const (
-	publishableKeyPrefix        = "pk_"
-	secretKeyPrefix             = "sk_"
-	directoryReaderKeyPrefix    = "dk_"
-	managedChildReaderKeyPrefix = "ck_"
-	accountClassifierKeyPrefix  = "ak_"
-	tenantOperatorKeyPrefix     = "ok_"
+	publishableKeyPrefix            = "pk_"
+	secretKeyPrefix                 = "sk_"
+	directoryReaderKeyPrefix        = "dk_"
+	managedChildReaderKeyPrefix     = "ck_"
+	accountClassifierKeyPrefix      = "ak_"
+	tenantOperatorKeyPrefix         = "ok_"
+	projectDirectoryReaderKeyPrefix = "pdk_"
+	deliveryReporterKeyPrefix       = "rk_"
+	mailHostKeyPrefix               = "mk_"
 )
 
 // rawKeySeparator joins a credential's public id and secret half in the raw
@@ -83,11 +95,16 @@ type AdminProject struct {
 	StorageScopeID string
 	Name           string
 
+	// ConfigJSON is the configuration CreateProject stores the project with,
+	// "" for an empty one. Reads leave it empty: GetProjectConfig gives a
+	// project's configuration, with its version.
+	ConfigJSON string
+
 	// OAuth is the project's parsed config_json OAuth block. It is populated on
 	// READS that need it (the native-login project lookup, ActiveProjectByID, so
 	// resolveNativeProject can bind the project's per-project native audiences to
-	// the request scope) and ignored on WRITES (CreateProject persists the row,
-	// not the config). Zero value = no per-project OAuth configured.
+	// the request scope) and ignored on WRITES (CreateProject takes the config
+	// whole, in ConfigJSON). Zero value = no per-project OAuth configured.
 	OAuth ProjectOAuthConfig
 
 	// Access is the project's parsed config_json access policy, populated on the
@@ -112,10 +129,6 @@ type AdminProject struct {
 	// so native sign-up issues account addresses exactly as the
 	// middleware-resolved paths do.
 	Accounts ProjectAccountsConfig
-	// Branding is the project's parsed config_json email branding, so the
-	// verification email a native sign-in sends comes from the project's
-	// sender and links to its link base, as on the middleware-resolved paths.
-	Branding ProjectBrandingConfig
 	// ReturnURLs is the project's parsed return_urls section, so a request
 	// pinned to the default project checks the source and list its stored
 	// config chose, as a host-resolved request does.
@@ -128,7 +141,6 @@ type AdminProject struct {
 	Sessions  ProjectSessionsConfig
 	Lifetimes ProjectLifetimesConfig
 	Cooldowns ProjectCooldownsConfig
-	Links     ProjectLinksConfig
 }
 
 // AdminProjectCredential is the credential row an operator mints. Only the
@@ -223,101 +235,40 @@ type ControlPlaneProjectStore interface {
 // credentials, project auth-domains, tenants and the first tenant admin —
 // the out-of-band bootstrap a deployer runs before any human can self-serve.
 //
-// It is authenticated DIFFERENTLY from every other service: not by a user
-// JWT but by a shared secret the operator presents on each call. The secret
-// is held here and compared in CONSTANT TIME (crypto/subtle) against the
-// per-request value, so a wrong or missing secret is rejected uniformly and
-// without a timing side-channel. When the configured secret is empty the
-// surface is DISABLED — every method returns ErrUnimplemented — so a deployer
-// who never sets GATEWAY_ADMIN_API_SECRET cannot have these RPCs reached. The
-// one exception is the tenant operations (app.TenantOperatorProcedures) called
-// with a tenant_operator credential and no secret: the credential is checked,
-// a live one admitted and any other refused with ErrPermissionDenied. Only
-// the secret can mint such a credential.
-//
-// Like the other governance services it is postgres-only: the memory driver
-// has no control plane, so the app constructs no ControlPlaneAdminService and
-// the handler returns Unimplemented.
-//
-// TODO(redesign): the shared secret is the shipped auth mechanism. Future
-// work hardens it with mTLS client-certificate auth and an optional
-// internal-only listener port bound away from the public RPC surface.
+// Its calls are the operator's: the gate lets nobody else in, and says who it
+// is (authorize). A project's own admin makes the ones about its domains.
+
 type ControlPlaneAdminService struct {
-	// secret is the shared admin secret. Empty disables the surface, except
-	// the tenant operations called with a tenant_operator credential and no
-	// secret, as the type doc describes (authorizeTenantOperator).
-	secret string
-	// disableFirstAdminBootstrap closes CreateFirstPlatformAdmin entirely
-	// (GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP): when true the RPC is rejected with
-	// ErrFirstAdminBootstrapDisabled regardless of whether any admin exists yet,
-	// for operators who bootstrap the first admin out-of-band and want the public
-	// surface closed. It does NOT affect the other secret-gated admin RPCs.
-	disableFirstAdminBootstrap bool
 	// secretsKey is the AES-256 key (GATEWAY_PROJECT_SECRETS_KEY, decoded) used
 	// to ENCRYPT plaintext per-project OAuth provider secrets at author time,
 	// the same key the resolver decrypts with. Empty when unconfigured: a write
 	// that carries a secret is then rejected with a clear error.
-	secretsKey  []byte
-	projects    ControlPlaneProjectStore
-	tenants     TenantStore
-	memberships MembershipStore
-	// users resolves an account in a named project, to judge who may be
-	// appointed a tenant's owner and whether its owners and admins can still
-	// sign in. Required.
-	users UserDirectory
-	// policies authors per-tenant LoginPolicy (Upsert/Get/Delete). nil when
-	// this build has no governance plane (memory), which makes the
-	// LoginPolicy admin RPCs return ErrUnimplemented.
-	policies LoginPolicyStore
-	// admins holds the platform-admin grants (ADR-0023). nil when this build
-	// has no control plane (memory), which leaves platform admins off and
-	// makes CreateFirstPlatformAdmin return ErrUnimplemented.
-	admins PlatformAdminStore
+	secretsKey []byte
+	projects   ControlPlaneProjectStore
+
 	// console appoints and removes the console accounts that manage a
 	// project (WithProjectConsole). nil unless the console is served, which
 	// makes the project-member admin RPCs return ErrUnimplemented.
 	console *ProjectConsoleService
-	// nonHumanIdentities runs the operator's calls on a project's non-human
-	// identities (WithNonHumanIdentities); zero makes them ErrUnimplemented.
-	nonHumanIdentities nonHumanIdentityOperator
-	// oidc runs the operator's calls on a project's OpenID Connect clients
-	// (WithOIDCProvider); zero makes them ErrOIDCProviderDisabled.
-	oidc oidcOperator
 	// secrets writes and reports a project's integration secrets
 	// (WithProjectSecrets); nil leaves those RPCs ErrUnimplemented.
 	secrets *ProjectSecrets
-	// registrations runs the operator's calls on a project's webhook
-	// subscriptions and SCIM token (WithProjectRegistrations); zero leaves
-	// them off.
-	registrations registrationOperator
-	// resourceServers runs the operator's calls on a project's resource
-	// servers (WithResourceServers); zero makes them
-	// ErrResourceServersUnmanaged.
-	resourceServers resourceServerOperator
 	// nativeProducts holds which project claimed each native product
 	// selector (WithNativeProducts); nil leaves those RPCs ErrUnimplemented.
 	nativeProducts NativeProductStore
-	// samlKeys generates and rotates projects' SAML signing keys
-	// (WithSAMLSigningKeys); nil leaves that RPC ErrUnimplemented.
-	samlKeys *SAMLSigningKeys
-	// staff is what admits a platform admin's token (WithStaff); zero leaves
-	// the operator RPCs to the admin secret and tenant_operator credentials.
+	// staff is what a change to the staff project is checked against
+	// (WithStaff); zero on a server without one.
 	staff StaffAccess
-	// sessions is the session cache a tenant's suspension drops every entry
-	// of (WithSessionInvalidator), so a session that chose the tenant stops
-	// at once on this replica; nil drops none.
-	sessions SessionInvalidator
 	// resolver is the DNS TXT-lookup boundary VerifyProjectAuthDomain uses to
 	// confirm a custom domain's ownership challenge. Injected so tests drive
 	// the present/absent paths without real DNS.
 	resolver DNSResolver
-	// audit records control-plane security events. Currently it captures
-	// BLOCKED first-admin bootstrap attempts — a call after an admin already
-	// exists, one the admin-secret gate rejects, or one against a disabled
-	// bootstrap — each stamped with a distinct reason, so hostile first-admin
-	// probing is visible in the audit trail. nil is tolerated (best-effort):
-	// NewControlPlaneAdminService installs a no-op logger so call sites never
-	// nil-check.
+	// starts gives the settings a new project is created with
+	// (WithProjectStarts); nil creates it with none.
+	starts ProjectStarts
+	// audit records what the operator changes.
+	// NewControlPlaneAdminService installs a no-op logger where there is none,
+	// so call sites never nil-check.
 	audit *audit.Logger
 	// serverConfig is the configuration the server runs with, which
 	// AdminGetServerSettings describes. nil until WithServerConfig sets it,
@@ -327,27 +278,13 @@ type ControlPlaneAdminService struct {
 	nowFunc      func() int64
 }
 
-// NewControlPlaneAdminService wires the admin service. An empty secret leaves
-// the service constructed but DISABLED: every method returns ErrUnimplemented
-// (so the handler maps it to CodeUnimplemented), except the tenant operations
-// given a tenant_operator credential and no secret, which check it (see the
-// type doc). A nil logger defaults to a no-op. A nil resolver defaults to
-// net.DefaultResolver, matching DomainService. A nil auditLog defaults to a
-// no-op audit.Logger so blocked-bootstrap recording stays best-effort. A nil
-// policies store leaves the LoginPolicy-authoring RPCs disabled
-// (ErrUnimplemented), matching the memory shape with no governance plane.
-// users is required. nowFunc is injected so the auth-domain verified-at stamp
-// is deterministic in tests; it defaults to wall-clock epoch-millis.
+// NewControlPlaneAdminService wires the admin service. A nil logger defaults to
+// a no-op, a nil resolver to net.DefaultResolver, matching DomainService, and a
+// nil auditLog to a no-op audit.Logger. Its records are dated by the wall clock
+// until WithClock says otherwise.
 func NewControlPlaneAdminService(
-	secret string,
-	disableFirstAdminBootstrap bool,
 	secretsKey []byte,
 	projects ControlPlaneProjectStore,
-	tenants TenantStore,
-	memberships MembershipStore,
-	users UserDirectory,
-	policies LoginPolicyStore,
-	admins PlatformAdminStore,
 	resolver DNSResolver,
 	auditLog *audit.Logger,
 	logger *zap.Logger,
@@ -362,35 +299,33 @@ func NewControlPlaneAdminService(
 		resolver = net.DefaultResolver
 	}
 	return &ControlPlaneAdminService{
-		secret:                     secret,
-		disableFirstAdminBootstrap: disableFirstAdminBootstrap,
-		secretsKey:                 secretsKey,
-		projects:                   projects,
-		tenants:                    tenants,
-		memberships:                memberships,
-		users:                      users,
-		policies:                   policies,
-		admins:                     admins,
-		resolver:                   resolver,
-		audit:                      auditLog,
-		logger:                     logger,
-		nowFunc:                    func() int64 { return time.Now().UnixMilli() },
+		secretsKey: secretsKey,
+		projects:   projects,
+		resolver:   resolver,
+		audit:      auditLog,
+		logger:     logger,
+		nowFunc:    func() int64 { return time.Now().UnixMilli() },
 	}
 }
 
-// Enabled reports whether an admin secret is configured. With none, the
-// secret-only admin RPCs are disabled, but the tenant operations still accept
-// a live tenant_operator credential presented with no secret (see the type
-// doc), so false does not mean the whole admin surface is off.
-func (s *ControlPlaneAdminService) Enabled() bool {
-	return s.secret != ""
+// WithClock sets the clock its records are dated by.
+func (s *ControlPlaneAdminService) WithClock(now func() time.Time) *ControlPlaneAdminService {
+	s.nowFunc = func() int64 { return now().UnixMilli() }
+	return s
+}
+
+// WithProjectStarts has a new project created with the settings starts gives
+// it, and returns the service for chaining.
+func (s *ControlPlaneAdminService) WithProjectStarts(starts ProjectStarts) *ControlPlaneAdminService {
+	s.starts = starts
+	return s
 }
 
 // AdminCreateProject provisions a new control-plane project mapped onto the
 // given physical storage scope, and returns its id. storage_scope_id is
 // required and globally unique (a duplicate surfaces ErrAlreadyExists).
-func (s *ControlPlaneAdminService) AdminCreateProject(ctx context.Context, caller OperatorCredentials, name, storageScopeID string) (string, error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminCreateProject(ctx context.Context, name, storageScopeID string) (string, error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -399,7 +334,13 @@ func (s *ControlPlaneAdminService) AdminCreateProject(ctx context.Context, calle
 	if storageScopeID == "" {
 		return "", fmt.Errorf("%w: missing storage_scope_id", ErrInvalidArgument)
 	}
+	id, configJSON, err := newProjectConfig(s.starts)
+	if err != nil {
+		return "", err
+	}
 	return s.projects.CreateProject(ctx, &AdminProject{
+		ID:             id,
+		ConfigJSON:     configJSON,
 		StorageScopeID: storageScopeID,
 		Name:           strings.TrimSpace(name),
 	})
@@ -420,8 +361,8 @@ type MintedCredential struct {
 // secret's hash is stored, and the full "publicID.secret" raw key is returned
 // ONCE — the only time it is ever shown, exactly like an API key. The public
 // id is always the lookup key the project resolver matches on.
-func (s *ControlPlaneAdminService) AdminCreateProjectCredential(ctx context.Context, caller OperatorCredentials, projectID, kind string) (*MintedCredential, error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminCreateProjectCredential(ctx context.Context, projectID, kind string) (*MintedCredential, error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -470,8 +411,8 @@ func (s *ControlPlaneAdminService) AdminCreateProjectCredential(ctx context.Cont
 // GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS. Revoking an already-revoked
 // credential is a no-op; a credential id the project does not own is
 // ErrNotFound, so a typo is not mistaken for a successful revocation.
-func (s *ControlPlaneAdminService) AdminRevokeProjectCredential(ctx context.Context, caller OperatorCredentials, projectID, credentialID string) error {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminRevokeProjectCredential(ctx context.Context, projectID, credentialID string) error {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return err
 	}
@@ -496,8 +437,8 @@ func (s *ControlPlaneAdminService) AdminRevokeProjectCredential(ctx context.Cont
 // operator add branded/serving hostnames at runtime, complementing the
 // GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS config-seed. A hostname already bound
 // to a DIFFERENT project surfaces the store's conflict error.
-func (s *ControlPlaneAdminService) AdminAddProjectAuthDomain(ctx context.Context, caller OperatorCredentials, projectID, hostname string, isPrimary bool) error {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminAddProjectAuthDomain(ctx context.Context, projectID, hostname string, isPrimary bool) error {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return err
 	}
@@ -536,8 +477,8 @@ type RegisteredAuthDomain struct {
 // alone drive branded links. To make a custom domain primary, add it
 // non-primary, verify it, then call SetPrimaryAuthDomain — which promotes only
 // a verified domain and atomically demotes the current primary.
-func (s *ControlPlaneAdminService) AddProjectAuthDomain(ctx context.Context, caller OperatorCredentials, projectID, hostname string, isPrimary bool) (*RegisteredAuthDomain, error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AddProjectAuthDomain(ctx context.Context, projectID, hostname string, isPrimary bool) (*RegisteredAuthDomain, error) {
+	op, err := s.authorizeAuthDomains(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -582,8 +523,8 @@ func (s *ControlPlaneAdminService) AddProjectAuthDomain(ctx context.Context, cal
 // caller can retry); a hostname the project does not own is ErrNotFound. An
 // already-verified domain is idempotent — re-verifying re-checks DNS and
 // returns the current record.
-func (s *ControlPlaneAdminService) VerifyProjectAuthDomain(ctx context.Context, caller OperatorCredentials, projectID, hostname string) (*AdminProjectAuthDomain, error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) VerifyProjectAuthDomain(ctx context.Context, projectID, hostname string) (*AdminProjectAuthDomain, error) {
+	op, err := s.authorizeAuthDomains(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -634,8 +575,8 @@ func (s *ControlPlaneAdminService) VerifyProjectAuthDomain(ctx context.Context, 
 // the project does not own is ErrNotFound. The returned record reflects the
 // newly-promoted (now primary) host, which the resolver's authHostnames /
 // PrimaryAuthDomain then surfaces.
-func (s *ControlPlaneAdminService) SetPrimaryAuthDomain(ctx context.Context, caller OperatorCredentials, projectID, hostname string) (*AdminProjectAuthDomain, error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) SetPrimaryAuthDomain(ctx context.Context, projectID, hostname string) (*AdminProjectAuthDomain, error) {
+	op, err := s.authorizeAuthDomains(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -653,8 +594,8 @@ func (s *ControlPlaneAdminService) SetPrimaryAuthDomain(ctx context.Context, cal
 
 // ListProjectAuthDomains returns every auth-domain of a project, primary-first
 // (the store's ordering), so a caller sees both verified and pending domains.
-func (s *ControlPlaneAdminService) ListProjectAuthDomains(ctx context.Context, caller OperatorCredentials, projectID string) ([]*AdminProjectAuthDomain, error) {
-	op, err := s.authorize(ctx, caller, operatorRead)
+func (s *ControlPlaneAdminService) ListProjectAuthDomains(ctx context.Context, projectID string) ([]*AdminProjectAuthDomain, error) {
+	op, err := s.authorizeAuthDomains(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -691,287 +632,16 @@ func authDomainTXTChallenge(projectID, hostname string) (name, value string) {
 	return txtOwnershipChallenge(authDomainVerifyTXTPrefix, projectID, hostname)
 }
 
+// AuthDomainRecord is the DNS record that proves hostname is projectID's, in
+// one line as a zone file has it: its name, its type and its value.
+func AuthDomainRecord(projectID, hostname string) string {
+	name, value := authDomainTXTChallenge(projectID, hostname)
+	return name + " TXT " + strconv.Quote(value)
+}
+
 // normalizeAuthHostname validates a custom serving hostname.
 func normalizeAuthHostname(hostname string) (string, error) {
 	return normalizeHostname("hostname", hostname)
-}
-
-// AdminCreateTenant provisions a tenant under a project and returns its id.
-// An operator-created tenant is seeded CLAIMED, not latent: the operator
-// vouches for it out-of-band, so it is immediately authoritative (its
-// login policy and membership apply) without a domain-verification round.
-// Each call creates a new tenant: a retry after a lost response makes a
-// second one. caller presents the admin secret or a tenant_operator
-// credential of the project. The creation is audited as EventTenantCreated
-// with the operator's actor, ip and ua, and the primary domain, if any.
-func (s *ControlPlaneAdminService) AdminCreateTenant(ctx context.Context, caller OperatorCredentials, projectID, name, primaryDomain, ip, ua string) (string, error) {
-	op, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorWrite)
-	if err != nil {
-		return "", err
-	}
-	projectID = strings.TrimSpace(projectID)
-	if projectID == "" {
-		return "", fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
-	}
-	t := &Tenant{
-		ProjectID:           projectID,
-		Name:                strings.TrimSpace(name),
-		PrimaryDomain:       strings.ToLower(strings.TrimSpace(primaryDomain)),
-		Status:              TenantStatusClaimed,
-		CreatorOperatorKind: op.kind,
-	}
-	id, err := s.tenants.CreateTenant(ctx, t)
-	if err != nil {
-		return "", err
-	}
-	details := map[string]any{"project_id": projectID, "tenant_id": id}
-	if t.PrimaryDomain != "" {
-		details["primary_domain"] = t.PrimaryDomain
-	}
-	s.audit.Log(WithProjectScope(ctx, &ProjectScope{ProjectID: projectID}), audit.EventTenantCreated,
-		audit.WithActor(op.actor), audit.WithIP(ip), audit.WithUserAgent(ua), audit.WithSuccess(true),
-		audit.WithDetails(details))
-	return id, nil
-}
-
-// AdminAddTenantAdmin makes a user an owner/admin of a tenant (source=added),
-// bootstrapping the first tenant administrator so a human can then self-serve
-// (invite others, verify domains, manage members). The role defaults to
-// owner — the highest privilege an operator would grant when standing up a
-// tenant — and may be admin; plain member is rejected (this RPC bootstraps
-// administration, not ordinary membership). The tenant and the account must
-// be the project's (ErrNotFound). The membership written is active: a
-// suspended one is restored first (liftSuspension), which audits the lift as
-// EventTenantMemberRestored.
-//
-// caller presents the admin secret, which sets the role it is given on any
-// tenant of the project, lowering an owner included, or a tenant_operator
-// credential of the project, which only appoints a tenant's first governor
-// under recovery's rules (appointableGovernors, admitAppointment), so it
-// never overrides or lowers people who can act. A credential's retry of a
-// grant that landed returns the membership unchanged and records nothing.
-// Every grant written is audited as EventTenantAdminAdded with the
-// operator's actor, ip and ua, and the role and status the membership had
-// before, if any.
-func (s *ControlPlaneAdminService) AdminAddTenantAdmin(ctx context.Context, caller OperatorCredentials, projectID, tenantID, userID, role, ip, ua string) (*TenantMembership, error) {
-	op, err := s.authorizeTenantOperator(ctx, caller, projectID, operatorWrite)
-	if err != nil {
-		return nil, err
-	}
-	projectID, tenantID, err = requireTenantRef(projectID, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	userID = strings.TrimSpace(userID)
-	if userID == "" {
-		return nil, fmt.Errorf("%w: missing user_id", ErrInvalidArgument)
-	}
-	role, err = normalizeAdminRole(role)
-	if err != nil {
-		return nil, err
-	}
-	t, err := s.getTenant(ctx, projectID, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	if op.isCredential() {
-		governors, err := s.appointableGovernors(ctx, projectID, t)
-		if err != nil {
-			return nil, err
-		}
-		if held := governingAs(governors, userID, role); held != nil {
-			return held, nil
-		}
-		if err := s.admitAppointment(ctx, projectID, governors, userID); err != nil {
-			return nil, err
-		}
-	} else {
-		user, err := s.projectAccount(ctx, projectID, userID)
-		if err != nil {
-			return nil, err
-		}
-		if err := s.requireGrantableTenantAdmin(ctx, projectID, user, role); err != nil {
-			return nil, err
-		}
-	}
-	previous, err := s.memberships.GetMembership(ctx, projectID, tenantID, userID)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.liftSuspension(ctx, op, projectID, tenantID, userID, "", ip, ua); err != nil {
-		return nil, err
-	}
-	m := &TenantMembership{
-		ProjectID:     projectID,
-		TenantID:      tenantID,
-		UserID:        userID,
-		Source:        MembershipSourceAdded,
-		Role:          role,
-		RoleGrantedBy: OperatorActorID,
-		Status:        MembershipStatusActive,
-	}
-	id, err := s.memberships.UpsertMembership(ctx, m)
-	if err != nil {
-		return nil, err
-	}
-	m.ID = id
-	details := map[string]any{
-		"project_id": projectID,
-		"tenant_id":  tenantID,
-		"role":       role,
-	}
-	if previous != nil {
-		details["previous_role"] = previous.Role
-		details["previous_status"] = previous.Status
-	}
-	s.audit.Log(WithProjectScope(ctx, &ProjectScope{ProjectID: projectID}), audit.EventTenantAdminAdded,
-		audit.WithActor(op.actor), audit.WithTarget(userID), audit.WithIP(ip), audit.WithUserAgent(ua),
-		audit.WithSuccess(true), audit.WithDetails(details))
-	return m, nil
-}
-
-// BootstrappedAdmin is the result of CreateFirstPlatformAdmin: the created
-// account's id and canonical email, plus GeneratedPassword, a server-minted
-// password shown EXACTLY once and only when the caller supplied no password.
-type BootstrappedAdmin struct {
-	ID                string
-	Email             string
-	GeneratedPassword string
-}
-
-// CreateFirstPlatformAdmin makes the staff project's first platform admin
-// (ADR-0023): an account of the staff project, active, with its email taken
-// as verified on the operator's word and the in-project admin role so it can
-// invite the rest of the staff, granted platform admin.
-//
-// It is the admin secret's alone and always requires it: an account it makes
-// can act as the operator, so no zero-config, first-come path may make one.
-// With no admin secret configured it is ErrUnimplemented;
-// GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP closes it entirely
-// (ErrFirstAdminBootstrapDisabled); and it makes only the first: once the
-// staff project has any grant it is ErrPlatformAdminExists, decided under the
-// store's lock so concurrent bootstraps make one admin. Later platform admins
-// are granted with AdminGrantPlatformAdmin.
-//
-// The address must not already have an account in the staff project: the
-// bootstrap never takes over an account by setting its password. To make an
-// existing staff account a platform admin, grant it.
-//
-// When password is blank the server generates a strong one and returns it
-// once; a supplied one must satisfy the password strength policy. Only its
-// bcrypt hash is stored. The new account signs in like any other, and must
-// enroll a second factor and sign in with it before its token is admitted as
-// the operator.
-func (s *ControlPlaneAdminService) CreateFirstPlatformAdmin(ctx context.Context, secret, email, password string) (*BootstrappedAdmin, error) {
-	if s.admins == nil || s.secret == "" {
-		return nil, ErrUnimplemented
-	}
-	attempted := emailaddr.Canonicalize(email)
-	if s.disableFirstAdminBootstrap {
-		s.recordBootstrapBlocked(ctx, attempted, bootstrapBlockedDisabled)
-		return nil, ErrFirstAdminBootstrapDisabled
-	}
-	if subtle.ConstantTimeCompare([]byte(secret), []byte(s.secret)) != 1 {
-		s.recordBootstrapBlocked(ctx, attempted, bootstrapBlockedSecretDenied)
-		return nil, ErrPermissionDenied
-	}
-	if !s.staffEnabled() {
-		return nil, ErrStaffProjectNotConfigured
-	}
-	email = strings.TrimSpace(email)
-	if err := validateEmailFormat(email); err != nil {
-		return nil, fmt.Errorf("%w: %s", ErrInvalidArgument, err.Error())
-	}
-	canonicalEmail, usable := emailaddr.Mailbox(email)
-	if !usable {
-		return nil, errNoUsableMailbox
-	}
-	staffCtx := WithProjectScope(ctx, &ProjectScope{ProjectID: s.staff.ProjectID})
-
-	// Unlocked fast path: once provisioned, every later call is refused
-	// before the bcrypt hash below. The authoritative check is the grant's,
-	// made under the store's lock.
-	if existing, err := s.admins.ListPlatformAdmins(ctx, s.staff.ProjectID); err == nil && len(existing) > 0 {
-		s.recordBootstrapBlocked(staffCtx, canonicalEmail, bootstrapBlockedAlreadyProvisioned)
-		return nil, ErrPlatformAdminExists
-	}
-
-	accounts := s.staff.Accounts.WithProject(s.staff.ProjectID)
-	if taken, err := accounts.FindUserByEmail(staffCtx, canonicalEmail); err != nil {
-		return nil, fmt.Errorf("reading the staff project's accounts: %w", err)
-	} else if taken != nil {
-		return nil, fmt.Errorf("%w: the staff project already has an account for this address; grant it with AdminGrantPlatformAdmin", ErrAlreadyExists)
-	}
-
-	generated := ""
-	if strings.TrimSpace(password) == "" {
-		password = generateTempPassword()
-		generated = password
-	} else if err := validatePasswordStrength(password); err != nil {
-		return nil, err
-	}
-	hash, err := passwords.Hash(password)
-	if err != nil {
-		return nil, fmt.Errorf("hashing the bootstrap admin's password: %w", err)
-	}
-
-	now := time.UnixMilli(s.nowFunc())
-	user := &User{
-		Email:         canonicalEmail,
-		Name:          canonicalEmail,
-		PasswordHash:  hash,
-		Role:          RoleAdmin,
-		Status:        StatusActive,
-		Kind:          UserKindHuman,
-		EmailVerified: true,
-		CreatedAt:     now,
-		UpdatedAt:     now,
-	}
-	userID, err := accounts.CreateUser(staffCtx, user)
-	if err != nil {
-		return nil, fmt.Errorf("creating the bootstrap admin's account: %w", err)
-	}
-	if _, err := s.admins.GrantPlatformAdmin(ctx, PlatformAdminGrant{
-		ProjectID:   s.staff.ProjectID,
-		UserID:      userID,
-		CreatedAtMs: now.UnixMilli(),
-	}, true); err != nil {
-		if errors.Is(err, ErrPlatformAdminExists) {
-			// Another bootstrap won the lock between the fast path and here.
-			// The account made above stays an ordinary staff account.
-			s.recordBootstrapBlocked(staffCtx, canonicalEmail, bootstrapBlockedAlreadyProvisioned)
-		}
-		return nil, err
-	}
-
-	s.audit.Log(staffCtx, audit.EventPlatformAdminGranted,
-		audit.WithTarget(userID), audit.WithSuccess(true),
-		audit.WithDetails(map[string]any{"bootstrap": true}))
-	s.logger.Info("platform_admin_bootstrapped", zap.String("user_id", userID), zap.String("staff_project_id", s.staff.ProjectID))
-	return &BootstrappedAdmin{
-		ID:                userID,
-		Email:             canonicalEmail,
-		GeneratedPassword: generated,
-	}, nil
-}
-
-// Reasons stamped on a blocked first-admin bootstrap's audit event, so the
-// trail tells a call against an already-provisioned staff project from one
-// the admin secret refused or one against a closed bootstrap.
-const (
-	bootstrapBlockedAlreadyProvisioned = "already_provisioned"
-	bootstrapBlockedSecretDenied       = "secret_denied"
-	bootstrapBlockedDisabled           = "bootstrap_disabled"
-)
-
-// recordBootstrapBlocked records a refused first-admin bootstrap with the
-// attempted address and the reason.
-func (s *ControlPlaneAdminService) recordBootstrapBlocked(ctx context.Context, attemptedEmail, reason string) {
-	s.audit.Log(
-		ctx, audit.EventPlatformAdminBootstrapBlocked,
-		audit.WithSuccess(false),
-		audit.WithDetails(map[string]any{"attempted_email": attemptedEmail, "reason": reason}),
-	)
 }
 
 // normalizeCredentialKind defaults a blank kind to publishable and returns
@@ -990,24 +660,16 @@ func normalizeCredentialKind(kind string) (canonical, prefix string, err error) 
 		return CredentialKindDirectoryReader, directoryReaderKeyPrefix, nil
 	case CredentialKindTenantOperator:
 		return CredentialKindTenantOperator, tenantOperatorKeyPrefix, nil
+	case CredentialKindProjectDirectoryReader:
+		return CredentialKindProjectDirectoryReader, projectDirectoryReaderKeyPrefix, nil
+	case CredentialKindDeliveryReporter:
+		return CredentialKindDeliveryReporter, deliveryReporterKeyPrefix, nil
+	case CredentialKindMailHost:
+		return CredentialKindMailHost, mailHostKeyPrefix, nil
 	default:
-		return "", "", fmt.Errorf("%w: credential kind %q (want %q, %q, %q, %q, %q or %q)",
+		return "", "", fmt.Errorf("%w: credential kind %q (want %q, %q, %q, %q, %q, %q, %q, %q or %q)",
 			ErrInvalidArgument, kind, CredentialKindPublishable, CredentialKindSecret, CredentialKindDirectoryReader,
-			CredentialKindTenantOperator, CredentialKindManagedChildReader, CredentialKindAccountClassifier)
-	}
-}
-
-// normalizeAdminRole defaults a blank role to owner and rejects anything but
-// owner/admin — AdminAddTenantAdmin bootstraps tenant administration, so it
-// will not grant a plain-member role.
-func normalizeAdminRole(role string) (string, error) {
-	switch r := strings.TrimSpace(strings.ToLower(role)); r {
-	case "", RoleOwner:
-		return RoleOwner, nil
-	case RoleAdmin:
-		return RoleAdmin, nil
-	default:
-		return "", fmt.Errorf("%w: role %q (want %q or %q)",
-			ErrInvalidArgument, role, RoleOwner, RoleAdmin)
+			CredentialKindTenantOperator, CredentialKindManagedChildReader, CredentialKindAccountClassifier,
+			CredentialKindProjectDirectoryReader, CredentialKindDeliveryReporter, CredentialKindMailHost)
 	}
 }

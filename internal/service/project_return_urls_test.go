@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -12,20 +11,6 @@ import (
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/audit"
 )
-
-// withReturnURLs is ctx with its project scope (a copy, or a new one for
-// project-a) listing entries as the project's own return URLs.
-func withReturnURLs(ctx context.Context, t *testing.T, entries ...string) context.Context {
-	t.Helper()
-	scope := ProjectScope{ProjectID: "project-a"}
-	if existing := ProjectScopeFromContext(ctx); existing != nil {
-		scope = *existing
-	}
-	resolved, err := ProjectReturnURLsConfig{Source: IntegrationSourceProject, Allowed: entries}.Resolve()
-	require.NoError(t, err)
-	scope.ReturnURLs = resolved
-	return WithProjectScope(ctx, &scope)
-}
 
 // projectReturnURLsScope is a scope for projectID whose return_urls section
 // is configJSON's.
@@ -221,21 +206,6 @@ func TestReturnAllowlist_PinnedDefaultProjectReadsItsStoredSource(t *testing.T) 
 	}
 }
 
-// A project's return URLs that cannot be read refuse every return_to rather
-// than fall back to the host's list.
-func TestReturnAllowlist_StoredConfigUnavailable(t *testing.T) {
-	t.Parallel()
-	s := newReturnURLsService(t).WithActiveProjects(failingActiveProjects{})
-	pinned := WithProjectScope(context.Background(), &ProjectScope{ProjectID: testDefaultProjectID})
-	_, err := s.ReturnAllowlist(pinned)
-	require.ErrorIs(t, err, ErrUnavailable)
-	require.ErrorIs(t, s.RequestMagicLink(pinned, "someone@example.test", testHostReturnURL), ErrUnavailable)
-	_, err = s.checkEmailLinkParams(pinned, EmailLinkParams{ReturnTo: testHostReturnURL})
-	require.ErrorIs(t, err, ErrUnavailable)
-	require.False(t, s.HostedUIOptions(pinned, "https://auth.example.test").ReturnAllowlist.Enabled(),
-		"the hosted page offers no return it cannot check")
-}
-
 // A host with no list gives the projects that chose its default none.
 func TestReturnAllowlist_HostDefaultWithoutAHostList(t *testing.T) {
 	t.Parallel()
@@ -244,25 +214,6 @@ func TestReturnAllowlist_HostDefaultWithoutAHostList(t *testing.T) {
 	allow, err := s.ReturnAllowlist(ctx)
 	require.NoError(t, err)
 	require.False(t, allow.Enabled())
-}
-
-// A URL only project A allows is refused in project B's magic link and
-// emailed-link flows, before any account work.
-func TestReturnAllowlist_CrossProjectRefusal(t *testing.T) {
-	t.Parallel()
-	s := newReturnURLsService(t)
-	a := projectReturnURLsScope(t, "a", `{"return_urls":{"source":"project","allowed":["https://a.example.test/"]}}`)
-	b := projectReturnURLsScope(t, "b", `{"return_urls":{"source":"project","allowed":["https://b.example.test/"]}}`)
-
-	if _, err := s.checkEmailLinkParams(a, EmailLinkParams{ReturnTo: testProjectAReturn}); err != nil {
-		t.Fatalf("project A's own return_to refused: %v", err)
-	}
-	if _, err := s.checkEmailLinkParams(b, EmailLinkParams{ReturnTo: testProjectAReturn}); !errors.Is(err, ErrInvalidArgument) {
-		t.Fatalf("project A's return_to in project B's emailed link: err = %v, want ErrInvalidArgument", err)
-	}
-	if err := s.RequestMagicLink(b, "someone@example.test", testProjectAReturn); !errors.Is(err, ErrInvalidArgument) {
-		t.Fatalf("project A's return_to in project B's magic link: err = %v, want ErrInvalidArgument", err)
-	}
 }
 
 // The open-redirect shapes are refused against a project's own list as they
@@ -396,7 +347,7 @@ func TestHostDefaultAdoption_ReturnURLsAdoptedAfterEarlierSteps(t *testing.T) {
 	}}
 	adoption := NewHostDefaultAdoption(f.projects, steps,
 		HostDefaults{TemplateMessages: true, ReturnURLs: true},
-		audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+		audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	result, err := adoption.Run(ctx)
 	require.NoError(t, err)
@@ -427,7 +378,7 @@ func TestConsoleSettings_ReturnURLs(t *testing.T) {
 	update := func(settings string) error {
 		t.Helper()
 		_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, settings, version, "", "")
+		_, _, err := f.updateSettings(consoleCtx(), call.CallerID, testUsersProject, settings, version, "", "")
 		return err
 	}
 
@@ -467,7 +418,7 @@ func TestProjectConsole_ClearingTheDefaultProjectsReturnURLsSourceIsChoosingTheH
 		f.settings.version[projectID] = 2
 	}
 	update := func(projectID string) error {
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, cleared, f.settings.version[projectID], "", "")
+		_, _, err := f.updateSettings(consoleCtx(), testConsoleOwner, projectID, cleared, f.settings.version[projectID], "", "")
 		return err
 	}
 

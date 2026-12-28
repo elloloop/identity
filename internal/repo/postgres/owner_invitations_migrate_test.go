@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
-	"github.com/elloloop/identity/internal/service"
+	"github.com/elloloop/identity/internal/identity"
 )
 
 // ownerInvitationsVersion is the migration that revokes the invitations
@@ -53,11 +53,11 @@ func TestOwnerInvitationsMigration(t *testing.T) {
 			d.exec(`INSERT INTO tenant_memberships(id,project_id,tenant_id,user_id,source,role,status,created_at_ms,updated_at_ms)
 				VALUES($2,$1,$3,$4,'added','owner','active',1,1)`, project, member+"-membership", project+"-tenant", member)
 		}
-		invite(project, "ordinary-owner", "", service.RoleOwner, service.InvitationStatusPending)
-		invite(project, "setup-owner", waiting, service.RoleOwner, service.InvitationStatusPending)
-		invite(project, "reset-owner", managed, service.RoleOwner, service.InvitationStatusPending)
-		invite(project, "ordinary-admin", "", service.RoleAdmin, service.InvitationStatusPending)
-		invite(project, "accepted-owner", "", service.RoleOwner, service.InvitationStatusAccepted)
+		invite(project, "ordinary-owner", "", identity.RoleOwner, "pending")
+		invite(project, "setup-owner", waiting, identity.RoleOwner, "pending")
+		invite(project, "reset-owner", managed, identity.RoleOwner, "pending")
+		invite(project, "ordinary-admin", "", identity.RoleAdmin, "pending")
+		invite(project, "accepted-owner", "", identity.RoleOwner, "accepted")
 	}
 
 	migrateToVersion(t, dsn, ownerInvitationsVersion)
@@ -76,11 +76,11 @@ func TestOwnerInvitationsMigration(t *testing.T) {
 		return out
 	}
 	want := map[string]string{
-		"ordinary-owner": service.InvitationStatusRevoked,
-		"setup-owner":    service.InvitationStatusRevoked,
-		"reset-owner":    service.InvitationStatusPending,
-		"ordinary-admin": service.InvitationStatusPending,
-		"accepted-owner": service.InvitationStatusAccepted,
+		"ordinary-owner": "revoked",
+		"setup-owner":    "revoked",
+		"reset-owner":    "pending",
+		"ordinary-admin": "pending",
+		"accepted-owner": "accepted",
 	}
 	for _, project := range []string{"acme", "other"} {
 		require.Equal(t, want, statuses(project), project)

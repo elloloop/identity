@@ -6,8 +6,7 @@ import DocsLayout from "../../layouts/DocsLayout.astro";
   <h1>What is Identity</h1>
   <p>
     Identity is a single-container authentication and user-management service
-    backed by a relational datastore (Postgres for production, embedded SQLite
-    for a single node, in-memory for tests).
+    that keeps everything in Postgres.
     It is the auth half of the
     <em>"two-container product"</em> shape: one container owns user data and
     issues JWTs; one container per product owns the product data.
@@ -24,8 +23,8 @@ import DocsLayout from "../../layouts/DocsLayout.astro";
     </li>
     <li>
       <strong>Stateless service container.</strong> All durable state is in
-      the datastore (Postgres or SQLite). The Identity container can be
-      replaced or scaled horizontally without data migration.
+      Postgres. The Identity container can be replaced or scaled horizontally
+      without data migration.
     </li>
     <li>
       <strong>Standards-shaped tokens.</strong> Access tokens are RS256 JWTs

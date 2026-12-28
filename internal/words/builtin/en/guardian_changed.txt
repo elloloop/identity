@@ -1,0 +1,16 @@
+Subject: Who looks after a child in {product} has changed
+
+Hello {name},
+
+The people who look after a child in {product} have changed.
+
+What changed: {what}
+Who: {guardian}
+The child: {child}
+When: {asked_at}
+
+Whoever looks after a child can say how the child signs in, and can close the child's account.
+
+If you did not expect this, open {product} now and look at who looks after the child. You can take away anybody who came after you.
+
+If you need help, ask {support}.

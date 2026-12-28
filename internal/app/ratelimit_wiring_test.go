@@ -1,199 +1,38 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	identityconnectgen "github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/grant"
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/pkg/samlidp"
 )
 
-// TestBuildRateLimits_PasswordlessPathsLimited asserts the two
-// passwordless Request endpoints are wired to the per-IP passwordless
-// quota — the spam control the issue requires — and actually return 429
-// once the quota is exceeded.
-func TestBuildRateLimits_PasswordlessPathsLimited(t *testing.T) {
-	cfg := &config.Config{
-		RateLimitWindowSeconds:     60,
-		RateLimitPasswordlessPerIP: 2,
-		// Other quotas non-zero so unrelated paths stay enabled.
-		RateLimitSignupPerIP: 10,
-		RateLimitLoginPerIP:  30,
-		RateLimitResetPerIP:  5,
-		RateLimitVerifyPerIP: 20,
-	}
-	limits := buildRateLimits(cfg)
-
-	byPath := map[string]middleware.PathLimit{}
-	for _, l := range limits {
-		byPath[l.PathPrefix] = l
-	}
-	paths := []string{
-		"/identity.v1.IdentityService/RequestEmailLoginCode",
-		"/identity.v1.IdentityService/RequestMagicLink",
-		"/identity.v1.IdentityService/RequestRecoveryEmail",
-		"/identity.v1.IdentityService/VerifyRecoveryEmail",
-	}
-	for _, p := range paths {
-		require.Contains(t, byPath, p, "passwordless path %s must have a rate limit", p)
-	}
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	for _, p := range paths {
-		codes := make([]int, 3)
-		for i := 0; i < 3; i++ {
+// The calls that begin a proof share one budget for a network, as large as the one for what is typed after them.
+func TestBuildRateLimits_WhatBeginsAProofSharesOneBudget(t *testing.T) {
+	handler := middleware.RateLimitMiddleware(buildRateLimits(&config.Config{
+		RateLimitWindowSeconds: 60, RateLimitPasswordlessPerIP: 1, RateLimitLoginPerIP: len(beginningProcedures),
+	}), time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	for _, want := range []int{http.StatusOK, http.StatusTooManyRequests} {
+		for _, p := range beginningProcedures {
 			req := httptest.NewRequest(http.MethodPost, p, nil)
 			req.Header.Set(middleware.ClientIPHeader, "9.9.9.9")
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, req)
-			codes[i] = w.Code
+			assert.Equal(t, want, w.Code, p)
 		}
-		assert.Equal(t, http.StatusOK, codes[0], "%s req 1", p)
-		assert.Equal(t, http.StatusOK, codes[1], "%s req 2", p)
-		assert.Equal(t, http.StatusTooManyRequests, codes[2], "%s req 3 over quota", p)
-	}
-}
-
-// TestBuildRateLimits_FirstAdminBootstrapLimited asserts the ungated
-// first-admin bootstrap RPC is wired to the per-IP bootstrap quota and
-// returns 429 once exceeded — so the one non-secret-gated admin endpoint
-// cannot be hammered while it is open on a fresh deployment.
-func TestBuildRateLimits_FirstAdminBootstrapLimited(t *testing.T) {
-	const path = "/identity.v1.IdentityService/CreateFirstPlatformAdmin"
-	cfg := &config.Config{
-		RateLimitWindowSeconds:  60,
-		RateLimitBootstrapPerIP: 2,
-		// Other quotas non-zero so unrelated paths stay enabled.
-		RateLimitSignupPerIP:       10,
-		RateLimitLoginPerIP:        30,
-		RateLimitResetPerIP:        5,
-		RateLimitVerifyPerIP:       20,
-		RateLimitPasswordlessPerIP: 5,
-		RateLimitPhonePerIP:        5,
-	}
-	limits := buildRateLimits(cfg)
-
-	byPath := map[string]middleware.PathLimit{}
-	for _, l := range limits {
-		byPath[l.PathPrefix] = l
-	}
-	require.Contains(t, byPath, path, "bootstrap path must have a rate limit")
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	codes := make([]int, 3)
-	for i := 0; i < 3; i++ {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.Header.Set(middleware.ClientIPHeader, "9.9.9.9")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		codes[i] = w.Code
-	}
-	assert.Equal(t, http.StatusOK, codes[0], "bootstrap req 1")
-	assert.Equal(t, http.StatusOK, codes[1], "bootstrap req 2")
-	assert.Equal(t, http.StatusTooManyRequests, codes[2], "bootstrap req 3 over quota")
-}
-
-// TestBuildRateLimits_IDVBeginLimited asserts the identity-verification
-// begin RPC carries a per-IP quota and returns 429 once exceeded. Every
-// admitted call opens a paid provider session, so without the quota the
-// spend is caller-driven — the service-level anonymous refusal bounds who
-// can call it, this bounds how hard.
-func TestBuildRateLimits_IDVBeginLimited(t *testing.T) {
-	const path = "/identity.v1.IdentityService/BeginIdentityVerification"
-	cfg := &config.Config{
-		RateLimitWindowSeconds: 60,
-		RateLimitIDVPerIP:      2,
-		// Other quotas non-zero so unrelated paths stay enabled.
-		RateLimitSignupPerIP:       10,
-		RateLimitLoginPerIP:        30,
-		RateLimitResetPerIP:        5,
-		RateLimitVerifyPerIP:       20,
-		RateLimitPasswordlessPerIP: 5,
-		RateLimitPhonePerIP:        5,
-	}
-	limits := buildRateLimits(cfg)
-
-	byPath := map[string]middleware.PathLimit{}
-	for _, l := range limits {
-		byPath[l.PathPrefix] = l
-	}
-	require.Contains(t, byPath, path, "IDV begin path must have a rate limit")
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	codes := make([]int, 3)
-	for i := 0; i < 3; i++ {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.Header.Set(middleware.ClientIPHeader, "9.9.9.9")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		codes[i] = w.Code
-	}
-	assert.Equal(t, http.StatusOK, codes[0], "IDV begin req 1")
-	assert.Equal(t, http.StatusOK, codes[1], "IDV begin req 2")
-	assert.Equal(t, http.StatusTooManyRequests, codes[2], "IDV begin req 3 over quota")
-}
-
-// TestBuildRateLimits_AssurancePathsLimited asserts the three
-// client-assurance endpoints carry a per-IP quota. They are JWT-exempt, and
-// the exchange paths each spend an outbound provider request (Turnstile /
-// reCAPTCHA siteverify, Google decodeIntegrityToken) plus an RSA signature
-// and an audit row, while the challenge path writes a DB row — so an
-// unlimited path would let an anonymous caller drive third-party quota,
-// storage growth and outbound amplification.
-func TestBuildRateLimits_AssurancePathsLimited(t *testing.T) {
-	cfg := &config.Config{
-		RateLimitWindowSeconds:  60,
-		RateLimitAssurancePerIP: 2,
-		// Other quotas non-zero so unrelated paths stay enabled.
-		RateLimitSignupPerIP:       10,
-		RateLimitLoginPerIP:        30,
-		RateLimitResetPerIP:        5,
-		RateLimitVerifyPerIP:       20,
-		RateLimitPasswordlessPerIP: 5,
-	}
-	limits := buildRateLimits(cfg)
-
-	byPath := map[string]middleware.PathLimit{}
-	for _, l := range limits {
-		byPath[l.PathPrefix] = l
-	}
-	assurancePaths := []string{
-		"/identity.v1.IdentityService/CreateAssuranceChallenge",
-		"/identity.v1.IdentityService/IssueAssuranceToken",
-		"/identity.v1.IdentityService/RefreshAssuranceToken",
-	}
-	for _, p := range assurancePaths {
-		require.Contains(t, byPath, p, "assurance path %s must have a rate limit", p)
-	}
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	for _, p := range assurancePaths {
-		codes := make([]int, 3)
-		for i := 0; i < 3; i++ {
-			req := httptest.NewRequest(http.MethodPost, p, nil)
-			req.Header.Set(middleware.ClientIPHeader, "203.0.113.9")
-			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, req)
-			codes[i] = rec.Code
-		}
-		assert.Equal(t, http.StatusOK, codes[0], "%s first request", p)
-		assert.Equal(t, http.StatusOK, codes[1], "%s second request", p)
-		assert.Equal(t, http.StatusTooManyRequests, codes[2], "%s must 429 past the quota", p)
 	}
 }
 
@@ -221,73 +60,68 @@ func TestBuildRateLimits_NonHumanIdentityCreationLimited(t *testing.T) {
 	}
 	require.Equal(t, "non_human_identity_create", tag, "CreateNonHumanIdentity must carry its own rate limit")
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	assertQuotaExhausts(t, handler, "/identity.v1.IdentityService/CreateNonHumanIdentity", "7.7.7.8", 2)
 }
 
-// TestBuildRateLimits_ManagedMinorPathsLimited asserts the endpoints the
-// managed-minor epic added are metered. Two distinct hazards: every one of
-// them verifies a step-up password (a bcrypt) before it can refuse, so an
-// unmetered path is an unthrottled password-guessing oracle against a stolen
-// session; and CreateManagedChildAccount additionally inserts a user row per
-// admitted call, the same unbounded row-insert primitive SignInAnonymously is
-// quota'd for.
-func TestBuildRateLimits_ManagedMinorPathsLimited(t *testing.T) {
-	cfg := &config.Config{
-		RateLimitWindowSeconds: 60,
-		RateLimitSignupPerIP:   2,
-		RateLimitLoginPerIP:    2,
-		// Other quotas non-zero so unrelated paths stay enabled.
-		RateLimitResetPerIP:        5,
-		RateLimitVerifyPerIP:       20,
-		RateLimitPasswordlessPerIP: 5,
-		RateLimitPhonePerIP:        5,
-		RateLimitBootstrapPerIP:    5,
+// TestBuildRateLimits_EveryStepUpPasswordIsLimited asserts every call that
+// takes a step-up password has a budget by network, also one somebody adds: a
+// stolen session is not to be where a password is guessed.
+func TestBuildRateLimits_EveryStepUpPasswordIsLimited(t *testing.T) {
+	limits := buildRateLimits(&config.Config{
+		RateLimitWindowSeconds: 60, RateLimitSignupPerIP: 2, RateLimitLoginPerIP: 2, RateLimitVerifyPerIP: 2, RateLimitPasswordlessPerIP: 2,
+	})
+	service := identitypb.File_identity_v1_identity_proto.Services().ByName("IdentityService")
+	asked := 0
+	for i := range service.Methods().Len() {
+		method := service.Methods().Get(i)
+		if method.Input().Fields().ByName("step_up_password") == nil {
+			continue
+		}
+		asked++
+		_, limited := middleware.MatchPathLimit(limits, "/"+string(service.FullName())+"/"+string(method.Name()))
+		assert.True(t, limited, "%s has a budget", method.Name())
 	}
-	limits := buildRateLimits(cfg)
+	assert.Greater(t, asked, 10)
+}
 
-	byPath := map[string]middleware.PathLimit{}
-	for _, l := range limits {
-		byPath[l.PathPrefix] = l
-	}
-	metered := []string{
-		"/identity.v1.IdentityService/CreateManagedChildAccount",
-		"/identity.v1.IdentityService/SubmitDateOfBirth",
-		"/identity.v1.IdentityService/CompleteRequiredPasswordChange",
-		"/identity.v1.IdentityService/BeginPasskeyRegistration",
-		"/identity.v1.IdentityService/CompletePasskeyRegistration",
-		"/identity.v1.IdentityService/GrantParentalConsent",
-	}
-	metered = append(metered, guardianManagementPaths...)
-	for _, p := range metered {
-		require.Contains(t, byPath, p, "path %s must carry a rate limit", p)
-	}
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+// TestBuildRateLimits_GuardianInvitationsLimited asserts a link to look after a
+// child is read against the budget every other invitation's token has.
+func TestBuildRateLimits_GuardianInvitationsLimited(t *testing.T) {
+	limits := buildRateLimits(&config.Config{RateLimitWindowSeconds: 60, RateLimitVerifyPerIP: 2})
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	// Account creation is metered on its own budget.
-	assertQuotaExhausts(t, handler, "/identity.v1.IdentityService/CreateManagedChildAccount", "7.7.7.7", 2)
+	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceGetGuardianInvitationProcedure, "7.7.7.9", 2)
+}
 
-	// The seven guardian-management RPCs share ONE budget: two calls to
-	// different RPCs exhaust it, and the third is refused whichever RPC it
-	// hits. That is the point of the shared tag — the surface is capped as a
-	// whole, not seven times over.
-	shared := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	codes := make([]int, 0, 3)
-	for _, p := range guardianManagementPaths[:3] {
-		req := httptest.NewRequest(http.MethodPost, p, nil)
-		req.Header.Set(middleware.ClientIPHeader, "8.8.8.8")
-		w := httptest.NewRecorder()
-		shared.ServeHTTP(w, req)
-		codes = append(codes, w.Code)
+// Whoever has no token can only call what a non-human identity signs, and one address has one budget for all of it. What
+// acts on identities has another, so that a flood of forged signatures stops nobody from switching an identity off.
+func TestBuildRateLimits_NonHumanIdentityCallsAreLimitedPerAddress(t *testing.T) {
+	for name, calls := range map[string][]string{
+		"what it signs": NonHumanIdentityAssertionProcedures, "what is done to it": NonHumanIdentityControlProcedures,
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler := middleware.RateLimitMiddleware(buildRateLimits(&config.Config{
+				RateLimitWindowSeconds: 60, RateLimitNonHumanIdentityPerIP: len(calls),
+			}), time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+			ask := func(call, address string) int {
+				req := httptest.NewRequest(http.MethodPost, call, nil)
+				req.Header.Set(middleware.ClientIPHeader, address)
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				return w.Code
+			}
+			for _, want := range []int{http.StatusOK, http.StatusTooManyRequests} {
+				for _, call := range calls {
+					assert.Equal(t, want, ask(call, "9.9.9.9"), call)
+				}
+			}
+			assert.Equal(t, http.StatusOK, ask(calls[0], "9.9.9.8"), "another address has a budget of its own")
+		})
 	}
-	assert.Equal(t, []int{http.StatusOK, http.StatusOK, http.StatusTooManyRequests}, codes,
-		"the guardian-management surface shares one per-IP budget")
 }
 
 // assertQuotaExhausts drives quota+1 requests at path from one IP and asserts
@@ -336,7 +170,7 @@ func TestBuildRateLimits_DirectoryLookupLimited(t *testing.T) {
 	}
 	require.True(t, found, "LookupUsers must carry a rate limit")
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	assertQuotaExhausts(t, handler, path, "9.9.9.9", 2)
@@ -356,48 +190,11 @@ func TestBuildRateLimits_PhoneMatchLimited(t *testing.T) {
 	require.Equal(t, "directory_phone_match", pl.Tag)
 	require.Empty(t, pl.Header, "every call is counted, whatever it presents")
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	assertQuotaExhausts(t, handler, path, "9.9.9.6", 2)
 	assertQuotaExhausts(t, handler, lookup, "9.9.9.6", 2)
-}
-
-// The tenant-operator procedures share one per-IP budget, drawn only by
-// requests that present a tenant_operator key: a caller holding the admin
-// secret alone is not newly throttled, and a guessed key cannot be tried at
-// line rate.
-func TestBuildRateLimits_TenantOperatorLimited(t *testing.T) {
-	cfg := &config.Config{RateLimitWindowSeconds: 60, RateLimitDirectoryPerIP: 2}
-	limits := buildRateLimits(cfg)
-	for _, path := range TenantOperatorProcedures {
-		limit, ok := middleware.MatchPathLimit(limits, path)
-		require.True(t, ok, path)
-		require.Equal(t, "tenant_operator", limit.Tag, path)
-		require.Equal(t, middleware.TenantOperatorKeyHeader, limit.Header, path)
-	}
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	serve := func(path string, withKey bool) int {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.Header.Set(middleware.ClientIPHeader, "9.9.9.7")
-		if withKey {
-			req.Header.Set(middleware.TenantOperatorKeyHeader, "ok_x.secret")
-		}
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		return w.Code
-	}
-	first, second := TenantOperatorProcedures[0], TenantOperatorProcedures[len(TenantOperatorProcedures)-1]
-	for i := 0; i < 4; i++ {
-		require.Equal(t, http.StatusOK, serve(first, false), "a call without the key is not counted")
-	}
-	require.Equal(t, http.StatusOK, serve(first, true))
-	require.Equal(t, http.StatusOK, serve(second, true))
-	assert.Equal(t, http.StatusTooManyRequests, serve(first, true), "the tenant operations share one budget")
-	assert.Equal(t, http.StatusTooManyRequests, serve(second, true))
-	assert.Equal(t, http.StatusOK, serve(second, false), "the admin secret's callers stay unthrottled")
 }
 
 // TestBuildRateLimits_SCIMLimited asserts every request under /scim/v2/
@@ -412,7 +209,7 @@ func TestBuildRateLimits_SCIMLimited(t *testing.T) {
 	require.True(t, ok, "SCIM must carry a rate limit")
 	require.Equal(t, "scim", pl.Tag)
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	assertQuotaExhausts(t, handler, path, "9.9.9.9", 2)
@@ -439,86 +236,6 @@ func TestBuildRateLimits_WindowFromConfig(t *testing.T) {
 	assert.Equal(t, time.Minute, pl.Limiter.Window(), "a window left at zero is the default minute")
 }
 
-// TestBuildRateLimits_UsernameSignupLimited asserts UsernameSignup is on the
-// per-IP signup quota and shares PasswordSignup's budget: an IP that spent
-// it on one sign-up RPC cannot start over on the other.
-func TestBuildRateLimits_UsernameSignupLimited(t *testing.T) {
-	cfg := &config.Config{
-		RateLimitWindowSeconds:     60,
-		RateLimitSignupPerIP:       2,
-		RateLimitLoginPerIP:        30,
-		RateLimitResetPerIP:        5,
-		RateLimitVerifyPerIP:       20,
-		RateLimitPasswordlessPerIP: 5,
-	}
-	limits := buildRateLimits(cfg)
-	byPath := map[string]middleware.PathLimit{}
-	for _, l := range limits {
-		byPath[l.PathPrefix] = l
-	}
-	require.Contains(t, byPath, "/identity.v1.IdentityService/UsernameSignup")
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	call := func(path string) int {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.Header.Set(middleware.ClientIPHeader, "9.9.9.8")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		return w.Code
-	}
-	assert.Equal(t, http.StatusOK, call("/identity.v1.IdentityService/PasswordSignup"))
-	assert.Equal(t, http.StatusOK, call("/identity.v1.IdentityService/UsernameSignup"))
-	assert.Equal(t, http.StatusTooManyRequests, call("/identity.v1.IdentityService/UsernameSignup"), "shared budget spent")
-	assert.Equal(t, http.StatusTooManyRequests, call("/identity.v1.IdentityService/PasswordSignup"), "shared budget spent")
-}
-
-// SignUpWithTenantInvitation creates an account and hashes a password, so it
-// spends the sign-up budget PasswordSignup and UsernameSignup share.
-func TestBuildRateLimits_InvitationSignupSharesTheSignupBudget(t *testing.T) {
-	const invited = "/identity.v1.IdentityService/SignUpWithTenantInvitation"
-	limits := buildRateLimits(&config.Config{RateLimitWindowSeconds: 60, RateLimitSignupPerIP: 2, RateLimitVerifyPerIP: 5})
-	pl, ok := middleware.MatchPathLimit(limits, invited)
-	require.True(t, ok, "SignUpWithTenantInvitation must carry a rate limit")
-	require.Equal(t, "signup", pl.Tag)
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	call := func(path string) int {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.Header.Set(middleware.ClientIPHeader, "198.51.100.12")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		return w.Code
-	}
-	assert.Equal(t, http.StatusOK, call(invited))
-	assert.Equal(t, http.StatusOK, call("/identity.v1.IdentityService/PasswordSignup"))
-	assert.Equal(t, http.StatusTooManyRequests, call(invited), "shared budget spent")
-	assert.Equal(t, http.StatusTooManyRequests, call("/identity.v1.IdentityService/UsernameSignup"), "shared budget spent")
-	assert.Equal(t, http.StatusOK, call("/identity.v1.IdentityService/GetTenantInvitation"), "reading the invitation spends its own budget")
-}
-
-// TestBuildRateLimits_MergeAccountsLimited asserts MergeAccounts, which
-// verifies another account's password, is on the per-IP login quota.
-func TestBuildRateLimits_MergeAccountsLimited(t *testing.T) {
-	cfg := &config.Config{RateLimitWindowSeconds: 60, RateLimitLoginPerIP: 1, RateLimitSignupPerIP: 5, RateLimitResetPerIP: 5, RateLimitVerifyPerIP: 5, RateLimitPasswordlessPerIP: 5}
-	limits := buildRateLimits(cfg)
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	call := func() int {
-		req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/MergeAccounts", nil)
-		req.Header.Set(middleware.ClientIPHeader, "203.0.113.9")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		return w.Code
-	}
-	assert.Equal(t, http.StatusOK, call())
-	assert.Equal(t, http.StatusTooManyRequests, call())
-}
-
 // The two RPCs a new device calls during a QR sign-in are unauthenticated, so
 // both carry a per-IP quota: initiating on the login budget like the other
 // sign-in starts, polling on its own budget, sized for a device that polls by
@@ -536,7 +253,7 @@ func TestBuildRateLimits_QrLoginLimited(t *testing.T) {
 		require.Equal(t, tag, pl.Tag)
 	}
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	assertQuotaExhausts(t, handler, initiate, "9.9.9.9", 2)
@@ -550,120 +267,36 @@ func TestBuildRateLimits_QrLoginLimited(t *testing.T) {
 	}
 }
 
-// The delegated OAuth calls share the protocol budget, introspection has its
-// own, and neither reaches CreateNonHumanIdentity, which stays on the sign-up
-// budget.
-func TestBuildRateLimitsNonHumanIdentityDelegationPaths(t *testing.T) {
+// The addresses of programs have budgets by what is done at them, whatever else is switched on, and none of them reaches
+// CreateNonHumanIdentity, which stays on the sign-up budget.
+func TestBuildRateLimitsProgramPaths(t *testing.T) {
 	limits := buildRateLimits(&config.Config{
-		NonHumanIdentityDelegationEnabled: true, RateLimitWindowSeconds: 60,
-		RateLimitSignupPerIP: 1, NonHumanIdentityDelegationProtocolPerIP: 3, NonHumanIdentityDelegationIntrospectionPerIP: 5,
+		RateLimitWindowSeconds: 60, RateLimitSignupPerIP: 1, OIDCProviderTokenPerIP: 3, OIDCProviderPerIP: 2,
 	})
-	for _, path := range []string{
-		nonHumanIdentityDelegationAuthorizePath,
-		nonHumanIdentityDelegationTokenPath,
-		nonHumanIdentityDelegationRevokePath,
-		identityconnectgen.IdentityServiceGetNonHumanIdentityAuthorizationProcedure,
-		identityconnectgen.IdentityServiceDecideNonHumanIdentityAuthorizationProcedure,
-		identityconnectgen.IdentityServiceListNonHumanIdentityDelegationsProcedure,
-		identityconnectgen.IdentityServiceRevokeNonHumanIdentityDelegationProcedure,
+	for path, tag := range map[string]string{
+		grant.TokenPath:      "program_token",
+		grant.RevokePath:     "program_token",
+		grant.AuthorizePath:  "program_page",
+		grant.AskPage:        "program_page",
+		grant.CodePage:       "program_page",
+		grant.RegisterPath:   "program_register",
+		grant.DevicePath:     "program_register",
+		grant.IntrospectPath: "program_introspect",
 	} {
 		t.Run(path, func(t *testing.T) {
 			limit, ok := middleware.MatchPathLimit(limits, path)
 			require.True(t, ok)
-			require.Equal(t, "non_human_identity_delegation_protocol", limit.Tag)
+			require.Equal(t, tag, limit.Tag)
 		})
 	}
-	limit, ok := middleware.MatchPathLimit(limits, nonHumanIdentityDelegationIntrospectPath)
-	require.True(t, ok)
-	require.Equal(t, "non_human_identity_delegation_introspection", limit.Tag)
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceDecideNonHumanIdentityAuthorizationProcedure, "203.0.113.9", 3)
+	assertQuotaExhausts(t, handler, grant.TokenPath, "203.0.113.9", 3)
+	assertQuotaExhausts(t, handler, grant.AuthorizePath, "203.0.113.9", 2)
 	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceCreateNonHumanIdentityProcedure, "203.0.113.9", 1)
-	assertQuotaExhausts(t, handler, nonHumanIdentityDelegationIntrospectPath, "203.0.113.9", 5)
-}
-
-// TestBuildRateLimits_TenantCreationLimited asserts CreateTenant is metered on
-// its own budget, and that the budget does not reach CreateTenantInvitation,
-// whose name it prefixes.
-func TestBuildRateLimits_TenantCreationLimited(t *testing.T) {
-	cfg := &config.Config{
-		RateLimitWindowSeconds: 60,
-		RateLimitSignupPerIP:   2,
-		RateLimitLoginPerIP:    5,
-		RateLimitResetPerIP:    5,
-		RateLimitVerifyPerIP:   20,
-
-		RateLimitPasswordlessPerIP: 5,
-		RateLimitPhonePerIP:        5,
-		RateLimitBootstrapPerIP:    5,
-	}
-	limits := buildRateLimits(cfg)
-	var tag string
-	for _, l := range limits {
-		if l.PathPrefix == "/identity.v1.IdentityService/CreateTenant" {
-			tag = l.Tag
-		}
-	}
-	require.Equal(t, "tenant_create", tag, "CreateTenant must carry its own rate limit")
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	assertQuotaExhausts(t, handler, "/identity.v1.IdentityService/CreateTenant", "7.7.7.9", 2)
-
-	// The same address is still admitted to CreateTenantInvitation.
-	req := httptest.NewRequest(http.MethodPost, "/identity.v1.IdentityService/CreateTenantInvitation", nil)
-	req.Header.Set(middleware.ClientIPHeader, "7.7.7.9")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	assert.Equal(t, http.StatusOK, rec.Code, "CreateTenantInvitation must not share CreateTenant's budget")
-}
-
-// TestBuildRateLimits_ProjectCreationLimited asserts CreateProject is metered
-// per IP on its own budget: the per-account limit bounds what one account
-// owns, and this bounds one address making accounts to get around it.
-func TestBuildRateLimits_ProjectCreationLimited(t *testing.T) {
-	const (
-		create = "/identity.v1.IdentityService/CreateProject"
-		list   = "/identity.v1.IdentityService/ListMyProjects"
-	)
-	cfg := &config.Config{
-		RateLimitWindowSeconds: 60,
-		RateLimitSignupPerIP:   2,
-		RateLimitLoginPerIP:    5,
-		RateLimitResetPerIP:    5,
-		RateLimitVerifyPerIP:   20,
-
-		RateLimitPasswordlessPerIP: 5,
-		RateLimitPhonePerIP:        5,
-		RateLimitBootstrapPerIP:    5,
-	}
-	limits := buildRateLimits(cfg)
-	var tag string
-	for _, l := range limits {
-		if l.PathPrefix == create {
-			tag = l.Tag
-		}
-	}
-	require.Equal(t, "project_create", tag, "CreateProject must carry its own rate limit")
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	assertQuotaExhausts(t, handler, create, "7.7.7.11", 2)
-
-	// The same address still reads its projects, and still creates a tenant:
-	// each creation spends a budget of its own.
-	for _, path := range []string{list, "/identity.v1.IdentityService/CreateTenant"} {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.Header.Set(middleware.ClientIPHeader, "7.7.7.11")
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		assert.Equal(t, http.StatusOK, rec.Code, "%s must not share CreateProject's budget", path)
-	}
+	assertQuotaExhausts(t, handler, grant.IntrospectPath, "203.0.113.9", programServiceAsksPerIP)
 }
 
 // TestBuildRateLimits_TenantInvitationLimited asserts CreateTenantInvitation,
@@ -688,7 +321,7 @@ func TestBuildRateLimits_TenantInvitationLimited(t *testing.T) {
 		}
 	}
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	assertQuotaExhausts(t, handler, invite, "198.51.100.7", 3)
@@ -718,7 +351,7 @@ func TestBuildRateLimits_TenantInvitationReadLimited(t *testing.T) {
 	require.Equal(t, "tenant_invitation_read", pl.Tag)
 	require.Empty(t, pl.Header, "every call is counted")
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	assertQuotaExhausts(t, handler, read, "198.51.100.11", 2)
@@ -726,90 +359,15 @@ func TestBuildRateLimits_TenantInvitationReadLimited(t *testing.T) {
 	assertQuotaExhausts(t, handler, policy, "198.51.100.11", 2)
 }
 
-// TestBuildRateLimits_TenantDomainLimited asserts CreateDomain and
-// VerifyDomain spend one per-IP budget, apart from every other RPC's, and
-// that a zero quota switches it off.
-func TestBuildRateLimits_TenantDomainLimited(t *testing.T) {
-	const (
-		create = "/identity.v1.IdentityService/CreateDomain"
-		verify = "/identity.v1.IdentityService/VerifyDomain"
-		list   = "/identity.v1.IdentityService/ListTenantDomains"
-	)
-	cfg := &config.Config{RateLimitWindowSeconds: 60, RateLimitDomainPerIP: 3, RateLimitInvitationPerIP: 1}
-	limits := buildRateLimits(cfg)
-	for _, path := range []string{create, verify} {
-		pl, ok := middleware.MatchPathLimit(limits, path)
-		require.True(t, ok, "%s must carry a rate limit", path)
-		require.Equal(t, "tenant_domain", pl.Tag)
-	}
-	if got, ok := middleware.MatchPathLimit(limits, list); ok {
-		require.NotEqual(t, "tenant_domain", got.Tag, "listing must not spend the domain budget")
-	}
-
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	for _, path := range []string{create, create} {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.Header.Set(middleware.ClientIPHeader, "198.51.100.9")
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		require.Equal(t, http.StatusOK, rec.Code)
-	}
-	assertQuotaExhausts(t, handler, verify, "198.51.100.9", 1)
-	assertQuotaExhausts(t, handler, "/identity.v1.IdentityService/CreateTenantInvitation", "198.51.100.9", 1)
-
-	cfg.RateLimitDomainPerIP = 0
-	pl, _ := middleware.MatchPathLimit(buildRateLimits(cfg), verify)
-	now := time.Now()
-	for i := range 50 {
-		require.True(t, pl.Allow(nil, "198.51.100.9", now), "a zero quota admits attempt %d", i+1)
-	}
-}
-
 func TestManagedChildAuthorization_HasIndependentCapacity(t *testing.T) {
 	cfg := newTestConfig()
 	require.NoError(t, cfg.Validate())
 	cfg.RateLimitDirectoryPerIP = 2
-	handler := middleware.RateLimitMiddleware(buildRateLimits(cfg), nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	handler := middleware.RateLimitMiddleware(buildRateLimits(cfg), time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceLookupUsersProcedure, "9.9.9.9", 2)
 	// One hundred devices with a protected operation every 30 seconds need
 	// 200 checks per minute; that must not consume account-directory capacity.
 	assertQuotaExhausts(t, handler, identityconnectgen.IdentityServiceGetManagedChildAuthorizationProcedure, "9.9.9.9", config.DefaultRateLimitManagedChildAuthPerIP)
-}
-
-// Removing a recovery email spends the budget adding one does, and removing
-// the phone the budget requesting a phone code does: a removal that ends
-// sessions clears the session cache, so one source cannot loop on it.
-func TestBuildRateLimits_RemovalsShareTheirSurfacesBudget(t *testing.T) {
-	cfg := &config.Config{
-		RateLimitWindowSeconds:     60,
-		RateLimitPasswordlessPerIP: 2,
-		RateLimitPhonePerIP:        2,
-		RateLimitSignupPerIP:       10,
-		RateLimitLoginPerIP:        30,
-		RateLimitResetPerIP:        5,
-		RateLimitVerifyPerIP:       20,
-	}
-	handler := middleware.RateLimitMiddleware(buildRateLimits(cfg), nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	call := func(path string) int {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.Header.Set(middleware.ClientIPHeader, "9.9.9.9")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		return w.Code
-	}
-	for request, remove := range map[string]string{
-		"/identity.v1.IdentityService/RequestRecoveryEmail":     "/identity.v1.IdentityService/RemoveRecoveryEmail",
-		"/identity.v1.IdentityService/RequestPhoneVerification": "/identity.v1.IdentityService/RemovePhone",
-	} {
-		assert.Equal(t, http.StatusOK, call(request), request)
-		assert.Equal(t, http.StatusOK, call(remove), remove)
-		assert.Equal(t, http.StatusTooManyRequests, call(remove), "%s after %s spent the budget", remove, request)
-		assert.Equal(t, http.StatusTooManyRequests, call(request), "%s after %s spent the budget", request, remove)
-	}
 }
 
 // CheckManagedAddresses reads who holds the addresses named, so it carries a
@@ -826,7 +384,7 @@ func TestBuildRateLimits_ManagedAddressCheckLimited(t *testing.T) {
 	require.True(t, ok, "CheckManagedAddresses must carry a rate limit")
 	require.Equal(t, "managed_address_check", pl.Tag)
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	assertQuotaExhausts(t, handler, check, "198.51.100.12", 2)
@@ -834,23 +392,73 @@ func TestBuildRateLimits_ManagedAddressCheckLimited(t *testing.T) {
 }
 
 // TestBuildRateLimits_AdminHelpLimitedWithManagedAccounts: RequestAdminHelp
-// gets the passwordless per-IP budget only where managed accounts are on,
-// as a request about one mails its tenant's owners and admins; off, it has
-// no per-IP limit, as before.
+// mails a tenant's owners and admins, so it has the passwordless per-IP budget,
+// whether or not the host has managed accounts on.
 func TestBuildRateLimits_AdminHelpLimitedWithManagedAccounts(t *testing.T) {
 	path := identityconnectgen.IdentityServiceRequestAdminHelpProcedure
-	cfg := &config.Config{RateLimitWindowSeconds: 60, RateLimitPasswordlessPerIP: 2}
-	_, found := middleware.MatchPathLimit(buildRateLimits(cfg), path)
-	assert.False(t, found, "with managed accounts off RequestAdminHelp has no per-IP limit")
+	for _, managed := range []bool{false, true} {
+		cfg := &config.Config{RateLimitWindowSeconds: 60, RateLimitPasswordlessPerIP: 2, ManagedAccountsEnabled: managed}
+		limit, found := middleware.MatchPathLimit(buildRateLimits(cfg), path)
+		require.True(t, found)
+		assert.Equal(t, "admin_help", limit.Tag)
+		now := time.Now()
+		assert.True(t, limit.Allow(nil, "9.9.9.9", now))
+		assert.True(t, limit.Allow(nil, "9.9.9.9", now))
+		assert.False(t, limit.Allow(nil, "9.9.9.9", now), "the third request in the window is over the budget")
+	}
+}
 
-	cfg.ManagedAccountsEnabled = true
-	limit, found := middleware.MatchPathLimit(buildRateLimits(cfg), path)
-	require.True(t, found)
-	assert.Equal(t, "admin_help", limit.Tag)
-	now := time.Now()
-	assert.True(t, limit.Allow(nil, "9.9.9.9", now))
-	assert.True(t, limit.Allow(nil, "9.9.9.9", now))
-	assert.False(t, limit.Allow(nil, "9.9.9.9", now), "the third request in the window is over the budget")
+// Calls that do the same thing by another name spend one budget, whichever is
+// called first, and a network that has spent it holds nobody else back.
+func TestBuildRateLimits_OneBudgetForOneWayIn(t *testing.T) {
+	t.Parallel()
+	const service = "/identity.v1.IdentityService/"
+	for name, calls := range map[string][]string{
+		"what can be guessed": {
+			"PasswordLogin", "FinishProof", "VerifyEmailLoginCode", "VerifyTotp", "VerifyEmail", "ConfirmEmailChange",
+			"VerifyPhoneCode", "MergeAccounts", "GetAskingProgram",
+		},
+		"what begins a proof":        {"StartProof", "RequestEmailLoginCode", "RequestEmailChange"},
+		"a reset":                    {"RequestPasswordReset", "ConfirmPasswordReset"},
+		"an account with a password": {"PasswordSignup", "UsernameSignup", "SignUpWithTenantInvitation", "AcceptInvitation"},
+		"invitations":                {"CreateTenantInvitation", "CreateTenantInvitations"},
+		"an invitation's token":      {"GetTenantInvitation", "ReportInvitation"},
+		"a provider's answer":        {"OAuthLogin", "RedeemOAuthCode"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, first := range calls {
+				limits := buildRateLimits(edgeEverythingOn(t))
+				handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(http.StatusOK)
+				}))
+				assertQuotaExhausts(t, handler, service+first, "192.0.2.1", 5)
+				for n, other := range calls {
+					assert.Equal(t, http.StatusTooManyRequests, limitedCode(handler, service+other, "192.0.2.1"), "%s after %s", other, first)
+					elsewhere := fmt.Sprintf("192.0.2.%d", n+2)
+					assert.Equal(t, http.StatusOK, limitedCode(handler, service+other, elsewhere), "%s from another network", other)
+				}
+			}
+		})
+	}
+}
+
+// A limit for a path that is no call of the contract holds nobody.
+func TestBuildRateLimits_EveryCallWithALimitIsServed(t *testing.T) {
+	t.Parallel()
+	for _, limit := range buildRateLimits(edgeEverythingOn(t)) {
+		if call, ok := strings.CutPrefix(limit.PathPrefix, "/identity.v1.IdentityService/"); ok {
+			assert.Contains(t, identity.Asks, call, limit.Tag)
+		}
+	}
+}
+
+func limitedCode(handler http.Handler, path, network string) int {
+	req := httptest.NewRequest(http.MethodPost, path, nil)
+	req.Header.Set(middleware.ClientIPHeader, network)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	return w.Code
 }
 
 // The per-identity sign-in budget counts over the same window as every
@@ -877,7 +485,7 @@ func TestBuildRateLimits_SAMLMetadataLimited(t *testing.T) {
 	require.True(t, ok, "the SAML metadata path must carry a rate limit")
 	require.Equal(t, "saml_metadata", pl.Tag)
 
-	handler := middleware.RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := middleware.RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	assertQuotaExhausts(t, handler, samlidp.MetadataPath, "9.9.9.9", 2)

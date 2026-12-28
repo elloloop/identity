@@ -3,53 +3,52 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 import { Code } from "astro-expressive-code/components";
 ---
 
-<DocsLayout title="Phone verification">
-  <h1>Phone verification</h1>
+<DocsLayout title="Phone Numbers">
+  <h1>Phone Numbers</h1>
   <p>
-    A signed-in user proves they own a phone number with a 6-digit code sent
-    to it. The number is stored on their account with
-    <code>phone_verified</code> set. It is not a way to sign in: it is a fact
-    about the account that a project can keep to one account per number and a
-    tenant can require.
+    A person proves a phone number by a code sent to it, as a text or as a message
+    in WhatsApp. A proved number signs them in, serves as a second step, and is what
+    a tenant may ask its members for. An account may have a number and no address.
+  </p>
+  <p>
+    Two things have to be there: a sender, and <code>phone_code</code> in the
+    project's <code>ways.allowed</code>.
   </p>
 
   <h2 id="deployment">On the deployment</h2>
   <p>
-    A code is sent over a <strong>channel</strong>, and the deployment decides
-    which channels exist:
+    A code goes over a <strong>channel</strong>, and the deployment decides which
+    channels there are:
   </p>
   <ul>
     <li>
-      <code>sms</code> texts the code through an SMS provider account. A
-      project sends from its own Twilio, SNS or Azure account
-      (<a href="#project-sms">below</a>). The deployment's account,
-      <code>GATEWAY_SMS_ENABLED=true</code>, <code>GATEWAY_SMS_PROVIDER</code>
+      <code>sms</code> texts the code through a provider's account. A project sends
+      from its own Twilio, SNS or Azure account (<a href="#project-sms">below</a>).
+      The deployment's account is only a <strong>host default</strong>, for projects
+      whose <code>phone.sms.source</code> is <code>host_default</code>:{" "}
+      <code>GATEWAY_SMS_ENABLED=true</code>, <code>GATEWAY_SMS_PROVIDER</code>{" "}
       (<code>twilio</code>, <code>sns</code> or <code>azure</code>) and its
-      credentials (<code>GATEWAY_SMS_*</code>), is only a <strong>host
-      default</strong>: a project uses it only when its
-      <code>phone.sms.source</code> is <code>host_default</code>. The server
-      refuses to boot when the provider's credentials are missing.
+      credentials (<code>GATEWAY_SMS_*</code>). The server does not start where the
+      provider's credentials are missing.
     </li>
     <li>
-      <code>message</code> sends a pre-approved messaging-app template message.
-      A project sends from its own WhatsApp number, from the server's, or not
-      at all, as its <code>phone.whatsapp.source</code> says (see
-      <a href="#whatsapp-source">Where the message channel sends from</a>).
-      The server's sender is
-      <code>GATEWAY_TEMPLATEMSG_PROVIDER=whatsapp_cloud</code> through the
-      WhatsApp Business Cloud API (<code>GATEWAY_TEMPLATEMSG_WHATSAPP_*</code>),
-      and an embedder can set
+      <code>message</code> sends a template message that the messaging app approved
+      before. A project sends from its own WhatsApp number, from the server's, or
+      not at all, as <code>phone.whatsapp.source</code> says
+      (<a href="#whatsapp-source">below</a>). The server's sender is{" "}
+      <code>GATEWAY_TEMPLATEMSG_PROVIDER=whatsapp_cloud</code>, over the WhatsApp
+      Business Cloud API (<code>GATEWAY_TEMPLATEMSG_WHATSAPP_*</code>). A program
+      that embeds the server can set{" "}
       <code>identityserver.Options.TemplateMessageSender</code> instead. The
-      template's one parameter is the code. A <code>Sender</code> must never
-      log the code, nor put it in an error it returns.
+      template's one parameter is the code. A <code>Sender</code> must never log the
+      code, nor put it in an error it returns.
     </li>
   </ul>
   <p>
-    On a developer's machine, <code>local_capture</code> as either provider
-    mails each code of that channel to the account's own email address
-    instead, so a mail catcher shows it. It proves no phone, so the server
-    refuses to boot with it unless every public address the configuration
-    names is a loopback host.
+    On a developer's machine, <code>local_capture</code> as either provider mails
+    each code in place of sending it, so a mail catcher shows it. It proves no
+    phone, so the server refuses to start with it unless every public address the
+    configuration names is a loopback host.
   </p>
 
   <div class="table-scroll" tabindex="0" role="region" aria-label="On the deployment">
@@ -58,27 +57,24 @@ import { Code } from "astro-expressive-code/components";
       <tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>GATEWAY_PHONE_CODE_TTL_SECONDS</code></td><td><code>300</code></td><td>How long a code lasts.</td></tr>
-      <tr><td><code>GATEWAY_PHONE_CODE_MAX_ATTEMPTS</code></td><td><code>5</code></td><td>Guesses a code takes, the right one included, before it is spent.</td></tr>
-      <tr><td><code>GATEWAY_PHONE_CODE_COOLDOWN_SECONDS</code></td><td><code>60</code></td><td>The least time between two codes for one account.</td></tr>
+      <tr><td><code>GATEWAY_PHONE_CODE_MAX_ATTEMPTS</code></td><td><code>5</code></td><td>How many wrong answers one code takes.</td></tr>
+      <tr><td><code>GATEWAY_PHONE_CODE_COOLDOWN_SECONDS</code></td><td><code>60</code></td><td>The least time between two codes to one number.</td></tr>
     </tbody>
   </table>
   </div>
+  <p>
+    A code works for as long as its proof does (<code>ways.times.proof_seconds</code>),
+    ten minutes at first.
+  </p>
 
   <h2 id="project">Per project</h2>
   <p>
-    Projects share nothing with the deployment by default. A project with no
-    <code>phone.sms</code> block has no SMS channel: a code that would go by
-    SMS is refused, and the refusal is audited as
-    <code>project_delivery_refused</code> with the reason
-    <code>source_none</code>. The block can switch verification off, drop a
-    channel and refuse calling codes, and it chooses where each channel sends
-    from; it cannot use a channel nobody has a sender for.
+    A project shares nothing with the deployment by default. One without a{" "}
+    <code>phone.sms</code> block has no texts. The settings below are in the
+    section <code>phone</code>:
   </p>
-  <Code lang="json" code={`{
+  <Code lang="json" title="settings of a project" code={`{
   "phone": {
-    "unique": true,
-    "reassign_after_seconds": 31536000,
     "allowed_calling_codes": ["1", "44"],
     "channels": ["message", "sms"],
     "message_template": "verification_code",
@@ -86,7 +82,7 @@ import { Code } from "astro-expressive-code/components";
     "sms": {
       "source": "project",
       "provider": "twilio",
-      "twilio": {"account_sid": "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "from": "+14155550100"}
+      "twilio": { "account_sid": "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "from": "+15550199" }
     },
     "whatsapp": {
       "source": "project",
@@ -100,21 +96,6 @@ import { Code } from "astro-expressive-code/components";
       <tr><th scope="col">Key</th><th scope="col">Default</th><th scope="col">Meaning</th></tr>
     </thead>
     <tbody>
-      <tr>
-        <td><code>enabled</code></td>
-        <td>unset (follows the deployment)</td>
-        <td><code>false</code> turns verification off for the project. <code>true</code> changes nothing: a project cannot verify phones without a sender.</td>
-      </tr>
-      <tr>
-        <td><code>unique</code></td>
-        <td><code>false</code></td>
-        <td>A verified number belongs to one account of the project.</td>
-      </tr>
-      <tr>
-        <td><code>reassign_after_seconds</code></td>
-        <td><code>0</code> (never; at most <code>315360000</code>, ten years)</td>
-        <td>With <code>unique</code>: how long after its holder verified a number another account that proves it may take it.</td>
-      </tr>
       <tr>
         <td><code>allowed_calling_codes</code></td>
         <td><code>[]</code> (every code)</td>
@@ -150,9 +131,19 @@ import { Code } from "astro-expressive-code/components";
         <td><code>false</code></td>
         <td>Adds a copy-code button to the message; the template must have one.</td>
       </tr>
+      <tr>
+        <td><code>ways.max_phones</code></td>
+        <td><code>2</code></td>
+        <td>How many numbers one account may have. <code>0</code> lets nobody add one.</td>
+      </tr>
     </tbody>
   </table>
   </div>
+  <p>
+    Channels are tried in the order given, and the first that takes the message
+    wins. The person is told nothing of the one that failed. Where none is left,{" "}
+    <code>StartProof</code> is refused with <code>UNAVAILABLE</code>.
+  </p>
 
   <h3 id="project-sms">The SMS channel's account</h3>
   <p>
@@ -209,22 +200,6 @@ import { Code } from "astro-expressive-code/components";
     region and the senders are checked against the shape the provider gives
     them, because each goes into a URL or a signed request.
   </p>
-  <p>
-    The channels are tried in order and the first that accepts the message
-    wins; one that fails is logged and the next is tried. A project switched
-    off, and one none of whose channels has a sender here, both answer
-    <code>UNAVAILABLE</code> with <code>phone verification is not
-    available</code>. The log tells them apart:
-    <code>phone_verification_unavailable</code>, with the
-    <code>project_id</code>, has <code>reason: switched_off_by_project</code>
-    or <code>reason: no_channel_has_a_sender</code>. The second is a warning
-    when the project lists its <code>channels</code>, a misconfiguration every
-    request to that project fails on; a project that lists none uses SMS, and
-    a deployment without it verifies no phones by design. A channel that
-    fails is logged as <code>phone_verification_send_failed</code> with the
-    sender's error, which the caller is not shown.
-  </p>
-
   <h3 id="whatsapp-source">Where the message channel sends from</h3>
   <p>
     A project shares nothing with the server by default.
@@ -249,133 +224,129 @@ import { Code } from "astro-expressive-code/components";
     project's own sender needs. The server needs
     <code>GATEWAY_PROJECT_SECRETS_KEY</code> to store project secrets.
   </p>
-  <p>
-    A send that cannot go out fails closed and says why in the audit log, as
-    <code>project_delivery_refused</code> with the project, the integration
-    and a reason: <code>source_none</code>,
-    <code>host_default_unavailable</code> (the server has no sender) or
-    <code>project_secret_unavailable</code> (the project's own configuration is
-    incomplete or its token cannot be opened). The caller sees the same
-    <code>phone verification is not available</code> as for any unavailable
-    channel. Setting a secret and every refusal are audited without the
-    secret. The project console's <em>Message delivery</em> page edits these
-    settings and the token for projects whose <code>console.owner_editable_settings</code>
-    lists <code>phone</code>.
-  </p>
 
-  <h2 id="rpcs">Verifying and removing a number</h2>
-  <Code lang="bash" code={`curl -sX POST http://localhost/identity.v1.IdentityService/RequestPhoneVerification \\
-  -H "Authorization: Bearer $TOKEN" \\
-  -H 'Content-Type: application/json' \\
-  -d '{"phoneNumber":"+14155550123"}'
-
-curl -sX POST http://localhost/identity.v1.IdentityService/VerifyPhoneCode \\
-  -H "Authorization: Bearer $TOKEN" \\
-  -H 'Content-Type: application/json' \\
-  -d '{"phoneNumber":"+14155550123","code":"123456"}'`} />
+  <h2 id="signing-in">Signing in with a number</h2>
   <p>
-    <code>RequestPhoneVerification</code> sends a code to an E.164 number.
-    <code>VerifyPhoneCode</code> checks it against the number it was sent to
-    and stores the number, verified. A number another account holds is sent a
-    code like any other: whether a number is taken is told only to a caller
-    whose code was right.
+    <code>StartProof</code> with <code>WAY_PHONE_CODE</code> sends the code. A number
+    is written with a plus and its country's calling code, which is never guessed.
+    Spaces, dots, dashes and brackets in it are ignored.
   </p>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Verifying and removing a number">
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "use": "PROOF_USE_SIGN_IN", "way": "WAY_PHONE_CODE", "address": "+15550100" }'`} />
+  <Code lang="json" code={`{
+  "proofId": "5ac8e1f0",
+  "expiresAt": "2026-03-02T09:10:00Z",
+  "codeSent": { "shown": "+15550100", "digits": 6, "sendAgainAt": "2026-03-02T09:01:00Z", "from": "Acme" }
+}`} />
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "5ac8e1f0", "code": "482913" }'`} />
+  <p>
+    A number nobody has makes an account, where the project lets people sign up.
+    That account has no address: <code>signed_in.needs_address</code> is set where
+    the project wants one, and the app asks for it.
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Signing in with a number">
   <table>
     <thead>
-      <tr><th scope="col">Answer</th><th scope="col">When</th></tr>
+      <tr><th scope="col">Refusal</th><th scope="col">When</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>UNAVAILABLE</code></td><td>The project cannot verify phones, or no channel delivered the code.</td></tr>
-      <tr><td><code>INVALID_ARGUMENT</code></td><td>The number is not E.164.</td></tr>
-      <tr><td><code>FAILED_PRECONDITION</code>, <code>phone_country_not_allowed</code></td><td>The number is outside <code>allowed_calling_codes</code>; nothing is sent.</td></tr>
-      <tr><td><code>FAILED_PRECONDITION</code>, <code>recovery_hold</code></td><td>The session is held by a <a href="/identity/docs/auth/recovery-emails#the-hold">recovery hold</a>.</td></tr>
-      <tr><td><code>FAILED_PRECONDITION</code></td><td>An anonymous account (upgrade it first), or a child account when <code>GATEWAY_MINOR_DATA_MINIMIZATION</code> is on.</td></tr>
-      <tr><td><code>ALREADY_EXISTS</code></td><td><code>RequestPhoneVerification</code> for the number the account has already verified.</td></tr>
-      <tr><td><code>UNAUTHENTICATED</code></td><td>A missing, expired, used up or wrong code, or one sent to another number.</td></tr>
-      <tr><td><code>ALREADY_EXISTS</code>, <code>phone_number_taken</code></td><td><code>VerifyPhoneCode</code> with a right code for a number another account holds, where the project keeps numbers unique.</td></tr>
+      <tr><td><code>INVALID_ARGUMENT</code></td><td>It is not a phone number.</td></tr>
+      <tr><td><code>FAILED_PRECONDITION</code></td><td>The number is outside <code>allowed_calling_codes</code>. Nothing is sent.</td></tr>
+      <tr><td><code>RESOURCE_EXHAUSTED</code></td><td>The last code to this number is too fresh. The answer says when to ask again.</td></tr>
+      <tr><td><code>UNAVAILABLE</code></td><td>The project has no sender, or none took the message.</td></tr>
+      <tr><td><code>UNAUTHENTICATED</code></td><td>The code was wrong, old, or used before.</td></tr>
     </tbody>
   </table>
   </div>
+
+  <h2 id="adding-and-removing">Adding and removing a number</h2>
   <p>
-    Every guess, right or wrong, counts against the code's attempt cap in the
-    same write that reads the code, so guesses sent at once cannot pass it.
+    A signed-in person proves the number for one call, and{" "}
+    <code>AddIdentifier</code> puts it on their account:
   </p>
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "use": "PROOF_USE_ONE_CALL", "way": "WAY_PHONE_CODE", "address": "+15550100" }'
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "5ac8e1f0", "code": "482913" }'
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/AddIdentifier \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "5ac8e1f0" }'`} />
   <p>
-    <code>RemovePhone</code> clears the caller's number and its verified state
-    and returns the user; a caller with no number gets their user back
-    unchanged. It works whether or not the project verifies phones, mails the
-    account's addresses, audits <code>phone_removed</code>
-    (<code>reason: removed_by_user</code>), and is refused during a recovery
-    hold like a change of number. It spends the per-IP budget
-    <code>RequestPhoneVerification</code> does
-    (<code>GATEWAY_RATE_LIMIT_PHONE_PER_IP</code>).
+    <code>ListIdentifiers</code> has the number with its <code>id</code>, and{" "}
+    <code>RemoveIdentifier</code> takes that id. Removing it ends the sessions that
+    only the number had opened.{" "}
+    <a href="/identity/docs/users/ways-in">Ways in</a> has both calls in full.
+  </p>
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/RemoveIdentifier \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "identifierId": "i-204" }'`} />
+  <p>
+    Colleagues find a person by their number only where the person turned{" "}
+    <code>findable</code> on for it. A child's account has no phone.
   </p>
 
   <h2 id="unique">One account per number</h2>
   <p>
-    With <code>unique</code>, a verified number belongs to one account. It is
-    free again when its holder removes it, verifies another number, or is
-    deleted. With <code>reassign_after_seconds</code>, a number also moves to
-    another account that proves it once that long has passed since its holder
-    verified it, since carriers give a number its owner gave up to someone
-    else: the previous holder's phone is cleared, <code>phone_removed</code>
-    is audited with the account that proved the number as actor and the
-    previous holder as target (<code>reason: verified_by_another_account</code>),
-    and the previous holder's addresses are mailed. Numbers verified before the project turned
-    <code>unique</code> on are not claimed: an older account keeps such a
-    number, and it is held to one account from the next time it is verified.
+    A number is on one account of a project. Somebody else's is sent a code like any
+    other, and only whoever proved it is told <code>ALREADY_EXISTS</code>, with what
+    would <a href="/identity/docs/users/merging-accounts">merge the two accounts</a>.
+    It is free again once its holder removes it or deletes the account.
   </p>
   <p>
-    A <a href="/identity/docs/users/merging-accounts">merge</a> moves the
-    retired account's number to a survivor that has none, and otherwise
-    releases it.
+    <strong>Carriers give a number to somebody new.</strong> A number unused for{" "}
+    <code>ways.times.phone_quiet_days</code>, 90 at first, no longer opens an
+    account alone: a second way of that account is asked for beside it. So whoever
+    has the number now does not come in to the older account. An account that has no
+    other way still opens by it, so ask people to add an address too.
+  </p>
+  <p>
+    One number may also open accounts that tenants made for the same person, where
+    those tenants let it.{" "}
+    <a href="/identity/docs/users/attached-logins#one-phone-two-accounts">One phone,
+    two accounts</a> says how the app asks which.
   </p>
 
-  <h2 id="tenant-rule">A tenant that requires a verified phone</h2>
+  <h2 id="tenant-rule">A tenant that asks for a phone</h2>
   <p>
-    A tenant's login policy can require one:
-    <code>LoginPolicy.require_verified_phone</code> makes
-    <code>RefreshToken</code> refuse to select the tenant for an account with
-    no verified phone, so no token for it is minted, and
-    <code>phone_calling_codes</code> narrows the rule to numbers under those
-    calling codes. Each entry is 1 to 3 digits, not starting with 0, listed
-    once; anything else, or codes without the requirement, is
-    <code>INVALID_ARGUMENT</code>.
-  </p>
-  <Code lang="bash" code={`curl -sX POST http://localhost/identity.v1.IdentityService/UpsertLoginPolicy \\
-  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
-  -H 'Content-Type: application/json' \\
-  -d '{"projectId":"<project>","tenantId":"<tenant>","requireVerifiedPhone":true,"phoneCallingCodes":["1","44"]}'`} />
-  <p>
-    The refusal is <code>FAILED_PRECONDITION</code> with the stable
-    <code>phone_verification_required</code> token and
-    <code>TenantSelectionRefusedDetails.reason =
-    TENANT_SELECTION_REFUSAL_PHONE_VERIFICATION_REQUIRED</code>, and leaves the
-    refresh token unspent. It is not a sign-in rule: the account keeps signing
-    in, refreshes without <code>tenant_id</code>, verifies a phone with that
-    session, and selects the tenant again. It is checked at every selection,
-    so removing the phone ends access at the next refresh. A session the
-    policy would refuse for another reason is refused for that first.
+    A tenant's <a href="/identity/docs/tenants/rule">rule</a> asks for a proved
+    number with <code>verified_phone</code>, and <code>phone_calling_codes</code>{" "}
+    narrows it to some countries. A person without one is signed in all the same,
+    and does not enter that tenant.
   </p>
   <p>
-    The rule is saved whatever the project can do. In a project that cannot
-    verify phones (switched off, or with no sender), an account with no
-    verified phone can never get one, so every such selection is refused:
-    check the project before you require a phone. There each refusal is
-    logged as a warning, <code>tenant_selection_refused_phone_required</code>
-    with the <code>project_id</code>, the <code>tenant_id</code> and
-    <code>phone_unverifiable</code> saying why.
+    The refusal lists everything that is missing at once, the phone among it, in{" "}
+    <code>TenantSelectionRefusedDetails.steps</code>, with the reason{" "}
+    <code>MORE_PROOF_NEEDED</code>. The step for the phone has <code>add</code> set
+    where the account has no number yet, and <code>phone_calling_codes</code> where
+    the rule names countries. The person adds a number, or proves the one they
+    have, and enters.
   </p>
   <p>
-    See <a href="/identity/docs/concepts/multi-tenancy">Multi-Tenancy</a> for
-    tenant selection.
+    An app that does not send <code>newer_reasons</code> with{" "}
+    <code>RefreshToken</code> is given the reason{" "}
+    <code>PHONE_VERIFICATION_REQUIRED</code> where a phone is all that is missing.
+  </p>
+  <p>
+    <strong>Check that the project can send codes before a rule asks for a
+    phone.</strong> Without a sender nobody can add a number, and nobody without
+    one gets in.
   </p>
 
   <h2 id="audit">Audit events</h2>
-  <ul>
-    <li><code>phone_verification_requested</code>: a code was sent.</li>
-    <li><code>phone_verified</code>: a number was verified and stored.</li>
-    <li><code>phone_removed</code>: a number left an account, with <code>reason</code> <code>removed_by_user</code> or <code>verified_by_another_account</code>.</li>
-  </ul>
+  <p>
+    A number that is added is audited as <code>identity_linked</code>, and one that
+    is removed as <code>identity_unlinked</code>. Neither line has the number.{" "}
+    <a href="/identity/docs/operations/audit-logging">Audit logging</a> has the rest.
+  </p>
 </DocsLayout>

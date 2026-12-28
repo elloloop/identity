@@ -7,7 +7,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 	"github.com/elloloop/identity/pkg/passkeys"
 )
@@ -24,32 +23,25 @@ func bootDeps(t *testing.T, cfg *config.Config) Deps {
 	if err != nil {
 		t.Fatalf("NewWebAuthnService: %v", err)
 	}
-	repo := memory.New()
-
 	cfg.DefaultTenantID = "tenant"
 	cfg.AuthAllowLocal = true
 	cfg.AllowedOrigins = "http://localhost:9002"
 	cfg.JWTExpirySeconds = 900
 	cfg.RefreshExpirySeconds = 604800
-	cfg.LoginChallengeExpirySeconds = 300
 	cfg.PasskeyRPID = "localhost"
 	cfg.PasskeyRPName = "Identity Test"
 	cfg.PasskeyOrigin = "http://localhost:9002"
-	cfg.PasskeyChallengeExpirySeconds = 300
-	cfg.AppBaseURL = "http://localhost:9002"
 	cfg.QRLoginExpirySeconds = 300
-	cfg.TOTPIssuer = "Identity Test"
 
-	return Deps{
+	deps, _ := onDatabase(t, Deps{
 		Config:             cfg,
 		Logger:             zap.NewNop(),
 		Signer:             jwttest.NewSigner(t, "app-test"),
-		Repo:               repo,
-		DB:                 repo,
 		Passkeys:           passkeyService,
 		TOTPKey:            []byte("01234567890123456789012345678901"),
 		TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
-	}
+	})
+	return deps
 }
 
 // An invalid default-project access policy must stop the boot, and the message
@@ -61,7 +53,7 @@ func bootDeps(t *testing.T, cfg *config.Config) Deps {
 func TestNew_InvalidDefaultProjectAccess_FailsBootNamingTheEnvVars(t *testing.T) {
 	// The deny layer is inert on a mode that admits nobody, and "closed" is the
 	// default — so this is the misconfiguration an operator hits first.
-	_, err := New(bootDeps(t, &config.Config{
+	_, err := New(t.Context(), bootDeps(t, &config.Config{
 		DefaultProjectAccessMode:              "closed",
 		DefaultProjectBlockPublicEmailDomains: true,
 	}))
@@ -89,7 +81,7 @@ func TestNew_InvalidDefaultProjectAccess_FailsBootNamingTheEnvVars(t *testing.T)
 // cleanly, so the guard above is refusing the misconfiguration and not the
 // feature.
 func TestNew_ValidDefaultProjectDenyLayer_Boots(t *testing.T) {
-	built, err := New(bootDeps(t, &config.Config{
+	built, err := New(t.Context(), bootDeps(t, &config.Config{
 		DefaultProjectAccessMode:              "open",
 		DefaultProjectBlockPublicEmailDomains: true,
 		DefaultProjectBlockedEmailDomains:     "rival.example",
@@ -99,13 +91,13 @@ func TestNew_ValidDefaultProjectDenyLayer_Boots(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	built.Start()
-	t.Cleanup(built.Stop)
+	stops(t, built)
 }
 
 // admit_tenant_invitations is valid with mode invite only, so the default
 // project's switch on any other mode stops the boot, naming its variable.
 func TestNew_DefaultProjectAdmitTenantInvitationsNeedsInviteMode(t *testing.T) {
-	_, err := New(bootDeps(t, &config.Config{
+	_, err := New(t.Context(), bootDeps(t, &config.Config{
 		DefaultProjectAccessMode:             "open",
 		DefaultProjectAdmitTenantInvitations: true,
 	}))
@@ -125,8 +117,8 @@ func TestNew_DefaultProjectAdmitDomainJoinNeedsInviteMode(t *testing.T) {
 		DefaultProjectAccessMode:      "open",
 		DefaultProjectAdmitDomainJoin: true,
 	})
-	deps.DomainStore, deps.TenantStore = &stubDomainStore{}, &stubTenantStore{}
-	_, err := New(deps)
+	deps.TenantStore = &stubTenantStore{}
+	_, err := New(t.Context(), deps)
 	if err == nil {
 		t.Fatal("expected New to fail on admit_domain_join without mode invite")
 	}
@@ -140,7 +132,7 @@ func TestNew_DefaultProjectAdmitDomainJoinNeedsInviteMode(t *testing.T) {
 // The default project's self-service managed-account switch needs the first
 // one, so on its own it stops the boot, naming both variables.
 func TestNew_DefaultProjectManagedAccountsSelfServiceNeedsTheFirst(t *testing.T) {
-	_, err := New(bootDeps(t, &config.Config{DefaultProjectAdmitManagedAccountsSelfService: true}))
+	_, err := New(t.Context(), bootDeps(t, &config.Config{DefaultProjectAdmitManagedAccountsSelfService: true}))
 	if err == nil {
 		t.Fatal("expected New to fail on the self-service switch alone")
 	}
@@ -148,20 +140,5 @@ func TestNew_DefaultProjectManagedAccountsSelfServiceNeedsTheFirst(t *testing.T)
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("boot error %q does not say %q", err, want)
 		}
-	}
-}
-
-// A membership-capable build serves the default project's managed-account
-// switch.
-func TestCheckTenantFeatures_DefaultProjectManagedAccountsNeedTheMembershipStores(t *testing.T) {
-	cfg := &config.Config{DefaultProjectAdmitManagedAccounts: true}
-	if err := checkTenantFeatures(governanceDeps(cfg), zap.NewNop()); err != nil {
-		t.Fatalf("with the stores: %v", err)
-	}
-	d := governanceDeps(cfg)
-	d.MembershipStore = nil
-	err := checkTenantFeatures(d, zap.NewNop())
-	if err == nil || !strings.Contains(err.Error(), "GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS") {
-		t.Fatalf("without the membership store the boot must refuse, naming the variable: %v", err)
 	}
 }

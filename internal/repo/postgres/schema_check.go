@@ -52,28 +52,50 @@ func checkSchemaVersion(state MigrationState, latest int) error {
 // lock and creates nothing, so it works for a role that cannot change the
 // schema.
 func verifySchemaVersion(ctx context.Context, pool *tracedPool) error {
+	latest, err := latestVersion()
+	if err != nil {
+		return err
+	}
+	state, err := readMigrationState(ctx, pool)
+	if err != nil {
+		return err
+	}
+	return checkSchemaVersion(state, latest)
+}
+
+// latestVersion is the newest migration this binary embeds.
+func latestVersion() (int, error) {
 	src, err := iofs.New(migrationFS, migrationsDir)
 	if err != nil {
-		return fmt.Errorf("postgres: open migrations source: %w", err)
+		return 0, fmt.Errorf("postgres: open migrations source: %w", err)
 	}
 	defer func() { _ = src.Close() }()
 	versions, err := embeddedVersions(src)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	latest := int(versions[len(versions)-1])
+	return int(versions[len(versions)-1]), nil
+}
 
+// readMigrationState reads what the database says of its own schema. It takes
+// no lock and creates nothing.
+func readMigrationState(ctx context.Context, pool rowReader) (MigrationState, error) {
 	var state MigrationState
 	var version int64
-	switch err = pool.QueryRow(ctx, schemaVersionQuery).Scan(&version, &state.Dirty); {
+	switch err := pool.QueryRow(ctx, schemaVersionQuery).Scan(&version, &state.Dirty); {
 	case err == nil:
 		state.Version = int(version)
 	case errors.Is(err, pgx.ErrNoRows), hasPgCode(err, pgErrCodeUndefinedTable):
 		// No migration was ever recorded: version 0, older than any build.
 	default:
-		return fmt.Errorf("postgres: read schema version: %w", err)
+		return MigrationState{}, fmt.Errorf("postgres: read schema version: %w", err)
 	}
-	return checkSchemaVersion(state, latest)
+	return state, nil
+}
+
+// rowReader reads one row.
+type rowReader interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 func hasPgCode(err error, code string) bool {

@@ -3,207 +3,189 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 import { Code } from "astro-expressive-code/components";
 ---
 
-<DocsLayout title="SCIM Provisioning">
-  <h1>SCIM 2.0 Provisioning</h1>
+<DocsLayout title="SCIM">
+  <h1>SCIM</h1>
   <p>
-    Identity exposes an inbound <strong>SCIM 2.0</strong> server (RFC 7643 /
-    RFC 7644) under <code>/scim/v2</code> so an external identity provider —
-    Okta, Microsoft Entra ID, Google Workspace — can lifecycle-manage users
-    in a project: create accounts on hire, deactivate on offboard, and keep
-    profile attributes in sync, all without anyone logging into an admin
-    console.
+    A directory is the list of people that a company keeps in its identity
+    provider or its staff system. Over SCIM 2.0 (RFC 7643 and 7644) it tells
+    identity who joins and who leaves, and nobody types it twice. There are two
+    kinds, each with a token of its own:
+  </p>
+  <table>
+    <tr><th></th><th>A directory of a tenant</th><th>A directory of the project</th></tr>
+    <tr><td>For</td><td>One customer that keeps its own people</td><td>A project with no tenants, such as a company's own tools</td></tr>
+    <tr><td>Token from</td><td><code>RotateDirectoryToken</code></td><td><code>RotateProjectSCIMToken</code></td></tr>
+    <tr><td>Reaches</td><td>People on the tenant's verified domains, and those it added itself</td><td>Accounts it made itself</td></tr>
+  </table>
+  <p>
+    The server answers SCIM when <code>GATEWAY_SCIM_ENABLED</code> is{" "}
+    <code>true</code>. Otherwise every request under <code>/scim/v2/</code> is a{" "}
+    <code>404</code>.
   </p>
 
-  <aside role="note" class="rounded-lg border border-border bg-muted/30 p-4 text-sm">
-    <strong>Disabled by default.</strong> When
-    <code>GATEWAY_SCIM_ENABLED</code> is unset the <code>/scim/v2/*</code>
-    routes are never registered and return <code>404</code>. The headless
-    RPCs are unaffected. Each project has its own SCIM token, and a token
-    provisions its own project and no other.
-  </aside>
-
-  <h2>Enable it</h2>
+  <h2 id="tenant">A directory of a tenant</h2>
   <p>
-    Turn the SCIM server on with <code>GATEWAY_SCIM_ENABLED=true</code>, then
-    give the project a token. How depends on the storage driver.
-  </p>
-  <p>
-    <strong>Postgres.</strong> A project's token is issued by
-    <code>AdminRotateProjectSCIMToken</code> (the operator) or the console's
-    <code>RotateProjectSCIMToken</code> (an owner or admin of the project, with
-    a recent sign-in and a second factor). The call returns the token once; the server keeps only
-    its SHA-256 digest. Rotating again replaces it at once, and
-    <code>AdminRevokeProjectSCIMToken</code> or
-    <code>RevokeProjectSCIMToken</code> removes it.
-    <code>AdminGetProjectSCIMToken</code> and <code>GetProjectSCIMToken</code>
-    say only whether one is set and when. A project with no token refuses
-    every SCIM request.
+    An owner makes the token, with a passkey or two steps within the last few
+    minutes. The product's staff can do it for them, with a reason, and the
+    owners are told.
   </p>
   <Code
     lang="bash"
-    code={`curl -s https://auth.example.com/identity.v1.IdentityService/AdminRotateProjectSCIMToken \\
-  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
-  -d '{"projectId":"acme"}'`}
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/RotateDirectoryToken \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c..." }'
+# -> { "token": "...", "directory": { "set": true, "scimUrl": "https://auth.example.com/scim/v2/tenants/3f9c...", ... } }`}
   />
   <p>
-    <strong>SQLite and memory</strong> serve one project, the default. Its
-    token is set in the environment, and
-    <code>GATEWAY_SCIM_PROJECT_ID</code> must name the default project:
+    Type <code>scim_url</code> and the token into the directory. The token is
+    shown this once. Making another gives you time to type it: the old one works
+    for a while longer. <code>RevokeDirectoryToken</code> ends it at once.
   </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.times.directory_token_before_seconds</code></td><td>How long a directory's token from before still works once a new one was made, in seconds, so that the new one can be put into the directory first. <code>0</code>: it ends at once.</td><td>0 to 2592000 (30 days)</td><td>86400</td></tr>
+  </table>
+
+  <h2 id="what-it-may-do">What a directory may do</h2>
+  <table>
+    <tr><th>The directory says</th><th>What happens</th></tr>
+    <tr>
+      <td>Somebody joins, with an address on a verified domain nobody uses</td>
+      <td>They get an account, which is the tenant's, and a place.</td>
+    </tr>
+    <tr>
+      <td>Somebody joins whose address a person already proved, since the tenant has the domain</td>
+      <td>That person's account becomes a member, by this address.</td>
+    </tr>
+    <tr>
+      <td>Somebody joins whose address a person had from before</td>
+      <td>
+        The joiner waits. They never get that person's account. The person is told,
+        and becomes a member when they prove the address again; or an admin takes
+        the address back (<a href="/identity/docs/tenants/members#your-domains"><code>TakeBackAddress</code></a>),
+        and the joiner gets an account of their own.
+      </td>
+    </tr>
+    <tr>
+      <td>Somebody joins with an address elsewhere</td>
+      <td>They are sent an invitation, and become a member when they accept it.</td>
+    </tr>
+    <tr>
+      <td>Somebody is switched off (<code>active: false</code>)</td>
+      <td>
+        Their place is paused, and their addresses on the tenant's domains open
+        nothing. Nothing is freed: nobody else can have the address. An account of
+        their own goes on, with their other ways in.
+      </td>
+    </tr>
+    <tr>
+      <td>Somebody is switched on again</td>
+      <td>Everything is as it was.</td>
+    </tr>
+    <tr>
+      <td>Somebody is deleted</td>
+      <td>They are <a href="/identity/docs/tenants/members#pausing">removed</a>: the place ends and the addresses are free. An account the tenant made is deleted.</td>
+    </tr>
+    <tr>
+      <td>Somebody's name or address changes</td>
+      <td>It is changed on an account the tenant made. On an account a person made, the directory writes nothing.</td>
+    </tr>
+  </table>
+  <p>
+    The address a directory names need not be a mailbox. For somebody without one,
+    an admin hands over <a href="/identity/docs/tenants/members#without-a-mailbox">a code</a>.
+  </p>
+
+  <h2 id="too-much">When it asks for too much</h2>
+  <p>
+    A directory that takes everybody out at once has usually gone wrong. So the
+    tenant sets how many people it may switch off, delete or move within a short
+    time. Those above the number stay in, and wait for an owner or an admin with
+    the <code>people</code> duty. Owners and admins are told.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.directory_hold_above</code></td><td>How many people a tenant's directory may switch off, delete or move within <code>directory_hold_seconds</code>. Everybody after that waits for an admin's yes. <code>0</code>: each one waits. A tenant may set a number of its own.</td><td>0 to 100000</td><td>20</td></tr>
+    <tr><td><code>ways.times.directory_hold_seconds</code></td><td>The time over which the people a directory switches off, deletes or moves are counted against <code>directory_hold_above</code>, in seconds.</td><td>60 to 86400 (one day)</td><td>600</td></tr>
+  </table>
   <Code
     lang="bash"
-    code={`GATEWAY_SCIM_ENABLED=true
-GATEWAY_SCIM_BEARER_TOKEN=<a-long-random-secret>
-GATEWAY_SCIM_PROJECT_ID=<the default project id>`}
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/GetDirectory \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c..." }'
+# -> { "directory": { "activePeople": 340, "holdAbove": 20, "waiting": 112, "lastHeardAt": "...", ... } }
+
+# It was a mistake: keep them in. The directory has to say it again.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetDirectory \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "dropWaiting": true }'`}
   />
   <p>
-    On Postgres these two variables are read only once, by the first boot of
-    v6.2.0, which moves the token into the project they name; after that they
-    are ignored, and the server logs a warning while they are still set. See
-    the upgrade guide.
-  </p>
-  <p>
-    Configure your IdP's SCIM connector with the project's base URL and its
-    token. <code>https://&lt;project domain&gt;/scim/v2</code> serves the
-    project the domain belongs to, as every other route does.
-    <code>https://&lt;main host&gt;/scim/v2/projects/&lt;project id&gt;</code>
-    serves the named project from the server's main host. Every operation
-    (create / list / get / replace / patch / delete) is scoped to that
-    project's users, and only that project's token is accepted: another
-    project's token is refused as a wrong one.
-  </p>
-  <p>
-    The SCIM token can write. A service that only needs to resolve email
-    addresses to accounts should use a read-only
-    <a href="/identity/docs/users/directory-lookup">directory reader key</a> instead.
+    <code>let_waiting_go</code> takes them out instead. <code>hold_above</code>{" "}
+    sets the tenant's own number, and <code>0</code> goes back to the project's.
   </p>
 
-  <h2>Rate limit and refused requests</h2>
+  <h2 id="project">A directory of the project</h2>
   <p>
-    Every request under <code>/scim/v2/</code> counts against a per-client-IP
-    limit, <code>GATEWAY_RATE_LIMIT_SCIM_PER_IP</code> (default 300) per
-    <code>GATEWAY_RATE_LIMIT_WINDOW_SECONDS</code> window (default 60 s).
-    The limit is checked before the bearer token, so a caller guessing the
-    token is held to it too. Over the limit a request gets
-    <code>429 Too Many Requests</code> with a <code>Retry-After</code> header
-    giving the window in seconds. Size it for your IdP's peak sync rate — a
-    first full import is the burstiest — or set it to <code>0</code> to turn
-    it off.
+    A project with no tenants can have one directory for all of it. An owner or
+    admin of the project makes its token with <code>RotateProjectSCIMToken</code>,
+    after a recent passkey or two steps, and ends it with{" "}
+    <code>RevokeProjectSCIMToken</code>. <code>GetProjectSCIMToken</code> says only
+    whether there is one, and since when. The operator of the server has the same
+    three calls, with <code>Admin</code> in front of the name.
   </p>
-  <p>
-    A request with a missing or wrong bearer token is refused with
-    <code>401</code>, logged as a <code>scim_auth_failed</code> warning, and
-    audited as <code>scim_auth_failed</code> under the project it was sent to, with
-    <code>success=false</code>, the client IP, user agent and a
-    <code>reason</code> (<code>missing_token</code> or
-    <code>invalid_token</code>). The presented token is never recorded. A
-    stream of <code>invalid_token</code> entries means someone is trying
-    tokens: rotate the project's token and set the new value in the IdP's
-    connector (on SQLite and memory, change
-    <code>GATEWAY_SCIM_BEARER_TOKEN</code> and restart). A request to a
-    project that has no token is refused the same way and only logged.
-  </p>
-
-  <h2>external_id correlation</h2>
-  <p>
-    The user model carries a stable, IdP-owned
-    <code>external_id</code> (SCIM <code>externalId</code>). It is unique per
-    project when set and lets the IdP target an account independently of email
-    changes. It round-trips through every store (Postgres, SQLite, in-memory)
-    and is exposed on the <code>User</code> message
-    (field&nbsp;25).
-  </p>
-
-  <h2>Supported surface</h2>
-  <ul>
-    <li><code>POST /scim/v2/Users</code> — create a user.</li>
-    <li><code>GET /scim/v2/Users/&#123;id&#125;</code> — fetch one user.</li>
-    <li>
-      <code>GET /scim/v2/Users?filter=userName eq "a@b.com"</code> — list with
-      <code>userName</code>, <code>email</code>, or <code>externalId</code> eq
-      filters, plus <code>startIndex</code> / <code>count</code> pagination.
-    </li>
-    <li><code>PUT /scim/v2/Users/&#123;id&#125;</code> — replace a user.</li>
-    <li>
-      <code>PATCH /scim/v2/Users/&#123;id&#125;</code> — partial update of
-      <code>userName</code>, <code>emails</code>/<code>email</code>,
-      <code>name</code> (given/family/displayName), <code>externalId</code>, and
-      <code>active</code> (the path Microsoft Entra ID drives all profile syncs
-      through). <code>active:false</code> deactivates the account and
-      immediately revokes its sessions and refresh tokens;
-      <code>active:true</code> reactivates it. Unsupported attributes are
-      rejected with <code>400</code>.
-    </li>
-    <li><code>DELETE /scim/v2/Users/&#123;id&#125;</code> — remove a user.</li>
-    <li>
-      <code>GET /scim/v2/ServiceProviderConfig</code>,
-      <code>/Schemas</code>, <code>/ResourceTypes</code> — discovery.
-    </li>
-  </ul>
-  <p>
-    SCIM writes an email; it does not prove that anyone controls it. A
-    <code>PUT</code> or <code>PATCH</code> that moves an account to another
-    mailbox therefore leaves its email unverified, the same as a newly
-    provisioned account, until its owner verifies it. A change that keeps
-    the same mailbox (a different letter case, or Gmail dots and
-    <code>+tag</code>) keeps the verified state. SCIM stores an email
-    without its <code>+tag</code>, so an account stored with a tag outside
-    Gmail reads unverified after its next SCIM write. Each such write is
-    audited as <code>email_unverified</code> against the account, with
-    <code>source: scim</code> and whether the account was verified before
-    (<code>was_verified</code>) in its details; the entry never carries the
-    address.
-  </p>
-  <p>
-    With <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code> (on by default),
-    such an account is hidden from the directory until the new email is
-    verified. Until then its session refreshes are refused, and so are its
-    sign-ins by password, passkey, or a provider that does not assert the new
-    address; each refused sign-in is sent a verification email.
-    <code>SendEmailVerification</code> and the link it mails
-    verify the address and keep the user's credentials. A passwordless
-    email code or magic link, or a provider sign-in, verifies it too, but
-    as the first proof of an unverified address it voids the account's
-    password and passkeys and ends its sessions.
-  </p>
-
-  <h2>Example: provision a user</h2>
   <Code
     lang="bash"
-    code={`curl -X POST https://auth.example.com/scim/v2/Users \\
-  -H "Authorization: Bearer $GATEWAY_SCIM_BEARER_TOKEN" \\
-  -H "Content-Type: application/scim+json" \\
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/RotateProjectSCIMToken \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme" }'`}
+  />
+  <p>
+    A new token ends the old one at once. The base address is{" "}
+    <code>/scim/v2</code> on the project's own domain, or{" "}
+    <code>/scim/v2/projects/&#123;project id&#125;</code> on the server's main
+    host. This directory changes only accounts it made. An address that a person
+    has already, or on a domain that a tenant verified, is refused.
+  </p>
+  <p>
+    A service that only has to find accounts by address needs no directory: give it
+    a read-only <a href="/identity/docs/users/directory-lookup">reader key</a>.
+  </p>
+
+  <h2 id="requests">Requests</h2>
+  <p>These are the same for both kinds, under the base address.</p>
+  <table>
+    <tr><th>Request</th><th>What it does</th></tr>
+    <tr><td><code>POST /Users</code></td><td>Adds somebody.</td></tr>
+    <tr><td><code>GET /Users</code></td><td>Lists those the directory knows. <code>filter</code> takes <code>userName</code>, <code>email</code> or <code>externalId</code> with <code>eq</code>; <code>startIndex</code> and <code>count</code> turn the pages.</td></tr>
+    <tr><td><code>GET /Users/&#123;id&#125;</code></td><td>Reads one.</td></tr>
+    <tr><td><code>PUT /Users/&#123;id&#125;</code>, <code>PATCH /Users/&#123;id&#125;</code></td><td>Changes one: <code>userName</code>, <code>emails</code>, <code>name</code>, <code>externalId</code>, <code>active</code>. Other attributes are left alone.</td></tr>
+    <tr><td><code>DELETE /Users/&#123;id&#125;</code></td><td>Takes one out.</td></tr>
+    <tr><td><code>GET /ServiceProviderConfig</code>, <code>/Schemas</code>, <code>/ResourceTypes</code></td><td>Says what the server supports. There is no <code>/Groups</code>.</td></tr>
+  </table>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/scim/v2/tenants/3f9c.../Users \\
+  -H "Authorization: Bearer $DIRECTORY_TOKEN" \\
+  -H 'Content-Type: application/scim+json' \\
   -d '{
     "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
-    "userName": "alice@example.com",
-    "externalId": "okta-00u123",
+    "userName": "alice@acme.example",
+    "externalId": "00u123",
     "name": { "givenName": "Alice", "familyName": "Smith" },
-    "emails": [{ "value": "alice@example.com", "primary": true }],
     "active": true
   }'`}
   />
-
-  <h2>Audit &amp; lifecycle events</h2>
   <p>
-    SCIM mutations record the same audit entries and emit the same
-    <code>user.*</code> lifecycle events as the equivalent admin/gRPC
-    operation, so a SCIM offboard fires the same downstream-deprovisioning
-    webhooks an admin-driven one does. Audit entries carry the actor
-    <code>system:scim</code> and <code>source: scim</code> in their details,
-    and always attribute to the configured project. The mapping: create emits
-    <code>user.created</code>, deactivate emits <code>user.deactivated</code>,
-    delete emits <code>user.deactivated</code> (a hard delete is a
-    deprovisioning signal), and reactivation or a profile update emits
-    <code>user.updated</code>. Every successful SCIM sync write emits a
-    <code>user.updated</code> event, so an IdP that drives full-PUT or periodic
-    attribute syncs produces one event per write — chatty by design.
+    A missing or wrong token is a <code>401</code>, which says neither which
+    tenants there are nor which have a directory. Requests are counted per
+    address they come from, before the token is looked at: more than{" "}
+    <code>GATEWAY_RATE_LIMIT_SCIM_PER_IP</code> in a window is a{" "}
+    <code>429</code> with a <code>Retry-After</code> header. A directory's first
+    message is its largest, so give it room.
   </p>
-
-  <aside role="note" class="rounded-lg border border-border bg-muted/30 p-4 text-sm">
-    <strong>Deferred.</strong> SCIM <code>/Groups</code> is not yet
-    implemented. Each token belongs to one project; multiplexing several
-    projects through a single credential is intentionally out of scope. The
-    <code>/Users</code> surface above is complete and tested across all
-    storage backends.
-  </aside>
 </DocsLayout>

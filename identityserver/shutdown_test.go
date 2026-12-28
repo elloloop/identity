@@ -2,8 +2,8 @@ package identityserver
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -11,35 +11,33 @@ import (
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	identityconnectgen "github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/store/storetest"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 )
 
-// newOwnRepoServer builds a server that builds its own repository (SQLite on a
-// temporary file), as cmd/identity does, rather than one the embedder passes.
+// newOwnRepoServer builds a server that builds its own repository (on a
+// database of the test's own), as cmd/identity does, rather than one the embedder passes.
 func newOwnRepoServer(t *testing.T) *Server {
 	t.Helper()
 	cfg := config.Config{ // #nosec G101 -- passkey relying-party settings are public WebAuthn metadata.
-		RepoDriver:                    "sqlite",
-		SQLitePath:                    filepath.Join(t.TempDir(), "identity.db"),
-		SQLiteMaxConns:                2,
-		DefaultProjectID:              "default",
-		DefaultTenantID:               "tenant",
-		DefaultProjectAccessMode:      "open",
-		AuthAllowLocal:                true,
-		PasswordSignupEnabled:         true,
-		AllowedOrigins:                "http://localhost:9002",
-		JWTExpirySeconds:              900,
-		RefreshExpirySeconds:          604800,
-		LoginMaxFailedAttempts:        5,
-		LoginLockoutSeconds:           900,
-		LoginChallengeExpirySeconds:   300,
-		PasskeyRPID:                   "localhost",
-		PasskeyRPName:                 "ShutdownTest",
-		PasskeyOrigin:                 "http://localhost:9002",
-		PasskeyChallengeExpirySeconds: 300,
-		QRLoginExpirySeconds:          300,
-		TOTPIssuer:                    "ShutdownTest",
-		PasswordResetExpirySeconds:    3600,
+		PostgresDSN:                storetest.DSN(t),
+		PostgresMaxConns:           4,
+		ProjectSecretsKey:          base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		DefaultProjectID:           "default",
+		DefaultTenantID:            "tenant",
+		DefaultProjectAccessMode:   "open",
+		AuthAllowLocal:             true,
+		PasswordSignupEnabled:      true,
+		AllowedOrigins:             "http://localhost:9002",
+		JWTExpirySeconds:           900,
+		RefreshExpirySeconds:       604800,
+		LoginMaxFailedAttempts:     5,
+		LoginLockoutSeconds:        900,
+		PasskeyRPID:                "localhost",
+		PasskeyRPName:              "ShutdownTest",
+		PasskeyOrigin:              "http://localhost:9002",
+		QRLoginExpirySeconds:       300,
+		PasswordResetExpirySeconds: 3600,
 	}
 	srv, err := New(context.Background(), Options{Config: cfg, Signer: jwttest.NewSigner(t, "shutdown-test")})
 	if err != nil {

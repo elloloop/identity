@@ -1,0 +1,12 @@
+Subject: Somebody asks {tenant} to let go of their account
+
+Hello {name},
+
+Somebody asks {tenant} to let go of their account in {product}, so that it is theirs alone.
+
+Account: {account}
+When: {asked_at}
+
+Open {product} and look at the addresses of {tenant} to say yes. If you do, {tenant} keeps its addresses, and nothing of {tenant} opens that account any more.
+
+Say yes only if you know the person. Until you do, nothing changes.

@@ -7,93 +7,58 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )
 
-// fakeWriter is a test double for the NodeWriter interface.
+// fakeWriter is a test double for the Writer interface.
 type fakeWriter struct {
 	mu           sync.Mutex
-	calls        []fakeCall
+	records      []Record
 	returnErr    error
 	beforeReturn func() // optional gate used by async tests
 }
 
-type fakeCall struct {
-	TenantID string
-	Actor    string
-	Ops      []graph.Operation
-}
-
-func (f *fakeWriter) ExecuteAtomic(
-	_ context.Context,
-	tenantID, actor string,
-	ops []graph.Operation,
-) (*graph.CommitResult, error) {
+func (f *fakeWriter) WriteAudit(_ context.Context, record Record) error {
 	f.mu.Lock()
-	f.calls = append(f.calls, fakeCall{
-		TenantID: tenantID,
-		Actor:    actor,
-		Ops:      ops,
-	})
+	f.records = append(f.records, record)
 	hook := f.beforeReturn
 	rerr := f.returnErr
 	f.mu.Unlock()
 	if hook != nil {
 		hook()
 	}
-	if rerr != nil {
-		return nil, rerr
-	}
-	return &graph.CommitResult{Success: true, Applied: true}, nil
+	return rerr
 }
 
-func (f *fakeWriter) lastCall() fakeCall {
+func (f *fakeWriter) last() Record {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.calls) == 0 {
-		return fakeCall{}
+	if len(f.records) == 0 {
+		return Record{}
 	}
-	return f.calls[len(f.calls)-1]
+	return f.records[len(f.records)-1]
 }
 
 func (f *fakeWriter) callCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.calls)
+	return len(f.records)
 }
 
-// TestLog_CreatesNode verifies that Log calls ExecuteAtomic with a
-// create-node operation for the AuditEvent type.
-func TestLog_CreatesNode(t *testing.T) {
+// TestLogWritesOneRecord verifies that Log hands its writer one record, in
+// the logger's own project.
+func TestLogWritesOneRecord(t *testing.T) {
 	w := &fakeWriter{}
-	l := NewLogger(w, "tenant-1", zap.NewNop())
+	l := NewLogger(w, "project-1", zap.NewNop())
 
 	l.Log(context.Background(), EventLoginSuccess, WithActor("user-42"))
 
 	if w.callCount() != 1 {
-		t.Fatalf("expected 1 call, got %d", w.callCount())
+		t.Fatalf("expected 1 record, got %d", w.callCount())
 	}
-	call := w.lastCall()
-	if call.TenantID != "tenant-1" {
-		t.Errorf("expected tenant-1, got %q", call.TenantID)
-	}
-	if call.Actor != "system:admin" {
-		t.Errorf("expected actor system:admin, got %q", call.Actor)
-	}
-	if len(call.Ops) != 1 {
-		t.Fatalf("expected 1 operation, got %d", len(call.Ops))
-	}
-	op := call.Ops[0]
-	if op.Type != graph.OpCreateNode {
-		t.Errorf("expected OpCreateNode, got %v", op.Type)
-	}
-	if op.TypeID != 26 {
-		t.Errorf("expected type_id 26, got %d", op.TypeID)
-	}
-	if op.Data[fieldEventType] != "login_success" {
-		t.Errorf("expected event_type login_success, got %v", op.Data[fieldEventType])
+	if got := w.last(); got.ProjectID != "project-1" || got.Event != EventLoginSuccess {
+		t.Errorf("expected login_success in project-1, got %+v", got)
 	}
 }
 
@@ -149,8 +114,8 @@ func TestLog_NeverReturnsError(t *testing.T) {
 	}
 }
 
-// TestLog_SetsAllFields verifies that all option values are written
-// into the operation data.
+// TestLog_SetsAllFields verifies that all option values are written into the
+// record.
 func TestLog_SetsAllFields(t *testing.T) {
 	w := &fakeWriter{}
 	l := NewLogger(w, "tenant-1", zap.NewNop())
@@ -167,32 +132,13 @@ func TestLog_SetsAllFields(t *testing.T) {
 		WithDetails(map[string]any{"reason": "expired"}),
 	)
 
-	call := w.lastCall()
-	op := call.Ops[0]
-	data := op.Data
-
-	checks := map[string]any{
-		fieldEventType:    "password_changed",
-		fieldActorUserID:  "user-10",
-		fieldTargetUserID: "user-20",
-		fieldIPAddress:    "192.168.1.1",
-		fieldUserAgent:    "TestNonHumanIdentity/1.0",
-		fieldSuccess:      false,
-		fieldCreatedAt:    fixedTime.UnixMilli(),
+	want := Record{
+		ProjectID: "tenant-1", Event: EventPasswordChanged, ActorUserID: "user-10", TargetUserID: "user-20",
+		IPAddress: "192.168.1.1", UserAgent: "TestNonHumanIdentity/1.0", Success: false,
+		Details: `{"reason":"expired"}`, AtMs: fixedTime.UnixMilli(),
 	}
-	for k, want := range checks {
-		got := data[k]
-		if got != want {
-			t.Errorf("field %q: want %v (%T), got %v (%T)", k, want, want, got, got)
-		}
-	}
-	// Details should be JSON-encoded.
-	details, ok := data[fieldDetails].(string)
-	if !ok {
-		t.Fatalf("expected details to be string, got %T", data[fieldDetails])
-	}
-	if details != `{"reason":"expired"}` {
-		t.Errorf("expected details JSON, got %q", details)
+	if got := w.last(); got != want {
+		t.Errorf("record = %+v, want %+v", got, want)
 	}
 }
 
@@ -203,13 +149,13 @@ func TestWithActor(t *testing.T) {
 
 	l.Log(context.Background(), EventLogout, WithActor("user-99"))
 
-	data := w.lastCall().Ops[0].Data
-	if data[fieldActorUserID] != "user-99" {
-		t.Errorf("expected actor user-99, got %v", data[fieldActorUserID])
+	got := w.last()
+	if got.ActorUserID != "user-99" {
+		t.Errorf("expected actor user-99, got %v", got.ActorUserID)
 	}
 	// When no target is set, target defaults to actor.
-	if data[fieldTargetUserID] != "user-99" {
-		t.Errorf("expected target to default to actor user-99, got %v", data[fieldTargetUserID])
+	if got.TargetUserID != "user-99" {
+		t.Errorf("expected target to default to actor user-99, got %v", got.TargetUserID)
 	}
 }
 
@@ -221,18 +167,18 @@ func TestContextWithActor(t *testing.T) {
 	ctx := ContextWithActor(context.Background(), "operator-1")
 
 	l.Log(ctx, EventProjectConfigUpdated)
-	data := w.lastCall().Ops[0].Data
-	if data[fieldActorUserID] != "operator-1" {
-		t.Errorf("actor = %v, want the context's operator-1", data[fieldActorUserID])
+	got := w.last()
+	if got.ActorUserID != "operator-1" {
+		t.Errorf("actor = %v, want the context's operator-1", got.ActorUserID)
 	}
-	if data[fieldTargetUserID] != "" {
-		t.Errorf("target = %v, want none: the context's actor is not the event's subject", data[fieldTargetUserID])
+	if got.TargetUserID != "" {
+		t.Errorf("target = %v, want none: the context's actor is not the event's subject", got.TargetUserID)
 	}
 
 	l.Log(ctx, EventProjectConfigUpdated, WithActor("user-2"), WithTarget("user-3"))
-	data = w.lastCall().Ops[0].Data
-	if data[fieldActorUserID] != "user-2" || data[fieldTargetUserID] != "user-3" {
-		t.Errorf("explicit actor/target = %v/%v, want user-2/user-3", data[fieldActorUserID], data[fieldTargetUserID])
+	got = w.last()
+	if got.ActorUserID != "user-2" || got.TargetUserID != "user-3" {
+		t.Errorf("explicit actor/target = %v/%v, want user-2/user-3", got.ActorUserID, got.TargetUserID)
 	}
 }
 
@@ -247,12 +193,12 @@ func TestWithTarget(t *testing.T) {
 		WithTarget("user-50"),
 	)
 
-	data := w.lastCall().Ops[0].Data
-	if data[fieldActorUserID] != "admin-1" {
-		t.Errorf("expected actor admin-1, got %v", data[fieldActorUserID])
+	got := w.last()
+	if got.ActorUserID != "admin-1" {
+		t.Errorf("expected actor admin-1, got %v", got.ActorUserID)
 	}
-	if data[fieldTargetUserID] != "user-50" {
-		t.Errorf("expected target user-50, got %v", data[fieldTargetUserID])
+	if got.TargetUserID != "user-50" {
+		t.Errorf("expected target user-50, got %v", got.TargetUserID)
 	}
 }
 
@@ -263,9 +209,9 @@ func TestWithIP(t *testing.T) {
 
 	l.Log(context.Background(), EventLoginSuccess, WithIP("10.0.0.1"))
 
-	data := w.lastCall().Ops[0].Data
-	if data[fieldIPAddress] != "10.0.0.1" {
-		t.Errorf("expected IP 10.0.0.1, got %v", data[fieldIPAddress])
+	got := w.last()
+	if got.IPAddress != "10.0.0.1" {
+		t.Errorf("expected IP 10.0.0.1, got %v", got.IPAddress)
 	}
 }
 
@@ -282,8 +228,8 @@ func TestWithDetails(t *testing.T) {
 		}),
 	)
 
-	data := w.lastCall().Ops[0].Data
-	details := data[fieldDetails].(string)
+	got := w.last()
+	details := got.Details
 	// Keys should be sorted: email before provider.
 	expected := `{"email":"test@example.com","provider":"google"}`
 	if details != expected {
@@ -326,9 +272,9 @@ func TestLog_DefaultSuccessIsTrue(t *testing.T) {
 
 	l.Log(context.Background(), EventLoginSuccess)
 
-	data := w.lastCall().Ops[0].Data
-	if data[fieldSuccess] != true {
-		t.Errorf("expected success=true by default, got %v", data[fieldSuccess])
+	got := w.last()
+	if !got.Success {
+		t.Errorf("expected success=true by default, got %v", got.Success)
 	}
 }
 
@@ -340,8 +286,8 @@ func TestLog_EmptyDetailsEncodesAsEmptyJSON(t *testing.T) {
 
 	l.Log(context.Background(), EventLogout)
 
-	data := w.lastCall().Ops[0].Data
-	details := data[fieldDetails].(string)
+	got := w.last()
+	details := got.Details
 	if details != "{}" {
 		t.Errorf("expected empty JSON object, got %q", details)
 	}
@@ -485,5 +431,45 @@ func TestWriteOne_LogsTransportError(t *testing.T) {
 	stop()
 	if w.callCount() != 1 {
 		t.Fatalf("expected 1 call (writer called even on error), got %d", w.callCount())
+	}
+}
+
+// An event is written when the host says so: held back until what it tells of
+// is kept, with the project and the time of the call, and never where that is
+// undone.
+func TestWithDeferral(t *testing.T) {
+	w := &fakeWriter{}
+	var held []func(ctx context.Context)
+	at := time.UnixMilli(1_700_000_000_000)
+	l := NewLogger(w, "project-1", zap.NewNop()).WithDeferral(
+		func(_ context.Context, write func(ctx context.Context)) { held = append(held, write) })
+	l.nowFunc = func() time.Time { return at }
+
+	l.Log(context.Background(), EventLoginSuccess, WithActor("user-1"))
+	l.Log(context.Background(), EventLogout, WithActor("user-2"))
+	if len(held) != 2 || w.callCount() != 0 {
+		t.Fatalf("held = %d, written = %d; want both held and none written", len(held), w.callCount())
+	}
+
+	at = at.Add(time.Hour)
+	held[0](context.Background())
+	got := w.last()
+	if w.callCount() != 1 || got.ActorUserID != "user-1" || got.AtMs != 1_700_000_000_000 {
+		t.Errorf("written = %d, last = %+v; want the first alone, at the time of its call", w.callCount(), got)
+	}
+}
+
+// A writer that panics once the request is over crashes nobody either.
+func TestWithDeferralAPanicStaysInside(t *testing.T) {
+	core, logs := observer.New(zap.ErrorLevel)
+	w := &fakeWriter{beforeReturn: func() { panic("the store is gone") }}
+	var write func(ctx context.Context)
+	l := NewLogger(w, "project-1", zap.New(core)).WithDeferral(
+		func(_ context.Context, held func(ctx context.Context)) { write = held })
+
+	l.Log(context.Background(), EventLoginSuccess)
+	write(context.Background())
+	if logs.FilterMessage("audit_log_panic").Len() != 1 {
+		t.Errorf("log = %v, want one audit_log_panic", logs.All())
 	}
 }

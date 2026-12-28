@@ -1,86 +1,101 @@
-# Postgres Row-Level Security (RLS) — operator guide
+# Row security in Postgres
 
-The Postgres backend enforces project isolation with **two independent
-boundaries**:
+For whoever runs the database. No project may ever read or change a row of
+another, and two things see to that, each by itself:
 
-1. **Application predicate (primary).** Every data-plane query the driver
-   issues carries a `WHERE project_id = $1` clause, bound at the
-   `RepositoryForProject` boundary (ADR-0002).
-2. **Row-Level Security (defense-in-depth).** Migration `0016` enables RLS
-   on every data-plane table with a policy:
+1. **The statement.** Every statement on a table that belongs to projects says
+   `project_id = $1` in its own `WHERE`.
+2. **The database.** Every such table is under Postgres's row security, with
+   this policy:
 
    ```sql
    USING (project_id = current_setting('app.current_project_id', true))
    ```
 
-   Even a query that *forgets* the predicate — a future code path, an ad-hoc
-   `psql` session, a SQL-injection — can only ever touch rows of the project
-   bound to the current connection.
+   A statement that forgot its `WHERE`, somebody's own `psql` session, or SQL
+   that was injected finds the rows of the one project its connection is held
+   to. The policy has no `WITH CHECK` of its own, so Postgres asks the same of
+   what is written: no row can be put into another project.
 
-## How the GUC is set
+## How a statement names its project twice
 
-The driver sets the `app.current_project_id` session GUC on **every
-connection it checks out of the pool**, scoped to the project the acquiring
-repository is bound to. This is wired through the pgxpool `PrepareConn`
-hook (`internal/repo/postgres/rls.go`), which runs on every `Acquire` —
-including the implicit acquire inside `pool.Query` / `pool.Exec` /
-`pool.QueryRow` / `pool.Begin`, and the transaction `ExecuteAtomic` opens.
-Because the hook **always overwrites** the GUC with the acquiring
-repository's project, a pooled connection reused by a different project can
-never carry a stale value into that project's query.
+The project of a request is found once, from its key, its token or its host, and
+travels with the request. A statement takes it from there both times:
 
-**Fail closed.** The policy uses `current_setting(…, true)` (`missing_ok =
-true`), so an *unset* GUC evaluates to SQL `NULL`. `project_id = NULL` is
-never true, so a connection that never set the GUC matches **zero rows** on
-every table. A missing `SET` can only ever cause "zero rows", never a
-cross-project leak.
+- **In the setting.** When a connection is taken from the pool, the server sets
+  `app.current_project_id` on it, each time, so none carries the project of
+  whoever had it before. In a transaction that goes over several projects, such
+  as a migration, the setting is made again for each, and ends with the
+  transaction.
+- **In its own `WHERE`.** The same project is a parameter of the statement. It is
+  also the first column of the indexes, so it is what makes the statement fast.
 
-## Role requirement (REQUIRED)
+A request that has no project is given no connection. If the setting were missing
+all the same, `current_setting(…, true)` is `NULL`, `project_id = NULL` is true
+of no row, and the statement finds nothing. What goes wrong here finds too little,
+never too much.
 
-> **The database role identity connects as MUST NOT have the `BYPASSRLS`
-> attribute, and SHOULD NOT be a Postgres superuser.**
+## What the role may not be
 
-A superuser, and any role with `BYPASSRLS`, ignores every RLS policy. If
-identity connects as such a role, migration 0016 is silently a no-op and
-the only remaining boundary is the application predicate.
+> The role the server signs in to Postgres as **must not have `BYPASSRLS`** and
+> **must not be a superuser**.
 
-The migration uses `FORCE ROW LEVEL SECURITY` so the policy also applies to
-the **table owner** (a table's owner is otherwise exempt). This makes the
-boundary real in the common single-role deployment where identity owns its
-tables — but `FORCE` does **not** override `BYPASSRLS`. Verify:
+Such a role is above every policy, and only the `WHERE` of each statement would be
+left. Look at it with:
 
 ```sql
--- Must report rolbypassrls = f and rolsuper = f
+-- Both have to be f.
 SELECT rolname, rolsuper, rolbypassrls
   FROM pg_roles
  WHERE rolname = current_user;
 ```
 
-A hardened deployment runs migrations as an owner/DDL role and serves
-traffic as a separate, least-privilege login role that owns nothing and has
-neither `SUPERUSER` nor `BYPASSRLS`. In that setup `FORCE` is belt-and-
-suspenders; the runtime role is already subject to the policy.
+The owner of a table is above its policies too, unless the table says `FORCE ROW
+LEVEL SECURITY`. Every table here does, so one role may own the tables and serve
+requests. You may also run the migrations as a role that owns the tables, and
+serve requests as another that owns nothing.
 
-## What is NOT covered by RLS
+By hand, name the project first, or you find nothing:
 
-Control-plane tables are platform-global by design and intentionally have
-**no `project_id` and no RLS**: `projects`, `tenants`, `domains`,
-`project_credentials`, `project_auth_domains`, `platform_admins`,
-`login_policies`, `tenant_memberships`, `tenant_member_removals`,
-`tenant_invitations`. A request
-resolves its project from these tables *before* any data-plane query runs.
+```sql
+SELECT set_config('app.current_project_id', 'acme', false);
+SELECT id, status FROM users WHERE project_id = 'acme';
+```
 
-`TRUNCATE` is governed by table privileges, not row policies, so RLS never
-applies to it (relevant only to admin/test truncation paths).
+## Tables under row security
 
-## Proof
+| What they hold | Tables |
+| --- | --- |
+| Accounts and what they sign in with | `users`, `identifiers`, `account_languages`, `passkeys`, `totp_secrets`, `recovery_codes`, `app_passwords`, `attached_logins`, `credentials_under_tenant`, `identity_verifications` |
+| Proofs and sessions | `proof_attempts`, `session_proofs`, `sessions`, `refresh_tokens`, `tenant_visits`, `passkey_challenges`, `password_reset_tokens`, `qr_login_sessions`, `native_token_redemptions`, `attested_devices`, `assurance_challenges` |
+| Tenants | `tenant_rules`, `tenant_looks`, `tenant_saml_keys`, `kept_addresses`, `sign_in_connections`, `directory_tokens`, `directory_people`, `directory_group_people`, `invitation_reports`, `groups`, `group_memberships`, `user_invitations`, `admin_help_requests` |
+| Children | `guardian_edges`, `guardian_invitations`, `guardian_deletion_receipts`, `parental_consents` |
+| Apps | `apps`, `app_access`, `app_sessions`, `app_renewals`, `oauth_clients`, `oidc_clients`, `oidc_authorizations`, `oidc_consents`, `project_resource_servers` |
+| Programs that act for a person | `programs`, `program_words`, `program_asks`, `program_grants`, `program_requests`, `program_tokens`, `program_assertions` |
+| Non-human identities | `non_human_identity_keys`, `non_human_identity_retired_keys`, `non_human_identity_states`, `non_human_identity_sessions`, `non_human_identity_assertions`, `non_human_identity_authorizations`, `non_human_identity_creation_receipts`, `non_human_identity_delegation_refresh_tokens` |
+| Messages | `outgoing_messages`, `message_words`, `sender_domains`, `undeliverable_addresses` |
+| What happened, and who is told | `audit_events`, `event_deliveries`, `project_webhook_subscriptions`, `project_scim_tokens`, `client_requests` |
+| Kept for the [older calls](https://elloloop.github.io/identity/docs/auth/signing-in#older-calls), and going with them | `older_proofs`, `oauth_identities`, `oauth_one_time_codes`, `email_login_codes`, `magic_link_tokens`, `login_challenges`, `email_verification_tokens`, `email_change_tokens`, `phone_verification_codes`, `phone_number_claims`, `recovery_email_codes`, `user_recovery_emails` |
 
-`internal/repo/postgres/rls_test.go` (`runRLSProof`) writes a row under
-project A through the real repository, then drives the policy from a
-**separate raw connection** with a **predicate-less** `SELECT * FROM
-users`: with the GUC set to B (or unset) it sees zero rows; with the GUC set
-to A it sees A's row. Because the query has no `project_id` filter, a
-non-empty result for B could only come from the database exposing the row —
-so the test proves RLS itself, not the Go-side filter. It runs as the
-untagged `TestPostgres_RLS_Smoke` (against `GATEWAY_TEST_POSTGRES_DSN`) and
-as the `dockerpostgres`-tagged `TestPostgres_RLS_Container`.
+## Tables without it
+
+These stand above every project, or are read to find out which project a request
+is for: `projects`, `project_credentials`, `project_auth_domains`,
+`project_members`, `project_owner_admissions`, `platform_admin_grants`, `tenants`,
+`tenant_memberships`, `tenant_member_removals`, `tenant_invitations`, `domains`,
+`domain_attempts`, `native_product_claims`, `managed_help_notices` and
+`upgrade_steps`. Where such a table has a `project_id`, the `WHERE` of the
+statement is what holds it.
+
+`TRUNCATE` asks for a privilege and not for rows, so no policy stops it. Do not
+grant it to the role that serves requests.
+
+## What shows it
+
+`TestRowsAreHeldToTheirProject` in
+[`internal/store/storetest`](../internal/store/storetest) goes over a migrated
+database: every table that is not in the list above has row security, forced, with
+a policy that compares the setting, and the role of the tests is one it binds.
+`TestStatementsSeeTheirProjectOnly` in [`internal/store`](../internal/store) reads
+one table as two projects over one connection, with a statement that has no
+`WHERE`, and each sees its own rows.

@@ -9,6 +9,8 @@ package emailaddr
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/idna"
 )
@@ -75,18 +77,52 @@ func CanonicalizeDomain(domain string) string {
 }
 
 // Mailbox returns Canonicalize(addr) and whether that is a mailbox an account
-// can hold: a non-empty local part, a domain containing a dot, and no
-// whitespace. Canonicalizing drops a "+tag", so an address that was nothing
-// but one ("+x@example.com") has no mailbox left, whatever a check on the raw
-// address said. The check is syntactic: a mailbox is proven only when its
-// owner acts on a message sent to it.
+// can hold: a non-empty local part, a domain containing a dot, and nothing in
+// either that an address only holds in quotes (Plain). Canonicalizing drops a
+// "+tag", so an address that was nothing but one ("+x@example.com") has no
+// mailbox left, whatever a check on the raw address said. The check is
+// syntactic: a mailbox is proven only when its owner acts on a message sent
+// to it.
 func Mailbox(addr string) (string, bool) {
 	c := Canonicalize(addr)
 	at := strings.LastIndexByte(c, '@')
 	if at <= 0 || at == len(c)-1 || strings.IndexByte(c[at+1:], '.') < 0 {
 		return c, false
 	}
-	return c, !strings.ContainsAny(c, " \t\r\n")
+	return c, Plain(c)
+}
+
+// Plain reports whether addr is written without quotes and needs none, on
+// either side of its last '@'. It says nothing else about addr: the empty
+// string and a name with no '@' are plain, and neither is a mailbox (Mailbox).
+func Plain(addr string) bool {
+	local, domain := addr, ""
+	if at := strings.LastIndexByte(addr, '@'); at >= 0 {
+		local, domain = addr[:at], addr[at+1:]
+	}
+	joined := joiners.Replace(local)
+	if joined == "" && local != "" || !utf8.ValidString(addr) {
+		return false
+	}
+	return plain(joined) && plain(domain)
+}
+
+// joiners drops the zero-width non-joiner and joiner. They do not print, but
+// Persian, the Indic scripts and emoji sequences are written with them, so a
+// local part may hold them beside other characters. A canonical domain that
+// needs one is in punycode.
+var joiners = strings.NewReplacer("\u200c", "", "\u200d", "")
+
+// plain reports whether part, one side of an address, holds only what RFC 5322
+// takes without quotes (atext and the dot), with RFC 6532's letters beyond
+// ASCII. An account's address is always written in that one way.
+func plain(part string) bool {
+	for _, r := range part {
+		if r == ' ' || r == utf8.RuneError || !unicode.IsPrint(r) || strings.ContainsRune(`"(),:;<>@[\]`, r) {
+			return false
+		}
+	}
+	return true
 }
 
 // SameMailbox reports whether a and b are both mailboxes (Mailbox) and

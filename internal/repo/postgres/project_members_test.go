@@ -23,12 +23,17 @@ type projectMembersFixture struct {
 
 func newProjectMembersFixture(ctx context.Context, t *testing.T) *projectMembersFixture {
 	t.Helper()
-	join := newJoinFixture(ctx, t, memberRoleDSN(t))
-	return &projectMembersFixture{
-		store:    NewProjectStore(join.accounts, false, nil),
-		owner:    join.user,
-		stranger: join.other,
-	}
+	const console = "console"
+	dsn := memberRoleDSN(t)
+	require.NoError(t, truncateAll(ctx, dsn))
+	repo, err := New(ctx, Config{DSN: dsn, MaxConns: 4, ConnTimeout: 5 * time.Second, ProjectID: console})
+	require.NoError(t, err)
+	t.Cleanup(repo.Close)
+	seedProject(ctx, t, repo, console)
+	f := &projectMembersFixture{store: NewProjectStore(repo, false, nil), owner: "owner", stranger: "stranger"}
+	seedAccount(ctx, t, repo, console, f.owner)
+	seedAccount(ctx, t, repo, console, f.stranger)
+	return f
 }
 
 func (f *projectMembersFixture) request(name, key string, maxOwned int) service.OwnedProjectRequest {
@@ -73,6 +78,26 @@ func TestProjectStore_CreateOwnedProject_CreatesProjectOwnerAndKey(t *testing.T)
 	assert.Equal(t, created.ID, credential.ProjectID)
 	assert.Equal(t, service.CredentialKindPublishable, credential.Kind)
 	assert.Empty(t, credential.SecretHash, "a publishable key has no secret half")
+}
+
+// TestProjectStore_CreateOwnedProject_WithItsSettings: a project created
+// with an id and a configuration has both from its first row on.
+func TestProjectStore_CreateOwnedProject_WithItsSettings(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	f := newProjectMembersFixture(ctx, t)
+
+	req := f.request("Acme", "pk_acme", 5)
+	req.ID, req.ConfigJSON = "acme", `{"access": {"mode": "open"}}`
+	created, err := f.store.CreateOwnedProject(ctx, req)
+	require.NoError(t, err)
+	assert.Equal(t, "acme", created.ID)
+
+	config, version, err := f.store.GetProjectConfig(ctx, "acme")
+	require.NoError(t, err)
+	assert.JSONEq(t, req.ConfigJSON, config)
+	assert.Zero(t, version)
+	assert.Equal(t, map[string]string{f.owner: service.ProjectRoleOwner}, f.roles(ctx, t, "acme"))
 }
 
 // TestProjectStore_CreateOwnedProject_Limit: an owner at the limit is

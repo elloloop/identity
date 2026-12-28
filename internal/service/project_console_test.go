@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/graph"
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -30,11 +31,14 @@ type fakeProjectMembers struct {
 	admissions []*OwnerAdmission
 	created    []OwnedProjectRequest
 	createErr  error
+	listErr    error
 	seq        int
+	// since is when each became a member, by project id and user id.
+	since map[[2]string]int64
 }
 
 func newFakeProjectMembers() *fakeProjectMembers {
-	return &fakeProjectMembers{byProject: map[string]map[string]*MemberProject{}}
+	return &fakeProjectMembers{byProject: map[string]map[string]*MemberProject{}, since: map[[2]string]int64{}}
 }
 
 func (f *fakeProjectMembers) add(projectID, userID, role string) {
@@ -80,18 +84,24 @@ func (f *fakeProjectMembers) ProjectPublishableKey(_ context.Context, projectID 
 	return "pk_" + projectID, nil
 }
 
-func (f *fakeProjectMembers) AppointProjectOwner(_ context.Context, projectID, userID string, _ int64) (bool, error) {
+func (f *fakeProjectMembers) AppointProjectOwner(_ context.Context, projectID, userID string, now int64) (bool, error) {
 	if f.role(projectID, userID) == ProjectRoleOwner {
 		return false, nil
 	}
 	f.add(projectID, userID, ProjectRoleOwner)
+	f.since[[2]string{projectID, userID}] = now
 	return true, nil
 }
 
 func (f *fakeProjectMembers) ListProjectMembers(_ context.Context, projectID string) ([]*ProjectMember, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
 	var out []*ProjectMember
 	for userID, p := range f.byProject[projectID] {
-		out = append(out, &ProjectMember{ProjectID: projectID, UserID: userID, Role: p.Role})
+		out = append(out, &ProjectMember{
+			ProjectID: projectID, UserID: userID, Role: p.Role, CreatedAtMs: f.since[[2]string{projectID, userID}],
+		})
 	}
 	return out, nil
 }
@@ -195,45 +205,72 @@ func (f *fakeConsoleProjects) ActiveProjectByID(_ context.Context, projectID str
 	return &AdminProject{ID: projectID, Name: "Project " + projectID}, nil
 }
 
-// projectDBs is a DB that keeps each project's nodes apart, as the drivers
-// do, by the project every call names.
-type projectDBs struct {
-	byProject map[string]*fakeDB
+// fakeOwners is the accounts of the developer project as an operator reaches
+// them: one waits for each invited address, and each invitation that is
+// mailed is kept.
+type fakeOwners struct {
+	users   *fakeUserDirectory
+	members *fakeProjectMembers
+	now     func() time.Time
+	made    int
+	mailed  []ownerMail
+	// refuse is what an invitation is refused with, and unsent has its mail
+	// not go out.
+	refuse error
+	unsent bool
 }
 
-func (p *projectDBs) of(projectID string) *fakeDB {
-	if p.byProject[projectID] == nil {
-		p.byProject[projectID] = newFakeDB()
+// ownerMail is an invitation that went out, with the name of the project it
+// is to own and how many appointments stood at that moment.
+type ownerMail struct {
+	invitation OwnerInvitation
+	project    string
+	pending    int
+}
+
+// find returns the developer project's account at address, only a verified
+// one when verified says so, and nil when there is none.
+func (o *fakeOwners) find(address string, verified bool) *User {
+	for key, user := range o.users.byID {
+		if strings.HasPrefix(key, testConsoleProject+"/") && user.Email == address && (user.EmailVerified || !verified) {
+			return user
+		}
 	}
-	return p.byProject[projectID]
+	return nil
 }
 
-func (p *projectDBs) GetNode(ctx context.Context, projectID, actor string, typeID int, nodeID string) (*graph.Node, error) {
-	return p.of(projectID).GetNode(ctx, projectID, actor, typeID, nodeID)
+func (o *fakeOwners) AccountByAddress(_ context.Context, address string) (*User, error) {
+	return o.find(address, true), nil
 }
 
-func (p *projectDBs) QueryNodes(ctx context.Context, projectID, actor string, typeID int, filter map[string]any) ([]*graph.Node, error) {
-	return p.of(projectID).QueryNodes(ctx, projectID, actor, typeID, filter)
+func (o *fakeOwners) InviteOwner(_ context.Context, address string) (OwnerInvitation, error) {
+	if o.refuse != nil {
+		return OwnerInvitation{}, o.refuse
+	}
+	typed := address
+	address = strings.ToLower(strings.TrimSpace(address))
+	account := o.find(address, false)
+	if account != nil && account.Status != identity.StatusInvited {
+		return OwnerInvitation{}, ErrOwnerHasAccount
+	}
+	if account == nil {
+		account = &User{ID: "user-" + address, Email: address, Role: identity.RoleMember, Status: identity.StatusInvited}
+		o.users.set(testConsoleProject, account)
+	}
+	o.made++
+	n := strconv.Itoa(o.made)
+	return OwnerInvitation{
+		ID: "invitation-" + n, Token: "token-" + n, ExpiresAtMs: o.now().Add(time.Hour).UnixMilli(),
+		UserID: account.ID, Address: address, Typed: typed,
+	}, nil
 }
 
-func (p *projectDBs) ExecuteAtomic(ctx context.Context, projectID, actor string, ops []graph.Operation) (*graph.CommitResult, error) {
-	return p.of(projectID).ExecuteAtomic(ctx, projectID, actor, ops)
-}
-
-func (p *projectDBs) GetEdgesFrom(ctx context.Context, projectID, actor, from string, edgeTypeID int) ([]*graph.Edge, error) {
-	return p.of(projectID).GetEdgesFrom(ctx, projectID, actor, from, edgeTypeID)
-}
-
-func (p *projectDBs) GetEdgesTo(ctx context.Context, projectID, actor, to string, edgeTypeID int) ([]*graph.Edge, error) {
-	return p.of(projectID).GetEdgesTo(ctx, projectID, actor, to, edgeTypeID)
-}
-
-func (p *projectDBs) SearchNodes(ctx context.Context, projectID, actor string, typeID int, query string) ([]*graph.Node, error) {
-	return p.of(projectID).SearchNodes(ctx, projectID, actor, typeID, query)
-}
-
-func (p *projectDBs) RegisterUserInTenant(ctx context.Context, projectID, userID, email, name, role string) error {
-	return p.of(projectID).RegisterUserInTenant(ctx, projectID, userID, email, name, role)
+func (o *fakeOwners) MailOwner(_ context.Context, invitation OwnerInvitation, project string) (bool, error) {
+	if o.unsent {
+		return false, nil
+	}
+	o.mailed = append(o.mailed, ownerMail{invitation: invitation, project: project, pending: len(o.members.admissions)})
+	return true, nil
 }
 
 // projectRepos is a Repository that keeps each project's records apart:
@@ -251,17 +288,6 @@ func (p *projectRepos) of(projectID string) *fakeRepo {
 }
 
 func (p *projectRepos) WithProject(projectID string) Repository { return p.of(projectID) }
-
-// fakeResetSender records the reset links the console asked the server to
-// mail, by project and address.
-type fakeResetSender struct {
-	sent [][2]string
-}
-
-func (f *fakeResetSender) RequestPasswordReset(ctx context.Context, emailAddr string, _ EmailLinkParams) error {
-	f.sent = append(f.sent, [2]string{requestProjectID(ctx, ""), emailAddr})
-	return nil
-}
 
 // fakeProjectSettings is an in-memory ProjectSettingsStore with the store's
 // compare-and-swap on the version.
@@ -322,10 +348,8 @@ type consoleFixture struct {
 	settings *fakeProjectSettings
 	projects *fakeConsoleProjects
 	users    *fakeUserDirectory
-	dbs      *projectDBs
+	owners   *fakeOwners
 	repos    *projectRepos
-	mail     *recordingMailer
-	resets   *fakeResetSender
 	audit    *recordingAuditWriter
 	now      time.Time
 }
@@ -344,7 +368,7 @@ func (f *consoleFixture) setConsole(section string) {
 
 // addProject makes projectID a project the console can name.
 func (f *consoleFixture) addProject(projectID string, access ProjectAccessConfig) {
-	f.projects.byID[projectID] = &ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: access, Links: hostLinksChoice}
+	f.projects.byID[projectID] = &ResolvedProject{ID: projectID, StorageScopeID: projectID, Access: access}
 	if _, ok := f.settings.config[projectID]; !ok {
 		f.settings.config[projectID] = "{}"
 	}
@@ -357,27 +381,18 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 		settings: newFakeProjectSettings(),
 		projects: &fakeConsoleProjects{byID: map[string]*ResolvedProject{}},
 		users:    newFakeUserDirectory(),
-		dbs:      &projectDBs{byProject: map[string]*fakeDB{}},
 		repos:    &projectRepos{fakeRepo: newFakeRepo(), byProject: map[string]*fakeRepo{}},
-		mail:     &recordingMailer{},
-		resets:   &fakeResetSender{},
 		audit:    newRecordingAuditWriter(),
 		now:      time.UnixMilli(1_700_000_000_000),
 	}
+	f.owners = &fakeOwners{users: f.users, members: f.members, now: func() time.Time { return f.now }}
 	f.setConsole(`{"max_projects_per_account": ` + strconv.Itoa(testConsoleMaxOwn) + `, "self_service_projects": ` + strconv.FormatBool(selfService) + `}`)
 	f.addProject(testConsoleProject, ProjectAccessConfig{Mode: AccessModeInvite})
 	f.users.put(testConsoleProject, testConsoleOwner, "owner@example.com")
 	// As the app wires it: an event lands under the project its request, or
 	// the service acting on a project, is scoped to.
 	auditLog := audit.NewLogger(f.audit, testConsoleProject, zap.NewNop()).
-		WithProjectScoper(func(ctx context.Context) (audit.NodeWriter, string) {
-			return f.audit, requestProjectID(ctx, testConsoleProject)
-		})
-	// The console project is the host's own, so it takes the host's link
-	// defaults without having chosen them.
-	cfg := config.Load()
-	cfg.DeveloperProjectID = testConsoleProject
-	accounts := NewAdminService(f.repos, f.dbs, testConsoleProject, auditLog, cfg, f.mail, zap.NewNop())
+		WithProjectScoper(func(ctx context.Context) string { return requestProjectID(ctx, testConsoleProject) })
 	f.svc = NewProjectConsoleService(ProjectConsoleDeps{
 		DeveloperProjectID: testConsoleProject,
 		// The developer project is the host's own, so it sends through the
@@ -389,31 +404,40 @@ func newConsoleFixture(t *testing.T, selfService bool) *consoleFixture {
 		Projects:     f.projects,
 		Scopes:       f.projects,
 		Users:        f.users,
-		Accounts:     accounts,
-		Resets:       f.resets,
-		Repo:         f.repos,
+		Owners:       f.owners,
 		MailDelivers: true,
 		Audit:        auditLog,
 		Logger:       zap.NewNop(),
+		Now:          func() time.Time { return f.now },
 	})
-	f.svc.nowFunc = func() time.Time { return f.now }
 	return f
+}
+
+func TestConsoleWithoutAClockUsesTheMachines(t *testing.T) {
+	t.Parallel()
+	before := time.Now()
+
+	now := NewProjectConsoleService(ProjectConsoleDeps{}).nowFunc()
+
+	assert.False(t, now.Before(before))
+	assert.False(t, now.After(time.Now()))
+}
+
+// updateSettings changes a project's settings as the handler does.
+func (f *consoleFixture) updateSettings(ctx context.Context, callerID, projectID, settingsJSON string, version int64, ip, userAgent string) (string, int64, error) {
+	stored, next, _, err := f.svc.UpdateProjectSettings(ctx, callerID, projectID, settingsJSON, version, false, ip, userAgent)
+	return stored, next, err
 }
 
 // consoleCtx is a request that resolved to the console project.
 func consoleCtx() context.Context {
-	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{Links: hostLinksChoice, ProjectID: testConsoleProject}))
-}
-
-// passwordSignIn is a session a password opened: one no recovery hold binds.
-func passwordSignIn() SessionSignIn {
-	return SessionSignIn{AMR: []string{"pwd"}, SessionID: "session-1"}
+	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{ProjectID: testConsoleProject}))
 }
 
 func TestProjectConsole_CreateProject(t *testing.T) {
 	f := newConsoleFixture(t, true)
 
-	project, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, passwordSignIn(), "  Acme Storefront  ", "203.0.113.7", "test-non-human-identity")
+	project, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, "  Acme Storefront  ", "203.0.113.7", "test-non-human-identity")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -445,7 +469,7 @@ func TestProjectConsole_CreateProject(t *testing.T) {
 func TestProjectConsole_CreateProject_Refusals(t *testing.T) {
 	t.Run("self-service off", func(t *testing.T) {
 		f := newConsoleFixture(t, false)
-		_, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, passwordSignIn(), "Acme", "", "")
+		_, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, "Acme", "", "")
 		if !errors.Is(err, ErrSelfServiceProjectsDisabled) {
 			t.Fatalf("err = %v, want ErrSelfServiceProjectsDisabled", err)
 		}
@@ -455,21 +479,21 @@ func TestProjectConsole_CreateProject_Refusals(t *testing.T) {
 	})
 	t.Run("blank name", func(t *testing.T) {
 		f := newConsoleFixture(t, true)
-		if _, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, passwordSignIn(), "   ", "", ""); !errors.Is(err, ErrInvalidArgument) {
+		if _, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, "   ", "", ""); !errors.Is(err, ErrInvalidArgument) {
 			t.Fatalf("err = %v, want ErrInvalidArgument", err)
 		}
 	})
 	t.Run("name too long", func(t *testing.T) {
 		f := newConsoleFixture(t, true)
 		name := strings.Repeat("a", projectNameMaxRunes+1)
-		if _, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, passwordSignIn(), name, "", ""); !errors.Is(err, ErrInvalidArgument) {
+		if _, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, name, "", ""); !errors.Is(err, ErrInvalidArgument) {
 			t.Fatalf("err = %v, want ErrInvalidArgument", err)
 		}
 	})
 	t.Run("limit reached is audited as a failure", func(t *testing.T) {
 		f := newConsoleFixture(t, true)
 		f.members.createErr = ErrProjectCreationLimited
-		if _, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, passwordSignIn(), "Acme", "", ""); !errors.Is(err, ErrProjectCreationLimited) {
+		if _, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, "Acme", "", ""); !errors.Is(err, ErrProjectCreationLimited) {
 			t.Fatalf("err = %v, want ErrProjectCreationLimited", err)
 		}
 		if len(f.audit.events) != 1 || f.audit.successes[0] || f.auditDetails(t, 0)["reason"] != auditReasonProjectLimit {
@@ -510,13 +534,13 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 		{
 			name: "deactivated account", ctx: consoleCtx(), caller: "user-off", want: ErrPermissionDenied,
 			prepare: func(f *consoleFixture) {
-				f.users.set(testConsoleProject, &User{ID: "user-off", Email: "off@example.com", EmailVerified: true, Status: StatusDeactivated})
+				f.users.set(testConsoleProject, &User{ID: "user-off", Email: "off@example.com", EmailVerified: true, Status: identity.StatusDeactivated})
 			},
 		},
 		{
 			name: "non-human identity", ctx: consoleCtx(), caller: "user-agent", want: ErrPermissionDenied,
 			prepare: func(f *consoleFixture) {
-				f.users.set(testConsoleProject, &User{ID: "user-agent", Kind: UserKindNonHuman, Status: StatusActive, EmailVerified: true})
+				f.users.set(testConsoleProject, &User{ID: "user-agent", Kind: identity.UserKindNonHuman, Status: identity.StatusActive, EmailVerified: true})
 			},
 		},
 		{
@@ -542,7 +566,7 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 			}
 			calls := map[string]func() error{
 				"CreateProject": func() error {
-					_, err := f.svc.CreateProject(tc.ctx, tc.caller, passwordSignIn(), "Acme", "", "")
+					_, err := f.svc.CreateProject(tc.ctx, tc.caller, "Acme", "", "")
 					return err
 				},
 				"ListMyProjects": func() error {
@@ -554,7 +578,7 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 					return err
 				},
 				"UpdateProjectSettings": func() error {
-					_, _, err := f.svc.UpdateProjectSettings(tc.ctx, tc.caller, passwordSignIn(), testOtherProject, `{"access":{"mode":"open"}}`, 0, "", "")
+					_, _, err := f.updateSettings(tc.ctx, tc.caller, testOtherProject, `{"access":{"mode":"open"}}`, 0, "", "")
 					return err
 				},
 			}
@@ -567,30 +591,6 @@ func TestProjectConsole_AdmitsOnlyConsoleAccounts(t *testing.T) {
 				t.Errorf("a refused caller changed state: creates=%d writes=%d", len(f.members.created), f.settings.writes)
 			}
 		})
-	}
-}
-
-// A change outlasts the session that made it, so a session that may have
-// been opened by a recovery email is checked against its hold: with no way
-// to read the hold the change fails closed, while reads are not held.
-func TestProjectConsole_ChangesAreFencedToUnheldSessions(t *testing.T) {
-	f := newConsoleFixture(t, true)
-	f.svc.repo = nil
-	f.members.add(testOtherProject, testConsoleOwner, ProjectRoleOwner)
-	f.settings.config[testOtherProject] = `{}`
-	recovery := SessionSignIn{AMR: []string{AMRRecoveryEmail}, RecoveryEmailID: "recovery-1", SessionID: "session-2"}
-
-	if _, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, recovery, "Acme", "", ""); !errors.Is(err, ErrServiceUnavailable) {
-		t.Errorf("CreateProject: err = %v, want ErrServiceUnavailable", err)
-	}
-	if _, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, recovery, testOtherProject, `{"access":{"mode":"open"}}`, 0, "", ""); !errors.Is(err, ErrServiceUnavailable) {
-		t.Errorf("UpdateProjectSettings: err = %v, want ErrServiceUnavailable", err)
-	}
-	if len(f.members.created) != 0 || f.settings.writes != 0 {
-		t.Errorf("a held session changed state: creates=%d writes=%d", len(f.members.created), f.settings.writes)
-	}
-	if _, _, err := f.svc.ListMyProjects(consoleCtx(), testConsoleOwner); err != nil {
-		t.Errorf("ListMyProjects: %v", err)
 	}
 }
 
@@ -624,7 +624,7 @@ func TestProjectConsole_ListMyProjects(t *testing.T) {
 func TestProjectConsole_CreateProject_ReadsSettingsLive(t *testing.T) {
 	f := newConsoleFixture(t, false)
 	create := func() error {
-		_, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, passwordSignIn(), "Acme", "", "")
+		_, err := f.svc.CreateProject(consoleCtx(), testConsoleOwner, "Acme", "", "")
 		return err
 	}
 	if err := create(); !errors.Is(err, ErrSelfServiceProjectsDisabled) {
@@ -660,41 +660,41 @@ func TestProjectConsole_SettingsFollowOwnerEditableSettings(t *testing.T) {
 	f := newConsoleFixture(t, true)
 	f.addProject(testOtherProject, ProjectAccessConfig{})
 	f.members.add(testOtherProject, testConsoleOwner, ProjectRoleOwner)
-	f.settings.config[testOtherProject] = `{"access": {"mode": "open"}, "branding": {"product_name": "Acme"}}`
+	f.settings.config[testOtherProject] = `{"access": {"mode": "open"}, "login": {"require_verified_email": "off"}}`
 
 	settings, _, editable, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, testOtherProject)
 	if err != nil {
 		t.Fatalf("GetProjectSettings: %v", err)
 	}
 	if want := map[string]any{
-		"access":   map[string]any{"mode": "open"},
-		"branding": map[string]any{"product_name": "Acme"},
-	}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
+		"access": map[string]any{"mode": "open"},
+		"login":  map[string]any{"require_verified_email": "off"},
+	}; !reflect.DeepEqual(olderSections(t, settings), want) {
 		t.Fatalf("default list: settings = %s, want %v", settings, want)
 	}
 	if !reflect.DeepEqual(editable, defaultOwnerEditableSettings) {
 		t.Errorf("editable sections = %v, want the default %v", editable, defaultOwnerEditableSettings)
 	}
 
-	f.setConsole(`{"owner_editable_settings": ["branding"]}`)
+	f.setConsole(`{"owner_editable_settings": ["login"]}`)
 	settings, version, editable, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, testOtherProject)
 	if err != nil {
 		t.Fatalf("GetProjectSettings: %v", err)
 	}
-	if !reflect.DeepEqual(editable, []string{"branding"}) {
-		t.Errorf("editable sections = %v, want [branding]", editable)
+	if !reflect.DeepEqual(editable, []string{"login"}) {
+		t.Errorf("editable sections = %v, want [login]", editable)
 	}
-	if want := map[string]any{"branding": map[string]any{"product_name": "Acme"}}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
+	if want := map[string]any{"login": map[string]any{"require_verified_email": "off"}}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
 		t.Fatalf("narrowed list: settings = %s, want %v", settings, want)
 	}
 	update := func(settingsJSON string) error {
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), testOtherProject, settingsJSON, version, "", "")
+		_, _, err := f.updateSettings(consoleCtx(), testConsoleOwner, testOtherProject, settingsJSON, version, "", "")
 		return err
 	}
 	if err := update(`{"access": {"mode": "closed"}}`); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("a section the list dropped: err = %v, want ErrInvalidArgument", err)
 	}
-	if err := update(`{"branding": {"product_name": "Acme Files"}}`); err != nil {
+	if err := update(`{"login": {"require_verified_email": "on"}}`); err != nil {
 		t.Errorf("a section the list added: %v", err)
 	}
 }
@@ -713,7 +713,7 @@ func TestProjectConsole_SettingsRefuseNonMembers(t *testing.T) {
 			t.Fatalf("GetProjectSettings(%s): err = %v, want ErrPermissionDenied", projectID, err)
 		}
 		refusals = append(refusals, err.Error())
-		_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, `{"access":{"mode":"open"}}`, 0, "", "")
+		_, _, err = f.updateSettings(consoleCtx(), testConsoleOwner, projectID, `{"access":{"mode":"open"}}`, 0, "", "")
 		if !errors.Is(err, ErrPermissionDenied) {
 			t.Fatalf("UpdateProjectSettings(%s): err = %v, want ErrPermissionDenied", projectID, err)
 		}
@@ -732,8 +732,8 @@ func TestProjectConsole_SettingsRefuseNonMembers(t *testing.T) {
 func TestProjectConsole_GetAndUpdateSettings(t *testing.T) {
 	f := newConsoleFixture(t, true)
 	const projectID = "project-a"
-	f.members.add(projectID, testConsoleOwner, ProjectRoleAdmin)
-	f.settings.config[projectID] = `{"oauth":{"hub":true},"accounts":{"domain":"accounts.example.com"},"tenants":{"self_service":true}}`
+	f.members.add(projectID, testConsoleOwner, "admin")
+	f.settings.config[projectID] = `{"oauth":{"hub":true},"accounts":{"domain":"accounts.example.com"},"tenants":{"max_per_user":3}}`
 	f.settings.version[projectID] = 4
 
 	settings, version, _, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, projectID)
@@ -743,13 +743,13 @@ func TestProjectConsole_GetAndUpdateSettings(t *testing.T) {
 	if version != 4 {
 		t.Errorf("version = %d, want 4", version)
 	}
-	if want := map[string]any{"tenants": map[string]any{"self_service": true}}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
+	if want := map[string]any{"tenants": map[string]any{"max_per_user": float64(3)}}; !reflect.DeepEqual(olderSections(t, settings), want) {
 		t.Fatalf("settings = %s, want %v: the operator's sections are not a member's to read", settings, want)
 	}
 
-	stored, version, err := f.svc.UpdateProjectSettings(
-		consoleCtx(), testConsoleOwner, passwordSignIn(), projectID,
-		`{"access":{"mode":"open"},"tenants":{"self_service":false}}`, 4, "203.0.113.7", "test-non-human-identity",
+	stored, version, err := f.updateSettings(
+		consoleCtx(), testConsoleOwner, projectID,
+		`{"access":{"mode":"open"},"tenants":{"max_per_user":0}}`, 4, "203.0.113.7", "test-non-human-identity",
 	)
 	if err != nil {
 		t.Fatalf("UpdateProjectSettings: %v", err)
@@ -760,7 +760,7 @@ func TestProjectConsole_GetAndUpdateSettings(t *testing.T) {
 	// A setting turned off is at its default, so it is absent from what a
 	// member is shown and from the stored config alike.
 	wantSettings := map[string]any{"access": map[string]any{"mode": "open"}}
-	if !reflect.DeepEqual(decodeForTest(t, stored), wantSettings) {
+	if !reflect.DeepEqual(olderSections(t, stored), wantSettings) {
 		t.Fatalf("returned settings = %s, want %v", stored, wantSettings)
 	}
 	wantConfig := map[string]any{
@@ -793,9 +793,9 @@ func TestProjectConsole_UpdateSettings_NothingChanged(t *testing.T) {
 	f.settings.config[projectID] = stored
 	f.settings.version[projectID] = 2
 
-	settings, version, err := f.svc.UpdateProjectSettings(
-		consoleCtx(), testConsoleOwner, passwordSignIn(), projectID,
-		`{"access":{"mode":"open"},"tenants":{"self_service":false},"login":null}`, 2, "", "",
+	settings, version, err := f.updateSettings(
+		consoleCtx(), testConsoleOwner, projectID,
+		`{"access":{"mode":"open"},"tenants":{"max_per_user":0},"login":null}`, 2, "", "",
 	)
 	if err != nil {
 		t.Fatalf("UpdateProjectSettings: %v", err)
@@ -804,7 +804,7 @@ func TestProjectConsole_UpdateSettings_NothingChanged(t *testing.T) {
 		t.Errorf("version = %d (stored %d, writes %d), want the version unchanged and no write",
 			version, f.settings.version[projectID], f.settings.writes)
 	}
-	if want := map[string]any{"access": map[string]any{"mode": "open"}}; !reflect.DeepEqual(decodeForTest(t, settings), want) {
+	if want := map[string]any{"access": map[string]any{"mode": "open"}}; !reflect.DeepEqual(olderSections(t, settings), want) {
 		t.Errorf("settings = %s, want %v", settings, want)
 	}
 	if len(f.audit.events) != 0 {
@@ -812,7 +812,7 @@ func TestProjectConsole_UpdateSettings_NothingChanged(t *testing.T) {
 	}
 
 	// It is still held to the version the member read.
-	_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, `{"access":{"mode":"open"}}`, 1, "", "")
+	_, _, err = f.updateSettings(consoleCtx(), testConsoleOwner, projectID, `{"access":{"mode":"open"}}`, 1, "", "")
 	if !errors.Is(err, ErrProjectConfigConflict) {
 		t.Errorf("a stale version: err = %v, want ErrProjectConfigConflict", err)
 	}
@@ -839,7 +839,7 @@ func TestProjectConsole_UpdateSettings_Refusals(t *testing.T) {
 			f.settings.config[projectID] = stored
 			f.settings.version[projectID] = 2
 
-			_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, tc.settings, tc.version, "", "")
+			_, _, err := f.updateSettings(consoleCtx(), testConsoleOwner, projectID, tc.settings, tc.version, "", "")
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -18,16 +17,6 @@ import (
 	"github.com/elloloop/identity/pkg/audit"
 )
 
-// policyProject is a project that has not opted in to the host's defaults,
-// built with the sections edit changes: what an ordinary project is.
-func policyProject(id string, edit func(*ProjectScope)) context.Context {
-	scope := &ProjectScope{ProjectID: id, EmailDelivery: testHostMail, Links: hostLinksChoice, Access: ProjectAccessConfig{Mode: AccessModeOpen}}
-	if edit != nil {
-		edit(scope)
-	}
-	return WithProjectScope(context.Background(), scope)
-}
-
 // policyHost is a server whose own value differs from the compiled default
 // wherever a project could notice: it is the host the leaks would come from.
 func policyHost() *config.Config {
@@ -39,7 +28,6 @@ func policyHost() *config.Config {
 	cfg.RefreshExpirySeconds = 7200
 	cfg.LoginMaxFailedAttempts = 10
 	cfg.LoginLockoutSeconds = 1800
-	cfg.EmailTokenExpirySeconds = 3600
 	cfg.EmailSendCooldownSeconds = 30
 	return cfg
 }
@@ -139,53 +127,6 @@ func TestAuthPolicy_TheDefaultProjectTakesTheHostsValuesWithAnEmptyStoredConfig(
 	}
 }
 
-// A request the transport pinned to the default project, or one with no
-// project scope at all, reads the default project's stored policy like every
-// other, not only where a token is minted: a password reset the project turned
-// off is not sent, whatever the server's own switch says.
-func TestAuthService_PinnedAndUnscopedRequestsReadTheDefaultProjectsStoredPolicy(t *testing.T) {
-	const defaultProject = "default-project"
-	storedLogin := func(reset string) *fakeActiveProjects {
-		return &fakeActiveProjects{active: map[string]*AdminProject{
-			defaultProject: {ID: defaultProject, Login: ProjectLoginConfig{PasswordReset: reset}},
-		}}
-	}
-	for name, request := range map[string]context.Context{
-		"pinned":   WithProjectScope(context.Background(), &ProjectScope{ProjectID: defaultProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}}),
-		"unscoped": context.Background(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			for reset, wantSent := range map[string]int{PolicySwitchOff: 0, PolicySwitchOn: 1} {
-				svc, repo, rec := newAuthSvcWithMailer(t)
-				svc.cfg.DefaultProjectID = defaultProject
-				svc.cfg.PasswordResetEnabled = true
-				svc.emailThrottle = newKeyCooldown(0)
-				svc.WithActiveProjects(storedLogin(reset))
-				seedUser(repo, "member@example.com", hashPW(t, strongPW), "active")
-
-				require.NoError(t, svc.RequestPasswordReset(request, "member@example.com", EmailLinkParams{}))
-				assert.Len(t, rec.Sent(), wantSent, "the default project's stored password reset is %q", reset)
-			}
-		})
-	}
-
-	t.Run("a policy that cannot be read refuses the request", func(t *testing.T) {
-		svc, _, rec := newAuthSvcWithMailer(t)
-		svc.cfg.DefaultProjectID = defaultProject
-		svc.WithActiveProjects(&fakeActiveProjects{err: errors.New("store down")})
-		err := svc.RequestPasswordReset(WithProjectScope(context.Background(), &ProjectScope{ProjectID: defaultProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}}), "member@example.com", EmailLinkParams{})
-		require.ErrorIs(t, err, ErrUnavailable)
-		assert.Empty(t, rec.Sent())
-	})
-	t.Run("a suspended project is refused", func(t *testing.T) {
-		svc, _, _ := newAuthSvcWithMailer(t)
-		svc.cfg.DefaultProjectID = defaultProject
-		svc.WithActiveProjects(&fakeActiveProjects{})
-		err := svc.RequestPasswordReset(WithProjectScope(context.Background(), &ProjectScope{ProjectID: defaultProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}}), "member@example.com", EmailLinkParams{})
-		require.ErrorIs(t, err, ErrPermissionDenied)
-	})
-}
-
 // The host's bounds hold a value a project leaves unset as well as one it sets:
 // a project with an empty config gets the compiled default only as far as the
 // bounds allow it, so an operator who requires a verified email, or a longer
@@ -256,22 +197,6 @@ func TestAuthPolicy_AServerKeepsTheValuesItAlreadyRanOn(t *testing.T) {
 
 	unchosen := resolveAuthPolicy(cfg, &ProjectScope{ProjectID: "acme"})
 	assert.EqualValues(t, config.DefaultLoginLockoutSeconds, unchosen.value(config.PolicyLockoutSeconds), "a project that has not chosen them is on the defaults")
-}
-
-// The bounds reach the sign-up rule itself: where the operator bounds password
-// sign-up off, a project whose config says nothing about it is refused.
-func TestPasswordSignup_RefusedWhereTheHostBoundsItOffForAnEmptyConfig(t *testing.T) {
-	svc, _, _ := newAuthSvcWithMailer(t)
-	svc.cfg = withHostBounds(t, policyHost(), `{"login.password_signup":{"max":0}}`)
-
-	_, err := svc.PasswordSignup(policyProject("acme", nil), "new@example.com", strongPW, "", "", nil, "", EmailLinkParams{})
-	require.ErrorIs(t, err, ErrSignupDisabled)
-
-	open := policyProject("open", func(s *ProjectScope) {
-		s.LoginDefaults = ProjectLoginConfig{PasswordSignup: PolicySwitchOn, RequireVerifiedEmail: PolicySwitchOff}
-	})
-	_, err = svc.PasswordSignup(open, "open@example.com", strongPW, "", "", nil, "", EmailLinkParams{})
-	require.ErrorIs(t, err, ErrSignupDisabled, "a project that switches it on is held to the bound as well")
 }
 
 // Opting in is per section: a project on the host default for its sessions
@@ -507,202 +432,6 @@ func TestPolicyValues_AreSettingsTheCatalogAndTheResolverKnow(t *testing.T) {
 
 // ── Behaviour: each project's own policy governs its sign-ins ───────────
 
-func TestPolicy_PasswordSignupSwitchIsEachProjectsOwn(t *testing.T) {
-	svc, _, _ := newAuthSvcWithMailer(t)
-	svc.cfg = policyHost() // the server runs with password sign-up off
-
-	off := policyProject("off", func(s *ProjectScope) {
-		s.LoginDefaults = ProjectLoginConfig{PasswordSignup: PolicySwitchOff, RequireVerifiedEmail: PolicySwitchOff}
-	})
-	_, err := svc.PasswordSignup(off, "one@example.com", strongPW, "", "", nil, "", EmailLinkParams{})
-	require.ErrorIs(t, err, ErrSignupDisabled, "the project that switched it off")
-
-	ordinary := policyProject("ordinary", func(s *ProjectScope) {
-		s.LoginDefaults = ProjectLoginConfig{RequireVerifiedEmail: PolicySwitchOff}
-	})
-	res, err := svc.PasswordSignup(ordinary, "two@example.com", strongPW, "", "", nil, "", EmailLinkParams{})
-	require.NoError(t, err, "the server's own switch does not reach a project that has not opted in")
-	assert.NotEmpty(t, res.AccessToken)
-
-	optedIn := policyProject("opted-in", func(s *ProjectScope) {
-		s.LoginDefaults = ProjectLoginConfig{Source: IntegrationSourceHostDefault, RequireVerifiedEmail: PolicySwitchOff}
-	})
-	_, err = svc.PasswordSignup(optedIn, "three@example.com", strongPW, "", "", nil, "", EmailLinkParams{})
-	require.ErrorIs(t, err, ErrSignupDisabled, "a project on the host default follows the server")
-}
-
-func TestPolicy_RequireVerifiedEmailIsEachProjectsOwn(t *testing.T) {
-	svc, _, _ := newAuthSvcWithMailer(t)
-	svc.cfg = policyHost() // the server does not require it
-
-	for name, tc := range map[string]struct {
-		login   ProjectLoginConfig
-		session bool
-	}{
-		"a project that has not opted in requires it":    {ProjectLoginConfig{}, false},
-		"a project that turned it off gets a session":    {ProjectLoginConfig{RequireVerifiedEmail: PolicySwitchOff}, true},
-		"a project that turned it on holds the address":  {ProjectLoginConfig{RequireVerifiedEmail: PolicySwitchOn}, false},
-		"a project on the host default follows the host": {ProjectLoginConfig{Source: IntegrationSourceHostDefault, PasswordSignup: PolicySwitchOn}, true},
-		"its own switch beats the host default it chose": {ProjectLoginConfig{Source: IntegrationSourceHostDefault, PasswordSignup: PolicySwitchOn, RequireVerifiedEmail: PolicySwitchOn}, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			ctx := policyProject("acme", func(s *ProjectScope) { s.LoginDefaults = tc.login })
-			email := fmt.Sprintf("v%d@example.com", len(name))
-			res, err := svc.PasswordSignup(ctx, email, strongPW, "", "", nil, "", EmailLinkParams{})
-			require.NoError(t, err)
-			assert.Equal(t, tc.session, res.AccessToken != "")
-		})
-	}
-}
-
-func TestPolicy_MinimumPasswordLengthIsEachProjectsOwn(t *testing.T) {
-	svc, _, _ := newAuthSvcWithMailer(t)
-	const tenChars = "Aa1!aaaaaa"
-
-	strict := policyProject("strict", func(s *ProjectScope) {
-		s.LoginDefaults = ProjectLoginConfig{PasswordMinLength: 16, RequireVerifiedEmail: PolicySwitchOff}
-	})
-	_, err := svc.PasswordSignup(strict, "strict@example.com", tenChars, "", "", nil, "", EmailLinkParams{})
-	require.ErrorIs(t, err, ErrWeakPassword)
-
-	ordinary := policyProject("ordinary", func(s *ProjectScope) {
-		s.LoginDefaults = ProjectLoginConfig{RequireVerifiedEmail: PolicySwitchOff}
-	})
-	_, err = svc.PasswordSignup(ordinary, "ordinary@example.com", tenChars, "", "", nil, "", EmailLinkParams{})
-	require.NoError(t, err, "another project's longer minimum does not reach this one")
-
-	// The reset path holds a new password to the same minimum, before it
-	// looks the token up.
-	err = svc.ConfirmPasswordReset(strict, "unused-token", tenChars)
-	require.ErrorIs(t, err, ErrWeakPassword)
-}
-
-func TestPolicy_LockoutIsEachProjectsOwn(t *testing.T) {
-	repo := newFakeRepo()
-	svc := newTestAuthService(t, repo)
-	svc.cfg = policyHost() // 10 attempts for a host default
-	seedVerified(repo, "strict@example.com", hashPW(t, strongPW))
-	seedVerified(repo, "ordinary@example.com", hashPW(t, strongPW))
-
-	strict := policyProject("strict", func(s *ProjectScope) {
-		s.LoginDefaults = ProjectLoginConfig{LockoutMaxFailedAttempts: 3}
-	})
-	ordinary := policyProject("ordinary", nil)
-
-	for range 3 {
-		_, err := svc.PasswordLogin(strict, "strict@example.com", "Wrong-PW!9", "", "")
-		require.ErrorIs(t, err, ErrUnauthenticated)
-	}
-	_, err := svc.PasswordLogin(strict, "strict@example.com", strongPW, "", "")
-	require.ErrorIs(t, err, ErrUnauthenticated, "locked after the project's own three failures")
-	assert.Equal(t, []string{"strict@example.com"}, lockedUsers(repo))
-
-	for range 3 {
-		_, err := svc.PasswordLogin(ordinary, "ordinary@example.com", "Wrong-PW!9", "", "")
-		require.ErrorIs(t, err, ErrUnauthenticated)
-	}
-	res, err := svc.PasswordLogin(ordinary, "ordinary@example.com", strongPW, "", "")
-	require.NoError(t, err, "three failures lock nothing in a project whose limit is the default five")
-	assert.NotEmpty(t, res.AccessToken)
-}
-
-func TestPolicy_SessionLengthIsEachProjectsOwn(t *testing.T) {
-	repo := newFakeRepo()
-	svc := newTestAuthService(t, repo)
-	svc.cfg = policyHost() // 600-second access tokens for a host default
-	seedVerified(repo, "a@example.com", hashPW(t, strongPW))
-
-	short := policyProject("short", func(s *ProjectScope) { s.Sessions = ProjectSessionsConfig{AccessTokenSeconds: 120} })
-	ordinary := policyProject("ordinary", nil)
-	optedIn := policyProject("opted-in", func(s *ProjectScope) { s.Sessions = ProjectSessionsConfig{Source: IntegrationSourceHostDefault} })
-
-	for name, tc := range map[string]struct {
-		ctx  context.Context
-		want int32
-	}{
-		"its own":                      {short, 120},
-		"the default, not the host's":  {ordinary, config.DefaultJWTExpirySeconds},
-		"the host's where it opted in": {optedIn, 600},
-	} {
-		t.Run(name, func(t *testing.T) {
-			res, err := svc.PasswordLogin(tc.ctx, "a@example.com", strongPW, "", "")
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, res.ExpiresIn)
-		})
-	}
-}
-
-// The wait between emails to one address belongs to one project: each project
-// waits as long as its own cooldown says, and one project's message does not
-// hold back another's.
-func TestPolicy_EmailCooldownIsEachProjectsOwnAndKeyedByProject(t *testing.T) {
-	svc, repo, rec := newAuthSvcWithMailer(t)
-	svc.cfg.EmailSendCooldownSeconds = 30
-	now := time.Now()
-	svc.nowFunc = func() time.Time { return now }
-	svc.emailThrottle = newKeyCooldown(0)
-	seedUser(repo, "alice@example.com", hashPW(t, strongPW), "active")
-	login := func(s *ProjectScope) { s.LoginDefaults = ProjectLoginConfig{PasswordReset: PolicySwitchOn} }
-
-	quick := policyProject("quick", func(s *ProjectScope) {
-		login(s)
-		s.Cooldowns = ProjectCooldownsConfig{EmailSendSeconds: 5}
-	})
-	slow := policyProject("slow", login)
-
-	reset := func(ctx context.Context) {
-		t.Helper()
-		require.NoError(t, svc.RequestPasswordReset(ctx, "alice@example.com", EmailLinkParams{}))
-	}
-	reset(quick)
-	require.Len(t, rec.Sent(), 1)
-
-	now = now.Add(6 * time.Second)
-	reset(slow)
-	require.Len(t, rec.Sent(), 2, "the other project's own wait has not begun, whatever the quick project sent a moment ago")
-
-	now = now.Add(6 * time.Second)
-	reset(quick)
-	require.Len(t, rec.Sent(), 3, "the quick project's five seconds have passed, and the slow project's message does not hold it back")
-	reset(slow)
-	require.Len(t, rec.Sent(), 3, "the slow project's sixty have not")
-}
-
-// Projects share nothing, so whoever can make one project mail an address
-// cannot use that to keep another project's mail from it. A caller that has a
-// project send to an address every few seconds, the shortest wait a project may
-// choose, holds back that project's own mail and nobody else's. A server that
-// runs without a wait runs without any.
-func TestPolicy_OneProjectsSendsNeverHoldBackAnothers(t *testing.T) {
-	const shortest = 5
-	for name, hostCooldown := range map[string]int{"the server waits": 30, "the server has none": 0} {
-		t.Run(name, func(t *testing.T) {
-			svc, repo, rec := newAuthSvcWithMailer(t)
-			svc.cfg.EmailSendCooldownSeconds = hostCooldown
-			now := time.Now()
-			svc.nowFunc = func() time.Time { return now }
-			svc.emailThrottle = newKeyCooldown(0)
-			seedUser(repo, "victim@example.com", hashPW(t, strongPW), "active")
-
-			attacker := policyProject("attacker", func(s *ProjectScope) {
-				s.LoginDefaults = ProjectLoginConfig{PasswordReset: PolicySwitchOn}
-				s.Cooldowns = ProjectCooldownsConfig{EmailSendSeconds: shortest}
-			})
-			bystander := policyProject("bystander", func(s *ProjectScope) { s.LoginDefaults = ProjectLoginConfig{PasswordReset: PolicySwitchOn} })
-			sentTo := func() int { return len(rec.Sent()) }
-
-			for range 6 {
-				require.NoError(t, svc.RequestPasswordReset(attacker, "victim@example.com", EmailLinkParams{}))
-				now = now.Add(shortest * time.Second)
-			}
-			before := sentTo()
-			now = now.Add(-time.Second)
-			require.NoError(t, svc.RequestPasswordReset(bystander, "victim@example.com", EmailLinkParams{}))
-			assert.Equal(t, before+1, sentTo(), "the bystander's mail goes out a moment after the attacker's, however often the attacker sends")
-		})
-	}
-}
-
 // ── The host's say over who may choose its defaults ─────────────────────
 
 func TestHostDefault_PolicySectionsAreTheOperatorsUnlessTheHostLetsOwners(t *testing.T) {
@@ -738,7 +467,7 @@ func TestHostConfiguresPolicy_OnlyWhereTheServerDiffersFromTheDefaults(t *testin
 	for section, change := range map[string]func(*config.Config){
 		"login":     func(c *config.Config) { c.AuthRequireVerifiedEmail = false },
 		"sessions":  func(c *config.Config) { c.RefreshExpirySeconds = 7200 },
-		"lifetimes": func(c *config.Config) { c.PasswordlessCodeTTLSeconds = 120 },
+		"lifetimes": func(c *config.Config) { c.PasswordResetExpirySeconds = 120 },
 		"cooldowns": func(c *config.Config) { c.EmailSendCooldownSeconds = 0 },
 	} {
 		cfg := config.Load()
@@ -778,7 +507,7 @@ func TestHostDefaultAdoption_PolicyStepRunsOnADatabaseThatRanTheIntegrationsStep
 	f.projects.configs[f.projectID] = `{}`
 	f.projects.listed = []*ProjectSummary{{ID: f.projectID}}
 	steps := &fakeUpgradeSteps{done: map[string]int64{adoptionStepName: 1}}
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{LoginPolicy: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{LoginPolicy: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	adopted, err := adoption.Run(ctx)
 	require.NoError(t, err)
@@ -795,7 +524,7 @@ func TestHostDefaultAdoption_PolicyStepRunsOnADatabaseThatRanTheIntegrationsStep
 func TestHostDefaultAdoption_PolicyIsRecordedOncePerProjectAndAudited(t *testing.T) {
 	f := newSecretsFixture(t)
 	ctx := context.Background()
-	other, err := f.svc.AdminCreateProject(ctx, f.creds, "Other", "scope-other")
+	other, err := f.svc.AdminCreateProject(asOperator(ctx), "Other", "scope-other")
 	require.NoError(t, err)
 	f.projects.configs[f.projectID] = `{"access":{"mode":"open"}}`
 	f.projects.configs[other] = `{"sessions":{"source":"none"}}`
@@ -804,7 +533,7 @@ func TestHostDefaultAdoption_PolicyIsRecordedOncePerProjectAndAudited(t *testing
 
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
 	auditLog := audit.NewLogger(f.audit, "test-project", zap.NewNop())
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{Sessions: true}, auditLog, zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{Sessions: true}, auditLog)
 
 	adopted, err := adoption.Run(ctx)
 	require.NoError(t, err)
@@ -816,7 +545,7 @@ func TestHostDefaultAdoption_PolicyIsRecordedOncePerProjectAndAudited(t *testing
 
 	// A project made after the upgrade starts at none, and a later boot
 	// leaves it so.
-	late, err := f.svc.AdminCreateProject(ctx, f.creds, "Late", "scope-late")
+	late, err := f.svc.AdminCreateProject(asOperator(ctx), "Late", "scope-late")
 	require.NoError(t, err)
 	f.projects.configs[late] = `{}`
 	f.projects.listed = append(f.projects.listed, &ProjectSummary{ID: late})

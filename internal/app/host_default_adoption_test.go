@@ -55,7 +55,6 @@ func TestHostDefaultsOf_AreTheValuesTheOperatorConfigured(t *testing.T) {
 		AgeGateEnabled:     true,
 		AgeGateChildMaxAge: config.DefaultAgeGateChildMaxAge,
 		AgeGateAdultAge:    config.DefaultAgeGateAdultAge,
-		TOTPIssuer:         config.DefaultTOTPIssuer,
 		// The sign-up rules and message cooldowns a server runs on when its
 		// operator set none.
 		AuthRequireVerifiedEmail:   true,
@@ -80,32 +79,16 @@ func TestHostDefaultsOf_AreTheValuesTheOperatorConfigured(t *testing.T) {
 		"tuned thresholds":      {func(c *config.Config) { c.AgeGateChildMaxAge = 15 }, service.HostDefaults{AgeBands: true}},
 		"passwordless guardian": {func(c *config.Config) { c.GuardianStepUpAllowNoPassword = true }, service.HostDefaults{GuardianNoPasswordStepUp: true}},
 		"identity verification": {func(c *config.Config) { c.IDVRequired = true }, service.HostDefaults{IDVRequired: true}},
-		"a brand":               {func(c *config.Config) { c.EmailBrandProductName = "Acme" }, service.HostDefaults{Branding: true}},
-		"an authenticator name": {func(c *config.Config) { c.TOTPIssuer = "Acme" }, service.HostDefaults{Branding: true}},
+		"a look":                {func(c *config.Config) { c.ProjectLookJSON = `{"name":"Acme"}` }, service.HostDefaults{}},
 		"a sign-up switch":      {func(c *config.Config) { c.PasswordSignupEnabled = false }, service.HostDefaults{LoginPolicy: true}},
 		"a session length":      {func(c *config.Config) { c.RefreshExpirySeconds = 7200 }, service.HostDefaults{Sessions: true}},
-		"a code lifetime":       {func(c *config.Config) { c.PasswordlessCodeTTLSeconds = 120 }, service.HostDefaults{Lifetimes: true}},
+		"a code lifetime":       {func(c *config.Config) { c.PasswordResetExpirySeconds = 120 }, service.HostDefaults{Lifetimes: true}},
 		"a cooldown":            {func(c *config.Config) { c.EmailSendCooldownSeconds = 0 }, service.HostDefaults{Cooldowns: true}},
 	} {
 		cfg := *untouched
 		tc.mutate(&cfg)
 		assert.Equal(t, tc.want, hostDefaultsOf(&cfg, outboundSenders{}), name)
 	}
-}
-
-// GATEWAY_OAUTH_HUB_SHARING was replaced by each project's own source for each
-// provider. With no control plane there are no projects to share with, so the
-// setting never meant anything there and the server refuses it.
-func TestAdoptHostDefaults_RefusesTheSettingWithoutAControlPlane(t *testing.T) {
-	t.Parallel()
-	deps := Deps{Config: &config.Config{OAuthHubSharing: true}}
-
-	err := adoptHostDefaults(deps, outboundSenders{}, []string{"google"}, service.ReturnAllowlist{}, audit.NewLogger(nil, "test", nil), zap.NewNop())
-	require.ErrorIs(t, err, service.ErrOAuthHubSharingWithoutProjects)
-
-	deps.Config.OAuthHubSharing = false
-	assert.NoError(t, adoptHostDefaults(deps, outboundSenders{}, []string{"google"}, service.ReturnAllowlist{}, audit.NewLogger(nil, "test", nil), zap.NewNop()),
-		"a server without the setting boots")
 }
 
 // emptyProjects is a control plane with no projects: all the adoption reads.

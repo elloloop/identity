@@ -52,18 +52,79 @@ import { Code } from "astro-expressive-code/components";
     </li>
   </ol>
 
-  <h2>Enforcement</h2>
+  <h2 id="enforcement">Enforcement</h2>
   <p>
-    When assurance is enabled, these unauthenticated endpoints require a valid
-    assurance token, under six independent switches (all default on):
-    <code>PasswordSignup</code>, <code>UsernameSignup</code> and
-    <code>SignUpWithTenantInvitation</code> (one switch,
-    <code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP</code>),
-    <code>PasswordLogin</code>, <code>RequestPasswordReset</code>,
-    <code>RequestEmailLoginCode</code>, <code>RequestMagicLink</code>, and
-    <code>BeginPasskeySignup</code>.
-    The token is reusable until it expires — verification is a local JWKS
-    check, no provider round-trip per request.
+    Where assurance is on, a call that starts something for a stranger wants the token
+    in <code>X-Assurance-Token</code>. Without a good one it is refused with{" "}
+    <code>PERMISSION_DENIED</code>. Each switch holds these calls to it:
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Calls that want an assurance token">
+  <table class="held">
+    <thead>
+      <tr>
+        <th scope="col">In a project's <code>assurance.enforce</code></th>
+        <th scope="col">On the server</th>
+        <th scope="col">Calls</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>password_login</code></td>
+        <td><code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN</code></td>
+        <td>
+          <code>StartProof</code> with <code>WAY_PASSWORD</code>, and{" "}
+          <code>FinishProof</code> where it takes the password in one call
+        </td>
+      </tr>
+      <tr>
+        <td><code>email_login_code</code></td>
+        <td><code>GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE</code></td>
+        <td><code>StartProof</code> with a way that sends a code</td>
+      </tr>
+      <tr>
+        <td><code>magic_link</code></td>
+        <td><code>GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK</code></td>
+        <td><code>StartProof</code> that asks for a link beside the code</td>
+      </tr>
+      <tr>
+        <td><code>password_signup</code></td>
+        <td><code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP</code></td>
+        <td>
+          <code>PasswordSignup</code>, <code>UsernameSignup</code>,{" "}
+          <code>SignUpWithTenantInvitation</code>, and{" "}
+          <code>UpgradeAnonymousAccount</code>
+        </td>
+      </tr>
+      <tr>
+        <td><code>passkey_signup</code></td>
+        <td><code>GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP</code></td>
+        <td><code>BeginPasskeySignup</code></td>
+      </tr>
+      <tr>
+        <td><code>password_reset</code></td>
+        <td><code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET</code></td>
+        <td><code>RequestPasswordReset</code></td>
+      </tr>
+      <tr>
+        <td><code>anonymous</code></td>
+        <td><code>GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE</code></td>
+        <td>
+          <code>SignInAnonymously</code> and <code>UpgradeAnonymousAccount</code>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p>
+    The two older calls <code>PasswordLogin</code> and{" "}
+    <code>RequestEmailLoginCode</code> follow the switches of{" "}
+    <code>password_login</code> and <code>email_login_code</code> while they are there:
+    see <a href="/identity/docs/auth/signing-in#older-calls">the older calls</a>.
+  </p>
+  <p>
+    The server's switches are on at first, but for the one of anonymous accounts. A
+    token may be used again until it ends: the server checks its signature and asks no
+    provider.
   </p>
 
   <h2 id="project">Per project</h2>
@@ -207,14 +268,10 @@ import { Code } from "astro-expressive-code/components";
     </li>
     <li>
       <code>GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY</code> (default
-      <code>false</code>) — required on <strong>every</strong> driver to boot
-      with assurance enabled and no env arm, acknowledging that only projects
-      carrying their own <code>assurance</code> block can mint a token. It is
-      only <em>useful</em> on Postgres, the sole driver with a control plane
-      to hold per-project <code>config_json</code>: on sqlite/memory every
-      request is pinned to the default project with no block to read, so
-      setting it yields a deployment where no client can ever obtain a token
-      and every gated endpoint denies.
+      <code>false</code>) — required to boot with assurance enabled and no env
+      arm, acknowledging that only projects carrying their own
+      <code>assurance</code> block can mint a token. While no project has one,
+      no client can obtain a token and every gated endpoint denies.
     </li>
     <li>
       <code>GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP</code>,
@@ -247,7 +304,7 @@ SA_KEY=$(cat service-account.json)
 
 curl -s https://id.example.com/identity.v1.IdentityService/AdminSetProjectAssurance \\
   -H 'Content-Type: application/json' \\
-  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" \\
   -d "$(jq -n --arg sa "$SA_KEY" '{
         projectId: "proj_123",
         config: {
@@ -263,13 +320,13 @@ curl -s https://id.example.com/identity.v1.IdentityService/AdminSetProjectAssura
 # Read it back (key redacted; hasServiceAccountKey is the survival signal):
 curl -s https://id.example.com/identity.v1.IdentityService/AdminGetProjectAssurance \\
   -H 'Content-Type: application/json' \\
-  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" \\
   -d '{"projectId": "proj_123"}'
 
 # Remove a platform on purpose (never implicit):
 curl -s https://id.example.com/identity.v1.IdentityService/AdminSetProjectAssurance \\
   -H 'Content-Type: application/json' \\
-  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" \\
   -d '{"projectId": "proj_123", "config": {"clearAndroid": true}}'`}
   />
 
@@ -298,11 +355,10 @@ curl -s https://id.example.com/identity.v1.IdentityService/PasswordSignup \\
     challenges. The window is
     <code>GATEWAY_ASSURANCE_DEVICE_RETENTION_DAYS</code> (default 90; 0
     disables the sweep and keeps devices forever) — a <em>retention</em>
-    window, deliberately independent of <code>GATEWAY_SWEEPER_GRACE_SECONDS</code>,
-    which is expiry slack for rows that carry their own expiry. It must
+    window: a device row carries no expiry of its own. It must
     exceed the token TTL, and the server refuses to boot if it does not: a
-    device reaped before its own token expires could never refresh. Both
-    sweeps run on the existing <code>GATEWAY_SWEEPER_*</code> schedule.
+    device reaped before its own token expires could never refresh. The server
+    does both sweeps by itself, once an hour.
   </p>
   <p>
     Note that reaping a device is not free for the client: Apple's

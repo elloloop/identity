@@ -1,0 +1,9 @@
+Subject: The company sign-in of {tenant} stops working soon
+
+Hello {name},
+
+The company sign-in of {tenant} in {product} stops working soon, because its certificate ends. Nobody can come in by it after that.
+
+Days left: {count}
+
+The company sign-in is the one that {tenant} runs itself for its people. Ask whoever looks after it for a new certificate before then.

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Opening the app</title>
+<style>{{.Style}}</style>
+</head>
+<body>
+<main>
+<h1>Opening the app</h1>
+<p>This takes a moment. If nothing happens, press Continue.</p>
+<form method="post" action="{{.Data.Action}}">
+<input type="hidden" name="{{.Data.Field}}" value="{{.Data.Value}}">
+{{- with .Data.RelayState}}
+<input type="hidden" name="RelayState" value="{{.}}">
+{{- end}}
+<button class="primary" type="submit">Continue</button>
+</form>
+</main>
+<script nonce="{{.Nonce}}">document.forms[0].submit();</script>
+</body>
+</html>

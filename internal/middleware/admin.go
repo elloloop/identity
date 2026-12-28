@@ -1,25 +1,16 @@
 package middleware
 
-// AdminAPISecretHeader carries the shared secret that authenticates the
-// control-plane admin RPCs (AdminCreateProject and friends). A PLATFORM
-// operator presents it to provision projects/tenants out-of-band; the value
-// is compared in constant time against config.AdminAPISecret by the admin
-// handler. It is intentionally distinct from the user-auth Authorization
-// header and the X-Project-Key credential header: the admin RPCs are not
-// user-authenticated, and the secret IS their authentication.
+// AdminAPISecretHeader carries the server's own secret (config.AdminAPISecret). It opens one call,
+// CreateFirstPlatformAdmin, and nothing once there is a platform admin: every other call of the control plane is for a
+// platform admin who signed in. The gate compares it in constant time, and counts it where it is sent with another call.
 //
-// There is no admin-secret middleware: the secret is checked in the handler
-// (so an unset secret yields CodeUnimplemented and a wrong one yields a
-// denial uniformly, without a chain-position dependency). The header name
-// lives here so the middleware and handler packages share one source of
-// truth and tests don't hardcode the literal.
+// The name lives here, so that the middleware, the gate and the tests share it.
 const AdminAPISecretHeader = "X-Admin-Secret"
 
 // TenantOperatorKeyHeader carries a tenant_operator project credential
 // ("<public id>.<secret>"). It authorizes the tenant operations
-// (app.TenantOperatorProcedures) on its own project in place of
-// AdminAPISecretHeader; the admin service verifies it on every
-// call. Like the secret it has no middleware, but the rate limit on those
-// calls counts the requests that carry it (PathLimit.Header), so it lives
-// here beside the secret's.
+// (app.TenantOperatorProcedures) on its own project, without a platform
+// admin; the gate verifies it on every call. The rate limit on those calls
+// counts the requests that carry it (PathLimit.Header), so it lives here
+// beside the secret's.
 const TenantOperatorKeyHeader = "X-Tenant-Operator-Key"

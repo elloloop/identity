@@ -1,13 +1,16 @@
 package middleware
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"strings"
 
+	"connectrpc.com/connect"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/oauth"
 )
@@ -29,8 +32,7 @@ const ProjectKeyHeader = "X-Project-Key"
 //  2. the request Host, matched against a project auth-domain;
 //  3. the configured default project (zero-config single-project pin).
 //
-// The resolver is the postgres control-plane store. Deployments whose
-// driver has no control plane pass a nil resolver: every request then pins
+// The resolver is the store of projects. With a nil one every request pins
 // to the default project (steps 1–2 are skipped). When no default project
 // is configured AND nothing resolves, the request passes through with no
 // scope rather than being rejected, so non-project deployments are
@@ -73,9 +75,9 @@ type DefaultProject struct {
 }
 
 // NewProjectResolver builds the middleware. def describes the default
-// project every unresolved request pins to; resolver may be nil (drivers
-// without a control plane). With no resolver and no default project the
-// returned middleware only records the request's host.
+// project every unresolved request pins to; resolver may be nil. With no
+// resolver and no default project the returned middleware only records the
+// request's host.
 func NewProjectResolver(def DefaultProject, resolver service.ProjectResolver, logger *zap.Logger) func(http.Handler) http.Handler {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -83,7 +85,7 @@ func NewProjectResolver(def DefaultProject, resolver service.ProjectResolver, lo
 	if resolver == nil && def.ProjectID == "" {
 		return func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				next.ServeHTTP(w, r.WithContext(service.WithRequestHost(r.Context(), requestHost(r))))
+				next.ServeHTTP(w, r.WithContext(service.WithRequestHost(WithProjectUnnamed(r.Context()), requestHost(r))))
 			})
 		}
 	}
@@ -93,19 +95,40 @@ func NewProjectResolver(def DefaultProject, resolver service.ProjectResolver, lo
 
 func (pr *ProjectResolver) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		scope, ok := pr.resolve(w, r)
+		scope, ok := pr.named(w, r)
 		if !ok {
-			return // resolve already wrote the error response
+			return // named already wrote the error response
 		}
-		ctx := service.WithRequestHost(service.WithProjectScope(r.Context(), scope), requestHost(r))
+		ctx := r.Context()
+		if scope == nil {
+			scope, ctx = pr.pin(), WithProjectUnnamed(ctx)
+		}
+		ctx = service.WithRequestHost(service.WithProjectScope(ctx, scope), requestHost(r))
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
-// resolve returns the project scope to inject, or ok=false when it has
-// already written an error response. A nil scope with ok=true means
-// "pass through unscoped" (no default configured and nothing resolved).
-func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*service.ProjectScope, bool) {
+// projectUnnamedKey is the context key of WithProjectUnnamed.
+type projectUnnamedKey struct{}
+
+// WithProjectUnnamed says that neither the host nor a key of a request
+// named a project, so that the one it runs in is only the default.
+func WithProjectUnnamed(ctx context.Context) context.Context {
+	return context.WithValue(ctx, projectUnnamedKey{}, true)
+}
+
+// ProjectUnnamed says whether a request named no project by its host or its
+// key. Such a request may still name one by a product. Where nothing says
+// how the project was found, it was named.
+func ProjectUnnamed(ctx context.Context) bool {
+	unnamed, _ := ctx.Value(projectUnnamedKey{}).(bool)
+	return unnamed
+}
+
+// named returns the scope of the project the request's key or its host
+// names, and nil where neither names one. ok is false when it has already
+// written an error response.
+func (pr *ProjectResolver) named(w http.ResponseWriter, r *http.Request) (scope *service.ProjectScope, ok bool) {
 	ctx := r.Context()
 
 	// 1. Explicit credential key — must resolve when present. Browser
@@ -121,7 +144,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 		case strings.HasPrefix(r.URL.Path, oauthPathPrefix):
 			var ok bool
 			if key, ok = oauthProjectKey(w, r); !ok {
-				writeConnectError(w, http.StatusBadRequest, "invalid_argument", "malformed form body")
+				writeConnectError(w, r, http.StatusBadRequest, connect.CodeInvalidArgument, "malformed form body")
 				return nil, false
 			}
 		case isOIDCSignInPage(r.URL.Path):
@@ -137,11 +160,11 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 		rp, err := pr.resolver.ResolveByCredential(ctx, key)
 		if err != nil {
 			pr.logger.Error("project_resolve_by_key_failed", zap.Error(err))
-			writeConnectError(w, http.StatusServiceUnavailable, "unavailable", "project resolution failed")
+			writeConnectError(w, r, http.StatusServiceUnavailable, connect.CodeUnavailable, "project resolution failed")
 			return nil, false
 		}
 		if rp == nil {
-			writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "invalid project key")
+			writeConnectError(w, r, http.StatusUnauthorized, connect.CodeUnauthenticated, "invalid project key")
 			return nil, false
 		}
 		scope := rp.Scope()
@@ -156,7 +179,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 			rp, err := pr.resolver.ResolveByHostname(ctx, host)
 			if err != nil {
 				pr.logger.Error("project_resolve_by_host_failed", zap.Error(err))
-				writeConnectError(w, http.StatusServiceUnavailable, "unavailable", "project resolution failed")
+				writeConnectError(w, r, http.StatusServiceUnavailable, connect.CodeUnavailable, "project resolution failed")
 				return nil, false
 			}
 			if rp != nil {
@@ -167,17 +190,23 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 		}
 	}
 
-	// 3. Default-project pin (zero-config). When no default is configured
-	// and nothing resolved, pass through unscoped.
+	return nil, true
+}
+
+// pin returns the scope of the default project (step 3, zero-config). With
+// no default configured it is nil, and the request passes through unscoped.
+// RequestProject puts the rest of the project's rules beside it.
+func (pr *ProjectResolver) pin() *service.ProjectScope {
 	if pr.def.ProjectID == "" {
-		return nil, true
+		return nil
 	}
 	scope := &service.ProjectScope{
+		Pinned:            true,
 		ProjectID:         pr.def.ProjectID,
 		StorageScopeID:    pr.def.StorageScopeID,
 		PrimaryAuthDomain: pr.def.PrimaryAuthDomain,
-		// The env-configured default project has no config_json, so its
-		// policy is carried here. Access is
+		// Who may enter the default project is the environment's to say, so
+		// that is carried here. Access is
 		// GATEWAY_DEFAULT_PROJECT_ACCESS_MODE (default "closed"): stamping it
 		// onto the pin means the access guard sees a mode on every
 		// default-project request — deny-by-default until an operator sets
@@ -190,7 +219,7 @@ func (pr *ProjectResolver) resolve(w http.ResponseWriter, r *http.Request) (*ser
 		Tenants:   pr.def.Tenants,
 	}
 	scope.TakeHostDefaults(pr.def.Host)
-	return scope, true
+	return scope
 }
 
 const (
@@ -243,7 +272,7 @@ func oauthProjectKey(w http.ResponseWriter, r *http.Request) (key string, ok boo
 // isOIDCSignInPage reports whether path is the OpenID Connect provider's
 // hosted page or one beneath it.
 func isOIDCSignInPage(path string) bool {
-	return path == service.OIDCSignInPagePath || strings.HasPrefix(path, service.OIDCSignInPagePath+"/")
+	return path == identity.AppSignInPath || strings.HasPrefix(path, identity.AppSignInPath+"/")
 }
 
 // requestHost returns the lower-cased request host with any port stripped,
@@ -258,13 +287,4 @@ func requestHost(r *http.Request) string {
 		host = h
 	}
 	return host
-}
-
-// writeConnectError emits the same JSON error shape the auth middleware
-// uses so Connect maps the HTTP status onto the matching RPC code
-// (401 → Unauthenticated, 403 → PermissionDenied, 503 → Unavailable). It
-// is shared by the project-resolution and project-scope-guard middleware.
-func writeConnectError(w http.ResponseWriter, status int, code, msg string) {
-	w.Header().Set("Content-Type", "application/json")
-	http.Error(w, `{"code":"`+code+`","message":"`+msg+`"}`, status)
 }

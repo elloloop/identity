@@ -31,3 +31,35 @@ breaking:
     - FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED
   except:
     - FIELD_NO_DELETE
+  # TEMPORARY, for v8.0.0 only. Delete this `ignore_only` block right after
+  # v8.0.0 is tagged.
+  #
+  # v8.0.0 takes fourteen calls out of IdentityService, which stays, together
+  # with the messages and enums only they used:
+  #   - RequestMagicLink, RedeemMagicLink
+  #   - MergeUsers
+  #   - GetLoginPolicy, UpsertLoginPolicy, DeleteLoginPolicy
+  #   - CreateOAuthClient, GetOAuthClient, ListOAuthClients, UpdateOAuthClient
+  #   - GetNonHumanIdentityAuthorization, DecideNonHumanIdentityAuthorization
+  #   - ListNonHumanIdentityDelegations, RevokeNonHumanIdentityDelegation
+  #
+  # Deleting a call, a message or an enum has no reserved-aware rule, as
+  # FIELD_NO_DELETE has, so unlike the v4.0.0 change above this one needs a
+  # waiver. This is the narrowest buf offers: the three rules the change
+  # trips, for the one file it touches. buf cannot waive a rule for one call,
+  # message or enum. While the block stands, one of those deleted elsewhere in
+  # identity.proto goes unreported; every other rule (a field's type,
+  # renumbered or reused tags, RPC signatures, the reserved-aware field
+  # deletion above) still applies.
+  #
+  # It has to outlive the pull request that makes the change: on a push to
+  # main the check compares with the last release tag, so the same rules
+  # trip until v8.0.0 is that tag. After it they compare v8 with v8, and the
+  # block has nothing left to waive.
+  ignore_only:
+    RPC_NO_DELETE:
+      - proto/identity/v1/identity.proto
+    MESSAGE_NO_DELETE:
+      - proto/identity/v1/identity.proto
+    ENUM_NO_DELETE:
+      - proto/identity/v1/identity.proto

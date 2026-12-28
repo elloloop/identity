@@ -175,13 +175,10 @@ var (
 )
 
 const (
-	// lastPostgresMigrationBeforeV6 and lastSQLiteMigrationBeforeV6 are the
-	// newest migrations written under the retired names. An applied migration
-	// is history: it built the schema under those names and is never edited.
-	lastPostgresMigrationBeforeV6 = 81
-	lastSQLiteMigrationBeforeV6   = 39
-
-	sqliteMigrationsDir = "internal/repo/sqlite/migrations/"
+	// lastMigrationBeforeV6 is the newest migration written under the retired
+	// names. An applied migration is history: it built the schema under those
+	// names and is never edited.
+	lastMigrationBeforeV6 = 81
 
 	// lastADRBeforeV6 is the newest decision record written under the retired
 	// names: ADRs are the record of what was decided then.
@@ -202,8 +199,6 @@ var retiredTermFiles = map[string]string{
 	"docs/adr/0025-non-human-identities.md": "the record of the rename and of what v6.0.0 removed names the old terms",
 	"internal/repo/postgres/migrations/0082_rename_agents_to_non_human_identities.up.sql":   "the rename: it names the tables, columns and stored values it replaces",
 	"internal/repo/postgres/migrations/0082_rename_agents_to_non_human_identities.down.sql": "the rename's rollback: it puts the old names back",
-	"internal/repo/sqlite/migrations/0040_rename_agents_to_non_human_identities.up.sql":     "the rename: it names the tables, columns and stored values it replaces",
-	"internal/repo/sqlite/migrations/0040_rename_agents_to_non_human_identities.down.sql":   "the rename's rollback: it puts the old names back",
 }
 
 // removedVariables are the variables v6.0.0 removed. The server names them to
@@ -283,20 +278,30 @@ var removedMachineNames = []string{
 // or replaced.
 var upgradeGuideTokens = slices.Concat(removedVariables, removedProcedures, removedMachineNames)
 
+// contractTerms are names the contract has, and what says the same in a log, so any file may use them: the kind of a
+// token and of a claim, and what an app, a member and a program are told of who suspended or knows whom.
+var contractTerms = []string{"AppPersonOnly", "app_person_only", "SuspendedByPerson", "suspended_by_person", "PROGRAM_KNOWN_BY_PERSON", "ClaimPerson"}
+
 // retiredTermTokens are the exact strings a file may contain although they
 // carry the retired term, each for the reason beside it.
 var retiredTermTokens = map[string][]string{
-	"internal/config/config.go":                                       removedVariables,                              // the table of removed variables the boot check reads
-	"internal/config/non_human_identity_delegation_test.go":           removedVariables,                              // the test of that refusal
-	"internal/config/env_test.go":                                     removedVariables,                              // the test that every removed variable is refused
-	"tests/integration/non_human_identity_removed_config_test.go":     removedVariables,                              // the integration test of that refusal
-	"tests/docs/drift_test.go":                                        removedVariables,                              // lets the upgrade guide and the superseded records name a variable config.go no longer defines
-	"docs-site/src/pages/docs/auth/non-human-identities.astro":        removedVariables,                              // tells an operator where the cap's old variable went
-	"tests/integration/non_human_identity_abuse_realpostgres_test.go": removedProcedures,                             // proves each removed call is gone
-	"internal/service/oauth_clients_test.go":                          {"agent_machine"},                             // the removed grant type a registration must refuse
-	"proto/identity/v1/identity.proto":                                {"include_agents", "agents_left_deactivated"}, // the v5 field names, reserved so a later field cannot reuse them
-	"gen/go/identity/v1/identity.pb.go":                               {"include_agents", "agents_left_deactivated"}, // the generated descriptor of those reserved names
-	upgradeGuide:                                                      upgradeGuideTokens,                            // the v6.0.0 entry names what it removed or replaced
+	"internal/config/config.go":                                  removedVariables,                                                     // the table of removed variables the boot check reads
+	"internal/config/removed_variables_test.go":                  removedVariables,                                                     // the test of that refusal
+	"internal/config/env_test.go":                                removedVariables,                                                     // the test that every removed variable is refused
+	"tests/docs/drift_test.go":                                   removedVariables,                                                     // lets the upgrade guide and the superseded records name a variable config.go no longer defines
+	"docs-site/src/pages/docs/auth/non-human-identities.astro":   removedVariables,                                                     // tells an operator where the cap's old variable went
+	"proto/identity/v1/identity.proto":                           {"include_agents", "agents_left_deactivated"},                        // the v5 field names, reserved so a later field cannot reuse them
+	"gen/go/identity/v1/identity.pb.go":                          {"include_agents", "agents_left_deactivated"},                        // the generated descriptor of those reserved names
+	"internal/store/directory_groups.go":                         {"person_id", "directory_group_people_by_person"},                    // names the schema gives a column or an index
+	"docs-site/src/pages/docs/auth/programs.astro":               {"ended_by_person"},                                                  // names the schema gives a column or an index
+	"internal/grant/mine.go":                                     {"ended_by_person"},                                                  // names the schema gives a column or an index
+	"internal/identity/programs.go":                              {"ended_by_person"},                                                  // names the schema gives a column or an index
+	"internal/store/program_grants_test.go":                      {"ended_by_person"},                                                  // names the schema gives a column or an index
+	"internal/words/values_test.go":                              {"ended_by_person"},                                                  // names the schema gives a column or an index
+	"tests/ways/programs_test.go":                                {"ended_by_person"},                                                  // names the schema gives a column or an index
+	"internal/repo/postgres/migrations/0101_add_programs.up.sql": {"ended_by_person", "person_id", "directory_group_people_by_person"}, // names the schema gives a column or an index
+	"docs/IDENTITY.md":                                           {"agent-accounts", "agent-oauth", "agent-machine"},                   // the file names of three older records
+	upgradeGuide:                                                 upgradeGuideTokens,                                                   // the v6.0.0 entry names what it removed or replaced
 }
 
 func TestRetiredNonHumanVocabularyStaysRetired(t *testing.T) {
@@ -329,7 +334,7 @@ func retiredTermIn(rel, text string) []string {
 		}
 	}
 	history := upgradeHistory(rel, lines)
-	tokens := longestFirst(retiredTermTokens[rel])
+	tokens := longestFirst(slices.Concat(retiredTermTokens[rel], contractTerms))
 	for i, line := range lines {
 		if history[i] {
 			continue
@@ -374,16 +379,13 @@ func retiredIdentifier(word string) bool {
 }
 
 // isHistory reports whether rel is a record of what was decided or applied
-// before v6.0.0: an applied migration of either driver, a test of one at the
-// schema version it runs at, or an earlier decision record.
+// before v6.0.0: an applied migration, a test of one at the schema version it
+// runs at, or an earlier decision record.
 func isHistory(rel string) bool {
 	if strings.HasSuffix(rel, "_migrate_test.go") || strings.HasSuffix(rel, "_migrations_test.go") {
 		return true
 	}
-	if number, ok := numberedFile(rel, postgresMigrationsDir); ok && number <= lastPostgresMigrationBeforeV6 {
-		return true
-	}
-	if number, ok := numberedFile(rel, sqliteMigrationsDir); ok && number <= lastSQLiteMigrationBeforeV6 {
+	if number, ok := numberedFile(rel, postgresMigrationsDir); ok && number <= lastMigrationBeforeV6 {
 		return true
 	}
 	number, ok := numberedFile(rel, adrDir)
@@ -463,8 +465,6 @@ func TestRetiredTermGuardKnowsItsExceptions(t *testing.T) {
 		"the last migration before":         {postgresMigrationsDir + "0081_revoke_owner_invitations.up.sql", "agent_id", 0},
 		"the rename":                        {postgresMigrationsDir + "0082_rename_agents_to_non_human_identities.up.sql", "agent_id", 0},
 		"a migration after the rename":      {postgresMigrationsDir + "0083_later.up.sql", "agent_id", 1},
-		"an applied SQLite migration":       {sqliteMigrationsDir + "0039_remove_agent_machines.up.sql", "agent_id", 0},
-		"a later SQLite migration":          {sqliteMigrationsDir + "0041_later.up.sql", "agent_id", 1},
 		"a test of an applied migration":    {"internal/repo/postgres/x_migrate_test.go", "agent_id", 0},
 		"an earlier decision record":        {adrDir + "0016-delegated-agent-oauth.md", "AgentOAuth", 0},
 		"the decision record of the rename": {adrDir + "0025-non-human-identities.md", "AgentOAuth", 0},
@@ -499,7 +499,7 @@ func TestRetiredVocabularyGuardKnowsItsExceptions(t *testing.T) {
 		"the last migration before":        {postgresMigrationsDir + "0077_bind_teammate_keys.down.sql", old, 0},
 		"the rename":                       {postgresMigrationsDir + "0078_rename_non_human_identity_keys.up.sql", old, 0},
 		"a migration after the rename":     {postgresMigrationsDir + "0079_later.up.sql", old, 1},
-		"another driver's migration":       {"internal/repo/sqlite/migrations/0040_later.up.sql", old, 1},
+		"a migration kept elsewhere":       {"internal/repo/elsewhere/migrations/0040_later.up.sql", old, 1},
 		"the guide's v5 entry and history": {upgradeGuide, guide, 0},
 		"a later entry of the guide":       {upgradeGuide, strings.Replace(guide, "text", old, 1), 1},
 		"a guide with no v5 entry":         {upgradeGuide, "## Next — later\n\n" + old + "\n", 1},

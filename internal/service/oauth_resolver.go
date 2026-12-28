@@ -69,11 +69,19 @@ type OAuthResolver struct {
 	envProvider EnvOAuthProviderBuilder
 
 	// outbound is the HTTP client for every call a project-configured provider
-	// makes to a URL the project supplied (token, JWKS, userinfo, discovery),
-	// which must not reach loopback, the private network or a metadata
-	// service. The default is the strictest policy; withOutboundPolicy widens
-	// it by the operator's allow ranges.
+	// makes (token, JWKS, userinfo, discovery). The project supplies some of
+	// these URLs, so it must not reach loopback, the private network or a
+	// metadata service. The default is the strictest policy; withOutboundPolicy
+	// widens it by the operator's allow ranges.
 	outbound *http.Client
+
+	// now is the clock a project-configured provider judges a token's times
+	// by. nil is the provider's own default, the machine's clock.
+	now func() time.Time
+
+	// endpoints is where a provider is reached whose addresses the project
+	// does not name itself. The zero value is the providers themselves.
+	endpoints oauth.Endpoints
 
 	// secretsKey decrypts per-project provider secrets at rest (AES-256-GCM).
 	// Empty until wiring calls withSecrets; when empty, a project that stores
@@ -137,6 +145,14 @@ func (r *OAuthResolver) withSecrets(secretsKey []byte, wrap func(provider string
 	return r
 }
 
+// WithProviderEndpoints sets where the providers a project configures are
+// reached, and returns the service for chaining. An address the project names
+// itself wins. Called once at construction, before any request.
+func (s *AuthService) WithProviderEndpoints(endpoints oauth.Endpoints) *AuthService {
+	s.oauthResolver.endpoints = endpoints
+	return s
+}
+
 // EnvOAuthProviderBuilder builds the env-configured (GATEWAY_OAUTH_*) provider
 // with another client id and secret, keeping every other env setting, or
 // reports ok=false when the env does not configure the provider. Apple takes
@@ -174,28 +190,11 @@ func (r *OAuthResolver) candidateProviders(cfg ProjectOAuthConfig) []string {
 	return slices.Compact(keys)
 }
 
-// available reports whether ANY OAuth provider is usable for the request's
-// project. It drives the ErrOAuthDisabled short-circuit; a specific
-// unconfigured provider is still reported by exchangerFor as a miss.
-func (r *OAuthResolver) available(ctx context.Context) bool {
-	if r == nil {
-		return false
-	}
-	scope := ProjectScopeFromContext(ctx)
-	if scope == nil {
-		return r.defaultRegistry.Len() > 0
-	}
-	for _, provider := range r.candidateProviders(scope.OAuth) {
-		switch r.sourceFor(scope.ProjectID, provider, scope.OAuth) {
-		case IntegrationSourceProject:
-			return true
-		case IntegrationSourceHostDefault:
-			if _, ok := r.defaultRegistry.Get(provider); ok {
-				return true
-			}
-		}
-	}
-	return false
+// ExchangerFor returns the Exchanger the request's project signs people in with
+// through provider, for a flow whose callback is redirectURI, or false where the
+// project has none.
+func (r *OAuthResolver) ExchangerFor(ctx context.Context, provider, redirectURI string) (oauth.Exchanger, bool) {
+	return r.exchangerFor(ctx, provider, redirectURI)
 }
 
 // exchangerFor returns the Exchanger for the request's project and provider,
@@ -255,7 +254,7 @@ func (r *OAuthResolver) buildHostClient(projectID, provider, host string, client
 			return nil
 		}
 		return r.cached(key, providerConfigHash(swapped), provider, fields, func() (oauth.Exchanger, error) {
-			return r.build(provider, swapped)
+			return r.build(swapped)
 		})
 	case IntegrationSourceHostDefault:
 		if _, ok := r.defaultRegistry.Get(provider); !ok {
@@ -323,6 +322,66 @@ func (r *OAuthResolver) providersFor(ctx context.Context) (own, borrowed []strin
 	return own, borrowed
 }
 
+// Offered returns the providers the request's project has turned on, for its
+// pages or for the kit in its apps, sorted. One whose client cannot be built is
+// turned on all the same: the sign-in says what is wrong with it.
+func (r *OAuthResolver) Offered(ctx context.Context) ([]string, error) {
+	scope := ProjectScopeFromContext(ctx)
+	if scope == nil {
+		return nil, errors.New("reading the sign-in providers of a project: the request has no project")
+	}
+	if r == nil {
+		return []string{}, nil
+	}
+	own, borrowed := r.providersFor(ctx)
+	offered := append([]string{}, own...)
+	offered = append(offered, borrowed...)
+	for _, provider := range oauthProviderKeys {
+		if len(r.nativeAudiences(scope, provider)) > 0 {
+			offered = append(offered, provider)
+		}
+	}
+	sort.Strings(offered)
+	return slices.Compact(offered), nil
+}
+
+// ProviderSources returns, for each provider the request's project signs people
+// in through, whose client it uses: IntegrationSourceProject or
+// IntegrationSourceHostDefault. A provider that is turned off, or whose client is
+// missing or cannot be built, is not in it.
+func (s *AuthService) ProviderSources(ctx context.Context) map[string]string {
+	return s.oauthResolver.clientSources(ctx)
+}
+
+// clientSources is whose client a sign-in finds, by provider. Unlike
+// providersFor it builds the clients, which exchangerFor keeps, so that it
+// names no provider a sign-in would then be refused at.
+func (r *OAuthResolver) clientSources(ctx context.Context) map[string]string {
+	sources := map[string]string{}
+	if r == nil {
+		return sources
+	}
+	scope := ProjectScopeFromContext(ctx)
+	if scope == nil {
+		for _, provider := range r.defaultRegistry.Providers() {
+			sources[provider] = IntegrationSourceHostDefault
+		}
+		return sources
+	}
+	for _, provider := range r.candidateProviders(scope.OAuth) {
+		source := r.sourceFor(scope.ProjectID, provider, scope.OAuth)
+		if block, _ := scope.OAuth.provider(provider); source == IntegrationSourceProject && !namesClient(block) {
+			// A block of native audiences alone is whole: it has no client on
+			// purpose, so there is nothing to build and nothing to warn of.
+			continue
+		}
+		if _, ok := r.exchangerFor(ctx, provider, ""); ok {
+			sources[provider] = source
+		}
+	}
+	return sources
+}
+
 // isNonDefaultProject reports whether projectID names a project OTHER than the
 // default one — the projects that must NOT inherit the env-configured
 // (default-project) providers. It is the exact negation of the shared
@@ -347,7 +406,7 @@ func (r *OAuthResolver) buildProject(projectID, provider string, cfg ProjectOAut
 	// One slot per (projectID, provider) — a config change overwrites it.
 	fields := []zap.Field{zap.String("project_id", projectID), zap.String("provider", provider)}
 	return true, r.cached(projectID+"\x00"+provider, providerConfigHash(raw), provider, fields, func() (oauth.Exchanger, error) {
-		return r.build(provider, raw)
+		return r.build(raw)
 	})
 }
 
@@ -389,14 +448,14 @@ func (r *OAuthResolver) cached(key, hash, provider string, fields []zap.Field, b
 // build constructs the concrete Exchanger for a project-configured provider,
 // decrypting its at-rest secret. The raw type identifies the provider, so no
 // string switch is needed.
-func (r *OAuthResolver) build(provider string, raw any) (oauth.Exchanger, error) {
+func (r *OAuthResolver) build(raw any) (oauth.Exchanger, error) {
 	switch c := raw.(type) {
 	case *ProjectOAuthGoogle:
 		secret, err := r.decrypt(c.ClientSecretEnc)
 		if err != nil {
 			return nil, fmt.Errorf("google client_secret: %w", err)
 		}
-		return oauth.NewGoogle(oauth.GoogleConfig{
+		return oauth.NewGoogle(r.endpoints.OnGoogle(oauth.GoogleConfig{
 			ClientID:         c.ClientID,
 			ClientSecret:     secret,
 			AuthorizationURL: c.AuthorizationURL,
@@ -404,36 +463,41 @@ func (r *OAuthResolver) build(provider string, raw any) (oauth.Exchanger, error)
 			JWKSURL:          c.JWKSURL,
 			Issuer:           c.Issuer,
 			HTTPClient:       r.outbound,
-		}), nil
+			Now:              r.now,
+		})), nil
 	case *ProjectOAuthMicrosoft:
 		secret, err := r.decrypt(c.ClientSecretEnc)
 		if err != nil {
 			return nil, fmt.Errorf("microsoft client_secret: %w", err)
 		}
-		return oauth.NewMicrosoft(oauth.MicrosoftConfig{
+		return oauth.NewMicrosoft(r.endpoints.OnMicrosoft(oauth.MicrosoftConfig{
 			ClientID:       c.ClientID,
 			ClientSecret:   secret,
 			TenantID:       c.TenantID,
 			AllowedTenants: c.AllowedTenants,
 			IssuerFormat:   c.IssuerFormat,
-		}), nil
+			HTTPClient:     r.outbound,
+			Now:            r.now,
+		})), nil
 	case *ProjectOAuthApple:
 		key, err := r.decrypt(c.PrivateKeyEnc)
 		if err != nil {
 			return nil, fmt.Errorf("apple private_key: %w", err)
 		}
-		return oauth.NewApple(oauth.AppleConfig{
+		return oauth.NewApple(r.endpoints.OnApple(oauth.AppleConfig{
 			ClientID:   c.ClientID,
 			TeamID:     c.TeamID,
 			KeyID:      c.KeyID,
 			PrivateKey: key,
-		}), nil
+			HTTPClient: r.outbound,
+			Now:        r.now,
+		})), nil
 	case *ProjectOAuthGitHub:
 		secret, err := r.decrypt(c.ClientSecretEnc)
 		if err != nil {
 			return nil, fmt.Errorf("github client_secret: %w", err)
 		}
-		return oauth.NewGitHub(oauth.GitHubConfig{
+		return oauth.NewGitHub(r.endpoints.OnGitHub(oauth.GitHubConfig{
 			ClientID:         c.ClientID,
 			ClientSecret:     secret,
 			AuthorizationURL: c.AuthorizationURL,
@@ -441,7 +505,7 @@ func (r *OAuthResolver) build(provider string, raw any) (oauth.Exchanger, error)
 			UserURL:          c.UserURL,
 			UserMailURL:      c.UserMailURL,
 			HTTPClient:       r.outbound,
-		}), nil
+		})), nil
 	case *ProjectOAuthOIDC:
 		secret, err := r.decrypt(c.ClientSecretEnc)
 		if err != nil {
@@ -455,7 +519,19 @@ func (r *OAuthResolver) build(provider string, raw any) (oauth.Exchanger, error)
 			ClientSecret: secret,
 			Scopes:       strings.Fields(c.Scopes),
 			HTTPClient:   r.outbound,
+			Now:          r.now,
 		}), nil
+	case *ProjectOAuthX:
+		secret, err := r.decrypt(c.ClientSecretEnc)
+		if err != nil {
+			return nil, fmt.Errorf("x client_secret: %w", err)
+		}
+		return oauth.NewX(r.endpoints.OnX(oauth.XConfig{
+			ClientID:     c.ClientID,
+			ClientSecret: secret,
+			AskAddress:   c.AskAddress,
+			HTTPClient:   r.outbound,
+		})), nil
 	default:
 		return nil, fmt.Errorf("unsupported oauth provider config %T", raw)
 	}
@@ -495,6 +571,10 @@ func (c ProjectOAuthConfig) provider(provider string) (any, bool) {
 	case "oidc":
 		if c.OIDC != nil {
 			return c.OIDC, true
+		}
+	case "x":
+		if c.X != nil {
+			return c.X, true
 		}
 	}
 	return nil, false
@@ -547,6 +627,12 @@ func withHostClient(base any, client ProjectOAuthHostClient) any {
 			c.ClientID, c.ClientSecretEnc = client.ClientID, client.ClientSecretEnc
 			return &c
 		}
+	case *ProjectOAuthX:
+		if b.ClientID != "" {
+			c := *b
+			c.ClientID, c.ClientSecretEnc = client.ClientID, client.ClientSecretEnc
+			return &c
+		}
 	}
 	// Fail closed: the base client is not registered for the host's callback.
 	return nil
@@ -576,6 +662,7 @@ func (c ProjectOAuthConfig) providers() []string {
 		{"apple", c.Apple != nil},
 		{"github", c.GitHub != nil},
 		{"oidc", c.OIDC != nil},
+		{"x", c.X != nil},
 	} {
 		if p.set {
 			out = append(out, p.key)

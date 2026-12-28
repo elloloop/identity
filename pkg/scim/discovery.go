@@ -5,8 +5,9 @@ import "net/http"
 // The discovery endpoints (/ServiceProviderConfig, /ResourceTypes, /Schemas)
 // let a SCIM client introspect what this server supports before provisioning.
 // They describe exactly the surface this provider implements: User CRUD +
-// PATCH, filtering, pagination, and bearer-token auth — no PASSWORD change,
-// no bulk, no ETag, no sort.
+// PATCH, the same of Group where the host serves groups, filtering,
+// pagination, and bearer-token auth — no PASSWORD change, no bulk, no ETag, no
+// sort.
 
 func (p *mount) handleServiceProviderConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -21,13 +22,11 @@ func (p *mount) handleResourceTypes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "", "method not allowed")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"schemas":      []string{SchemaListResponse},
-		"totalResults": 1,
-		"startIndex":   1,
-		"itemsPerPage": 1,
-		"Resources":    []any{userResourceType(p.base)},
-	})
+	types := []any{userResourceType(p.base)}
+	if p.groups != nil {
+		types = append(types, groupResourceType(p.base))
+	}
+	writeDiscovered(w, types)
 }
 
 func (p *mount) handleSchemas(w http.ResponseWriter, r *http.Request) {
@@ -35,12 +34,21 @@ func (p *mount) handleSchemas(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "", "method not allowed")
 		return
 	}
+	schemas := []any{userSchema(p.base)}
+	if p.groups != nil {
+		schemas = append(schemas, groupSchema(p.base))
+	}
+	writeDiscovered(w, schemas)
+}
+
+// writeDiscovered answers all there is at one discovery endpoint, on one page.
+func writeDiscovered(w http.ResponseWriter, resources []any) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"schemas":      []string{SchemaListResponse},
-		"totalResults": 1,
+		"totalResults": len(resources),
 		"startIndex":   1,
-		"itemsPerPage": 1,
-		"Resources":    []any{userSchema(p.base)},
+		"itemsPerPage": len(resources),
+		"Resources":    resources,
 	})
 }
 
@@ -86,19 +94,70 @@ func userResourceType(base string) map[string]any {
 	}
 }
 
-func userSchema(base string) map[string]any {
-	attr := func(name, typ string, required, caseExact bool) map[string]any {
-		return map[string]any{
-			"name":        name,
-			"type":        typ,
-			"multiValued": false,
-			"required":    required,
-			"caseExact":   caseExact,
-			"mutability":  "readWrite",
-			"returned":    "default",
-			"uniqueness":  "none",
-		}
+func groupResourceType(base string) map[string]any {
+	return map[string]any{
+		"schemas":     []string{SchemaResourceTypeURN},
+		"id":          resourceTypeGroup,
+		"name":        resourceTypeGroup,
+		"endpoint":    pathGroups,
+		"description": "Group",
+		"schema":      SchemaGroup,
+		"meta": map[string]any{
+			"resourceType": "ResourceType",
+			"location":     base + pathResourceTypes + "/" + resourceTypeGroup,
+		},
 	}
+}
+
+// attr describes a single-valued attribute that a client reads and writes.
+func attr(name, typ string, required, caseExact bool) map[string]any {
+	return map[string]any{
+		"name":        name,
+		"type":        typ,
+		"multiValued": false,
+		"required":    required,
+		"caseExact":   caseExact,
+		"mutability":  "readWrite",
+		"returned":    "default",
+		"uniqueness":  "none",
+	}
+}
+
+// groupSchema describes a group. A member is added and removed, and never
+// changed into another.
+func groupSchema(base string) map[string]any {
+	externalID := attr("externalId", "string", false, true)
+	externalID["uniqueness"] = "server"
+	value := attr("value", "string", true, true)
+	ref := attr("$ref", "reference", false, true)
+	ref["referenceTypes"] = []string{resourceTypeUser}
+	kind := attr("type", "string", false, false)
+	kind["canonicalValues"] = []string{resourceTypeUser}
+	for _, a := range []map[string]any{value, ref, kind} {
+		a["mutability"] = "immutable"
+	}
+	return map[string]any{
+		"schemas":     []string{SchemaSchemaURN},
+		"id":          SchemaGroup,
+		"name":        resourceTypeGroup,
+		"description": "Group",
+		"attributes": []any{
+			attr("displayName", "string", true, false),
+			externalID,
+			map[string]any{
+				"name": "members", "type": "complex", "multiValued": true,
+				"required": false, "mutability": "readWrite", "returned": "default",
+				"subAttributes": []any{value, ref, kind},
+			},
+		},
+		"meta": map[string]any{
+			"resourceType": "Schema",
+			"location":     base + pathSchemas + "/" + SchemaGroup,
+		},
+	}
+}
+
+func userSchema(base string) map[string]any {
 	return map[string]any{
 		"schemas":     []string{SchemaSchemaURN},
 		"id":          SchemaUser,

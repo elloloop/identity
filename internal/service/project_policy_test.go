@@ -16,14 +16,13 @@ const (
 )
 
 // storedPolicyProject is acme as the store holds it: closed to sign-up, with
-// its own storage scope, branding and per-request policy.
+// its own storage scope and per-request policy.
 func storedPolicyProject(id string) *AdminProject {
 	return &AdminProject{
 		ID:             id,
 		StorageScopeID: id + "-storage",
 		Access:         ProjectAccessConfig{Mode: AccessModeClosed},
 		Accounts:       ProjectAccountsConfig{Domain: "acme.example.com"},
-		Branding:       ProjectBrandingConfig{ProductName: "Acme"},
 		EmailDelivery:  testHostMail,
 		Guardian:       ProjectGuardianConfig{RequireStepUp: true},
 		IDV:            ProjectIDVConfig{Required: true},
@@ -38,7 +37,6 @@ func foreignScope(projectID string) *ProjectScope {
 		StorageScopeID:       policyScopeOtherProject + "-storage",
 		Access:               ProjectAccessConfig{Mode: AccessModeOpen},
 		Accounts:             ProjectAccountsConfig{Domain: "globex.example.com"},
-		Branding:             ProjectBrandingConfig{ProductName: "Globex"},
 		AuthDomains:          []string{"auth.globex.example.com"},
 		ResolvedByCredential: true,
 	}
@@ -59,7 +57,6 @@ func TestProjectPolicyScope_OtherProjectContributesNothing(t *testing.T) {
 	assert.Equal(t, project.StorageScopeID, want.StorageScopeID)
 	assert.Equal(t, project.Access, want.Access)
 	assert.Equal(t, project.Accounts, want.Accounts)
-	assert.Equal(t, project.Branding, want.Branding)
 	assert.Empty(t, want.AuthDomains)
 	assert.False(t, want.ResolvedByCredential)
 }
@@ -97,27 +94,6 @@ func TestActiveProjectPolicyContext_ScopeOfNoProjectIsReplaced(t *testing.T) {
 	assert.Equal(t, defaultProject, scope.ProjectID)
 	assert.Equal(t, defaultProject+"-storage", scope.StorageScopeID)
 	assert.Equal(t, AccessModeClosed, scope.Access.Mode)
-	assert.Equal(t, "Acme", scope.Branding.ProductName)
 	assert.Empty(t, scope.AuthDomains)
 	assert.False(t, scope.ResolvedByCredential)
-}
-
-// TestPasswordSignup_ScopeOfNoProjectDoesNotOpenTheProject goes through a real
-// sign-up: an open access mode carried by a scope that names no project must
-// not admit a sign-up the default project's stored policy closes.
-func TestPasswordSignup_ScopeOfNoProjectDoesNotOpenTheProject(t *testing.T) {
-	svc, repo, _ := newAuthSvcWithMailer(t)
-	svc.cfg.DefaultProjectID = policyScopeProject
-	defaultProject := svc.cfg.DefaultProjectID
-	svc.WithActiveProjects(&fakeActiveProjects{active: map[string]*AdminProject{defaultProject: storedPolicyProject(defaultProject)}})
-	ctx := WithProjectScope(context.Background(), &ProjectScope{
-		EmailDelivery: testHostMail,
-		Access:        ProjectAccessConfig{Mode: AccessModeOpen},
-	})
-
-	_, err := svc.PasswordSignup(ctx, "someone@example.com", accessTestPassword, "Someone", "", nil, "", EmailLinkParams{})
-	require.ErrorIs(t, err, ErrAccessNotAllowed)
-	stored, err := repo.FindUserByEmail(context.Background(), "someone@example.com")
-	require.NoError(t, err)
-	assert.Nil(t, stored, "no account is created under another scope's access mode")
 }

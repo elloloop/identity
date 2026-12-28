@@ -1,0 +1,398 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="A Gate for Tools">
+  <h1>A Gate for Tools</h1>
+  <p>
+    Some tools sign nobody in, and some keep sessions of their own that nobody can
+    end. <code>identity-gate</code> stands in front of such a tool. Your reverse
+    proxy asks it about every request. It signs people in as any app does, asks
+    whether each may still be inside, and tells the tool who it is in headers.
+  </p>
+  <p>
+    One gate serves many tools. An app that speaks OpenID Connect or SAML, and
+    that is told when a session ends, needs no gate: see{" "}
+    <a href="/identity/docs/auth/single-sign-on">Single Sign-On</a>.
+  </p>
+
+  <h2 id="alone">Reachable through the proxy alone</h2>
+  <p>
+    <strong>A tool behind a gate must be reachable in no other way than through
+    the proxy that asks the gate.</strong> Whoever reaches the tool past it is
+    nobody the gate can refuse, and can write the headers themselves and be anybody
+    they like. So publish no port of the tool, and put the tool on a network that
+    only the proxy is on.
+  </p>
+  <p>
+    The gate stands on such a network too: it believes the address that the proxy
+    names, and <code>/check/</code> is a question of the proxy alone. Of the gate,
+    the proxy hands on only what is under <code>/.gate/</code> on the tool's own
+    address.
+  </p>
+
+  <h2 id="register">Register the tool</h2>
+  <p>
+    Each tool is an app of the kind <code>APP_KIND_GATE</code>, with the server's{" "}
+    <a href="/identity/docs/auth/single-sign-on#enable">single sign-on turned on</a>.
+    Its client is confidential, as one with no secret cannot ask. For a tool called{" "}
+    <code>wiki</code> at <code>https://wiki.example.com</code>:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://id.example.com/identity.v1.IdentityService/CreateProjectOIDCClient \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{
+    "projectId": "acme",
+    "type": "OIDC_CLIENT_TYPE_CONFIDENTIAL",
+    "settings": {
+      "name": "Wiki",
+      "redirectUris": ["https://wiki.example.com/.gate/wiki/back"],
+      "postLogoutRedirectUris": ["https://wiki.example.com"],
+      "scopes": ["openid", "profile", "email"],
+      "requirePkce": true,
+      "app": {
+        "kind": "APP_KIND_GATE",
+        "launchUrl": "https://wiki.example.com/",
+        "access": [
+          { "leastRole": "admin", "appRole": "Editor" },
+          { "everyone": true, "appRole": "Viewer" }
+        ]
+      }
+    }
+  }'
+# -> { "client": { "clientId": "oidc_...", "revision": "1", ... }, "clientSecret": "..." }`}
+  />
+  <ul>
+    <li>
+      Both addresses are matched exactly: <code>/.gate/</code>, the tool's name and{" "}
+      <code>/back</code> in the first, and nothing after the host in the second, not
+      even a slash.
+    </li>
+    <li>
+      Nobody opens the tool until a line of <code>access</code>{" "}
+      <a href="/identity/docs/auth/single-sign-on#who-opens-it">says who</a>. The
+      line's <code>app_role</code> is what the tool reads as the person's role.
+    </li>
+    <li>
+      <code>session_seconds</code> is how long somebody stays inside before they come
+      back through the sign-in: 300 to 43200, and 3600 where it is not set. While
+      they are signed in, they see nothing of it.
+    </li>
+    <li>
+      A tenant puts a tool of its own behind a gate with <code>SetTenantApp</code>, in
+      the same words: see{" "}
+      <a href="/identity/docs/auth/single-sign-on#tenant-apps">an app of a tenant</a>.
+    </li>
+  </ul>
+
+  <h2 id="settings">The settings</h2>
+  <p>
+    The gate is told everything in one JSON file. A secret is never in it, only the
+    path of a file that holds one.
+  </p>
+  <Code
+    lang="json"
+    title="/etc/identity-gate/gate.json"
+    code={`{
+  "listen": ":9091",
+  "issuer": "https://id.example.com/oidc",
+  "api": "https://id.example.com",
+  "key_file": "/etc/identity-gate/key",
+  "network_header": "X-Real-IP",
+  "tools": [
+    {
+      "name": "wiki",
+      "origin": "https://wiki.example.com",
+      "client_id": "oidc_...",
+      "secret_file": "/etc/identity-gate/wiki-secret",
+      "headers": { "user": "X-User", "name": "X-Name", "address": "X-Email", "role": "X-Role" },
+      "redirects": false
+    },
+    {
+      "name": "reports",
+      "origin": "https://reports.example.com",
+      "client_id": "oidc_...",
+      "secret_file": "/etc/identity-gate/reports-secret",
+      "headers": { "address": "X-Forwarded-Email" },
+      "redirects": false
+    }
+  ]
+}`}
+  />
+  <table>
+    <tr><th>Field</th><th>What it is</th></tr>
+    <tr><td><code>listen</code></td><td>Where the gate answers the proxy: a host and a port, or a port alone, such as <code>:9091</code>.</td></tr>
+    <tr><td><code>issuer</code></td><td>The project's issuer, letter for letter as its discovery document says it. HTTPS, or HTTP on the machine the gate runs on.</td></tr>
+    <tr><td><code>api</code></td><td>Where the server's calls are, under the same rule. The gate asks <code>CheckAppAccess</code> there.</td></tr>
+    <tr><td><code>key_file</code></td><td>The path of a file with 32 random bytes in base64. They seal the cookies that people carry. Every copy of the gate has the same, and a new one signs everybody out of the tools.</td></tr>
+    <tr><td><code>network_header</code></td><td>The header in which the proxy says the one IP address a request came from. The proxy has to set it over whatever a browser sent, as a tenant's <a href="/identity/docs/tenants/rule">rule</a> about networks is judged by it.</td></tr>
+    <tr><td><code>tools</code></td><td>The tools behind this gate, at least one.</td></tr>
+  </table>
+
+  <h3 id="tool">A tool</h3>
+  <table>
+    <tr><th>Field</th><th>What it is</th></tr>
+    <tr><td><code>tools.name</code></td><td>What the proxy calls the tool, in <code>/check/wiki</code> and in <code>/.gate/wiki/</code>: small letters, digits and dashes, 63 at most.</td></tr>
+    <tr><td><code>tools.origin</code></td><td>Where people reach it: <code>https://</code> and a host, with nothing after it. Each tool has a host of its own, as two on one host would share their cookies.</td></tr>
+    <tr><td><code>tools.client_id</code></td><td>The <code>client_id</code> of its app.</td></tr>
+    <tr><td><code>tools.secret_file</code></td><td>The path of a file that holds the app's secret and nothing else.</td></tr>
+    <tr><td><code>tools.headers</code></td><td>The names under which the tool reads who is there. One that is left out is not sent. The tool needs <code>user</code> or <code>address</code>.</td></tr>
+    <tr><td><code>tools.headers.user</code></td><td>The account's id, which never changes.</td></tr>
+    <tr><td><code>tools.headers.name</code></td><td>The person's name, in UTF-8.</td></tr>
+    <tr><td><code>tools.headers.address</code></td><td>The person's address. It can change, so a tool that keeps something for each person is better told the id.</td></tr>
+    <tr><td><code>tools.headers.role</code></td><td>The <code>app_role</code> of the line of access that let the person in. Empty where the line gives none.</td></tr>
+    <tr><td><code>tools.redirects</code></td><td><code>true</code> for a proxy that hands the gate's redirect on to the browser, as Caddy and Traefik do. <code>false</code> for one that does not, as nginx: the gate then answers 401, with the address in <code>Location</code> for the proxy to use.</td></tr>
+  </table>
+  <p>
+    The name of a header has letters, digits, dashes and underscores. A name that
+    means something to a proxy or a browser is refused, such as <code>Cookie</code>,{" "}
+    <code>Authorization</code> or <code>Host</code>.
+  </p>
+  <p>
+    The gate does not start with a field it does not know, or with a value it cannot
+    use. What it writes then names the field and its tool, and never a secret.
+  </p>
+
+  <h2 id="run">Run it</h2>
+  <p>
+    Every release of the server has an image of the gate under the same number. It
+    holds the one program and no shell, and it runs as the user 65532, who must be
+    able to read the files. Its one argument is the path of the settings.
+  </p>
+  <Code
+    lang="bash"
+    code={`openssl rand -base64 32 > /etc/identity-gate/key
+
+docker run -d --name gate --network proxy --read-only \\
+  -v /etc/identity-gate:/etc/identity-gate:ro \\
+  ghcr.io/elloloop/identity-gate:8.0.0 /etc/identity-gate/gate.json`}
+  />
+  <p>
+    To build the image from the source instead, run{" "}
+    <code>docker build --target gate -t identity-gate .</code> in the repository.
+  </p>
+  <ul>
+    <li>
+      It keeps nothing on disk, and two gates need not know of each other. Run as many
+      as you like with the same files, and restart one at any time: nobody is signed
+      out by it.
+    </li>
+    <li>
+      It reads its files when it starts. Restart it after a change, also after{" "}
+      <code>RotateProjectOIDCClientSecret</code>.
+    </li>
+    <li>
+      <code>/healthz</code> answers 200 while the gate runs. It does not ask the server,
+      so an outage there restarts no gate.
+    </li>
+    <li>
+      When it is told to stop, it finishes the requests in hand, for ten seconds at
+      most.
+    </li>
+  </ul>
+
+  <h2 id="proxy">Tell the proxy</h2>
+  <p>Whichever proxy it is, it does four things for each tool:</p>
+  <ol>
+    <li>
+      It asks <code>/check/wiki</code> before each request, with the request's own
+      headers, its method in <code>X-Forwarded-Method</code> and its path in{" "}
+      <code>X-Forwarded-Uri</code>.
+    </li>
+    <li>
+      It puts the headers that the gate answers with over those of the browser, the
+      empty ones too. Otherwise somebody writes the role they would like to have.
+    </li>
+    <li>
+      It hands everything under <code>/.gate/</code> on the tool's address to the
+      gate, without asking first.
+    </li>
+    <li>
+      On both ways it sets the header of <code>network_header</code> to the address
+      the browser came from. Behind another proxy, that is not the address of the
+      connection: tell yours which proxies to trust.
+    </li>
+  </ol>
+  <p>
+    A tool that is read through CGI or WSGI takes <code>X_User</code> for the same
+    header as <code>X-User</code>. nginx drops names with underscores by itself.
+    Have other proxies take <code>X_User</code> away for such a tool.
+  </p>
+
+  <h3 id="nginx">nginx</h3>
+  <p>
+    With <code>"redirects": false</code>. The sizes of the buffers are there because
+    the gate's cookies are longer than nginx expects.
+  </p>
+  <Code
+    lang="nginx"
+    title="wiki.conf"
+    code={`server {
+  listen 443 ssl;
+  server_name wiki.example.com;
+  # ssl_certificate and ssl_certificate_key of this host
+
+  large_client_header_buffers 4 32k;
+  proxy_buffer_size 16k;
+  proxy_buffers 8 16k;
+
+  location / {
+    auth_request /.gate-check;
+    auth_request_set $gate_start $upstream_http_location;
+    auth_request_set $gate_user $upstream_http_x_user;
+    auth_request_set $gate_name $upstream_http_x_name;
+    auth_request_set $gate_email $upstream_http_x_email;
+    auth_request_set $gate_role $upstream_http_x_role;
+    error_page 401 = @gate_start;
+
+    proxy_set_header Host $host;
+    proxy_set_header X-User $gate_user;
+    proxy_set_header X-Name $gate_name;
+    proxy_set_header X-Email $gate_email;
+    proxy_set_header X-Role $gate_role;
+    proxy_pass http://wiki:8080;
+  }
+
+  location = /.gate-check {
+    internal;
+    proxy_pass http://gate:9091/check/wiki;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header X-Forwarded-Method $request_method;
+    proxy_set_header X-Forwarded-Uri $request_uri;
+    proxy_set_header X-Real-IP $remote_addr;
+  }
+
+  location @gate_start {
+    # A script is told no address: it cannot sign anybody in.
+    if ($gate_start = "") {
+      return 401;
+    }
+    return 302 $gate_start;
+  }
+
+  location /.gate/ {
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_pass http://gate:9091;
+  }
+}`}
+  />
+
+  <h3 id="caddy">Caddy</h3>
+  <p>
+    With <code>"redirects": true</code>. The four headers are taken away first, as not
+    every version puts an empty one over what the browser sent.
+  </p>
+  <Code
+    lang="text"
+    title="Caddyfile"
+    code={`wiki.example.com {
+	handle /.gate/* {
+		reverse_proxy gate:9091 {
+			header_up X-Real-IP {client_ip}
+		}
+	}
+	handle {
+		route {
+			request_header -X-User
+			request_header -X-Name
+			request_header -X-Email
+			request_header -X-Role
+			forward_auth gate:9091 {
+				uri /check/wiki
+				header_up X-Real-IP {client_ip}
+				copy_headers X-User X-Name X-Email X-Role
+			}
+			reverse_proxy wiki:8080
+		}
+	}
+}`}
+  />
+
+  <h3 id="traefik">Traefik</h3>
+  <p>
+    With <code>"redirects": true</code>. Traefik sets <code>X-Real-Ip</code> itself. The
+    second router has the longer rule, so it comes first for what is the gate's own.
+  </p>
+  <Code
+    lang="yaml"
+    title="wiki.yaml"
+    code={`http:
+  middlewares:
+    gate-wiki:
+      forwardAuth:
+        address: "http://gate:9091/check/wiki"
+        authResponseHeaders: ["X-User", "X-Name", "X-Email", "X-Role"]
+  routers:
+    wiki:
+      rule: "Host(\`wiki.example.com\`)"
+      entryPoints: ["websecure"]
+      middlewares: ["gate-wiki"]
+      service: wiki
+      tls: {}
+    wiki-gate:
+      rule: "Host(\`wiki.example.com\`) && PathPrefix(\`/.gate/\`)"
+      entryPoints: ["websecure"]
+      service: gate
+      tls: {}
+  services:
+    wiki:
+      loadBalancer:
+        servers:
+          - url: "http://wiki:8080"
+    gate:
+      loadBalancer:
+        servers:
+          - url: "http://gate:9091"`}
+  />
+
+  <h2 id="inside">What happens to people</h2>
+  <ul>
+    <li>
+      Somebody who opens a page of the tool without being inside goes to the sign-in,
+      and comes back to that page. Somebody who may not open the tool sees a page
+      that says so.
+    </li>
+    <li>
+      The gate asks about each person again after a minute. Somebody who was removed,
+      signed out everywhere or lost the role is outside within that minute.
+    </li>
+    <li>
+      It is asked when a request begins. A connection that stays open, such as a web
+      socket, stays open until the tool or the proxy ends it, so give those a limit in
+      the proxy.
+    </li>
+    <li>
+      A tool that reads the headers once and then keeps a session of its own does not
+      learn who is outside or somebody else. Set it to read them with every request.
+    </li>
+    <li>
+      <code>https://wiki.example.com/.gate/wiki/sign-out</code> signs somebody out of the
+      tool and ends the app session. Put it where the tool has its own sign-out link.
+    </li>
+    <li>
+      While the server cannot be reached, those who are inside stay inside until their
+      app session ends, <code>session_seconds</code> after it began. Nobody new gets in.
+    </li>
+  </ul>
+  <p>
+    The gate keeps three cookies on the tool's host: <code>__Host-gate</code>, who is
+    inside, <code>__Host-gate-id</code>, by which they sign out, and{" "}
+    <code>__Host-gate-browser</code> while somebody signs in. The first two are sealed
+    with the key, and none can be read by a script.
+  </p>
+
+  <h2 id="answers">What the gate answers</h2>
+  <table>
+    <tr><th>Answer</th><th>When</th></tr>
+    <tr><td>200</td><td>The person may be inside. Every header the tool named is there, an empty one too.</td></tr>
+    <tr><td>302, or 401 with <code>Location</code></td><td>A page was asked for, and nobody is inside yet or any more. The address leads to the sign-in. Which of the two it is, <code>redirects</code> says.</td></tr>
+    <tr><td>401 with no address</td><td>A script asked, and nobody is inside. A page's own script gets this once somebody is outside: have it load the page again.</td></tr>
+    <tr><td>404</td><td>The gate has no tool of this name.</td></tr>
+    <tr><td>500</td><td>The proxy did not name one IP address in the header of <code>network_header</code>. The gate's log says <code>proxy_tells_no_network</code>.</td></tr>
+    <tr><td>503</td><td>The server cannot be reached and the gate has no answer to go on with. nginx shows this as 500.</td></tr>
+  </table>
+</DocsLayout>

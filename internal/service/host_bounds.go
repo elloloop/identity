@@ -200,3 +200,23 @@ func (h HostBounds) AnonymousRetentionDaysFor(scope *ProjectScope) int {
 func (h HostBounds) ExportMaxAuditEventsFor(scope *ProjectScope) int {
 	return h.ExportMaxAuditEvents().Resolve(projectOrZero(scope).Retention.ExportMaxAuditEvents)
 }
+
+// InvitationLimits bounds the invitations of a project. Each is a mail from the
+// deployment's sender, so the limits keep a tenant's admin from mailing
+// addresses without end, however many tenants they make to spread the sending
+// over. None is ever zero: 0 in its setting selects the default.
+type InvitationLimits struct {
+	// MaxPerTenant is how many a tenant sends from WindowStartMs on.
+	MaxPerTenant  int
+	WindowStartMs int64
+	// ResendCooldownStartMs is from when on an invitation of the same tenant to
+	// the same address keeps another one back.
+	ResendCooldownStartMs int64
+	// MaxPerInviter is how many one inviter sends from WindowStartMs on, from
+	// all the tenants of the project together.
+	MaxPerInviter int
+	// MaxPerRecipient is how many of a tenant's invitations an address gets from
+	// WindowStartMs on. Each tenant has its own count, so one that reached it
+	// never stops another.
+	MaxPerRecipient int
+}

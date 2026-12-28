@@ -1,0 +1,12 @@
+Subject: Your place in {tenant} ends soon
+
+Hello {name},
+
+Your place in {tenant} in {product} ends by itself soon. You cannot open {tenant} any more after that.
+
+Days left: {count}
+It ends on: {until}
+
+Your account stays, and so do the other companies you are in.
+
+If you need to stay longer, ask an admin of {tenant} before then.

@@ -80,7 +80,31 @@ type Claims struct {
 	// other value.
 	// Downstream services MUST read it before granting anything that assumes
 	// a human at the keyboard.
-	Kind     string   `json:"kind,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	// Opens is what the session behind the token opens: OpensAccount or
+	// OpensTenants. Every token that opens anything says it, and a token
+	// without it is one minted before the claim existed or a purpose ticket.
+	// Claims.ServesOwn is the question a service asks of it.
+	//
+	// This and the four claims below it say what a session may open, so a
+	// purpose ticket, which opens nothing, never carries any of them, whatever
+	// the fields hold. They are written only when they say something, and a
+	// verifier refuses a token in which one of them has the wrong form.
+	Opens string `json:"opens,omitempty"`
+	// TenantRole is the subject's role in the tenant the token is for. It is
+	// absent from a token that is for no tenant, whatever its tenant claim
+	// names.
+	TenantRole string `json:"tenant_role,omitempty"`
+	// TenantDuties are the parts of an admin's work in the tenant that an
+	// admin was given, where they were not given all of them. An admin's token
+	// without the claim is that of an admin with every duty.
+	TenantDuties []string `json:"tenant_duties,omitempty"`
+	// BreakGlass marks a token an owner got past the tenant's own rule for
+	// signing in. It repairs that rule and serves nothing else.
+	BreakGlass bool `json:"break_glass,omitempty"`
+	// Child marks an account that a guardian manages. The account's record,
+	// not the claim, decides what it may do.
+	Child    bool     `json:"child,omitempty"`
 	SID      string   `json:"sid,omitempty"`
 	Audience []string `json:"aud,omitempty"`
 	// Issuer is the "iss" claim: the deployment's configured issuer
@@ -98,6 +122,10 @@ type Claims struct {
 	// opaque fingerprint the issuing flow defines), so a change to that state
 	// spends the ticket. Empty on access tokens and on unbound tickets.
 	Binding string `json:"bnd,omitempty"`
+	// Carried is what the flow that issued a purpose ticket gets back when the
+	// ticket is redeemed, as JSON in a form that flow defines. It is written
+	// only beside a purpose, and a token without one that has it is refused.
+	Carried json.RawMessage `json:"carried,omitempty"`
 	// AuthTime is when the user authenticated the session (epoch seconds,
 	// OIDC's `auth_time`): the sign-in's time, kept unchanged across
 	// refreshes, and absent when no sign-in opened the session (a QR handoff,
@@ -180,7 +208,32 @@ func (c Claims) ClaimsMap(now time.Time, expiry time.Duration) map[string]any {
 	if c.Issuer != "" {
 		m["iss"] = c.Issuer
 	}
+	if c.Purpose == "" {
+		c.writeOpened(m)
+	} else if len(c.Carried) > 0 {
+		m["carried"] = c.Carried
+	}
 	return m
+}
+
+// writeOpened puts what the session behind the token opens into its claim map,
+// each claim only when it says something.
+func (c Claims) writeOpened(m map[string]any) {
+	if c.Opens != "" {
+		m["opens"] = c.Opens
+	}
+	if c.TenantRole != "" {
+		m["tenant_role"] = c.TenantRole
+	}
+	if len(c.TenantDuties) > 0 {
+		m["tenant_duties"] = c.TenantDuties
+	}
+	if c.BreakGlass {
+		m["break_glass"] = true
+	}
+	if c.Child {
+		m["child"] = true
+	}
 }
 
 // VerifyAccessToken verifies an RS256 access token against the supplied
@@ -268,10 +321,12 @@ func verifyTokenProfile(tokenStr string, kp KeyProvider, expectedTenant, expecte
 		return nil, err
 	}
 
+	clock := clockOf(kp)
 	tok, err := jwtoken.Parse(
 		tokenBytes,
 		jwtoken.WithKey(jwa.RS256, key),
 		jwtoken.WithValidate(true),
+		jwtoken.WithClock(clock),
 	)
 	if errors.Is(err, jwtoken.ErrTokenExpired()) {
 		return nil, fmt.Errorf("verifying token: %w: %w", ErrTokenExpired, err)
@@ -284,7 +339,7 @@ func verifyTokenProfile(tokenStr string, kp KeyProvider, expectedTenant, expecte
 	if exp.IsZero() {
 		return nil, errors.New("token missing or zero expiration")
 	}
-	if time.Now().UTC().After(exp) {
+	if clock.Now().After(exp) {
 		return nil, ErrTokenExpired
 	}
 
@@ -356,6 +411,9 @@ func verifyTokenProfile(tokenStr string, kp KeyProvider, expectedTenant, expecte
 	}
 	claims.Audience = tok.Audience()
 	claims.Issuer = tok.Issuer()
+	if err := claims.readOpened(tok, tokenBytes); err != nil {
+		return nil, err
+	}
 
 	if expectedTenant != "" && claims.Tenant != expectedTenant {
 		return nil, fmt.Errorf("tenant mismatch: token tenant=%q expected=%q", claims.Tenant, expectedTenant)
@@ -381,6 +439,66 @@ func verifyTokenProfile(tokenStr string, kp KeyProvider, expectedTenant, expecte
 	}
 
 	return claims, nil
+}
+
+// readOpened reads what the session behind a verified token opens, and what a
+// purpose ticket carries. A claim that is absent leaves its field at zero, as
+// in a token minted before the claim existed. One of the wrong form fails the
+// token: a verifier that guessed would open what it should not.
+func (c *Claims) readOpened(tok jwtoken.Token, tokenBytes []byte) error {
+	if v, ok := tok.Get("opens"); ok {
+		opens, _ := v.(string)
+		if opens != OpensAccount && opens != OpensTenants {
+			return errors.New("token opens claim is neither of its two words")
+		}
+		c.Opens = opens
+	}
+	if v, ok := tok.Get("tenant_role"); ok {
+		if c.TenantRole, ok = v.(string); !ok {
+			return errors.New("token tenant_role claim is not a string")
+		}
+	}
+	if v, ok := tok.Get("tenant_duties"); ok {
+		// An empty list would read as an admin with every duty, so it is refused.
+		c.TenantDuties = stringsClaim(v)
+		if list, ok := v.([]any); !ok || len(list) == 0 || len(c.TenantDuties) != len(list) {
+			return errors.New("token tenant_duties claim is not a list of duties")
+		}
+	}
+	if v, ok := tok.Get("break_glass"); ok {
+		if c.BreakGlass, ok = v.(bool); !ok {
+			return errors.New("token break_glass claim is not a boolean")
+		}
+	}
+	if v, ok := tok.Get("child"); ok {
+		if c.Child, ok = v.(bool); !ok {
+			return errors.New("token child claim is not a boolean")
+		}
+	}
+	if _, ok := tok.Get("carried"); !ok {
+		return nil
+	}
+	if c.Purpose == "" {
+		return errors.New("token carries what only a purpose ticket may")
+	}
+	return c.readCarried(tokenBytes)
+}
+
+// readCarried reads what a verified ticket carries as the bytes that were
+// signed, so that no number in it is rounded on the way.
+func (c *Claims) readCarried(tokenBytes []byte) error {
+	msg, err := jws.Parse(tokenBytes)
+	if err != nil {
+		return fmt.Errorf("reading what a ticket carries: %w", err)
+	}
+	var payload struct {
+		Carried json.RawMessage `json:"carried"`
+	}
+	if err := json.Unmarshal(msg.Payload(), &payload); err != nil {
+		return fmt.Errorf("reading what a ticket carries: %w", err)
+	}
+	c.Carried = payload.Carried
+	return nil
 }
 
 // JWKS renders the [KeyProvider]'s public keys as a JWKS document (RFC
@@ -510,6 +628,16 @@ func numericClaim(v any) int64 {
 	}
 }
 
+// clockOf is the clock a token is checked on: that of the provider of its
+// keys where it has one, else the machine's. A signer on a clock of its own
+// is so never refused what it has just signed.
+func clockOf(kp KeyProvider) jwtoken.Clock {
+	if clock, ok := kp.(jwtoken.Clock); ok {
+		return clock
+	}
+	return jwtoken.ClockFunc(time.Now)
+}
+
 func verificationKey(tokenBytes []byte, kp KeyProvider, profile string) (jwk.Key, error) {
 	typ, err := tokenType(tokenBytes)
 	if err != nil {
@@ -545,4 +673,16 @@ func verificationKey(tokenBytes []byte, kp KeyProvider, profile string) (jwk.Key
 	}
 
 	return key, nil
+}
+
+// tokenType is the typ in the header of a token that has exactly one signature.
+func tokenType(token []byte) (string, error) {
+	msg, err := jws.Parse(token)
+	if err != nil {
+		return "", err
+	}
+	if len(msg.Signatures()) != 1 {
+		return "", errors.New("exactly one signature required")
+	}
+	return msg.Signatures()[0].ProtectedHeaders().Type(), nil
 }

@@ -1,9 +1,10 @@
 package config
 
 import (
-	"encoding/base64"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // assuranceConfig returns a minimal valid Config with assurance enabled for
@@ -202,7 +203,7 @@ func TestValidate_Assurance(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &Config{}
 			tc.mutate(cfg)
-			err := cfg.Validate()
+			err := validated(cfg)
 			if tc.wantErr && err == nil {
 				t.Fatal("Validate() = nil; want error")
 			}
@@ -218,7 +219,7 @@ func TestValidate_Assurance(t *testing.T) {
 // the whole block is ignored.
 func TestValidate_AssuranceDisabledIgnoresProviderFields(t *testing.T) {
 	cfg := &Config{AssuranceEnabled: false, AssuranceWebProvider: "garbage"}
-	if err := cfg.Validate(); err != nil {
+	if err := validated(cfg); err != nil {
 		t.Fatalf("Validate() = %v; want nil when assurance disabled", err)
 	}
 }
@@ -226,7 +227,7 @@ func TestValidate_AssuranceDisabledIgnoresProviderFields(t *testing.T) {
 func TestValidateAssurance_ErrorMentionsProvider(t *testing.T) {
 	cfg := assuranceConfig(AssuranceWebProviderTurnstile)
 	cfg.AssuranceTurnstileSecret = ""
-	err := cfg.Validate()
+	err := validated(cfg)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -289,7 +290,7 @@ func TestValidate_RemovedEnvVarsDoNotAffectAnEmbeddedConfig(t *testing.T) {
 	t.Setenv("GATEWAY_CAPTCHA_ENABLED", "true")
 
 	cfg := &Config{} // built in code, never through Load
-	if err := cfg.Validate(); err != nil && strings.Contains(err.Error(), "GATEWAY_CAPTCHA_ENABLED") {
+	if err := validated(cfg); err != nil && strings.Contains(err.Error(), "GATEWAY_CAPTCHA_ENABLED") {
 		t.Fatalf("an ambient environment variable failed a hand-built config: %v", err)
 	}
 }
@@ -303,7 +304,7 @@ func TestValidate_AssuranceEnabledWithNoArm(t *testing.T) {
 		AssuranceChallengeTTLSeconds: 300,
 		AssuranceTokenTTLSeconds:     3600,
 	}
-	err := cfg.Validate()
+	err := validated(cfg)
 	if err == nil {
 		t.Fatal("Validate() = nil; want failure when assurance is enabled with no arm")
 	}
@@ -321,7 +322,7 @@ func TestValidate_AssuranceEnabledWithNoArm(t *testing.T) {
 			AssuranceIOSTeamID:           "TEAM123456",
 			AssuranceIOSBundleID:         "com.example.app",
 		}
-		if err := c.Validate(); err != nil {
+		if err := validated(c); err != nil {
 			t.Fatalf("Validate() = %v; want nil for a mobile-only deployment", err)
 		}
 	})
@@ -334,7 +335,7 @@ func TestValidate_AssuranceEnabledWithNoArm(t *testing.T) {
 			AssuranceAndroidCertDigests:  "ZGlnZXN0",
 			AssuranceAndroidSAKeyJSON:    "{}",
 		}
-		if err := c.Validate(); err != nil {
+		if err := validated(c); err != nil {
 			t.Fatalf("Validate() = %v; want nil for an android-only deployment", err)
 		}
 	})
@@ -356,14 +357,14 @@ func TestValidate_AssuranceTTLCaps(t *testing.T) {
 	t.Run("token TTL over cap", func(t *testing.T) {
 		c := base()
 		c.AssuranceTokenTTLSeconds = MaxAssuranceTokenTTLSeconds + 1
-		if err := c.Validate(); err == nil {
+		if err := validated(c); err == nil {
 			t.Fatal("Validate() = nil; want failure above the token TTL cap")
 		}
 	})
 	t.Run("challenge TTL over cap", func(t *testing.T) {
 		c := base()
 		c.AssuranceChallengeTTLSeconds = MaxAssuranceChallengeTTLSeconds + 1
-		if err := c.Validate(); err == nil {
+		if err := validated(c); err == nil {
 			t.Fatal("Validate() = nil; want failure above the challenge TTL cap")
 		}
 	})
@@ -371,54 +372,30 @@ func TestValidate_AssuranceTTLCaps(t *testing.T) {
 		c := base()
 		c.AssuranceTokenTTLSeconds = MaxAssuranceTokenTTLSeconds
 		c.AssuranceChallengeTTLSeconds = MaxAssuranceChallengeTTLSeconds
-		if err := c.Validate(); err != nil {
+		if err := validated(c); err != nil {
 			t.Fatalf("Validate() = %v; want nil at the caps", err)
 		}
 	})
 }
 
 // TestValidate_AssuranceProjectOnlyDeployments pins that a
-// per-project-only deployment must ACKNOWLEDGE itself. Exempting the
-// control-plane drivers automatically would be unsound: the default
-// driver is postgres, so the invariant would never fire by default, and
-// the web arm is deployment-global — no per-project config can restore a
-// missing web provider.
+// per-project-only deployment must ACKNOWLEDGE itself. Taking it for
+// granted would be unsound: every deployment has projects, so the
+// invariant would never fire, and the web arm is deployment-global — no
+// per-project config can restore a missing web provider.
 func TestValidate_AssuranceProjectOnlyDeployments(t *testing.T) {
-	base := func(driver string) *Config {
-		c := &Config{
-			AssuranceEnabled:             true,
-			AssuranceChallengeTTLSeconds: 300,
-			AssuranceTokenTTLSeconds:     3600,
-			RepoDriver:                   driver,
-		}
-		if driver == "postgres" {
-			// Unrelated postgres invariant: the driver requires the secrets
-			// key that encrypts per-project provider secrets at rest.
-			c.ProjectSecretsKey = base64.StdEncoding.EncodeToString(make([]byte, 32))
-		}
-		return c
+	c := &Config{
+		AssuranceEnabled:             true,
+		AssuranceChallengeTTLSeconds: 300,
+		AssuranceTokenTTLSeconds:     3600,
+		ProjectSecretsKey:            validSecretsKey(),
 	}
+	err := validated(c)
+	require.Error(t, err, "nothing could ever mint a token")
+	require.ErrorContains(t, err, "GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY", "the opt-out is named")
 
-	// The control plane does NOT buy an exemption — postgres is the default
-	// driver, so that would disable the invariant for almost everyone.
-	for _, driver := range []string{"postgres", "sqlite", "memory"} {
-		t.Run(driver+" without an arm or the opt-out fails", func(t *testing.T) {
-			err := base(driver).Validate()
-			if err == nil {
-				t.Fatal("Validate() = nil; want failure — nothing could ever mint a token")
-			}
-			if !strings.Contains(err.Error(), "GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY") {
-				t.Errorf("error should name the opt-out: %v", err)
-			}
-		})
-		t.Run(driver+" with the explicit opt-out boots", func(t *testing.T) {
-			c := base(driver)
-			c.AssuranceAllowProjectOnly = true
-			if err := c.Validate(); err != nil {
-				t.Fatalf("Validate() = %v; want nil with the explicit opt-out", err)
-			}
-		})
-	}
+	c.AssuranceAllowProjectOnly = true
+	require.NoError(t, validated(c), "the explicit opt-out boots")
 }
 
 // TestValidate_AssuranceRetentionBoundAppliesWhenDisabled pins that the
@@ -431,7 +408,7 @@ func TestValidate_AssuranceRetentionBoundAppliesWhenDisabled(t *testing.T) {
 		AssuranceEnabled:             false,
 		AssuranceDeviceRetentionDays: MaxAssuranceDeviceRetentionDays + 1,
 	}
-	if err := cfg.Validate(); err == nil {
+	if err := validated(cfg); err == nil {
 		t.Fatal("Validate() = nil; the overflow bound must apply even when assurance is disabled")
 	}
 }
@@ -488,7 +465,7 @@ func TestValidateAssuranceLifetimeBounds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := base()
 			tc.mutate(c)
-			err := c.Validate()
+			err := validated(c)
 			if tc.wantErr && err == nil {
 				t.Fatal("Validate() = nil; want error")
 			}
@@ -535,7 +512,7 @@ func TestValidateAssuranceArmBranches(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := base()
 			tc.mutate(c)
-			err := c.Validate()
+			err := validated(c)
 			if tc.wantErr && err == nil {
 				t.Fatal("Validate() = nil; want error")
 			}

@@ -30,26 +30,10 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Other",
 	},
 	{
-		Name:        "GATEWAY_ACCOUNT_MERGE_ENABLED",
-		Value:       func(c *Config) any { return c.AccountMergeEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "turns on self-service MergeAccounts: a human merging another of their accounts into the one they are signed in to.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS",
-		Value:       func(c *Config) any { return c.AccountMergeReauthMaxAgeSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "300",
-		Description: "bounds how long ago the caller of MergeAccounts may have signed in, at most 3600 seconds: the account that is kept must have been authenticated (password, passkey, provider, with any second factor) within this many seconds, so a stolen or long-lived session cannot pull another account's credentials onto it.",
-		Category:    "Other",
-	},
-	{
 		Name:        "GATEWAY_ADMIN_API_SECRET",
 		Value:       func(c *Config) any { return c.AdminAPISecret },
 		Type:        SettingTypeString,
-		Description: "is the shared secret that authenticates the control-plane admin RPCs (AdminCreateProject and friends), which a PLATFORM operator uses to provision projects/tenants out-of-band.",
+		Description: "makes the first platform admin, sent in the X-Admin-Secret header with CreateFirstPlatformAdmin while the staff project has none.",
 		Category:    "Projects & tenancy",
 	},
 	{
@@ -140,14 +124,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "1",
 		Description: "is the fewest days a project may choose to keep its own anonymous users (retention.anonymous_days), default 1; a project's window must still outlive the refresh-token lifetime, so the floor is the larger of this and that lifetime in days plus one.",
 		Category:    "Anonymous identity",
-	},
-	{
-		Name:        "GATEWAY_APP_BASE_URL",
-		Value:       func(c *Config) any { return c.AppBaseURL },
-		Type:        SettingTypeString,
-		Default:     "http://localhost:9002",
-		Description: "( , e.g. \"https://app.example.com\") is the public address of the app that emailed links and the cross-device login QR code point to.",
-		Category:    "Email & branding",
 	},
 	{
 		Name:        "GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY",
@@ -367,14 +343,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Audit",
 	},
 	{
-		Name:        "GATEWAY_AUDIT_RETENTION_DAYS",
-		Value:       func(c *Config) any { return c.AuditRetentionDays },
-		Type:        SettingTypeInteger,
-		Default:     "730",
-		Description: "is the audit-log retention window in days: on each tick the background sweeper deletes audit events whose occurred-at instant is older than now - AuditRetentionDays, so the service stops holding audit/security logs (which record IP address and user-agent) indefinitely (GDPR Art 5(1)(e) storage limitation).",
-		Category:    "Audit",
-	},
-	{
 		Name:        "GATEWAY_AUTH_ALLOW_LOCAL",
 		Value:       func(c *Config) any { return c.AuthAllowLocal },
 		Type:        SettingTypeBoolean,
@@ -389,14 +357,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "true",
 		Description: "blocks authentication until the account's email is verified, and keeps accounts with an unverified email out of LookupUsers results.",
 		Category:    "Authentication",
-	},
-	{
-		Name:        "GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
-		Value:       func(c *Config) any { return c.BrandingOwnersMayChooseHostDefault },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "lets a project's owners and admins choose the server's branding defaults for their project in the console (branding.source \"host_default\"): the email branding, the unsubscribe header and the authenticator issuer.",
-		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_CODE_GUESS_BUDGET",
@@ -421,29 +381,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "false",
 		Description: "serves the project console at /console/ and its RPCs: an account of the developer project (DeveloperProjectID) signs in and manages the projects it is a member of, their settings and their users, without the admin secret (ADR-0022, ADR-0023).",
 		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_COOKIE_DOMAIN",
-		Value:       func(c *Config) any { return c.CookieDomain },
-		Type:        SettingTypeString,
-		Description: "is the Domain attribute set on auth cookies (empty = host-only).",
-		Category:    "HTTP, CORS & cookies",
-	},
-	{
-		Name:        "GATEWAY_COOKIE_SAMESITE",
-		Value:       func(c *Config) any { return c.CookieSameSite },
-		Type:        SettingTypeString,
-		Default:     "Lax",
-		Description: "is the SameSite attribute on auth cookies — \"Lax\", \"Strict\", or \"None\".",
-		Category:    "HTTP, CORS & cookies",
-	},
-	{
-		Name:        "GATEWAY_COOKIE_SECURE",
-		Value:       func(c *Config) any { return c.CookieSecure },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "sets the Secure attribute on auth cookies; enable in prod (HTTPS-only).",
-		Category:    "HTTP, CORS & cookies",
 	},
 	{
 		Name:        "GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
@@ -526,7 +463,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS",
 		Value:       func(c *Config) any { return c.DefaultProjectAuthDomains },
 		Type:        SettingTypeString,
-		Description: "is a comma-separated list of serving hostnames seeded onto the default project at boot (postgres driver), so the Host→project resolver maps these branded hostnames to the default project.",
+		Description: "is a comma-separated list of serving hostnames seeded onto the default project at boot, so the Host→project resolver maps these branded hostnames to the default project.",
 		Category:    "Projects & tenancy",
 	},
 	{
@@ -563,7 +500,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.DefaultProjectID },
 		Type:        SettingTypeString,
 		Default:     "default",
-		Description: "is the id of the control-plane Project the service seeds on boot (postgres driver) and pins zero-config requests to.",
+		Description: "is the id of the control-plane Project the service seeds on boot and pins zero-config requests to.",
 		Category:    "Projects & tenancy",
 	},
 	{
@@ -593,64 +530,8 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.DisableFirstAdminBootstrap },
 		Type:        SettingTypeBoolean,
 		Default:     "false",
-		Description: "closes the CreateFirstPlatformAdmin RPC, the admin secret's bootstrap of the staff project's first platform admin (ADR-0023), entirely: it is refused with FAILED_PRECONDITION whether or not any platform admin exists, for operators who make the first one another way (AdminGrantPlatformAdmin on an existing staff account, with the admin secret).",
+		Description: "closes CreateFirstPlatformAdmin for good, for a server that has its platform admins (ADR-0023): it is refused with FAILED_PRECONDITION also when none is left.",
 		Category:    "Projects & tenancy",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_BRAND_FROM",
-		Value:       func(c *Config) any { return c.EmailBrandFrom },
-		Type:        SettingTypeString,
-		Description: "is the From address for transactional mail (falls back to SMTPFrom).",
-		Category:    "Email & branding",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_BRAND_FROM_NAME",
-		Value:       func(c *Config) any { return c.EmailBrandFromName },
-		Type:        SettingTypeString,
-		Description: "is the From display name (rendered as \"Name\" <addr>).",
-		Category:    "Email & branding",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_BRAND_LOGO_URL",
-		Value:       func(c *Config) any { return c.EmailBrandLogoURL },
-		Type:        SettingTypeString,
-		Description: "is the absolute https logo URL shown in HTML email.",
-		Category:    "Email & branding",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_BRAND_PRIMARY_COLOR",
-		Value:       func(c *Config) any { return c.EmailBrandPrimaryColor },
-		Type:        SettingTypeString,
-		Description: "is the CSS colour used to tint branded HTML email.",
-		Category:    "Email & branding",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_BRAND_PRODUCT_NAME",
-		Value:       func(c *Config) any { return c.EmailBrandProductName },
-		Type:        SettingTypeString,
-		Description: "is the product name shown in email bodies.",
-		Category:    "Email & branding",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL",
-		Value:       func(c *Config) any { return c.EmailBrandSupportEmail },
-		Type:        SettingTypeString,
-		Description: "is the support address shown in footers and set as the Reply-To header.",
-		Category:    "Email & branding",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_LINK_BASE_URL",
-		Value:       func(c *Config) any { return c.EmailLinkBaseURL },
-		Type:        SettingTypeString,
-		Description: "is the base URL of the pages that redeem password-reset and email-verification links, for deployments that serve those pages outside identity (e.g. a sign-in hub).",
-		Category:    "Email & branding",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_LIST_UNSUBSCRIBE",
-		Value:       func(c *Config) any { return c.EmailListUnsubscribe },
-		Type:        SettingTypeString,
-		Description: "is the List-Unsubscribe header value applied to configured mail (e.g. \"<mailto:unsubscribe@example.com>\").",
-		Category:    "Email & branding",
 	},
 	{
 		Name:        "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
@@ -662,19 +543,25 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Email & branding",
 	},
 	{
+		Name:        "GATEWAY_EMAIL_RELAY_DKIM",
+		Value:       func(c *Config) any { return c.EmailRelayDKIM },
+		Type:        SettingTypeString,
+		Description: "is the DKIM names that a domain must have for its mail to go through the server's own relay: name=target, with a comma between two.",
+		Category:    "Email & branding",
+	},
+	{
+		Name:        "GATEWAY_EMAIL_RELAY_SPF",
+		Value:       func(c *Config) any { return c.EmailRelaySPF },
+		Type:        SettingTypeString,
+		Description: "is the name that the SPF record of a domain must include for its mail to go through the server's own relay.",
+		Category:    "Email & branding",
+	},
+	{
 		Name:        "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS",
 		Value:       func(c *Config) any { return c.EmailSendCooldownSeconds },
 		Type:        SettingTypeInteger,
 		Default:     "60",
 		Description: "Per-recipient cooldown between transactional email sends.",
-		Category:    "Email & branding",
-	},
-	{
-		Name:        "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS",
-		Value:       func(c *Config) any { return c.EmailTokenExpirySeconds },
-		Type:        SettingTypeInteger,
-		Default:     "86400",
-		Description: "How long an email-verification or password-reset token is valid for.",
 		Category:    "Email & branding",
 	},
 	{
@@ -849,22 +736,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "JWT & tokens",
 	},
 	{
-		Name:        "GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
-		Value:       func(c *Config) any { return c.LinksOwnersMayChooseHostDefault },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "lets a project's owners and admins choose the host's link defaults (AppBaseURL, EmailLinkBaseURL, TenantInvitationPageURL, TenantMembersPageURL) for their project in the console (links.source \"host_default\").",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS",
-		Value:       func(c *Config) any { return c.LoginChallengeExpirySeconds },
-		Type:        SettingTypeInteger,
-		Default:     "300",
-		Description: "is the window (seconds) after a password success in which the user must complete the 2FA challenge, where zero selects the default and a negative value is refused at boot.",
-		Category:    "Password & lockout",
-	},
-	{
 		Name:        "GATEWAY_LOGIN_LOCKOUT_SECONDS",
 		Value:       func(c *Config) any { return c.LoginLockoutSeconds },
 		Type:        SettingTypeInteger,
@@ -881,12 +752,12 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Password & lockout",
 	},
 	{
-		Name:        "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS",
-		Value:       func(c *Config) any { return c.ManagedAccessTokenExpirySeconds },
-		Type:        SettingTypeInteger,
-		Default:     "60",
-		Description: "is the lifetime of an access token issued to an account a tenant manages (its managed claim true), from 0 to 60 where managed accounts are enabled (0 selects the default, 60); a larger value, which boot allows only with them off, is still used as 60.",
-		Category:    "JWT & tokens",
+		Name:        "GATEWAY_LOOK_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
+		Value:       func(c *Config) any { return c.LookOwnersMayChooseHostDefault },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "lets a project's owners and admins set their project's look back to the server's own in the console (look.source \"host_default\").",
+		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_MANAGED_ACCOUNTS_ENABLED",
@@ -978,61 +849,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "false",
 		Description: "turns on non-human identities: non-human accounts a human owns, managed by their owner or a project admin through CreateNonHumanIdentity and the other non-human identity RPCs.",
 		Category:    "Non-human identities",
-	},
-	{
-		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS",
-		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationAccessSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "300",
-		Description: "bounds delegated access JWTs to 1–900 seconds.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS",
-		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationConsentSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "86400",
-		Description: "bounds an explicit grant's lifetime, also capped by its original human session.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED",
-		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "enables native OAuth-only delegated non-human identity access.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP",
-		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationIntrospectionPerIP },
-		Type:        SettingTypeInteger,
-		Default:     "1200",
-		Description: "sets the authenticated resource budget.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP",
-		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationProtocolPerIP },
-		Type:        SettingTypeInteger,
-		Default:     "30",
-		Description: "sets the protocol budget per configured rate-limit window.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS",
-		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationRefreshIdleSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "3600",
-		Description: "bounds a refresh credential's idle lifetime.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON",
-		Value:       func(c *Config) any { return c.NonHumanIdentityDelegationResourceCredentialsJSON },
-		Type:        SettingTypeString,
-		Description: "is a bounded JSON array of project, resource audience, credential ID and SHA-256 secret digest bindings: the resource servers that authenticate to the introspection endpoint.",
-		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
@@ -1240,6 +1056,28 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "OAuth",
 	},
 	{
+		Name:        "GATEWAY_OAUTH_X_ASK_ADDRESS",
+		Value:       func(c *Config) any { return c.XAskAddress },
+		Type:        SettingTypeBoolean,
+		Default:     "false",
+		Description: "asks X for the address a person confirmed there.",
+		Category:    "OAuth",
+	},
+	{
+		Name:        "GATEWAY_OAUTH_X_CLIENT_ID",
+		Value:       func(c *Config) any { return c.XClientID },
+		Type:        SettingTypeString,
+		Description: "is the X OAuth client ID.",
+		Category:    "OAuth",
+	},
+	{
+		Name:        "GATEWAY_OAUTH_X_CLIENT_SECRET",
+		Value:       func(c *Config) any { return c.XClientSecret },
+		Type:        SettingTypeString,
+		Description: "is the X OAuth client secret.",
+		Category:    "OAuth",
+	},
+	{
 		Name:        "GATEWAY_OIDC_PROVIDER_ENABLED",
 		Value:       func(c *Config) any { return c.OIDCProviderEnabled },
 		Type:        SettingTypeBoolean,
@@ -1276,14 +1114,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeString,
 		Description: "lists, separated by commas or whitespace, the network-specific NAT64 prefixes (RFC 6052) of the network the server runs on.",
 		Category:    "Outbound connections",
-	},
-	{
-		Name:        "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS",
-		Value:       func(c *Config) any { return c.PasskeyChallengeExpirySeconds },
-		Type:        SettingTypeInteger,
-		Default:     "300",
-		Description: "is the lifetime in seconds of registration and login challenges, where zero selects the default and a negative value is refused at boot.",
-		Category:    "Passkeys / WebAuthn",
 	},
 	{
 		Name:        "GATEWAY_PASSKEY_ORIGIN",
@@ -1338,22 +1168,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeInteger,
 		Default:     "5",
 		Description: "is the max verify attempts per OTP before it is invalidated (brute-force cap).",
-		Category:    "Passwordless email login",
-	},
-	{
-		Name:        "GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS",
-		Value:       func(c *Config) any { return c.PasswordlessCodeTTLSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "300",
-		Description: "is the one-time-code lifetime in seconds (code length is fixed at 6 digits).",
-		Category:    "Passwordless email login",
-	},
-	{
-		Name:        "GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS",
-		Value:       func(c *Config) any { return c.PasswordlessMagicLinkTTLSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "900",
-		Description: "is the magic-link token lifetime in seconds.",
 		Category:    "Passwordless email login",
 	},
 	{
@@ -1413,14 +1227,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Phone / SMS verification",
 	},
 	{
-		Name:        "GATEWAY_PHONE_CODE_TTL_SECONDS",
-		Value:       func(c *Config) any { return c.PhoneCodeTTLSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "300",
-		Description: "is the phone-verification OTP lifetime in seconds.",
-		Category:    "Phone / SMS verification",
-	},
-	{
 		Name:        "GATEWAY_POSTGRES_AUTO_MIGRATE",
 		Value:       func(c *Config) any { return c.PostgresAutoMigrate },
 		Type:        SettingTypeBoolean,
@@ -1441,7 +1247,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.PostgresDSN },
 		Type:        SettingTypeString,
 		Required:    true,
-		Description: "is the Postgres connection string (e.g. \"postgres://user:pass@host:5432/identity?sslmode=disable\"); required when RepoDriver is \"postgres\" (the default).",
+		Description: "is the Postgres connection string (e.g. \"postgres://user:pass@host:5432/identity?sslmode=disable\"); required.",
 		Category:    "Datastore",
 	},
 	{
@@ -1451,6 +1257,13 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "25",
 		Description: "is the connection-pool size.",
 		Category:    "Datastore",
+	},
+	{
+		Name:        "GATEWAY_PROJECT_LOOK",
+		Value:       func(c *Config) any { return c.ProjectLookJSON },
+		Type:        SettingTypeString,
+		Description: "is the server's own look, which a project shows for what it leaves empty while its look.source is host_default: a JSON object in the shape of the look section of a project's settings.",
+		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_PROJECT_POLICY_BOUNDS",
@@ -1490,6 +1303,13 @@ var serverSettingSpecs = []serverSettingSpec{
 		Required:    true,
 		Description: "is the base64-encoded 32-byte AES-256 key that encrypts per-project secrets at rest — currently the hosted-flow OAuth provider secrets (client secrets, Apple private keys) stored in a project's config_json.",
 		Category:    "Projects & tenancy",
+	},
+	{
+		Name:        "GATEWAY_PROJECT_WAYS",
+		Value:       func(c *Config) any { return c.ProjectWaysJSON },
+		Type:        SettingTypeString,
+		Description: "is the ways a new project starts with: a JSON object in the shape of the ways section of a project's settings.",
+		Category:    "Other",
 	},
 	{
 		Name:        "GATEWAY_PUBLIC_EMAIL_DOMAINS",
@@ -1535,7 +1355,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitDirectoryPerIP },
 		Type:        SettingTypeInteger,
 		Default:     "120",
-		Description: "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
+		Description: "is the per-IP cap per window on each surface a project credential authenticates: LookupUsers and MatchTenantMemberPhones (directory_reader, a budget each), ReportDelivery (delivery_reporter) and the tenant operations called with a tenant_operator credential, across the HTTP and native gRPC surfaces; unlike the other per-IP caps it cannot be switched off, so zero selects the default and a negative value is refused at boot.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -1567,7 +1387,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitInvitationPerIP },
 		Type:        SettingTypeInteger,
 		Default:     "20",
-		Description: "is the per-IP cap per window on CreateTenantInvitation, where every admitted call sends an email.",
+		Description: "is the per-IP cap per window on CreateTenantInvitation and CreateTenantInvitations together, where every admitted call sends an email.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -1615,7 +1435,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitPasswordlessPerIP },
 		Type:        SettingTypeInteger,
 		Default:     "5",
-		Description: "is the per-IP cap per window on RequestEmailLoginCode and on RequestMagicLink, each its own budget, and the size of two more: one RequestRecoveryEmail and RemoveRecoveryEmail share, and VerifyRecoveryEmail's.",
+		Description: "is the per-IP cap per window on the codes that are sent to sign in or to prove an address or a number, one budget for every call that sends one, and the size of four more: one RequestRecoveryEmail and RemoveRecoveryEmail share, VerifyRecoveryEmail's, RequestAdminHelp's and AskTenantForProgram's.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -1647,7 +1467,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitResetPerIP },
 		Type:        SettingTypeInteger,
 		Default:     "5",
-		Description: "is the per-IP request cap per window on RequestPasswordReset.",
+		Description: "is the per-IP request cap per window on RequestPasswordReset and ConfirmPasswordReset, one budget for both.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -1687,7 +1507,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.RateLimitVerifyPerIP },
 		Type:        SettingTypeInteger,
 		Default:     "20",
-		Description: "is the per-IP request cap per window on the verification endpoints, and the size of two more budgets, each its own: GetProjectEmailDelivery's and GetTenantInvitation's.",
+		Description: "is the per-IP request cap per window on the verification endpoints, and the size of two more budgets, each its own: GetProjectEmailDelivery's, and one that GetTenantInvitation and ReportInvitation share.",
 		Category:    "Rate limiting",
 	},
 	{
@@ -1705,14 +1525,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Default:     "604800",
 		Description: "is the refresh-token lifetime in seconds, where zero selects the default (7 days) and a negative value is refused at boot.",
 		Category:    "JWT & tokens",
-	},
-	{
-		Name:        "GATEWAY_REPO_DRIVER",
-		Value:       func(c *Config) any { return c.RepoDriver },
-		Type:        SettingTypeString,
-		Default:     "postgres",
-		Description: "selects the persistence driver — which Repository / DB implementation the binary wires up: \"postgres\", \"sqlite\" (embedded single-node), or \"memory\" (in-process, for local dev and tests).",
-		Category:    "Datastore",
 	},
 	{
 		Name:        "GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN",
@@ -1758,7 +1570,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_SCIM_BEARER_TOKEN",
 		Value:       func(c *Config) any { return c.SCIMBearerToken },
 		Type:        SettingTypeString,
-		Description: "is the token an identity provider presents in the Authorization: Bearer header: on postgres imported once into SCIMProjectID, on sqlite and memory the default project's token.",
+		Description: "is the token an identity provider presents in the Authorization: Bearer header, imported once into SCIMProjectID.",
 		Category:    "SCIM provisioning",
 	},
 	{
@@ -1775,14 +1587,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Type:        SettingTypeString,
 		Description: "is the project SCIMBearerToken provisions; set with it.",
 		Category:    "SCIM provisioning",
-	},
-	{
-		Name:        "GATEWAY_SELF_SERVICE_TENANTS_ENABLED",
-		Value:       func(c *Config) any { return c.SelfServiceTenantsEnabled },
-		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "lets a signed-in user of the DEFAULT project create a tenant they own (CreateTenant).",
-		Category:    "Projects & tenancy",
 	},
 	{
 		Name:        "GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER",
@@ -1885,7 +1689,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.SMSProvider },
 		Type:        SettingTypeString,
 		Required:    true,
-		Description: "selects the SMS backend: \"twilio\", \"sns\", \"azure\", or \"local_capture\", which mails each code to the account's own email address instead of texting it and is refused at boot unless every public URL, host and issuer the config names is a loopback host.",
+		Description: "selects the SMS backend: \"twilio\", \"sns\", \"azure\", or \"local_capture\", which mails each code to the mail catcher of a developer's machine instead of texting it and is refused at boot unless every public URL, host and issuer the config names is a loopback host.",
 		Category:    "Phone / SMS verification",
 	},
 	{
@@ -1964,59 +1768,11 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Email & branding",
 	},
 	{
-		Name:        "GATEWAY_SQLITE_MAX_CONNS",
-		Value:       func(c *Config) any { return c.SQLiteMaxConns },
-		Type:        SettingTypeInteger,
-		Default:     "4",
-		Description: "is the connection-pool size for a file database.",
-		Category:    "Datastore",
-	},
-	{
-		Name:        "GATEWAY_SQLITE_PATH",
-		Value:       func(c *Config) any { return c.SQLitePath },
-		Type:        SettingTypeString,
-		Required:    true,
-		Description: "is the SQLite database file path, or \":memory:\" for an ephemeral in-process database; required when RepoDriver is \"sqlite\".",
-		Category:    "Datastore",
-	},
-	{
 		Name:        "GATEWAY_STAFF_PROJECT_ID",
 		Value:       func(c *Config) any { return c.StaffProjectID },
 		Type:        SettingTypeString,
-		Description: "names the staff project (ADR-0023): the project whose accounts may be granted platform admin, after which every operator RPC accepts their access token as it accepts AdminAPISecret.",
+		Description: "names the staff project (ADR-0023): the project whose accounts may be made platform admins, who then run the server under their own name.",
 		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS",
-		Value:       func(c *Config) any { return c.StaffReauthMaxAgeSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "900",
-		Description: "bounds how old a platform admin's sign-in may be for a change: 0 selects the default, 900; otherwise 60 to 3600.",
-		Category:    "Other",
-	},
-	{
-		Name:        "GATEWAY_SWEEPER_BATCH_SIZE",
-		Value:       func(c *Config) any { return c.SweeperBatchSize },
-		Type:        SettingTypeInteger,
-		Default:     "500",
-		Description: "is the per-table, per-tick deletion cap.",
-		Category:    "Sweeper (GC)",
-	},
-	{
-		Name:        "GATEWAY_SWEEPER_GRACE_SECONDS",
-		Value:       func(c *Config) any { return c.SweeperGraceSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "60",
-		Description: "is extra grace past expires_at before a row is eligible for deletion (covers flows that just consumed the token).",
-		Category:    "Sweeper (GC)",
-	},
-	{
-		Name:        "GATEWAY_SWEEPER_INTERVAL_SECONDS",
-		Value:       func(c *Config) any { return c.SweeperIntervalSeconds },
-		Type:        SettingTypeInteger,
-		Default:     "300",
-		Description: "is the sweep tick interval in seconds; 0 disables sweeping entirely (for tests or deployers who run their own GC).",
-		Category:    "Sweeper (GC)",
 	},
 	{
 		Name:        "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT",
@@ -2030,7 +1786,7 @@ var serverSettingSpecs = []serverSettingSpec{
 		Name:        "GATEWAY_TEMPLATEMSG_PROVIDER",
 		Value:       func(c *Config) any { return c.TemplateMessageProvider },
 		Type:        SettingTypeString,
-		Description: "selects the template-message backend: \"whatsapp_cloud\" (the WhatsApp Business Cloud API), or \"local_capture\", which mails each code to the account's own email address instead and is refused at boot unless every public URL, host and issuer the config names is a loopback host.",
+		Description: "selects the template-message backend: \"whatsapp_cloud\" (the WhatsApp Business Cloud API), or \"local_capture\", which mails each code to the mail catcher of a developer's machine instead and is refused at boot unless every public URL, host and issuer the config names is a loopback host.",
 		Category:    "Phone / SMS verification",
 	},
 	{
@@ -2121,13 +1877,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Email & branding",
 	},
 	{
-		Name:        "GATEWAY_TENANT_INVITATION_PAGE_URL",
-		Value:       func(c *Config) any { return c.TenantInvitationPageURL },
-		Type:        SettingTypeString,
-		Description: "is the page a tenant-invitation email links to, for deployments whose app accepts invitations somewhere other than /auth/accept-invitation.",
-		Category:    "Email & branding",
-	},
-	{
 		Name:        "GATEWAY_TENANT_INVITATION_RESEND_COOLDOWN_SECONDS",
 		Value:       func(c *Config) any { return c.TenantInvitationResendCooldownSeconds },
 		Type:        SettingTypeInteger,
@@ -2144,18 +1893,11 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Email & branding",
 	},
 	{
-		Name:        "GATEWAY_TENANT_MEMBERS_PAGE_URL",
-		Value:       func(c *Config) any { return c.TenantMembersPageURL },
-		Type:        SettingTypeString,
-		Description: "is the page where a tenant's owners and admins manage its members.",
-		Category:    "Email & branding",
-	},
-	{
 		Name:        "GATEWAY_TENANT_SELECTION_ENABLED",
 		Value:       func(c *Config) any { return c.TenantSelectionEnabled },
 		Type:        SettingTypeBoolean,
-		Default:     "false",
-		Description: "lets RefreshToken put a tenant the caller may act in into the new access token's \"tenant\" claim, on postgres only; turn it on only once every replica runs this release and every resource server that checks \"tenant\" accepts a selected one.",
+		Default:     "true",
+		Description: "lets RefreshToken put a tenant the caller may act in into the new access token's \"tenant\" claim, and a sign-in give such a token, on postgres only.",
 		Category:    "Projects & tenancy",
 	},
 	{
@@ -2171,14 +1913,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Value:       func(c *Config) any { return c.TOTPEncryptionKey },
 		Type:        SettingTypeString,
 		Description: "is the base64-encoded 32-byte AES-256 key that encrypts TOTP secrets at rest. Throwaway dev key if unset; required in prod (a deterministic dev fallback must never be used in production).",
-		Category:    "TOTP / 2FA",
-	},
-	{
-		Name:        "GATEWAY_TOTP_ISSUER",
-		Value:       func(c *Config) any { return c.TOTPIssuer },
-		Type:        SettingTypeString,
-		Default:     "Identity",
-		Description: "is the issuer name shown in users' authenticator apps, for a project whose branding.source is \"host_default\" and that names none of its own.",
 		Category:    "TOTP / 2FA",
 	},
 	{
@@ -2245,14 +1979,6 @@ var serverSettingSpecs = []serverSettingSpec{
 		Category:    "Webhooks / eventing",
 	},
 	{
-		Name:        "GATEWAY_WEBHOOKS_MAX_ATTEMPTS",
-		Value:       func(c *Config) any { return c.WebhooksMaxAttempts },
-		Type:        SettingTypeInteger,
-		Default:     "6",
-		Description: "is the per-delivery retry budget before a webhook is abandoned and surfaced via the structured logger.",
-		Category:    "Webhooks / eventing",
-	},
-	{
 		Name:        "GATEWAY_WEBHOOKS_WORKER_INTERVAL_SECONDS",
 		Value:       func(c *Config) any { return c.WebhooksWorkerIntervalSeconds },
 		Type:        SettingTypeInteger,
@@ -2273,294 +1999,259 @@ var serverSettingSpecs = []serverSettingSpec{
 // The name of every GATEWAY_* variable, for text elsewhere that refers to
 // one, such as a settings description. Only Load reads the environment.
 const (
-	EnvAccountDeletionGraceDays                          = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS"
-	EnvAccountDeletionGraceDaysMax                       = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MAX"
-	EnvAccountDeletionGraceDaysMin                       = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN"
-	EnvAccountMergeEnabled                               = "GATEWAY_ACCOUNT_MERGE_ENABLED"
-	EnvAccountMergeReauthMaxAgeSeconds                   = "GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS"
-	EnvAdminApiSecret                                    = "GATEWAY_ADMIN_API_SECRET"
-	EnvAgegateAdultAge                                   = "GATEWAY_AGEGATE_ADULT_AGE"
-	EnvAgegateChildMaxAge                                = "GATEWAY_AGEGATE_CHILD_MAX_AGE"
-	EnvAgegateEnabled                                    = "GATEWAY_AGEGATE_ENABLED"
-	EnvAgegateOwnersMayChooseHostDefault                 = "GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvAgegateRequireDob                                 = "GATEWAY_AGEGATE_REQUIRE_DOB"
-	EnvAllowedOrigins                                    = "GATEWAY_ALLOWED_ORIGINS"
-	EnvAnonymousEnabled                                  = "GATEWAY_ANONYMOUS_ENABLED"
-	EnvAnonymousRequireAssurance                         = "GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE"
-	EnvAnonymousRetentionDays                            = "GATEWAY_ANONYMOUS_RETENTION_DAYS"
-	EnvAnonymousRetentionDaysMax                         = "GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX"
-	EnvAnonymousRetentionDaysMin                         = "GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN"
-	EnvAppBaseUrl                                        = "GATEWAY_APP_BASE_URL"
-	EnvAssuranceAllowProjectOnly                         = "GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY"
-	EnvAssuranceAndroidCertSha256Digests                 = "GATEWAY_ASSURANCE_ANDROID_CERT_SHA256_DIGESTS"
-	EnvAssuranceAndroidPackageName                       = "GATEWAY_ASSURANCE_ANDROID_PACKAGE_NAME"
-	EnvAssuranceAndroidSaKeyJson                         = "GATEWAY_ASSURANCE_ANDROID_SA_KEY_JSON"
-	EnvAssuranceChallengeTtlSeconds                      = "GATEWAY_ASSURANCE_CHALLENGE_TTL_SECONDS"
-	EnvAssuranceDeviceRetentionDays                      = "GATEWAY_ASSURANCE_DEVICE_RETENTION_DAYS"
-	EnvAssuranceEnabled                                  = "GATEWAY_ASSURANCE_ENABLED"
-	EnvAssuranceEnforceEmailLoginCode                    = "GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE"
-	EnvAssuranceEnforceMagicLink                         = "GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK"
-	EnvAssuranceEnforcePasskeySignup                     = "GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP"
-	EnvAssuranceEnforcePasswordLogin                     = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN"
-	EnvAssuranceEnforcePasswordReset                     = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET"
-	EnvAssuranceEnforcePasswordSignup                    = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP"
-	EnvAssuranceIosBundleId                              = "GATEWAY_ASSURANCE_IOS_BUNDLE_ID"
-	EnvAssuranceIosEnv                                   = "GATEWAY_ASSURANCE_IOS_ENV"
-	EnvAssuranceIosTeamId                                = "GATEWAY_ASSURANCE_IOS_TEAM_ID"
-	EnvAssuranceRecaptchaScoreThreshold                  = "GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD"
-	EnvAssuranceRecaptchaSecret                          = "GATEWAY_ASSURANCE_RECAPTCHA_SECRET"
-	EnvAssuranceTokenTtlSeconds                          = "GATEWAY_ASSURANCE_TOKEN_TTL_SECONDS"
-	EnvAssuranceTurnstileSecret                          = "GATEWAY_ASSURANCE_TURNSTILE_SECRET"
-	EnvAssuranceTurnstileSiteKey                         = "GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY"
-	EnvAssuranceWebOwnersMayChooseHostDefault            = "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvAssuranceWebOwnersMayChooseOwn                    = "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN"
-	EnvAssuranceWebProvider                              = "GATEWAY_ASSURANCE_WEB_PROVIDER"
-	EnvAssuranceWebTokenTtlSeconds                       = "GATEWAY_ASSURANCE_WEB_TOKEN_TTL_SECONDS"
-	EnvAuditQueueSize                                    = "GATEWAY_AUDIT_QUEUE_SIZE"
-	EnvAuditRetentionDays                                = "GATEWAY_AUDIT_RETENTION_DAYS"
-	EnvAuthAllowLocal                                    = "GATEWAY_AUTH_ALLOW_LOCAL"
-	EnvAuthRequireVerifiedEmail                          = "GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL"
-	EnvBrandingOwnersMayChooseHostDefault                = "GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvCodeGuessBudget                                   = "GATEWAY_CODE_GUESS_BUDGET"
-	EnvConnectPort                                       = "GATEWAY_CONNECT_PORT"
-	EnvConsoleEnabled                                    = "GATEWAY_CONSOLE_ENABLED"
-	EnvCookieDomain                                      = "GATEWAY_COOKIE_DOMAIN"
-	EnvCookieSamesite                                    = "GATEWAY_COOKIE_SAMESITE"
-	EnvCookieSecure                                      = "GATEWAY_COOKIE_SECURE"
-	EnvCorsOwnersMayChooseHostDefault                    = "GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvDefaultEmailDomain                                = "GATEWAY_DEFAULT_EMAIL_DOMAIN"
-	EnvDefaultProduct                                    = "GATEWAY_DEFAULT_PRODUCT"
-	EnvDefaultProjectAccessMode                          = "GATEWAY_DEFAULT_PROJECT_ACCESS_MODE"
-	EnvDefaultProjectAdmitDomainJoin                     = "GATEWAY_DEFAULT_PROJECT_ADMIT_DOMAIN_JOIN"
-	EnvDefaultProjectAdmitManagedAccounts                = "GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS"
-	EnvDefaultProjectAdmitManagedAccountsSelfService     = "GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS_SELF_SERVICE"
-	EnvDefaultProjectAdmitTenantInvitations              = "GATEWAY_DEFAULT_PROJECT_ADMIT_TENANT_INVITATIONS"
-	EnvDefaultProjectAllowedDomains                      = "GATEWAY_DEFAULT_PROJECT_ALLOWED_DOMAINS"
-	EnvDefaultProjectAllowedEmails                       = "GATEWAY_DEFAULT_PROJECT_ALLOWED_EMAILS"
-	EnvDefaultProjectAuthDomains                         = "GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS"
-	EnvDefaultProjectBlockedEmailDomains                 = "GATEWAY_DEFAULT_PROJECT_BLOCKED_EMAIL_DOMAINS"
-	EnvDefaultProjectBlockPublicEmailDomains             = "GATEWAY_DEFAULT_PROJECT_BLOCK_PUBLIC_EMAIL_DOMAINS"
-	EnvDefaultProjectEmailSignup                         = "GATEWAY_DEFAULT_PROJECT_EMAIL_SIGNUP"
-	EnvDefaultProjectExemptEmails                        = "GATEWAY_DEFAULT_PROJECT_EXEMPT_EMAILS"
-	EnvDefaultProjectId                                  = "GATEWAY_DEFAULT_PROJECT_ID"
-	EnvDefaultProjectUsernameSignup                      = "GATEWAY_DEFAULT_PROJECT_USERNAME_SIGNUP"
-	EnvDefaultTenantId                                   = "GATEWAY_DEFAULT_TENANT_ID"
-	EnvDeveloperProjectId                                = "GATEWAY_DEVELOPER_PROJECT_ID"
-	EnvDisableFirstAdminBootstrap                        = "GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP"
-	EnvEmailBrandFrom                                    = "GATEWAY_EMAIL_BRAND_FROM"
-	EnvEmailBrandFromName                                = "GATEWAY_EMAIL_BRAND_FROM_NAME"
-	EnvEmailBrandLogoUrl                                 = "GATEWAY_EMAIL_BRAND_LOGO_URL"
-	EnvEmailBrandPrimaryColor                            = "GATEWAY_EMAIL_BRAND_PRIMARY_COLOR"
-	EnvEmailBrandProductName                             = "GATEWAY_EMAIL_BRAND_PRODUCT_NAME"
-	EnvEmailBrandSupportEmail                            = "GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL"
-	EnvEmailLinkBaseUrl                                  = "GATEWAY_EMAIL_LINK_BASE_URL"
-	EnvEmailListUnsubscribe                              = "GATEWAY_EMAIL_LIST_UNSUBSCRIBE"
-	EnvEmailOwnersMayChooseHostDefault                   = "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvEmailSendCooldownSeconds                          = "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS"
-	EnvEmailTokenExpirySeconds                           = "GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS"
-	EnvExportMaxAuditEvents                              = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS"
-	EnvExportMaxAuditEventsMax                           = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MAX"
-	EnvExportMaxAuditEventsMin                           = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN"
-	EnvGuardianOwnersMayChooseHostDefault                = "GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvGuardianStepupAllowNoPassword                     = "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD"
-	EnvHttpMaxBodyBytes                                  = "GATEWAY_HTTP_MAX_BODY_BYTES"
-	EnvIdvAzureEndpoint                                  = "GATEWAY_IDV_AZURE_ENDPOINT"
-	EnvIdvAzureKey                                       = "GATEWAY_IDV_AZURE_KEY"
-	EnvIdvAzureSessionTtlSeconds                         = "GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS"
-	EnvIdvOwnersMayChooseHostDefault                     = "GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvIdvProvider                                       = "GATEWAY_IDV_PROVIDER"
-	EnvIdvProviderOwnersMayChooseHostDefault             = "GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvIdvRequired                                       = "GATEWAY_IDV_REQUIRED"
-	EnvJwtAudience                                       = "GATEWAY_JWT_AUDIENCE"
-	EnvJwtExpirySeconds                                  = "GATEWAY_JWT_EXPIRY_SECONDS"
-	EnvJwtIssuer                                         = "GATEWAY_JWT_ISSUER"
-	EnvJwtKeysFile                                       = "GATEWAY_JWT_KEYS_FILE"
-	EnvJwtKmsAwsRegion                                   = "GATEWAY_JWT_KMS_AWS_REGION"
-	EnvJwtKmsKeys                                        = "GATEWAY_JWT_KMS_KEYS"
-	EnvJwtProjectAudience                                = "GATEWAY_JWT_PROJECT_AUDIENCE"
-	EnvJwtRequireAud                                     = "GATEWAY_JWT_REQUIRE_AUD"
-	EnvJwtSigner                                         = "GATEWAY_JWT_SIGNER"
-	EnvLinksOwnersMayChooseHostDefault                   = "GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvLoginChallengeExpirySeconds                       = "GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS"
-	EnvLoginLockoutSeconds                               = "GATEWAY_LOGIN_LOCKOUT_SECONDS"
-	EnvLoginMaxFailedAttempts                            = "GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS"
-	EnvManagedAccessTokenExpirySeconds                   = "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS"
-	EnvManagedAccountsEnabled                            = "GATEWAY_MANAGED_ACCOUNTS_ENABLED"
-	EnvManagedHelpMaxPerSource                           = "GATEWAY_MANAGED_HELP_MAX_PER_SOURCE"
-	EnvManagedHelpMaxPerTenant                           = "GATEWAY_MANAGED_HELP_MAX_PER_TENANT"
-	EnvMetricsPort                                       = "GATEWAY_METRICS_PORT"
-	EnvMicrosoftTenantId                                 = "GATEWAY_MICROSOFT_TENANT_ID"
-	EnvMinorDataMinimization                             = "GATEWAY_MINOR_DATA_MINIMIZATION"
-	EnvNativeOauthAppleAudiences                         = "GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES"
-	EnvNativeOauthEnabled                                = "GATEWAY_NATIVE_OAUTH_ENABLED"
-	EnvNativeOauthGoogleAudiences                        = "GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES"
-	EnvNativeOauthMicrosoftAudiences                     = "GATEWAY_NATIVE_OAUTH_MICROSOFT_AUDIENCES"
-	EnvNativeOauthProductProjects                        = "GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS"
-	EnvNonHumanIdentitiesEnabled                         = "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED"
-	EnvNonHumanIdentityDelegationAccessSeconds           = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS"
-	EnvNonHumanIdentityDelegationConsentSeconds          = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS"
-	EnvNonHumanIdentityDelegationEnabled                 = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED"
-	EnvNonHumanIdentityDelegationIntrospectionPerIp      = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP"
-	EnvNonHumanIdentityDelegationProtocolPerIp           = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP"
-	EnvNonHumanIdentityDelegationRefreshIdleSeconds      = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS"
-	EnvNonHumanIdentityDelegationResourceCredentialsJson = "GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON"
-	EnvOauthAllowedReturnUrls                            = "GATEWAY_OAUTH_ALLOWED_RETURN_URLS"
-	EnvOauthAppleClientId                                = "GATEWAY_OAUTH_APPLE_CLIENT_ID"
-	EnvOauthAppleKeyId                                   = "GATEWAY_OAUTH_APPLE_KEY_ID"
-	EnvOauthApplePrivateKey                              = "GATEWAY_OAUTH_APPLE_PRIVATE_KEY"
-	EnvOauthAppleTeamId                                  = "GATEWAY_OAUTH_APPLE_TEAM_ID"
-	EnvOauthGithubClientId                               = "GATEWAY_OAUTH_GITHUB_CLIENT_ID"
-	EnvOauthGithubClientSecret                           = "GATEWAY_OAUTH_GITHUB_CLIENT_SECRET"
-	EnvOauthGoogleAuthorizationUrl                       = "GATEWAY_OAUTH_GOOGLE_AUTHORIZATION_URL"
-	EnvOauthGoogleClientId                               = "GATEWAY_OAUTH_GOOGLE_CLIENT_ID"
-	EnvOauthGoogleClientSecret                           = "GATEWAY_OAUTH_GOOGLE_CLIENT_SECRET"
-	EnvOauthGoogleDiscoveryUrl                           = "GATEWAY_OAUTH_GOOGLE_DISCOVERY_URL"
-	EnvOauthGoogleIssuer                                 = "GATEWAY_OAUTH_GOOGLE_ISSUER"
-	EnvOauthGoogleJwksUrl                                = "GATEWAY_OAUTH_GOOGLE_JWKS_URL"
-	EnvOauthGoogleTokenUrl                               = "GATEWAY_OAUTH_GOOGLE_TOKEN_URL"
-	EnvOauthGoogleUserinfoUrl                            = "GATEWAY_OAUTH_GOOGLE_USERINFO_URL"
-	EnvOauthHubSharing                                   = "GATEWAY_OAUTH_HUB_SHARING"
-	EnvOauthMicrosoftAllowedTenants                      = "GATEWAY_OAUTH_MICROSOFT_ALLOWED_TENANTS"
-	EnvOauthMicrosoftClientId                            = "GATEWAY_OAUTH_MICROSOFT_CLIENT_ID"
-	EnvOauthMicrosoftClientSecret                        = "GATEWAY_OAUTH_MICROSOFT_CLIENT_SECRET"
-	EnvOauthOidcClientId                                 = "GATEWAY_OAUTH_OIDC_CLIENT_ID"
-	EnvOauthOidcClientSecret                             = "GATEWAY_OAUTH_OIDC_CLIENT_SECRET"
-	EnvOauthOidcDiscoveryUrl                             = "GATEWAY_OAUTH_OIDC_DISCOVERY_URL"
-	EnvOauthOidcEnabled                                  = "GATEWAY_OAUTH_OIDC_ENABLED"
-	EnvOauthOidcIssuer                                   = "GATEWAY_OAUTH_OIDC_ISSUER"
-	EnvOauthOidcProviderKey                              = "GATEWAY_OAUTH_OIDC_PROVIDER_KEY"
-	EnvOauthOidcScopes                                   = "GATEWAY_OAUTH_OIDC_SCOPES"
-	EnvOauthPrompt                                       = "GATEWAY_OAUTH_PROMPT"
-	EnvOauthReturnUrlsOwnersMayChooseHostDefault         = "GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvOidcProviderEnabled                               = "GATEWAY_OIDC_PROVIDER_ENABLED"
-	EnvOidcProviderPerIp                                 = "GATEWAY_OIDC_PROVIDER_PER_IP"
-	EnvOidcProviderTokenPerIp                            = "GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP"
-	EnvOutboundAllowCidrs                                = "GATEWAY_OUTBOUND_ALLOW_CIDRS"
-	EnvOutboundNat64Prefixes                             = "GATEWAY_OUTBOUND_NAT64_PREFIXES"
-	EnvPasskeyChallengeExpirySeconds                     = "GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS"
-	EnvPasskeyOrigin                                     = "GATEWAY_PASSKEY_ORIGIN"
-	EnvPasskeyOwnersMayChooseHostDefault                 = "GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvPasskeyRelyingParties                             = "GATEWAY_PASSKEY_RELYING_PARTIES"
-	EnvPasskeyRpId                                       = "GATEWAY_PASSKEY_RP_ID"
-	EnvPasskeyRpName                                     = "GATEWAY_PASSKEY_RP_NAME"
-	EnvPasskeySignupEnabled                              = "GATEWAY_PASSKEY_SIGNUP_ENABLED"
-	EnvPasswordlessCodeMaxAttempts                       = "GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS"
-	EnvPasswordlessCodeTtlSeconds                        = "GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS"
-	EnvPasswordlessMagicLinkTtlSeconds                   = "GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS"
-	EnvPasswordlessSignupEnabled                         = "GATEWAY_PASSWORDLESS_SIGNUP_ENABLED"
-	EnvPasswordMinLength                                 = "GATEWAY_PASSWORD_MIN_LENGTH"
-	EnvPasswordResetEnabled                              = "GATEWAY_PASSWORD_RESET_ENABLED"
-	EnvPasswordResetExpirySeconds                        = "GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS"
-	EnvPasswordSignupEnabled                             = "GATEWAY_PASSWORD_SIGNUP_ENABLED"
-	EnvPhoneCodeCooldownSeconds                          = "GATEWAY_PHONE_CODE_COOLDOWN_SECONDS"
-	EnvPhoneCodeMaxAttempts                              = "GATEWAY_PHONE_CODE_MAX_ATTEMPTS"
-	EnvPhoneCodeTtlSeconds                               = "GATEWAY_PHONE_CODE_TTL_SECONDS"
-	EnvPostgresAutoMigrate                               = "GATEWAY_POSTGRES_AUTO_MIGRATE"
-	EnvPostgresConnTimeoutMs                             = "GATEWAY_POSTGRES_CONN_TIMEOUT_MS"
-	EnvPostgresDsn                                       = "GATEWAY_POSTGRES_DSN"
-	EnvPostgresMaxConns                                  = "GATEWAY_POSTGRES_MAX_CONNS"
-	EnvProjectPolicyBounds                               = "GATEWAY_PROJECT_POLICY_BOUNDS"
-	EnvProjectPolicyOwnersMayChooseHostDefault           = "GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvProjectResolutionCacheMaxEntries                  = "GATEWAY_PROJECT_RESOLUTION_CACHE_MAX_ENTRIES"
-	EnvProjectResolutionCacheTtlSeconds                  = "GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS"
-	EnvProjectSecretsKey                                 = "GATEWAY_PROJECT_SECRETS_KEY"
-	EnvPublicEmailDomains                                = "GATEWAY_PUBLIC_EMAIL_DOMAINS"
-	EnvQrLoginExpirySeconds                              = "GATEWAY_QR_LOGIN_EXPIRY_SECONDS"
-	EnvRateLimitAccountClassificationPerIp               = "GATEWAY_RATE_LIMIT_ACCOUNT_CLASSIFICATION_PER_IP"
-	EnvRateLimitAssurancePerIp                           = "GATEWAY_RATE_LIMIT_ASSURANCE_PER_IP"
-	EnvRateLimitBootstrapPerIp                           = "GATEWAY_RATE_LIMIT_BOOTSTRAP_PER_IP"
-	EnvRateLimitDirectoryPerIp                           = "GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP"
-	EnvRateLimitDomainPerIp                              = "GATEWAY_RATE_LIMIT_DOMAIN_PER_IP"
-	EnvRateLimitHostWideFactor                           = "GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR"
-	EnvRateLimitIdvPerIp                                 = "GATEWAY_RATE_LIMIT_IDV_PER_IP"
-	EnvRateLimitInvitationPerIp                          = "GATEWAY_RATE_LIMIT_INVITATION_PER_IP"
-	EnvRateLimitLoginPerIp                               = "GATEWAY_RATE_LIMIT_LOGIN_PER_IP"
-	EnvRateLimitManagedAddressCheckPerTenant             = "GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT"
-	EnvRateLimitManagedChildAuthPerIp                    = "GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP"
-	EnvRateLimitNonHumanIdentityPerIdentity              = "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY"
-	EnvRateLimitNonHumanIdentityPerIp                    = "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP"
-	EnvRateLimitPasswordlessPerIp                        = "GATEWAY_RATE_LIMIT_PASSWORDLESS_PER_IP"
-	EnvRateLimitPhoneMatchPerTenant                      = "GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT"
-	EnvRateLimitPhonePerIp                               = "GATEWAY_RATE_LIMIT_PHONE_PER_IP"
-	EnvRateLimitQrPollPerIp                              = "GATEWAY_RATE_LIMIT_QR_POLL_PER_IP"
-	EnvRateLimitResetPerIp                               = "GATEWAY_RATE_LIMIT_RESET_PER_IP"
-	EnvRateLimitSamlMetadataPerIp                        = "GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP"
-	EnvRateLimitScimPerIp                                = "GATEWAY_RATE_LIMIT_SCIM_PER_IP"
-	EnvRateLimitSignupPerIp                              = "GATEWAY_RATE_LIMIT_SIGNUP_PER_IP"
-	EnvRateLimitUsernameTakenPerIp                       = "GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP"
-	EnvRateLimitVerifyPerIp                              = "GATEWAY_RATE_LIMIT_VERIFY_PER_IP"
-	EnvRateLimitWindowSeconds                            = "GATEWAY_RATE_LIMIT_WINDOW_SECONDS"
-	EnvRefreshExpirySeconds                              = "GATEWAY_REFRESH_EXPIRY_SECONDS"
-	EnvRepoDriver                                        = "GATEWAY_REPO_DRIVER"
-	EnvRequireVerifiedAuthDomain                         = "GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN"
-	EnvRevocationMode                                    = "GATEWAY_REVOCATION_MODE"
-	EnvSamlIdpEnabled                                    = "GATEWAY_SAML_IDP_ENABLED"
-	EnvSamlSigningCert                                   = "GATEWAY_SAML_SIGNING_CERT"
-	EnvSamlSigningKey                                    = "GATEWAY_SAML_SIGNING_KEY"
-	EnvScimBearerToken                                   = "GATEWAY_SCIM_BEARER_TOKEN"
-	EnvScimEnabled                                       = "GATEWAY_SCIM_ENABLED"
-	EnvScimProjectId                                     = "GATEWAY_SCIM_PROJECT_ID"
-	EnvSelfServiceTenantsEnabled                         = "GATEWAY_SELF_SERVICE_TENANTS_ENABLED"
-	EnvSelfServiceTenantsMaxPerUser                      = "GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER"
-	EnvSelfServiceTenantsWindowSeconds                   = "GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS"
-	EnvSessionCacheTtlSeconds                            = "GATEWAY_SESSION_CACHE_TTL_SECONDS"
-	EnvSignupEmailCooldownSeconds                        = "GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS"
-	EnvSmsAwsAccessKeyId                                 = "GATEWAY_SMS_AWS_ACCESS_KEY_ID"
-	EnvSmsAwsRegion                                      = "GATEWAY_SMS_AWS_REGION"
-	EnvSmsAwsSecretAccessKey                             = "GATEWAY_SMS_AWS_SECRET_ACCESS_KEY"
-	EnvSmsAwsSenderId                                    = "GATEWAY_SMS_AWS_SENDER_ID"
-	EnvSmsAzureConnectionString                          = "GATEWAY_SMS_AZURE_CONNECTION_STRING"
-	EnvSmsAzureFrom                                      = "GATEWAY_SMS_AZURE_FROM"
-	EnvSmsEnabled                                        = "GATEWAY_SMS_ENABLED"
-	EnvSmsOwnersMayChooseHostDefault                     = "GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvSmsProvider                                       = "GATEWAY_SMS_PROVIDER"
-	EnvSmsTwilioAccountSid                               = "GATEWAY_SMS_TWILIO_ACCOUNT_SID"
-	EnvSmsTwilioAuthToken                                = "GATEWAY_SMS_TWILIO_AUTH_TOKEN"
-	EnvSmsTwilioFrom                                     = "GATEWAY_SMS_TWILIO_FROM"
-	EnvSmtpFrom                                          = "GATEWAY_SMTP_FROM"
-	EnvSmtpHost                                          = "GATEWAY_SMTP_HOST"
-	EnvSmtpPass                                          = "GATEWAY_SMTP_PASS"
-	EnvSmtpPort                                          = "GATEWAY_SMTP_PORT"
-	EnvSmtpProviders                                     = "GATEWAY_SMTP_PROVIDERS"
-	EnvSmtpTls                                           = "GATEWAY_SMTP_TLS"
-	EnvSmtpUser                                          = "GATEWAY_SMTP_USER"
-	EnvSqliteMaxConns                                    = "GATEWAY_SQLITE_MAX_CONNS"
-	EnvSqlitePath                                        = "GATEWAY_SQLITE_PATH"
-	EnvStaffProjectId                                    = "GATEWAY_STAFF_PROJECT_ID"
-	EnvStaffReauthMaxAgeSeconds                          = "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS"
-	EnvSweeperBatchSize                                  = "GATEWAY_SWEEPER_BATCH_SIZE"
-	EnvSweeperGraceSeconds                               = "GATEWAY_SWEEPER_GRACE_SECONDS"
-	EnvSweeperIntervalSeconds                            = "GATEWAY_SWEEPER_INTERVAL_SECONDS"
-	EnvTemplatemsgOwnersMayChooseHostDefault             = "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
-	EnvTemplatemsgProvider                               = "GATEWAY_TEMPLATEMSG_PROVIDER"
-	EnvTemplatemsgWhatsappAccessToken                    = "GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN"
-	EnvTemplatemsgWhatsappApiVersion                     = "GATEWAY_TEMPLATEMSG_WHATSAPP_API_VERSION"
-	EnvTemplatemsgWhatsappCodeButton                     = "GATEWAY_TEMPLATEMSG_WHATSAPP_CODE_BUTTON"
-	EnvTemplatemsgWhatsappLanguage                       = "GATEWAY_TEMPLATEMSG_WHATSAPP_LANGUAGE"
-	EnvTemplatemsgWhatsappPhoneNumberId                  = "GATEWAY_TEMPLATEMSG_WHATSAPP_PHONE_NUMBER_ID"
-	EnvTenantDomainAttemptsMaxPerTenant                  = "GATEWAY_TENANT_DOMAIN_ATTEMPTS_MAX_PER_TENANT"
-	EnvTenantDomainAttemptsWindowSeconds                 = "GATEWAY_TENANT_DOMAIN_ATTEMPTS_WINDOW_SECONDS"
-	EnvTenantInvitationExpirySeconds                     = "GATEWAY_TENANT_INVITATION_EXPIRY_SECONDS"
-	EnvTenantInvitationMaxPerInviter                     = "GATEWAY_TENANT_INVITATION_MAX_PER_INVITER"
-	EnvTenantInvitationMaxPerRecipient                   = "GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT"
-	EnvTenantInvitationMaxPerTenant                      = "GATEWAY_TENANT_INVITATION_MAX_PER_TENANT"
-	EnvTenantInvitationPageUrl                           = "GATEWAY_TENANT_INVITATION_PAGE_URL"
-	EnvTenantInvitationResendCooldownSeconds             = "GATEWAY_TENANT_INVITATION_RESEND_COOLDOWN_SECONDS"
-	EnvTenantInvitationWindowSeconds                     = "GATEWAY_TENANT_INVITATION_WINDOW_SECONDS"
-	EnvTenantMembersPageUrl                              = "GATEWAY_TENANT_MEMBERS_PAGE_URL"
-	EnvTenantSelectionEnabled                            = "GATEWAY_TENANT_SELECTION_ENABLED"
-	EnvTenantStatusCacheTtlSeconds                       = "GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS"
-	EnvTotpEncryptionKey                                 = "GATEWAY_TOTP_ENCRYPTION_KEY"
-	EnvTotpIssuer                                        = "GATEWAY_TOTP_ISSUER"
-	EnvTotpRecoveryPepper                                = "GATEWAY_TOTP_RECOVERY_PEPPER"
-	EnvTraceTrustedCallers                               = "GATEWAY_TRACE_TRUSTED_CALLERS"
-	EnvTraceTrustAllCallers                              = "GATEWAY_TRACE_TRUST_ALL_CALLERS"
-	EnvTrustedProxies                                    = "GATEWAY_TRUSTED_PROXIES"
-	EnvWebhooksBackoffBaseSeconds                        = "GATEWAY_WEBHOOKS_BACKOFF_BASE_SECONDS"
-	EnvWebhooksBackoffMaxSeconds                         = "GATEWAY_WEBHOOKS_BACKOFF_MAX_SECONDS"
-	EnvWebhooksBatchSize                                 = "GATEWAY_WEBHOOKS_BATCH_SIZE"
-	EnvWebhooksEnabled                                   = "GATEWAY_WEBHOOKS_ENABLED"
-	EnvWebhooksMaxAttempts                               = "GATEWAY_WEBHOOKS_MAX_ATTEMPTS"
-	EnvWebhooksWorkerIntervalSeconds                     = "GATEWAY_WEBHOOKS_WORKER_INTERVAL_SECONDS"
-	EnvWebhookSubscriptions                              = "GATEWAY_WEBHOOK_SUBSCRIPTIONS"
+	EnvAccountDeletionGraceDays                      = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS"
+	EnvAccountDeletionGraceDaysMax                   = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MAX"
+	EnvAccountDeletionGraceDaysMin                   = "GATEWAY_ACCOUNT_DELETION_GRACE_DAYS_MIN"
+	EnvAdminApiSecret                                = "GATEWAY_ADMIN_API_SECRET"
+	EnvAgegateAdultAge                               = "GATEWAY_AGEGATE_ADULT_AGE"
+	EnvAgegateChildMaxAge                            = "GATEWAY_AGEGATE_CHILD_MAX_AGE"
+	EnvAgegateEnabled                                = "GATEWAY_AGEGATE_ENABLED"
+	EnvAgegateOwnersMayChooseHostDefault             = "GATEWAY_AGEGATE_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvAgegateRequireDob                             = "GATEWAY_AGEGATE_REQUIRE_DOB"
+	EnvAllowedOrigins                                = "GATEWAY_ALLOWED_ORIGINS"
+	EnvAnonymousEnabled                              = "GATEWAY_ANONYMOUS_ENABLED"
+	EnvAnonymousRequireAssurance                     = "GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE"
+	EnvAnonymousRetentionDays                        = "GATEWAY_ANONYMOUS_RETENTION_DAYS"
+	EnvAnonymousRetentionDaysMax                     = "GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX"
+	EnvAnonymousRetentionDaysMin                     = "GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN"
+	EnvAssuranceAllowProjectOnly                     = "GATEWAY_ASSURANCE_ALLOW_PROJECT_ONLY"
+	EnvAssuranceAndroidCertSha256Digests             = "GATEWAY_ASSURANCE_ANDROID_CERT_SHA256_DIGESTS"
+	EnvAssuranceAndroidPackageName                   = "GATEWAY_ASSURANCE_ANDROID_PACKAGE_NAME"
+	EnvAssuranceAndroidSaKeyJson                     = "GATEWAY_ASSURANCE_ANDROID_SA_KEY_JSON"
+	EnvAssuranceChallengeTtlSeconds                  = "GATEWAY_ASSURANCE_CHALLENGE_TTL_SECONDS"
+	EnvAssuranceDeviceRetentionDays                  = "GATEWAY_ASSURANCE_DEVICE_RETENTION_DAYS"
+	EnvAssuranceEnabled                              = "GATEWAY_ASSURANCE_ENABLED"
+	EnvAssuranceEnforceEmailLoginCode                = "GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE"
+	EnvAssuranceEnforceMagicLink                     = "GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK"
+	EnvAssuranceEnforcePasskeySignup                 = "GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP"
+	EnvAssuranceEnforcePasswordLogin                 = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN"
+	EnvAssuranceEnforcePasswordReset                 = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET"
+	EnvAssuranceEnforcePasswordSignup                = "GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP"
+	EnvAssuranceIosBundleId                          = "GATEWAY_ASSURANCE_IOS_BUNDLE_ID"
+	EnvAssuranceIosEnv                               = "GATEWAY_ASSURANCE_IOS_ENV"
+	EnvAssuranceIosTeamId                            = "GATEWAY_ASSURANCE_IOS_TEAM_ID"
+	EnvAssuranceRecaptchaScoreThreshold              = "GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD"
+	EnvAssuranceRecaptchaSecret                      = "GATEWAY_ASSURANCE_RECAPTCHA_SECRET"
+	EnvAssuranceTokenTtlSeconds                      = "GATEWAY_ASSURANCE_TOKEN_TTL_SECONDS"
+	EnvAssuranceTurnstileSecret                      = "GATEWAY_ASSURANCE_TURNSTILE_SECRET"
+	EnvAssuranceTurnstileSiteKey                     = "GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY"
+	EnvAssuranceWebOwnersMayChooseHostDefault        = "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvAssuranceWebOwnersMayChooseOwn                = "GATEWAY_ASSURANCE_WEB_OWNERS_MAY_CHOOSE_OWN"
+	EnvAssuranceWebProvider                          = "GATEWAY_ASSURANCE_WEB_PROVIDER"
+	EnvAssuranceWebTokenTtlSeconds                   = "GATEWAY_ASSURANCE_WEB_TOKEN_TTL_SECONDS"
+	EnvAuditQueueSize                                = "GATEWAY_AUDIT_QUEUE_SIZE"
+	EnvAuthAllowLocal                                = "GATEWAY_AUTH_ALLOW_LOCAL"
+	EnvAuthRequireVerifiedEmail                      = "GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL"
+	EnvCodeGuessBudget                               = "GATEWAY_CODE_GUESS_BUDGET"
+	EnvConnectPort                                   = "GATEWAY_CONNECT_PORT"
+	EnvConsoleEnabled                                = "GATEWAY_CONSOLE_ENABLED"
+	EnvCorsOwnersMayChooseHostDefault                = "GATEWAY_CORS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvDefaultEmailDomain                            = "GATEWAY_DEFAULT_EMAIL_DOMAIN"
+	EnvDefaultProduct                                = "GATEWAY_DEFAULT_PRODUCT"
+	EnvDefaultProjectAccessMode                      = "GATEWAY_DEFAULT_PROJECT_ACCESS_MODE"
+	EnvDefaultProjectAdmitDomainJoin                 = "GATEWAY_DEFAULT_PROJECT_ADMIT_DOMAIN_JOIN"
+	EnvDefaultProjectAdmitManagedAccounts            = "GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS"
+	EnvDefaultProjectAdmitManagedAccountsSelfService = "GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS_SELF_SERVICE"
+	EnvDefaultProjectAdmitTenantInvitations          = "GATEWAY_DEFAULT_PROJECT_ADMIT_TENANT_INVITATIONS"
+	EnvDefaultProjectAllowedDomains                  = "GATEWAY_DEFAULT_PROJECT_ALLOWED_DOMAINS"
+	EnvDefaultProjectAllowedEmails                   = "GATEWAY_DEFAULT_PROJECT_ALLOWED_EMAILS"
+	EnvDefaultProjectAuthDomains                     = "GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS"
+	EnvDefaultProjectBlockedEmailDomains             = "GATEWAY_DEFAULT_PROJECT_BLOCKED_EMAIL_DOMAINS"
+	EnvDefaultProjectBlockPublicEmailDomains         = "GATEWAY_DEFAULT_PROJECT_BLOCK_PUBLIC_EMAIL_DOMAINS"
+	EnvDefaultProjectEmailSignup                     = "GATEWAY_DEFAULT_PROJECT_EMAIL_SIGNUP"
+	EnvDefaultProjectExemptEmails                    = "GATEWAY_DEFAULT_PROJECT_EXEMPT_EMAILS"
+	EnvDefaultProjectId                              = "GATEWAY_DEFAULT_PROJECT_ID"
+	EnvDefaultProjectUsernameSignup                  = "GATEWAY_DEFAULT_PROJECT_USERNAME_SIGNUP"
+	EnvDefaultTenantId                               = "GATEWAY_DEFAULT_TENANT_ID"
+	EnvDeveloperProjectId                            = "GATEWAY_DEVELOPER_PROJECT_ID"
+	EnvDisableFirstAdminBootstrap                    = "GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP"
+	EnvEmailOwnersMayChooseHostDefault               = "GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvEmailRelayDkim                                = "GATEWAY_EMAIL_RELAY_DKIM"
+	EnvEmailRelaySpf                                 = "GATEWAY_EMAIL_RELAY_SPF"
+	EnvEmailSendCooldownSeconds                      = "GATEWAY_EMAIL_SEND_COOLDOWN_SECONDS"
+	EnvExportMaxAuditEvents                          = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS"
+	EnvExportMaxAuditEventsMax                       = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MAX"
+	EnvExportMaxAuditEventsMin                       = "GATEWAY_EXPORT_MAX_AUDIT_EVENTS_MIN"
+	EnvGuardianOwnersMayChooseHostDefault            = "GATEWAY_GUARDIAN_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvGuardianStepupAllowNoPassword                 = "GATEWAY_GUARDIAN_STEPUP_ALLOW_NO_PASSWORD"
+	EnvHttpMaxBodyBytes                              = "GATEWAY_HTTP_MAX_BODY_BYTES"
+	EnvIdvAzureEndpoint                              = "GATEWAY_IDV_AZURE_ENDPOINT"
+	EnvIdvAzureKey                                   = "GATEWAY_IDV_AZURE_KEY"
+	EnvIdvAzureSessionTtlSeconds                     = "GATEWAY_IDV_AZURE_SESSION_TTL_SECONDS"
+	EnvIdvOwnersMayChooseHostDefault                 = "GATEWAY_IDV_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvIdvProvider                                   = "GATEWAY_IDV_PROVIDER"
+	EnvIdvProviderOwnersMayChooseHostDefault         = "GATEWAY_IDV_PROVIDER_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvIdvRequired                                   = "GATEWAY_IDV_REQUIRED"
+	EnvJwtAudience                                   = "GATEWAY_JWT_AUDIENCE"
+	EnvJwtExpirySeconds                              = "GATEWAY_JWT_EXPIRY_SECONDS"
+	EnvJwtIssuer                                     = "GATEWAY_JWT_ISSUER"
+	EnvJwtKeysFile                                   = "GATEWAY_JWT_KEYS_FILE"
+	EnvJwtKmsAwsRegion                               = "GATEWAY_JWT_KMS_AWS_REGION"
+	EnvJwtKmsKeys                                    = "GATEWAY_JWT_KMS_KEYS"
+	EnvJwtProjectAudience                            = "GATEWAY_JWT_PROJECT_AUDIENCE"
+	EnvJwtRequireAud                                 = "GATEWAY_JWT_REQUIRE_AUD"
+	EnvJwtSigner                                     = "GATEWAY_JWT_SIGNER"
+	EnvLoginLockoutSeconds                           = "GATEWAY_LOGIN_LOCKOUT_SECONDS"
+	EnvLoginMaxFailedAttempts                        = "GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS"
+	EnvLookOwnersMayChooseHostDefault                = "GATEWAY_LOOK_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvManagedAccountsEnabled                        = "GATEWAY_MANAGED_ACCOUNTS_ENABLED"
+	EnvManagedHelpMaxPerSource                       = "GATEWAY_MANAGED_HELP_MAX_PER_SOURCE"
+	EnvManagedHelpMaxPerTenant                       = "GATEWAY_MANAGED_HELP_MAX_PER_TENANT"
+	EnvMetricsPort                                   = "GATEWAY_METRICS_PORT"
+	EnvMicrosoftTenantId                             = "GATEWAY_MICROSOFT_TENANT_ID"
+	EnvMinorDataMinimization                         = "GATEWAY_MINOR_DATA_MINIMIZATION"
+	EnvNativeOauthAppleAudiences                     = "GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES"
+	EnvNativeOauthEnabled                            = "GATEWAY_NATIVE_OAUTH_ENABLED"
+	EnvNativeOauthGoogleAudiences                    = "GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES"
+	EnvNativeOauthMicrosoftAudiences                 = "GATEWAY_NATIVE_OAUTH_MICROSOFT_AUDIENCES"
+	EnvNativeOauthProductProjects                    = "GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS"
+	EnvNonHumanIdentitiesEnabled                     = "GATEWAY_NON_HUMAN_IDENTITIES_ENABLED"
+	EnvOauthAllowedReturnUrls                        = "GATEWAY_OAUTH_ALLOWED_RETURN_URLS"
+	EnvOauthAppleClientId                            = "GATEWAY_OAUTH_APPLE_CLIENT_ID"
+	EnvOauthAppleKeyId                               = "GATEWAY_OAUTH_APPLE_KEY_ID"
+	EnvOauthApplePrivateKey                          = "GATEWAY_OAUTH_APPLE_PRIVATE_KEY"
+	EnvOauthAppleTeamId                              = "GATEWAY_OAUTH_APPLE_TEAM_ID"
+	EnvOauthGithubClientId                           = "GATEWAY_OAUTH_GITHUB_CLIENT_ID"
+	EnvOauthGithubClientSecret                       = "GATEWAY_OAUTH_GITHUB_CLIENT_SECRET"
+	EnvOauthGoogleAuthorizationUrl                   = "GATEWAY_OAUTH_GOOGLE_AUTHORIZATION_URL"
+	EnvOauthGoogleClientId                           = "GATEWAY_OAUTH_GOOGLE_CLIENT_ID"
+	EnvOauthGoogleClientSecret                       = "GATEWAY_OAUTH_GOOGLE_CLIENT_SECRET"
+	EnvOauthGoogleDiscoveryUrl                       = "GATEWAY_OAUTH_GOOGLE_DISCOVERY_URL"
+	EnvOauthGoogleIssuer                             = "GATEWAY_OAUTH_GOOGLE_ISSUER"
+	EnvOauthGoogleJwksUrl                            = "GATEWAY_OAUTH_GOOGLE_JWKS_URL"
+	EnvOauthGoogleTokenUrl                           = "GATEWAY_OAUTH_GOOGLE_TOKEN_URL"
+	EnvOauthGoogleUserinfoUrl                        = "GATEWAY_OAUTH_GOOGLE_USERINFO_URL"
+	EnvOauthHubSharing                               = "GATEWAY_OAUTH_HUB_SHARING"
+	EnvOauthMicrosoftAllowedTenants                  = "GATEWAY_OAUTH_MICROSOFT_ALLOWED_TENANTS"
+	EnvOauthMicrosoftClientId                        = "GATEWAY_OAUTH_MICROSOFT_CLIENT_ID"
+	EnvOauthMicrosoftClientSecret                    = "GATEWAY_OAUTH_MICROSOFT_CLIENT_SECRET"
+	EnvOauthOidcClientId                             = "GATEWAY_OAUTH_OIDC_CLIENT_ID"
+	EnvOauthOidcClientSecret                         = "GATEWAY_OAUTH_OIDC_CLIENT_SECRET"
+	EnvOauthOidcDiscoveryUrl                         = "GATEWAY_OAUTH_OIDC_DISCOVERY_URL"
+	EnvOauthOidcEnabled                              = "GATEWAY_OAUTH_OIDC_ENABLED"
+	EnvOauthOidcIssuer                               = "GATEWAY_OAUTH_OIDC_ISSUER"
+	EnvOauthOidcProviderKey                          = "GATEWAY_OAUTH_OIDC_PROVIDER_KEY"
+	EnvOauthOidcScopes                               = "GATEWAY_OAUTH_OIDC_SCOPES"
+	EnvOauthPrompt                                   = "GATEWAY_OAUTH_PROMPT"
+	EnvOauthReturnUrlsOwnersMayChooseHostDefault     = "GATEWAY_OAUTH_RETURN_URLS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvOauthXAskAddress                              = "GATEWAY_OAUTH_X_ASK_ADDRESS"
+	EnvOauthXClientId                                = "GATEWAY_OAUTH_X_CLIENT_ID"
+	EnvOauthXClientSecret                            = "GATEWAY_OAUTH_X_CLIENT_SECRET"
+	EnvOidcProviderEnabled                           = "GATEWAY_OIDC_PROVIDER_ENABLED"
+	EnvOidcProviderPerIp                             = "GATEWAY_OIDC_PROVIDER_PER_IP"
+	EnvOidcProviderTokenPerIp                        = "GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP"
+	EnvOutboundAllowCidrs                            = "GATEWAY_OUTBOUND_ALLOW_CIDRS"
+	EnvOutboundNat64Prefixes                         = "GATEWAY_OUTBOUND_NAT64_PREFIXES"
+	EnvPasskeyOrigin                                 = "GATEWAY_PASSKEY_ORIGIN"
+	EnvPasskeyOwnersMayChooseHostDefault             = "GATEWAY_PASSKEY_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvPasskeyRelyingParties                         = "GATEWAY_PASSKEY_RELYING_PARTIES"
+	EnvPasskeyRpId                                   = "GATEWAY_PASSKEY_RP_ID"
+	EnvPasskeyRpName                                 = "GATEWAY_PASSKEY_RP_NAME"
+	EnvPasskeySignupEnabled                          = "GATEWAY_PASSKEY_SIGNUP_ENABLED"
+	EnvPasswordlessCodeMaxAttempts                   = "GATEWAY_PASSWORDLESS_CODE_MAX_ATTEMPTS"
+	EnvPasswordlessSignupEnabled                     = "GATEWAY_PASSWORDLESS_SIGNUP_ENABLED"
+	EnvPasswordMinLength                             = "GATEWAY_PASSWORD_MIN_LENGTH"
+	EnvPasswordResetEnabled                          = "GATEWAY_PASSWORD_RESET_ENABLED"
+	EnvPasswordResetExpirySeconds                    = "GATEWAY_PASSWORD_RESET_EXPIRY_SECONDS"
+	EnvPasswordSignupEnabled                         = "GATEWAY_PASSWORD_SIGNUP_ENABLED"
+	EnvPhoneCodeCooldownSeconds                      = "GATEWAY_PHONE_CODE_COOLDOWN_SECONDS"
+	EnvPhoneCodeMaxAttempts                          = "GATEWAY_PHONE_CODE_MAX_ATTEMPTS"
+	EnvPostgresAutoMigrate                           = "GATEWAY_POSTGRES_AUTO_MIGRATE"
+	EnvPostgresConnTimeoutMs                         = "GATEWAY_POSTGRES_CONN_TIMEOUT_MS"
+	EnvPostgresDsn                                   = "GATEWAY_POSTGRES_DSN"
+	EnvPostgresMaxConns                              = "GATEWAY_POSTGRES_MAX_CONNS"
+	EnvProjectLook                                   = "GATEWAY_PROJECT_LOOK"
+	EnvProjectPolicyBounds                           = "GATEWAY_PROJECT_POLICY_BOUNDS"
+	EnvProjectPolicyOwnersMayChooseHostDefault       = "GATEWAY_PROJECT_POLICY_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvProjectResolutionCacheMaxEntries              = "GATEWAY_PROJECT_RESOLUTION_CACHE_MAX_ENTRIES"
+	EnvProjectResolutionCacheTtlSeconds              = "GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS"
+	EnvProjectSecretsKey                             = "GATEWAY_PROJECT_SECRETS_KEY"
+	EnvProjectWays                                   = "GATEWAY_PROJECT_WAYS"
+	EnvPublicEmailDomains                            = "GATEWAY_PUBLIC_EMAIL_DOMAINS"
+	EnvQrLoginExpirySeconds                          = "GATEWAY_QR_LOGIN_EXPIRY_SECONDS"
+	EnvRateLimitAccountClassificationPerIp           = "GATEWAY_RATE_LIMIT_ACCOUNT_CLASSIFICATION_PER_IP"
+	EnvRateLimitAssurancePerIp                       = "GATEWAY_RATE_LIMIT_ASSURANCE_PER_IP"
+	EnvRateLimitBootstrapPerIp                       = "GATEWAY_RATE_LIMIT_BOOTSTRAP_PER_IP"
+	EnvRateLimitDirectoryPerIp                       = "GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP"
+	EnvRateLimitDomainPerIp                          = "GATEWAY_RATE_LIMIT_DOMAIN_PER_IP"
+	EnvRateLimitHostWideFactor                       = "GATEWAY_RATE_LIMIT_HOST_WIDE_FACTOR"
+	EnvRateLimitIdvPerIp                             = "GATEWAY_RATE_LIMIT_IDV_PER_IP"
+	EnvRateLimitInvitationPerIp                      = "GATEWAY_RATE_LIMIT_INVITATION_PER_IP"
+	EnvRateLimitLoginPerIp                           = "GATEWAY_RATE_LIMIT_LOGIN_PER_IP"
+	EnvRateLimitManagedAddressCheckPerTenant         = "GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT"
+	EnvRateLimitManagedChildAuthPerIp                = "GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP"
+	EnvRateLimitNonHumanIdentityPerIdentity          = "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IDENTITY"
+	EnvRateLimitNonHumanIdentityPerIp                = "GATEWAY_RATE_LIMIT_NON_HUMAN_IDENTITY_PER_IP"
+	EnvRateLimitPasswordlessPerIp                    = "GATEWAY_RATE_LIMIT_PASSWORDLESS_PER_IP"
+	EnvRateLimitPhoneMatchPerTenant                  = "GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT"
+	EnvRateLimitPhonePerIp                           = "GATEWAY_RATE_LIMIT_PHONE_PER_IP"
+	EnvRateLimitQrPollPerIp                          = "GATEWAY_RATE_LIMIT_QR_POLL_PER_IP"
+	EnvRateLimitResetPerIp                           = "GATEWAY_RATE_LIMIT_RESET_PER_IP"
+	EnvRateLimitSamlMetadataPerIp                    = "GATEWAY_RATE_LIMIT_SAML_METADATA_PER_IP"
+	EnvRateLimitScimPerIp                            = "GATEWAY_RATE_LIMIT_SCIM_PER_IP"
+	EnvRateLimitSignupPerIp                          = "GATEWAY_RATE_LIMIT_SIGNUP_PER_IP"
+	EnvRateLimitUsernameTakenPerIp                   = "GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP"
+	EnvRateLimitVerifyPerIp                          = "GATEWAY_RATE_LIMIT_VERIFY_PER_IP"
+	EnvRateLimitWindowSeconds                        = "GATEWAY_RATE_LIMIT_WINDOW_SECONDS"
+	EnvRefreshExpirySeconds                          = "GATEWAY_REFRESH_EXPIRY_SECONDS"
+	EnvRequireVerifiedAuthDomain                     = "GATEWAY_REQUIRE_VERIFIED_AUTH_DOMAIN"
+	EnvRevocationMode                                = "GATEWAY_REVOCATION_MODE"
+	EnvSamlIdpEnabled                                = "GATEWAY_SAML_IDP_ENABLED"
+	EnvSamlSigningCert                               = "GATEWAY_SAML_SIGNING_CERT"
+	EnvSamlSigningKey                                = "GATEWAY_SAML_SIGNING_KEY"
+	EnvScimBearerToken                               = "GATEWAY_SCIM_BEARER_TOKEN"
+	EnvScimEnabled                                   = "GATEWAY_SCIM_ENABLED"
+	EnvScimProjectId                                 = "GATEWAY_SCIM_PROJECT_ID"
+	EnvSelfServiceTenantsMaxPerUser                  = "GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER"
+	EnvSelfServiceTenantsWindowSeconds               = "GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS"
+	EnvSessionCacheTtlSeconds                        = "GATEWAY_SESSION_CACHE_TTL_SECONDS"
+	EnvSignupEmailCooldownSeconds                    = "GATEWAY_SIGNUP_EMAIL_COOLDOWN_SECONDS"
+	EnvSmsAwsAccessKeyId                             = "GATEWAY_SMS_AWS_ACCESS_KEY_ID"
+	EnvSmsAwsRegion                                  = "GATEWAY_SMS_AWS_REGION"
+	EnvSmsAwsSecretAccessKey                         = "GATEWAY_SMS_AWS_SECRET_ACCESS_KEY"
+	EnvSmsAwsSenderId                                = "GATEWAY_SMS_AWS_SENDER_ID"
+	EnvSmsAzureConnectionString                      = "GATEWAY_SMS_AZURE_CONNECTION_STRING"
+	EnvSmsAzureFrom                                  = "GATEWAY_SMS_AZURE_FROM"
+	EnvSmsEnabled                                    = "GATEWAY_SMS_ENABLED"
+	EnvSmsOwnersMayChooseHostDefault                 = "GATEWAY_SMS_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvSmsProvider                                   = "GATEWAY_SMS_PROVIDER"
+	EnvSmsTwilioAccountSid                           = "GATEWAY_SMS_TWILIO_ACCOUNT_SID"
+	EnvSmsTwilioAuthToken                            = "GATEWAY_SMS_TWILIO_AUTH_TOKEN"
+	EnvSmsTwilioFrom                                 = "GATEWAY_SMS_TWILIO_FROM"
+	EnvSmtpFrom                                      = "GATEWAY_SMTP_FROM"
+	EnvSmtpHost                                      = "GATEWAY_SMTP_HOST"
+	EnvSmtpPass                                      = "GATEWAY_SMTP_PASS"
+	EnvSmtpPort                                      = "GATEWAY_SMTP_PORT"
+	EnvSmtpProviders                                 = "GATEWAY_SMTP_PROVIDERS"
+	EnvSmtpTls                                       = "GATEWAY_SMTP_TLS"
+	EnvSmtpUser                                      = "GATEWAY_SMTP_USER"
+	EnvStaffProjectId                                = "GATEWAY_STAFF_PROJECT_ID"
+	EnvTemplatemsgOwnersMayChooseHostDefault         = "GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT"
+	EnvTemplatemsgProvider                           = "GATEWAY_TEMPLATEMSG_PROVIDER"
+	EnvTemplatemsgWhatsappAccessToken                = "GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN"
+	EnvTemplatemsgWhatsappApiVersion                 = "GATEWAY_TEMPLATEMSG_WHATSAPP_API_VERSION"
+	EnvTemplatemsgWhatsappCodeButton                 = "GATEWAY_TEMPLATEMSG_WHATSAPP_CODE_BUTTON"
+	EnvTemplatemsgWhatsappLanguage                   = "GATEWAY_TEMPLATEMSG_WHATSAPP_LANGUAGE"
+	EnvTemplatemsgWhatsappPhoneNumberId              = "GATEWAY_TEMPLATEMSG_WHATSAPP_PHONE_NUMBER_ID"
+	EnvTenantDomainAttemptsMaxPerTenant              = "GATEWAY_TENANT_DOMAIN_ATTEMPTS_MAX_PER_TENANT"
+	EnvTenantDomainAttemptsWindowSeconds             = "GATEWAY_TENANT_DOMAIN_ATTEMPTS_WINDOW_SECONDS"
+	EnvTenantInvitationExpirySeconds                 = "GATEWAY_TENANT_INVITATION_EXPIRY_SECONDS"
+	EnvTenantInvitationMaxPerInviter                 = "GATEWAY_TENANT_INVITATION_MAX_PER_INVITER"
+	EnvTenantInvitationMaxPerRecipient               = "GATEWAY_TENANT_INVITATION_MAX_PER_RECIPIENT"
+	EnvTenantInvitationMaxPerTenant                  = "GATEWAY_TENANT_INVITATION_MAX_PER_TENANT"
+	EnvTenantInvitationResendCooldownSeconds         = "GATEWAY_TENANT_INVITATION_RESEND_COOLDOWN_SECONDS"
+	EnvTenantInvitationWindowSeconds                 = "GATEWAY_TENANT_INVITATION_WINDOW_SECONDS"
+	EnvTenantSelectionEnabled                        = "GATEWAY_TENANT_SELECTION_ENABLED"
+	EnvTenantStatusCacheTtlSeconds                   = "GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS"
+	EnvTotpEncryptionKey                             = "GATEWAY_TOTP_ENCRYPTION_KEY"
+	EnvTotpRecoveryPepper                            = "GATEWAY_TOTP_RECOVERY_PEPPER"
+	EnvTraceTrustedCallers                           = "GATEWAY_TRACE_TRUSTED_CALLERS"
+	EnvTraceTrustAllCallers                          = "GATEWAY_TRACE_TRUST_ALL_CALLERS"
+	EnvTrustedProxies                                = "GATEWAY_TRUSTED_PROXIES"
+	EnvWebhooksBackoffBaseSeconds                    = "GATEWAY_WEBHOOKS_BACKOFF_BASE_SECONDS"
+	EnvWebhooksBackoffMaxSeconds                     = "GATEWAY_WEBHOOKS_BACKOFF_MAX_SECONDS"
+	EnvWebhooksBatchSize                             = "GATEWAY_WEBHOOKS_BATCH_SIZE"
+	EnvWebhooksEnabled                               = "GATEWAY_WEBHOOKS_ENABLED"
+	EnvWebhooksWorkerIntervalSeconds                 = "GATEWAY_WEBHOOKS_WORKER_INTERVAL_SECONDS"
+	EnvWebhookSubscriptions                          = "GATEWAY_WEBHOOK_SUBSCRIPTIONS"
 )

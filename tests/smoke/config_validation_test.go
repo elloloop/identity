@@ -16,9 +16,11 @@
 //	TOTP recovery pepper required when encryption key set
 //	    BOOT — identityserver/adapters.go decodeTOTPRecoveryPepper,
 //	    called from identityserver/server.go New(). NOT in Validate().
-//	sqlite driver requires a path
-//	    BOOT — internal/repo/driver.go Build() (the guard fires before
-//	    internal/repo/sqlite/config.go validate()). NOT in Validate().
+//	the server keeps everything in PostgreSQL
+//	    BOOT — internal/repo/open.go Build(), which opens the one database.
+//	    NOT in Validate().
+//	a variable that chose another database
+//	    BOOT — internal/config/config.go, by its table of removed variables.
 //	jwt file signer must load a usable keys file
 //	    BOOT — pkg/jwt/file New() via identityserver/adapters.go
 //	    buildFileSigner. NOT in Validate().
@@ -30,6 +32,9 @@
 // Reuses the harness helpers from boot_test.go (same package, same
 // `smoke` tag): repoRoot, freePort, captureBuf, waitReady. New helpers
 // added here are `cfg`-prefixed to avoid colliding with that file.
+//
+// A start gets a database of its own on the server that
+// GATEWAY_TEST_POSTGRES_DSN names, and is skipped without one.
 package smoke
 
 import (
@@ -51,6 +56,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/elloloop/identity/internal/store/storetest"
 )
 
 // cfgBinOnce guards a single `go build` of the identity binary that every
@@ -99,10 +106,11 @@ func cfgEnv(t *testing.T, overrides map[string]string) (env []string, connectPor
 	connectPort = freePort(t)
 
 	base := map[string]string{
-		"GATEWAY_CONNECT_PORT":      strconv.Itoa(connectPort),
-		"GATEWAY_METRICS_PORT":      strconv.Itoa(freePort(t)),
-		"GATEWAY_REPO_DRIVER":       "memory",
-		"GATEWAY_DEFAULT_TENANT_ID": "cfg-smoke",
+		"GATEWAY_CONNECT_PORT": strconv.Itoa(connectPort),
+		"GATEWAY_METRICS_PORT": strconv.Itoa(freePort(t)),
+		"GATEWAY_POSTGRES_DSN": storetest.DSN(t),
+		// The server seals each project's secrets with it.
+		"GATEWAY_PROJECT_SECRETS_KEY": cfgKey32(),
 	}
 	for k, v := range overrides {
 		base[k] = v
@@ -120,16 +128,21 @@ func cfgEnv(t *testing.T, overrides map[string]string) (env []string, connectPor
 	return env, connectPort
 }
 
-// cfgStart launches the binary with the given environment and wires up
-// output capture, an exit channel, and a cleanup that kills the process
-// group. It mirrors the lifecycle handling in boot_test.go's TestBootSmoke.
+// cfgStart launches the server's binary with the given environment.
 func cfgStart(t *testing.T, env []string) (out *captureBuf, exited <-chan struct{}, waitErr *error, cmd *exec.Cmd) {
 	t.Helper()
-	root := repoRoot(t)
-
 	cmd = exec.Command(cfgBuildBinary(t))
 	cmd.Env = env
-	cmd.Dir = root
+	out, exited, waitErr = cfgLaunch(t, cmd)
+	return out, exited, waitErr, cmd
+}
+
+// cfgLaunch starts a command and wires up output capture, an exit channel,
+// and a cleanup that kills the process group. It mirrors the lifecycle
+// handling in boot_test.go's TestBootSmoke.
+func cfgLaunch(t *testing.T, cmd *exec.Cmd) (out *captureBuf, exited <-chan struct{}, waitErr *error) {
+	t.Helper()
+	cmd.Dir = repoRoot(t)
 	out = &captureBuf{}
 	cmd.Stdout = out
 	cmd.Stderr = out
@@ -159,7 +172,7 @@ func cfgStart(t *testing.T, env []string) (out *captureBuf, exited <-chan struct
 		}
 	})
 
-	return out, done, we, cmd
+	return out, done, we
 }
 
 // cfgAssertContains fails the test unless every wanted substring is present
@@ -198,7 +211,15 @@ func cfgExpectBootFailure(t *testing.T, env []string, want []string) {
 // (zero / signal) exit with no panic.
 func cfgExpectBootClean(t *testing.T, env []string, connectPort int, want []string, onReady func(t *testing.T, baseURL string)) {
 	t.Helper()
-	out, exited, waitErr, cmd := cfgStart(t, env)
+	cmd := exec.Command(cfgBuildBinary(t))
+	cmd.Env = env
+	cfgRunsClean(t, cmd, connectPort, want, onReady)
+}
+
+// cfgRunsClean does the same with any command that serves HTTP on a port.
+func cfgRunsClean(t *testing.T, cmd *exec.Cmd, connectPort int, want []string, onReady func(t *testing.T, baseURL string)) {
+	t.Helper()
+	out, exited, waitErr := cfgLaunch(t, cmd)
 	baseURL := "http://127.0.0.1:" + strconv.Itoa(connectPort)
 
 	if err := waitReady(t, baseURL+"/health", cmd.Process, exited, 20*time.Second); err != nil {
@@ -228,10 +249,9 @@ func cfgExpectBootClean(t *testing.T, env []string, connectPort int, want []stri
 	}
 }
 
-// cfgValidTOTPKey returns a base64-encoded 32-byte TOTP encryption key so
-// decodeTOTPKey passes and the test exercises the *next* gate (the recovery
-// pepper requirement) rather than failing on key decode.
-func cfgValidTOTPKey() string {
+// cfgKey32 returns a base64-encoded key of 32 bytes, which is what each key the
+// server is given has to be.
+func cfgKey32() string {
 	return base64.StdEncoding.EncodeToString(make([]byte, 32))
 }
 
@@ -305,7 +325,7 @@ func TestConfigSetupMatrix(t *testing.T) {
 	t.Run("totp_encryption_key_without_recovery_pepper_fails", func(t *testing.T) {
 		t.Parallel()
 		env, _ := cfgEnv(t, map[string]string{
-			"GATEWAY_TOTP_ENCRYPTION_KEY": cfgValidTOTPKey(),
+			"GATEWAY_TOTP_ENCRYPTION_KEY": cfgKey32(),
 			// GATEWAY_TOTP_RECOVERY_PEPPER deliberately unset.
 		})
 		cfgExpectBootFailure(t, env, []string{
@@ -313,53 +333,29 @@ func TestConfigSetupMatrix(t *testing.T) {
 		})
 	})
 
-	// Case 2 — NEGATIVE: sqlite driver with no path.
-	// Enforced at BOOT (repo/driver.go Build guard), not Validate().
-	t.Run("sqlite_driver_without_path_fails", func(t *testing.T) {
+	// Case 2 — NEGATIVE: no address of a database.
+	// Enforced at BOOT (repo/open.go Build), not Validate().
+	t.Run("no_database_fails", func(t *testing.T) {
 		t.Parallel()
-		env, _ := cfgEnv(t, map[string]string{
-			"GATEWAY_REPO_DRIVER": "sqlite",
-			// GATEWAY_SQLITE_PATH deliberately unset.
-		})
-		// The driver.go guard fires before sqlite/config.go's own check; pin
-		// the message the code actually emits.
+		env, _ := cfgEnv(t, map[string]string{"GATEWAY_POSTGRES_DSN": ""})
 		cfgExpectBootFailure(t, env, []string{
-			"sqlite driver requires SQLitePath",
+			"the server keeps everything in PostgreSQL: set GATEWAY_POSTGRES_DSN to its address",
 		})
 	})
 
-	// Case 3 — POSITIVE: sqlite driver with an in-memory database boots clean.
-	// modernc.org/sqlite is pure Go, so CGO_ENABLED=0 is fine; if a future
-	// build needs CGO and lacks it, we detect the failure and skip.
-	t.Run("sqlite_driver_with_memory_path_boots", func(t *testing.T) {
-		t.Parallel()
-		env, port := cfgEnv(t, map[string]string{
-			"GATEWAY_REPO_DRIVER": "sqlite",
-			"GATEWAY_SQLITE_PATH": ":memory:",
+	// Case 3 — NEGATIVE: a variable that chose another database, whatever it says. The answer names the variable, and
+	// the one that is left.
+	for name, value := range map[string]string{
+		"GATEWAY_REPO_DRIVER":      "postgres",
+		"GATEWAY_SQLITE_PATH":      "identity.db",
+		"GATEWAY_SQLITE_MAX_CONNS": "1",
+	} {
+		t.Run("choosing_a_database_fails/"+name, func(t *testing.T) {
+			t.Parallel()
+			env, _ := cfgEnv(t, map[string]string{name: value})
+			cfgExpectBootFailure(t, env, []string{name, "GATEWAY_POSTGRES_DSN alone: Postgres is the one database"})
 		})
-		// Run the positive flow, but tolerate a CGO-unavailable environment.
-		out, exited, waitErr, cmd := cfgStart(t, env)
-		baseURL := "http://127.0.0.1:" + strconv.Itoa(port)
-		if err := waitReady(t, baseURL+"/health", cmd.Process, exited, 20*time.Second); err != nil {
-			captured := out.String()
-			if strings.Contains(strings.ToLower(captured), "cgo") || strings.Contains(captured, "requires cgo") {
-				t.Skipf("sqlite driver unavailable without CGO in this build: %v", err)
-			}
-			t.Fatalf("sqlite boot readiness failed: %v\n--- captured output ---\n%s", err, captured)
-		}
-		// Healthy: tidy shutdown.
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		select {
-		case <-exited:
-			var ee *exec.ExitError
-			if errors.As(*waitErr, &ee) && ee.ExitCode() != 0 {
-				t.Fatalf("non-zero exit after SIGTERM: %v\n%s", *waitErr, out.String())
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatalf("sqlite process did not exit within 5s of SIGTERM\n%s", out.String())
-		}
-	})
-
+	}
 	// Case 4 — POSITIVE: file JWT signer with a valid keys file boots, and the
 	// configured kid is served on the JWKS endpoint.
 	t.Run("jwt_file_signer_with_valid_keys_boots", func(t *testing.T) {
@@ -512,7 +508,7 @@ func TestConfigSetupMatrix(t *testing.T) {
 		})
 		cfgExpectBootClean(t, env, port,
 			[]string{
-				"origin_patterns", "https://*.previews.example.app", "allowed_return_url_patterns",
+				"origin_patterns", "https://*.previews.example.app",
 				"oauth_allowed_return_url_ignored", "app.example.app/no-scheme",
 			},
 			nil)
@@ -531,15 +527,14 @@ func TestConfigSetupMatrix(t *testing.T) {
 	})
 
 	// Case 9 — POSITIVE: a return-URL list whose every entry is malformed
-	// boots with the hosted flow off, and the hint says the entries were
-	// ignored rather than that the variable is unset.
-	t.Run("all_return_urls_ignored_disables_hosted_flow_with_hint", func(t *testing.T) {
+	// boots, and each entry that admits nothing is named with why.
+	t.Run("all_return_urls_ignored_boots_and_each_is_named", func(t *testing.T) {
 		t.Parallel()
 		env, port := cfgEnv(t, map[string]string{
 			"GATEWAY_OAUTH_ALLOWED_RETURN_URLS": "app.example.app/no-scheme",
 		})
 		cfgExpectBootClean(t, env, port,
-			[]string{"oauth_allowed_return_url_ignored", "oauth_hosted_flow_disabled", "was ignored"},
+			[]string{"oauth_allowed_return_url_ignored", "app.example.app/no-scheme", "it admits no return_to"},
 			nil)
 	})
 }

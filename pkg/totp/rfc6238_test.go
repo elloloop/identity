@@ -122,7 +122,7 @@ func TestRFC6238_VerifyCode_WithLiveSecret(t *testing.T) {
 		t.Fatalf("generating code: %v", err)
 	}
 
-	if !VerifyCode(secret, code) {
+	if !verifyCode(secret, code) {
 		t.Errorf("VerifyCode should accept freshly generated code %s", code)
 	}
 }

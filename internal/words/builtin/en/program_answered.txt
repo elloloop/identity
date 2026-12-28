@@ -1,0 +1,15 @@
+Subject: {tenant} answered you about a program
+
+Hello {name},
+
+You asked {tenant} to allow a program in {product}, and there is an answer.
+
+It is the program that calls itself {program}, from {host}. The name is its own word: a program can call itself anything.
+
+The answer: {what}
+Why: {reason}
+When: {asked_at}
+
+If you may use it, start it again and say there what it may do. Until then it does nothing for you. Do that only if you know whose program it is.
+
+If you have a question, ask an admin of {tenant}.

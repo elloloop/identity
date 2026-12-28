@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -10,7 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/service"
+	"github.com/elloloop/identity/internal/store"
 )
 
 // ownedProject creates a project f.owner owns and returns its id.
@@ -149,7 +152,8 @@ func TestProjectStore_EnsureDeveloperProject_Concurrent(t *testing.T) {
 }
 
 // TestProjectStore_ResolveByID: a project resolves by its id as a request
-// that named it would, and a suspended or unknown one does not.
+// that named it would, a suspended one says that it is suspended, and an
+// unknown one does not resolve.
 func TestProjectStore_ResolveByID(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -163,10 +167,18 @@ func TestProjectStore_ResolveByID(t *testing.T) {
 	require.NotNil(t, resolved)
 	assert.Equal(t, projectID, resolved.ID)
 	assert.Equal(t, service.AccessModeOpen, resolved.Access.Mode)
+	assert.False(t, resolved.Suspended)
 
 	_, err = f.store.pool.Exec(ctx, `UPDATE projects SET status = 'suspended' WHERE id = $1`, projectID)
 	require.NoError(t, err)
-	for _, id := range []string{projectID, "no-such-project", ""} {
+	resolved, err = f.store.ResolveByID(ctx, projectID)
+	require.NoError(t, err)
+	require.NotNil(t, resolved)
+	assert.True(t, resolved.Suspended)
+	assert.True(t, resolved.Scope().Suspended)
+	assert.Equal(t, service.AccessModeOpen, resolved.Access.Mode, "its settings are read as any other's")
+
+	for _, id := range []string{"no-such-project", ""} {
 		resolved, err = f.store.ResolveByID(ctx, id)
 		require.NoError(t, err)
 		assert.Nil(t, resolved, id)
@@ -219,6 +231,39 @@ func TestProjectStore_AppointListAndRemoveMembers(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, removed, "a membership is removed once")
 	assert.Equal(t, map[string]string{f.stranger: service.ProjectRoleOwner}, f.roles(ctx, t, projectID))
+}
+
+// TestProjectStore_RemoveProjectMember_InATransaction: a membership that ends
+// inside a transaction of the project ends with it, or not at all.
+func TestProjectStore_RemoveProjectMember_InATransaction(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	f := newProjectMembersFixture(ctx, t)
+	projectID := f.ownedProject(ctx, t, "acme-mail")
+	db := store.New(f.store.pool.inner)
+	inProject := identity.WithProject(ctx, identity.Project{ID: projectID})
+	remove := func(ctx context.Context) error {
+		removed, err := f.store.RemoveProjectMember(ctx, projectID, f.owner)
+		if err != nil {
+			return err
+		}
+		if removed == nil {
+			return errors.New("there was no such member")
+		}
+		return nil
+	}
+
+	undone := errors.New("what the member made could not be ended")
+	require.ErrorIs(t, db.InTx(inProject, func(ctx context.Context) error {
+		if err := remove(ctx); err != nil {
+			return err
+		}
+		return undone
+	}), undone)
+	assert.Equal(t, map[string]string{f.owner: service.ProjectRoleOwner}, f.roles(ctx, t, projectID), "the place is still there")
+
+	require.NoError(t, db.InTx(inProject, remove))
+	assert.Empty(t, f.roles(ctx, t, projectID))
 }
 
 // TestProjectStore_OwnerAdmissions_SaveListRemove: one appointment per
@@ -332,6 +377,48 @@ func TestProjectStore_RedeemOwnerInvitations(t *testing.T) {
 	assert.Empty(t, again, "single use")
 	_, err = f.store.RedeemOwnerInvitations(ctx, "", "u1@acme.com", nowMs)
 	require.ErrorIs(t, err, service.ErrInvalidArgument)
+}
+
+// TestProjectStore_RedeemOwnerInvitations_InATransaction: whoever accepts is
+// held by a transaction for the project their account is in, which need not be
+// the one this store is bound to. A transaction beside that one would wait for
+// it without end.
+func TestProjectStore_RedeemOwnerInvitations_InATransaction(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	f := newProjectMembersFixture(ctx, t)
+	projectID := f.bareProject(ctx, t, "acme-mail")
+	require.NoError(t, f.store.SaveOwnerAdmission(ctx, &service.OwnerAdmission{
+		ProjectID: projectID, Method: service.OwnerAdmissionInvitation, Email: "u1@acme.com",
+		UserID: f.owner, InvitationID: "inv-1", ExpiresAtMs: 5_000,
+	}))
+	db := store.New(f.store.pool.inner)
+	ofAccounts := identity.WithProject(ctx, identity.Project{ID: f.store.pool.projectID})
+	f.store.pool = f.store.pool.forProject(projectID)
+	redeem := func(ctx context.Context) error {
+		if _, err := store.NewUsers(db).Lock(ctx, f.owner); err != nil {
+			return err
+		}
+		waits, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		redeemed, err := f.store.RedeemOwnerInvitations(waits, f.owner, "u1@acme.com", 1_000)
+		if err == nil && len(redeemed) != 1 {
+			return fmt.Errorf("it gave %d projects", len(redeemed))
+		}
+		return err
+	}
+
+	undone := errors.New("the account could not be set up")
+	require.ErrorIs(t, db.InTx(ofAccounts, func(ctx context.Context) error {
+		if err := redeem(ctx); err != nil {
+			return err
+		}
+		return undone
+	}), undone)
+	assert.Empty(t, f.roles(ctx, t, projectID), "nobody owns it by an account that was not set up")
+
+	require.NoError(t, db.InTx(ofAccounts, redeem))
+	assert.Equal(t, map[string]string{f.owner: service.ProjectRoleOwner}, f.roles(ctx, t, projectID))
 }
 
 // TestProjectStore_ClaimOwnerships_FirstWins: of the accounts that claim an

@@ -6,152 +6,239 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="User Management">
   <h1>User Management</h1>
   <p>
-    Identity exposes both <em>self-service</em> profile RPCs (any
-    authenticated user) and <em>admin</em> RPCs (caller's JWT must have
-    <code>role=admin</code>). Admin actions are audit logged with the
-    actor and target user IDs.
+    Two kinds of people change an account: its holder, for themselves, and an admin
+    of the project, for others. A tenant's own people are looked after by the tenant,
+    on <a href="/identity/docs/tenants/members">Members</a>.
   </p>
-
-  <h2>Self-service</h2>
-
-  <h3>Get current user</h3>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/GetCurrentUser \\
-  -H "Authorization: Bearer $TOKEN" \\
-  -H 'Content-Type: application/json' -d '{}'`} lang="bash" />
-
-  <h3>Update profile</h3>
   <p>
-    Empty-string fields are unchanged — the message acts as a partial
-    update.
+    The <code>email</code>, <code>phone_number</code> and <code>username</code> of a{" "}
+    <code>User</code> are for showing. Each may be empty, and each may change. Keep
+    the account's <code>id</code> in your own records.
   </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/UpdateProfile \\
-  -H "Authorization: Bearer $TOKEN" \\
+
+  <h2 id="self-service">Self-service</h2>
+  <p>
+    These need a session of the person's own space. A session that only opens a tenant
+    reads the name and the picture, and changes nothing here: see{" "}
+    <a href="/identity/docs/users/ways-in">Ways in</a>.
+  </p>
+
+  <h3 id="profile">The profile</h3>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/GetCurrentUser \\
   -H 'Content-Type: application/json' \\
-  -d '{"name":"Alice Anderson","avatarUrl":"https://..."}'`} lang="bash" />
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{}'
 
-  <h2>Admin RPCs</h2>
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/UpdateProfile \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "name": "Alice", "avatarUrl": "https://example.com/alice.png", "language": "en-GB" }'`}
+    lang="bash"
+  />
   <p>
-    All RPCs in this section require <code>role=admin</code>. The
-    requirement is enforced in the Connect handler and audit logged.
-  </p>
-  <p>
-    A backend service that only needs to resolve email addresses to accounts
-    should not hold an admin session: give it a read-only
-    <a href="/identity/docs/users/directory-lookup">directory reader key</a>
-    for <code>LookupUsers</code> instead.
+    A field that is empty stays as it is. <code>language</code> is the one the person's
+    messages go out in, and once it is set no app replaces it. Addresses and phones are
+    no part of the profile: they are{" "}
+    <a href="/identity/docs/users/ways-in">names of the account</a>.
   </p>
 
-  <h3>List users</h3>
+  <h3 id="export">A copy of one's data</h3>
   <p>
-    Cursor-paginated. Supports a status filter
-    (<code>USER_STATUS_ACTIVE</code> /
-    <code>USER_STATUS_INVITED</code> / etc.) and a substring search on
-    email, name or username. An account with a username (for example
-    one made with <code>CreateUser</code> in username mode) is listed
-    with its <code>username</code>.
+    <code>ExportMyData</code> answers the profile, the names, the passkeys, the open
+    sessions, the tenants the person is in, the apps they signed in to, the programs
+    that act for them, the names of their app passwords, and their lines of the audit
+    log, up to <code>GATEWAY_EXPORT_MAX_AUDIT_EVENTS</code> of them. No secret is in
+    it: no password, no key of an authenticator, no code.
   </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/ListUsers \\
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ExportMyData \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{}'`}
+    lang="bash"
+  />
+
+  <h3 id="deleting">Deleting one's account</h3>
+  <p>
+    <code>DeleteMyAccount</code> asks for a fresh proof of the account. Every session
+    ends at once, and the account waits: 30 days, or what{" "}
+    <code>GATEWAY_ACCOUNT_DELETION_GRACE_DAYS</code> or the project says. Signing in
+    calls it off, and so does <code>CancelAccountDeletion</code>.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/DeleteMyAccount \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "reason": "not used any more" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{ "deletionScheduledAtMs": "1801526400000" }`}
+    lang="json"
+  />
+  <p>
+    Then the account goes for good, with everything in it. Its addresses, phones and
+    username are free: whoever proves one next gets an account of their own, with
+    another <code>id</code>. The event <code>user.deleted</code> tells your product to
+    delete what it kept.
+  </p>
+  <p>
+    The only owner of a tenant is refused until somebody else is its owner. An account
+    that a tenant made is the tenant's to delete, and a child's account its
+    guardian's.
+  </p>
+
+  <h2 id="admin-rpcs">Admin RPCs</h2>
+  <p>
+    An admin of the project is somebody whose account has the role{" "}
+    <code>admin</code>. Whoever looks after the project in the{" "}
+    <a href="/identity/docs/operations/project-console">console</a> has the same, by
+    calls of the console's own.
+  </p>
+  <ul>
+    <li>
+      <strong>Reading</strong> needs the role. <strong>Changing</strong> needs a
+      passkey or two steps of the last few minutes too. Without them the refusal
+      carries <code>MoreProofNeededDetails</code>: see{" "}
+      <a href="/identity/docs/auth/signing-in">Signing in</a>.
+    </li>
+    <li>
+      Nobody acts on an account that stands above them, and nobody gives a role above
+      their own.
+    </li>
+    <li>
+      An account that a tenant made is changed by that tenant alone, with{" "}
+      <code>PERMISSION_DENIED</code> for everybody else.
+    </li>
+    <li>
+      During a <a href="/identity/docs/auth/recovery-emails#the-hold">recovery hold</a>{" "}
+      an admin reads, and changes nothing.
+    </li>
+    <li>Each change is in the audit log, with who made it and whose account it was.</li>
+  </ul>
+  <p>
+    A server that only turns an address into an account needs no admin. Give it a{" "}
+    <a href="/identity/docs/users/directory-lookup">directory reader key</a>.
+  </p>
+
+  <h3 id="finding">Finding somebody</h3>
+  <p>
+    <code>ListUsers</code> goes page by page, the newest account first. The search looks
+    into names, usernames and every address of an account, not only the one it shows. So
+    a person is found by an address they added last week, and the row may show another
+    one. <code>statusFilter</code> narrows by status, and <code>kind</code> lists{" "}
+    <a href="/identity/docs/users/non-human-identities">non-human identities</a> too.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ListUsers \\
+  -H 'Content-Type: application/json' \\
   -H "Authorization: Bearer $ADMIN_TOKEN" \\
-  -H 'Content-Type: application/json' \\
-  -d '{"limit":50,"statusFilter":"USER_STATUS_ACTIVE","search":"@example.com"}'`} lang="bash" />
+  -d '{ "search": "alice", "statusFilter": "USER_STATUS_ACTIVE", "limit": 50 }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "users": [
+    {
+      "id": "7c10",
+      "name": "Alice",
+      "email": "alice@example.com",
+      "role": "member",
+      "status": "USER_STATUS_ACTIVE",
+      "emailVerified": true
+    }
+  ],
+  "totalCount": 1
+}`}
+    lang="json"
+  />
+  <p>
+    <code>nextCursor</code> is in the answer while there are more: send it as{" "}
+    <code>cursor</code>. <code>GetUser</code> reads one account by its id.
+  </p>
 
-  <h3>CRUD</h3>
+  <h3 id="changing">Changing an account</h3>
   <table>
-    <tr><th>RPC</th><th>Notes</th></tr>
+    <tr><th>Call</th><th>What it does</th></tr>
     <tr>
-      <td><code>CreateUser</code></td>
-      <td>Direct create. Most flows should use <code>InviteUser</code> instead.</td>
+      <td><code>InviteUser</code></td>
+      <td>Makes an account for an address and mails the person. See <a href="/identity/docs/auth/invitations">Invitations</a>.</td>
     </tr>
     <tr>
-      <td><code>GetUser</code></td>
-      <td>Returns the full <code>User</code> by ID.</td>
+      <td><code>CreateUser</code></td>
+      <td>Does the same for an address. For a username it makes the account at once, with a password to hand over that serves for one sign-in.</td>
     </tr>
     <tr>
       <td><code>UpdateUser</code></td>
-      <td>
-        Admin-edits a user's name, avatar, or role. A role is
-        <code>admin</code>, <code>member</code> or <code>guest</code> (empty
-        leaves it as it is); a role above the caller's own is
-        <code>PERMISSION_DENIED</code> and any other value
-        <code>INVALID_ARGUMENT</code>. A non-human identity's role is set with
-        <code>SetNonHumanIdentityRole</code>, never here.
-      </td>
+      <td>Changes the name, the picture or the role: <code>admin</code>, <code>member</code> or <code>guest</code>. What is empty stays as it is.</td>
+    </tr>
+    <tr>
+      <td><code>DeactivateUser</code></td>
+      <td>Takes the account out of use and ends its sessions in the same step. It keeps everything it has. <code>reason</code> goes to the audit log.</td>
+    </tr>
+    <tr>
+      <td><code>ReactivateUser</code></td>
+      <td>Brings it back as it was. The person signs in again themselves: no link is mailed.</td>
     </tr>
     <tr>
       <td><code>DeleteUser</code></td>
-      <td>Hard delete. Prefer <code>DeactivateUser</code> for reversibility.</td>
+      <td>Deletes it at once and for good. There is no waiting time, so take it out of use first if you are not sure.</td>
+    </tr>
+    <tr>
+      <td><code>ResetUserPassword</code></td>
+      <td>Mails the person a link that sets a new password.</td>
+    </tr>
+    <tr>
+      <td><code>SendProjectUserPasswordReset</code></td>
+      <td>The same from the console: it names the project.</td>
+    </tr>
+    <tr>
+      <td><code>SetUserQuota</code></td>
+      <td>Keeps how many bytes the account may store. The server only keeps the number. Your product reads it with <code>GetUser</code> and holds to it.</td>
     </tr>
   </table>
-
-  <h3>Lifecycle</h3>
-  <ul>
-    <li>
-      <strong><code>InviteUser</code></strong> — see
-      <a href="/identity/docs/auth/invitations">Invitations</a>.
-    </li>
-    <li>
-      <strong><code>DeactivateUser</code></strong> — sets status to
-      <code>USER_STATUS_DEACTIVATED</code>; future logins are rejected
-      with <code>account_not_active</code>. Existing access tokens remain
-      valid until <code>exp</code>.
-    </li>
-    <li>
-      <strong><code>ReactivateUser</code></strong> — flips status back to
-      <code>USER_STATUS_ACTIVE</code>. It sends no link and issues no
-      password or token; a non-human identity may call it for a human, and
-      reactivates a non-human identity only with
-      <code>ReactivateNonHumanIdentity</code>.
-    </li>
-    <li>
-      <strong><code>ResetUserPassword</code></strong> — generate a temp
-      password (return to admin) or a reset token (admin delivers
-      manually). Not for the admin's own account
-      (<code>PERMISSION_DENIED</code>): an admin changes their own password
-      with <code>ChangePassword</code> or the reset email, as anyone does.
-      Neither <code>DeleteUser</code> nor <code>DeactivateUser</code> acts on
-      the caller's own account either: an admin deletes it with
-      <code>DeleteMyAccount</code>, as anyone does, and has it deactivated by
-      another admin. While a <a href="/identity/docs/auth/recovery-emails#the-hold">recovery
-      hold</a> is in force, a session a recovery email opened adds, merges or
-      reactivates no account, sets no role and resets no account's password
-      from the admin seat (<code>InviteUser</code>, <code>CreateUser</code>,
-      <code>UpdateUser</code>, <code>ResetUserPassword</code>,
-      <code>MergeUsers</code>, <code>ReactivateUser</code>).
-    </li>
-    <li>
-      <strong><code>SetUserQuota</code></strong> — set per-user
-      <code>quota_bytes</code>. Identity stores it but does not enforce
-      it; downstream services may consult the field via
-      <code>GetUser</code>.
-    </li>
-  </ul>
-
-  <h2>Groups</h2>
   <p>
-    Groups are a named collection of users, scoped to a Project. A group is
-    stored as a graph node (node type <code>working_group</code>), and
-    membership is a graph edge: each member is a <code>MEMBER_OF</code> edge
-    pointing from the user node to the group node (not a relational join row).
+    A reset goes to the person and to nobody else. The admin's answer is empty, and the
+    mail says that an admin asked. The link goes to an address that is the person's
+    own, never to one on a tenant's domain. So no admin signs in as somebody else. See{" "}
+    <a href="/identity/docs/auth/invitations#reset-password">Reset password</a>.
   </p>
   <p>
-    Identity stores this membership data, but does not treat group
-    membership as an authorization rule. Group-management RPCs require an
-    admin caller; app-level ACL checks such as "only members of
-    group X may do Y" remain the calling application's responsibility.
+    Nobody deactivates or deletes their own account with these. That is{" "}
+    <code>DeleteMyAccount</code>, as for everybody.
   </p>
-  <ul>
-    <li><code>CreateGroup</code>, <code>UpdateGroup</code>, <code>DeleteGroup</code>, <code>ListGroups</code></li>
-    <li>Membership: <code>AddGroupMember</code>, <code>RemoveGroupMember</code>,
-      <code>ListGroupMembers</code>.</li>
-  </ul>
+  <p>
+    An access token that is out already says what it said until its <code>exp</code>,
+    a few minutes later. A service that only checks the signature takes it until then.
+    One that has to know at once listens for the event{" "}
+    <code>user.deactivated</code>.
+  </p>
 
-  <h2>Status enum</h2>
+  <h2 id="groups">Groups</h2>
+  <p>
+    A group is a named list of accounts of the project. An admin of the project keeps
+    it, with <code>CreateGroup</code>, <code>UpdateGroup</code>,{" "}
+    <code>DeleteGroup</code> and <code>ListGroups</code>, and who is in it with{" "}
+    <code>AddGroupMember</code>, <code>RemoveGroupMember</code> and{" "}
+    <code>ListGroupMembers</code>.
+  </p>
+  <p>
+    The server uses a group in two places. Its name can be in what an app is told about
+    a person, and a group can be what{" "}
+    <a href="/identity/docs/auth/single-sign-on#who-opens-it">opens an app</a>: whoever is taken out
+    of it loses the app at once. For everything else membership is no authorization
+    rule. "Only members of this group may do that" is your application's to check.
+  </p>
+
+  <h2 id="status-enum">Status enum</h2>
   <table>
-    <tr><th>Status</th><th>Meaning</th></tr>
-    <tr><td><code>USER_STATUS_ACTIVE</code></td><td>Normal — can log in</td></tr>
-    <tr><td><code>USER_STATUS_INVITED</code></td><td>Invitation pending; cannot log in until <code>AcceptInvitation</code></td></tr>
-    <tr><td><code>USER_STATUS_DEACTIVATED</code></td><td>Disabled by an admin; reversible via <code>ReactivateUser</code></td></tr>
-    <tr><td><code>USER_STATUS_SUSPENDED</code></td><td>Locked out; cannot log in</td></tr>
-    <tr><td><code>USER_STATUS_PENDING_PARENTAL_CONSENT</code></td><td>Child-band account created under age-gating that has not yet obtained verifiable parental consent; exists but cannot mint full access tokens until consent is granted (COPPA)</td></tr>
+    <tr><th>Status</th><th>What it means</th></tr>
+    <tr><td><code>USER_STATUS_ACTIVE</code></td><td>The account signs in.</td></tr>
+    <tr><td><code>USER_STATUS_INVITED</code></td><td>It was made for somebody who has not come yet. The set-up link opens it, and so does the first proof of its address, such as a code sent there or the company's own sign-in.</td></tr>
+    <tr><td><code>USER_STATUS_DEACTIVATED</code></td><td>An admin took it out of use, and <code>ReactivateUser</code> brings it back. One that was <a href="/identity/docs/users/merging-accounts">merged</a> has this status too, with <code>merged_into_user_id</code>, and never comes back.</td></tr>
+    <tr><td><code>USER_STATUS_SUSPENDED</code></td><td>The account is locked out and signs in nowhere.</td></tr>
+    <tr><td><code>USER_STATUS_PENDING_PARENTAL_CONSENT</code></td><td>A child's account that waits for a parent's consent. See <a href="/identity/docs/users/managed-minors">Children's accounts</a>.</td></tr>
+    <tr><td><code>USER_STATUS_PENDING_DELETION</code></td><td>Its holder asked for it to be deleted, and it waits for the day. Signing in calls it off.</td></tr>
   </table>
 </DocsLayout>

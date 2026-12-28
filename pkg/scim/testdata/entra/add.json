@@ -1,0 +1,32 @@
+{
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:User",
+    "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
+  ],
+  "externalId": "5c1f6f0e-8a83-4b0e-9f7e-2f0c8c1d7a11",
+  "userName": "alice@acme.example",
+  "active": true,
+  "displayName": "Alice Smith",
+  "title": "Clerk",
+  "preferredLanguage": "en-GB",
+  "emails": [
+    { "primary": true, "type": "work", "value": "alice@acme.example" }
+  ],
+  "addresses": [
+    { "primary": false, "type": "work", "country": "GB", "locality": "Leeds", "postalCode": "LS1 1AA" }
+  ],
+  "phoneNumbers": [
+    { "primary": false, "type": "work", "value": "+44 113 496 0000" }
+  ],
+  "meta": { "resourceType": "User" },
+  "name": {
+    "formatted": "Alice Smith",
+    "familyName": "Smith",
+    "givenName": "Alice"
+  },
+  "roles": [],
+  "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User": {
+    "employeeNumber": "1007",
+    "department": "Sales"
+  }
+}

@@ -1,42 +1,37 @@
 // Package app builds the identity service HTTP handler from injected
-// dependencies. It is shared by the production binary (cmd/identity)
-// and the integration test harness (tests/integration), so that both
+// dependencies. The server and the tests make it the same way, so both
 // exercise the exact same wiring code: middleware chain, audit logger,
 // service layer, and Connect-RPC handler registration.
 package app
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
-	"encoding/hex"
-	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
-	"connectrpc.com/connect"
 	"github.com/prometheus/client_golang/prometheus"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	identityconnectgen "github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/app/ui"
+	"github.com/elloloop/identity/internal/apps"
 	"github.com/elloloop/identity/internal/config"
 	identityconnect "github.com/elloloop/identity/internal/connect"
+	"github.com/elloloop/identity/internal/grant"
 	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/observability"
+	"github.com/elloloop/identity/internal/older"
 	"github.com/elloloop/identity/internal/origin"
 	"github.com/elloloop/identity/internal/service"
+	"github.com/elloloop/identity/internal/words"
 	"github.com/elloloop/identity/pkg/assurance"
 	"github.com/elloloop/identity/pkg/audit"
 	"github.com/elloloop/identity/pkg/email"
-	"github.com/elloloop/identity/pkg/events"
 	"github.com/elloloop/identity/pkg/idv"
 	"github.com/elloloop/identity/pkg/jwt"
 	"github.com/elloloop/identity/pkg/oauth"
@@ -48,144 +43,59 @@ import (
 
 // Deps groups the injectable dependencies required to build the
 // identity HTTP handler. It lets the production main.go pass real
-// adapters and the integration test harness pass in-memory fakes,
-// without duplicating the wiring code.
+// adapters and a test pass its own, without duplicating the wiring code.
 type Deps struct {
 	Config   *config.Config
 	Logger   *zap.Logger
 	Signer   jwt.Signer
 	Repo     service.Repository
-	DB       service.DB
 	Passkeys *passkeys.WebAuthnService
 	TOTPKey  []byte
 
 	// ProjectSecretsKey is the 32-byte AES-256 key that decrypts per-project
 	// secrets at rest (hosted-flow OAuth provider secrets in a project's
-	// config_json). Empty/nil on drivers without a control plane, where every
-	// request pins to the default project (env OAuth providers). Decoded from
-	// GATEWAY_PROJECT_SECRETS_KEY by the composition root.
+	// config_json). Decoded from GATEWAY_PROJECT_SECRETS_KEY by the
+	// composition root; empty where that is not set.
 	ProjectSecretsKey []byte
 
 	// ProjectResolver resolves a request's control-plane project from its
 	// credential key or Host header (see middleware.NewProjectResolver).
-	// Non-nil only for the postgres driver; when nil the project-resolution
-	// middleware pins every request to the configured default project. The
-	// production binary wires the postgres control-plane store; tests pass
-	// a fake or nil.
+	// When nil the project-resolution middleware pins every request to the
+	// configured default project. The server wires the store of projects;
+	// tests pass a fake or nil.
 	ProjectResolver service.ProjectResolver
 
-	// TenantAutoFormer auto-forms a company tenant from a new user's email
-	// domain at signup. Non-nil only for the postgres driver (the only one
-	// with a governance plane); when nil, signup does not auto-form tenants.
-	TenantAutoFormer service.TenantAutoFormStore
-
-	// DomainStore, TenantStore and MembershipStore back the tenant
-	// domain-verification RPCs (CreateDomain / VerifyDomain /
-	// ListTenantDomains). All three are non-nil ONLY for the postgres
-	// driver (the only one with a governance plane); when any is nil the
-	// DomainService is not constructed and those RPCs return Unimplemented.
-	DomainStore     service.DomainStore
-	TenantStore     service.TenantStore
-	MembershipStore service.MembershipStore
-
-	// InvitationStore backs the tenant-invitation RPCs
-	// (CreateTenantInvitation / AcceptTenantInvitation /
-	// ListTenantInvitations). Non-nil ONLY for the postgres driver; when nil
-	// (together with the membership/tenant stores) the MembershipService is
-	// not constructed and the membership RPCs return Unimplemented.
-	InvitationStore service.InvitationStore
-
-	// ManagedSetups writes managed accounts' set-up links: creating, resending
-	// and revoking them, and setting an account up from one. Non-nil ONLY for
-	// the postgres driver; when nil no managed account is created or set up.
-	ManagedSetups service.ManagedSetupStore
-
-	// ManagedMembers suspends, removes and resets the accounts a tenant
-	// manages, with their memberships. Non-nil ONLY for the postgres driver;
-	// when nil, a managed account's suspension or removal is refused and
-	// ResetManagedAccount returns Unimplemented.
-	ManagedMembers service.ManagedMemberStore
-
-	// ManagedHelp records help requests about managed accounts for the
-	// tenants that manage them. Non-nil ONLY for the postgres driver; when
-	// nil every help request goes to the project's admins.
-	ManagedHelp service.ManagedHelpStore
+	TenantStore service.TenantStore
 
 	// ControlPlaneStore is the project write-store backing the control-plane
-	// admin RPCs (AdminCreateProject and friends). Non-nil ONLY for the
-	// postgres driver; when nil (together with the tenant/membership stores)
-	// the ControlPlaneAdminService is not constructed and the admin RPCs
-	// return Unimplemented. Even when wired, the surface stays disabled until
-	// Config.AdminAPISecret is set, except the tenant operations called with
-	// a tenant_operator credential and no secret (see
-	// service.ControlPlaneAdminService).
+	// admin RPCs (AdminCreateProject and friends). Who may call them is the
+	// gate's to say: a platform admin who signed in, or for the tenant
+	// operations a tenant_operator credential.
 	ControlPlaneStore service.ControlPlaneProjectStore
 
-	// UpgradeSteps records the data upgrades run once at boot. Non-nil ONLY
-	// for the postgres driver, with the control plane; when nil there are
-	// none to run.
+	// UpgradeSteps records the data upgrades run once at boot.
 	UpgradeSteps service.UpgradeStepStore
 
-	// WebhookSubscriptions and SCIMTokens hold each project's webhook
-	// subscriptions and SCIM token digest. Non-nil ONLY for the postgres
-	// driver; when nil the deployment has its one project, whose
-	// subscriptions and token are the environment's
-	// (GATEWAY_WEBHOOK_SUBSCRIPTIONS, GATEWAY_SCIM_BEARER_TOKEN).
-	WebhookSubscriptions service.WebhookSubscriptionStore
-	SCIMTokens           service.SCIMTokenStore
-	// ResourceServers stores each project's resource servers for delegated
-	// non-human identity OAuth. Non-nil ONLY for the postgres driver, with
-	// the control plane; without it the default project's are the
-	// environment's (buildResourceServers).
-	ResourceServers service.ResourceServerStore
 	// NativeProducts holds which project claimed each native product
-	// selector, which a native sign-in routes by. Non-nil ONLY for the
-	// postgres driver, with the control plane; when nil a native sign-in names
-	// its project by id.
+	// selector, which a native sign-in routes by.
 	NativeProducts service.NativeProductStore
 
 	// DirectoryCredentials is the control-plane credential read the directory
 	// reads (LookupUsers, MatchTenantMemberPhones) authenticate against.
-	// Non-nil ONLY for the postgres driver; when nil no DirectoryService is
-	// constructed and both return Unimplemented.
+	// When nil no DirectoryService is constructed and both return
+	// Unimplemented.
 	DirectoryCredentials service.DirectoryCredentialStore
 
 	// ActiveProjects supplies authoritative project policy for guardian admission,
 	// native sign-in and SCIM, regardless of which sign-in methods are enabled.
-	// It is nil only on drivers without a control plane.
 	ActiveProjects service.ActiveProjectStore
 
-	// Projects lists every control-plane project for the stored-email repair
-	// (RepairStoredEmails). Non-nil ONLY for the postgres driver; when nil the
-	// repair covers the default project alone, the only one such a
-	// deployment has.
-	Projects service.ProjectLister
-
-	// PlatformAdminStore holds the platform-admin grants (ADR-0023). Non-nil
-	// ONLY for the postgres driver; when nil platform admins are off and
-	// CreateFirstPlatformAdmin returns Unimplemented.
-	PlatformAdminStore service.PlatformAdminStore
 	// ProjectMemberStore records which console accounts manage which project
-	// (ADR-0022). Non-nil ONLY for the postgres driver; with it nil the
-	// project console is not built and its RPCs answer Unimplemented.
+	// (ADR-0022).
 	ProjectMemberStore service.ProjectMemberStore
 	// ProjectScopes resolves a project by its id, which is how the console
-	// acts on the users of a project its caller is a member of. Non-nil ONLY
-	// for the postgres driver; the console is not built without it.
+	// acts on the users of a project its caller is a member of.
 	ProjectScopes service.ProjectScopeReader
-
-	// LoginPolicyStore backs the operator LoginPolicy-authoring admin RPCs
-	// (UpsertLoginPolicy / GetLoginPolicy / DeleteLoginPolicy) — the write
-	// side of the policy the login path enforces. Non-nil ONLY for the
-	// postgres driver; when nil those RPCs return Unimplemented.
-	LoginPolicyStore service.LoginPolicyStore
-
-	// LoginGovernance is the read-side bundle the login path consults to
-	// enforce the LoginPolicy of the tenant that governs sign-in
-	// (service.governsSignIn). Non-nil only for the postgres driver (the only
-	// one with a governance plane); when nil, login imposes no policy
-	// restriction.
-	LoginGovernance *service.LoginGovernance
 
 	// DNSResolver is the TXT-lookup boundary VerifyDomain uses to confirm a
 	// domain's ownership challenge. nil defaults to net.DefaultResolver
@@ -262,15 +172,17 @@ type Deps struct {
 	// with other tests in the same process.
 	MetricsRegistry prometheus.Registerer
 
-	// SynchronousEmailSend forces request-phase credential-email sends to run
-	// inline instead of on a detached goroutine, for full-stack tests that read
-	// the recording mailer right after a request. Production leaves it false:
-	// inline, the response time follows the account lookup and the SMTP send,
-	// and so tells a caller whether the address has an account.
-	SynchronousEmailSend bool
-
-	// Clock overrides wall-clock time for AuthService when non-nil (for tests).
+	// Clock is what the server reads the time from: how old a session, a
+	// token or a budget is, and when a record was made. nil is the machine's.
 	Clock func() time.Time
+
+	// Outside says how the server reaches what is not part of it. The zero
+	// value is the world as it is.
+	Outside Outside
+
+	// ByHand leaves the timers off: the server does by the clock only what its
+	// Work is called for.
+	ByHand bool
 
 	// TracerProvider overrides the global OpenTelemetry TracerProvider when non-nil.
 	TracerProvider trace.TracerProvider
@@ -279,61 +191,12 @@ type Deps struct {
 	MeterProvider metric.MeterProvider
 }
 
-// Built is the result of New: the assembled identity service, ready to
-// mount and run. It separates construction (no goroutines) from the
-// background-worker lifecycle so the embedding consumer — the container
-// binary or a host server — controls when workers run via Start/Stop.
-//
-//   - Handler is the full middleware chain wrapping the Connect-RPC
-//     handler; mount it on any HTTP/2 (or h2c) server.
-//   - ConnectHandler is the Connect service implementation. The native
-//     gRPC bridge registers against this so both mount surfaces share
-//     one service-layer wiring.
-//   - RateLimits are the per-IP limits Handler enforces, and TrustedProxies
-//     the proxies whose X-Forwarded-For it honours when attributing a
-//     caller. The native gRPC bridge enforces the directory limit from the
-//     same limiter instances, so a client IP has one budget across both
-//     surfaces.
-//   - Start launches the background workers (audit flusher, sweeper);
-//     it is idempotent. Stop drains them; safe to call multiple times.
-type Built struct {
-	Handler         http.Handler
-	ConnectHandler  *identityconnect.IdentityHandler
-	RateLimits      []middleware.PathLimit
-	TrustedProxies  []*net.IPNet
-	ProjectResolver service.ProjectResolver
-	// DefaultProjectID is the project a request that names none is pinned to,
-	// so the native gRPC bridge charges such a call to the budget HTTP does.
-	DefaultProjectID string
-
-	repairEmails func(ctx context.Context, apply bool) (*service.EmailRepairReport, error)
-	drainEvents  func(ctx context.Context) (int, error)
-
-	startOnce sync.Once
-	stopOnce  sync.Once
-	startWork func()
-	stopWork  func()
-}
-
-// Start launches the background workers. Calling it more than once is a
-// no-op. It is separate from New so the audit flusher and sweeper
-// goroutines never start until the consumer is ready to run them.
-func (b *Built) Start() {
-	b.startOnce.Do(b.startWork)
-}
-
-// Stop drains the background workers. Safe to call multiple times and
-// safe to call without a preceding Start.
-func (b *Built) Stop() {
-	b.stopOnce.Do(b.stopWork)
-}
-
 // guardianManagementPaths are the parental account-management RPCs. Every
 // one of them verifies a step-up password (a bcrypt) before it does anything,
 // the read-only profile view included, so a guardian holding a session can
 // drive real CPU cost per call. They share ONE per-IP budget: the limiter key
 // is tag+IP, so listing them under a single tag caps the surface as a whole
-// rather than seven times over.
+// rather than once for each of them.
 var guardianManagementPaths = []string{
 	"/identity.v1.IdentityService/GetManagedChildProfile",
 	"/identity.v1.IdentityService/SetManagedChildPassword",
@@ -342,6 +205,36 @@ var guardianManagementPaths = []string{
 	"/identity.v1.IdentityService/DeactivateManagedChildAccount",
 	"/identity.v1.IdentityService/ReactivateManagedChildAccount",
 	"/identity.v1.IdentityService/DeleteManagedChildAccount",
+	identityconnectgen.IdentityServiceResetManagedChildPasskeysProcedure,
+	identityconnectgen.IdentityServiceInviteGuardianProcedure,
+	identityconnectgen.IdentityServiceAcceptGuardianInvitationProcedure,
+	identityconnectgen.IdentityServiceRemoveGuardianProcedure,
+}
+
+// guessedProcedures are the calls that compare what a caller typed with a
+// password or a short code. One network has one budget for them all, so a second
+// name for a way in is no second budget to guess by.
+var guessedProcedures = []string{
+	identityconnectgen.IdentityServiceFinishProofProcedure,
+	identityconnectgen.IdentityServicePasswordLoginProcedure,
+	identityconnectgen.IdentityServiceMergeAccountsProcedure,
+	identityconnectgen.IdentityServiceVerifyEmailLoginCodeProcedure,
+	identityconnectgen.IdentityServiceVerifyTotpProcedure,
+	identityconnectgen.IdentityServiceVerifyEmailProcedure,
+	identityconnectgen.IdentityServiceConfirmEmailChangeProcedure,
+	identityconnectgen.IdentityServiceVerifyPhoneCodeProcedure,
+	identityconnectgen.IdentityServiceGetAskingProgramProcedure,
+}
+
+// beginningProcedures are the calls that begin a proof. One network has one
+// budget for them all, as large as the one for what is typed after them:
+// whoever comes in with a passkey, a password or a provider begins one too, and
+// a whole office may stand behind one address. How many codes go out for a
+// network is counted where they are sent, whichever call asked (today.Sends).
+var beginningProcedures = []string{
+	identityconnectgen.IdentityServiceStartProofProcedure,
+	identityconnectgen.IdentityServiceRequestEmailLoginCodeProcedure,
+	identityconnectgen.IdentityServiceRequestEmailChangeProcedure,
 }
 
 // TenantOperatorProcedures are the calls a tenant_operator credential
@@ -360,7 +253,6 @@ var TenantOperatorProcedures = []string{
 	identityconnectgen.IdentityServiceAdminCreateTenantProcedure,
 	identityconnectgen.IdentityServiceAdminAddTenantAdminProcedure,
 	identityconnectgen.IdentityServiceAdminAddTenantMemberProcedure,
-	identityconnectgen.IdentityServiceGetLoginPolicyProcedure,
 }
 
 // nonHumanIdentityLimiter is the budget of signed attempts per non-human
@@ -385,6 +277,15 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 	// password, so an IP's sign-up budget is the surface's, not each RPC's.
 	signupLimiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0)
 	loginLimiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitLoginPerIP, 0)
+	// Asking for a reset and choosing the new password share one budget.
+	resetLimiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitResetPerIP, 0)
+	// An app that comes back from a provider's page brings an answer the provider is asked about.
+	oauthFinishLimiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitLoginPerIP, 0)
+	// One invitation of a tenant and many at once are mails to addresses the caller chose, and share one budget. So do
+	// reading one by its token and reporting it.
+	invitationLimiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitInvitationPerIP, 0)
+	invitationTokenLimiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitVerifyPerIP, 0)
+	proofLimiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitLoginPerIP, 0)
 	domainLimiter := middleware.NewFixedWindowLimiter(window, cfg.RateLimitDomainPerIP, 0)
 	// Adding and removing a recovery email share one budget, and requesting a
 	// phone code and removing the phone another: each is the surface's
@@ -410,19 +311,25 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			Limiter: signupLimiter,
 		},
 		{
-			PathPrefix: "/identity.v1.IdentityService/PasswordLogin", Tag: "login",
-			Limiter: loginLimiter,
+			// AcceptInvitation makes an account with a password, as
+			// SignUpWithTenantInvitation does.
+			PathPrefix: identityconnectgen.IdentityServiceAcceptInvitationProcedure, Tag: "signup",
+			Limiter: signupLimiter,
 		},
 		{
-			// MergeAccounts verifies another account's password, so it spends
-			// the same per-IP login budget (limiter and tag) as PasswordLogin:
-			// it is not a second guessing budget.
-			PathPrefix: "/identity.v1.IdentityService/MergeAccounts", Tag: "login",
-			Limiter: loginLimiter,
+			// What an address may sign in with is asked before anybody is
+			// known. Its own budget, so that typing an address spends none of
+			// the tries at a password.
+			PathPrefix: identityconnectgen.IdentityServiceFindWaysProcedure, Tag: "ways_find",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitLoginPerIP, 0),
 		},
 		{
-			PathPrefix: "/identity.v1.IdentityService/RequestPasswordReset", Tag: "reset",
-			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitResetPerIP, 0),
+			PathPrefix: identityconnectgen.IdentityServiceRequestPasswordResetProcedure, Tag: "reset",
+			Limiter: resetLimiter,
+		},
+		{
+			PathPrefix: identityconnectgen.IdentityServiceConfirmPasswordResetProcedure, Tag: "reset",
+			Limiter: resetLimiter,
 		},
 		{
 			PathPrefix: "/identity.v1.IdentityService/SendEmailVerification", Tag: "verify",
@@ -433,15 +340,8 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitVerifyPerIP, 0),
 		},
 		{
-			// Passwordless OTP request: unauthenticated, sends an email.
-			// Tight per-IP quota so a single source can't pump codes at a
-			// victim inbox (the per-email cooldown is the second layer).
-			PathPrefix: "/identity.v1.IdentityService/RequestEmailLoginCode", Tag: "passwordless_code",
-			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0),
-		},
-		{
-			// Passwordless magic-link request: same shape, same quota.
-			PathPrefix: "/identity.v1.IdentityService/RequestMagicLink", Tag: "passwordless_link",
+			// Asking a tenant to allow a program mails its owners and admins.
+			PathPrefix: identityconnectgen.IdentityServiceAskTenantForProgramProcedure, Tag: "program_ask",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0),
 		},
 		{
@@ -590,7 +490,11 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			// per-recipient cooldown bound one tenant; this bounds one
 			// address spreading invitations across tenants and accounts.
 			PathPrefix: "/identity.v1.IdentityService/CreateTenantInvitation", Tag: "tenant_invitation",
-			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitInvitationPerIP, 0),
+			Limiter: invitationLimiter,
+		},
+		{
+			PathPrefix: identityconnectgen.IdentityServiceCreateTenantInvitationsProcedure, Tag: "tenant_invitation",
+			Limiter: invitationLimiter,
 		},
 		{
 			// The address check reads who holds up to a hundred addresses a
@@ -601,11 +505,21 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitInvitationPerIP, 0),
 		},
 		{
-			// Reading an invitation by its token is unauthenticated: the
-			// token is long enough not to be guessed, and this bounds how
-			// fast one source can try.
+			// Reading an invitation by its token is unauthenticated, and so
+			// is saying that it was not expected: the token is long enough
+			// not to be guessed, and this bounds how fast one source can try.
 			PathPrefix: identityconnectgen.IdentityServiceGetTenantInvitationProcedure, Tag: "tenant_invitation_read",
-			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitVerifyPerIP, 0),
+			Limiter: invitationTokenLimiter,
+		},
+		{
+			PathPrefix: identityconnectgen.IdentityServiceReportInvitationProcedure, Tag: "tenant_invitation_read",
+			Limiter: invitationTokenLimiter,
+		},
+		{
+			// The same link to look after a child is read by whoever is
+			// signed in, so it shares the budget.
+			PathPrefix: identityconnectgen.IdentityServiceGetGuardianInvitationProcedure, Tag: "tenant_invitation_read",
+			Limiter: invitationTokenLimiter,
 		},
 		{
 			// The completion half of a login: unauthenticated (it carries a
@@ -644,8 +558,16 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitLoginPerIP, 0),
 		},
 		{
+			PathPrefix: identityconnectgen.IdentityServiceOAuthLoginProcedure, Tag: "oauth_finish",
+			Limiter: oauthFinishLimiter,
+		},
+		{
+			PathPrefix: identityconnectgen.IdentityServiceRedeemOAuthCodeProcedure, Tag: "oauth_finish",
+			Limiter: oauthFinishLimiter,
+		},
+		{
 			// Native mobile sign-in (Google/Apple ID-token verification) is a
-			// login surface, bound by the same per-IP login quota as OAuthLogin.
+			// login surface, with a budget of the login's size.
 			PathPrefix: "/identity.v1.IdentityService/NativeOAuthLogin", Tag: "native_oauth",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitLoginPerIP, 0),
 		},
@@ -654,10 +576,18 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitLoginPerIP, 0),
 		},
 		{
+			PathPrefix: identityconnectgen.IdentityServiceCompletePasskeyLoginProcedure, Tag: "passkey_finish",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitLoginPerIP, 0),
+		},
+		{
 			// Passkey-first signup: unauthenticated account creation. Its own
 			// per-IP budget, the size of the signup budget, so it cannot be
 			// used to mass-create accounts or pump verification mail.
 			PathPrefix: "/identity.v1.IdentityService/BeginPasskeySignup", Tag: "passkey_signup",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
+		},
+		{
+			PathPrefix: identityconnectgen.IdentityServiceCompletePasskeySignupProcedure, Tag: "passkey_signup_finish",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
 		{
@@ -673,8 +603,11 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitQrPollPerIP, 0),
 		},
 		{
-			PathPrefix: "/identity.v1.IdentityService/VerifyTotp", Tag: "totp_verify",
-			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitLoginPerIP, 0),
+			// A program's token made by hand is a credential, as a non-human
+			// identity's key is: the size of the sign-up budget bounds how
+			// fast one source makes them.
+			PathPrefix: identityconnectgen.IdentityServiceCreateProgramTokenProcedure, Tag: "program_token_create",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSignupPerIP, 0),
 		},
 		{
 			// First-admin bootstrap: the one unauthenticated, NON-secret-gated
@@ -718,20 +651,27 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 			PathPrefix: middleware.SCIMPathPrefix, Tag: "scim",
 			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitSCIMPerIP, 0),
 		},
+		{
+			// A mail relay says which messages bounced, with a credential
+			// that is read on every call, as a directory reader's is.
+			PathPrefix: identityconnectgen.IdentityServiceReportDeliveryProcedure, Tag: "delivery_report",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitDirectoryPerIP, 0),
+		},
+		{
+			// A help request about a managed account mails the tenant's owners
+			// and admins, so requests get the passwordless code's per-IP budget
+			// on top of the tenant's and each source's daily caps.
+			PathPrefix: identityconnectgen.IdentityServiceRequestAdminHelpProcedure, Tag: "admin_help",
+			Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0),
+		},
 	}
-	if cfg.ManagedAccountsEnabled {
-		// A help request about a managed account mails the tenant's owners
-		// and admins, so requests get the passwordless code's per-IP budget
-		// on top of the tenant's and each source's daily caps.
-		limits = append(limits, middleware.PathLimit{PathPrefix: identityconnectgen.IdentityServiceRequestAdminHelpProcedure, Tag: "admin_help", Limiter: middleware.NewFixedWindowLimiter(window, cfg.RateLimitPasswordlessPerIP, 0)})
+	for _, path := range guessedProcedures {
+		limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "login", Limiter: loginLimiter})
 	}
-	if cfg.NonHumanIdentityDelegationEnabled {
-		protocol := middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityDelegationProtocolPerIP, 0)
-		for _, path := range []string{nonHumanIdentityDelegationAuthorizePath, nonHumanIdentityDelegationTokenPath, nonHumanIdentityDelegationRevokePath, identityconnectgen.IdentityServiceGetNonHumanIdentityAuthorizationProcedure, identityconnectgen.IdentityServiceDecideNonHumanIdentityAuthorizationProcedure, identityconnectgen.IdentityServiceListNonHumanIdentityDelegationsProcedure, identityconnectgen.IdentityServiceRevokeNonHumanIdentityDelegationProcedure} {
-			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "non_human_identity_delegation_protocol", Limiter: protocol})
-		}
-		limits = append(limits, middleware.PathLimit{PathPrefix: nonHumanIdentityDelegationIntrospectPath, Tag: "non_human_identity_delegation_introspection", Limiter: middleware.NewFixedWindowLimiter(window, cfg.NonHumanIdentityDelegationIntrospectionPerIP, 0)})
+	for _, path := range beginningProcedures {
+		limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "proof_begin", Limiter: proofLimiter})
 	}
+	limits = append(limits, programRateLimits(window, cfg)...)
 	limits = append(limits, nonHumanIdentityRateLimits(window, cfg)...)
 	limits = append(limits, oidcProviderRateLimits(window, cfg)...)
 	if cfg.SAMLIDPEnabled {
@@ -755,6 +695,28 @@ func buildRateLimits(cfg *config.Config) []middleware.PathLimit {
 		})
 	}
 	return finishRateLimits(cfg, limits)
+}
+
+// programServiceAsksPerIP is how often in a window one address may ask what a token is worth. A service asks for every
+// call that it is shown one in, so the number is far above what a person's requests come to.
+const programServiceAsksPerIP = 1200
+
+// programRateLimits are the per-address budgets of what a program and its service call: one for the calls where a
+// secret or a code could be guessed, one for the pages a browser is sent to, one for what makes something new without a
+// sign-in, and one for services that ask about tokens.
+func programRateLimits(window time.Duration, cfg *config.Config) []middleware.PathLimit {
+	var limits []middleware.PathLimit
+	add := func(tag string, perIP int, paths ...string) {
+		limiter := middleware.NewFixedWindowLimiter(window, perIP, 0)
+		for _, path := range paths {
+			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: tag, Limiter: limiter})
+		}
+	}
+	add("program_token", cfg.OIDCProviderTokenPerIP, grant.TokenPath, grant.RevokePath)
+	add("program_page", cfg.OIDCProviderPerIP, grant.AuthorizePath, grant.AskPage, grant.CodePage)
+	add("program_register", cfg.RateLimitSignupPerIP, grant.RegisterPath, grant.DevicePath)
+	add("program_introspect", programServiceAsksPerIP, grant.IntrospectPath)
+	return limits
 }
 
 // loadAllowedOrigins parses the process-wide CORS allowlist and logs what it
@@ -787,402 +749,6 @@ func loadReturnAllowlist(cfg *config.Config, logger *zap.Logger) (service.Return
 			zap.String("hint", "not an absolute http(s) URL without userinfo, query or fragment; it admits no return_to"))
 	}
 	return allow, nil
-}
-
-// hostedOAuthServed reports whether the browser-facing hosted OAuth routes
-// (GET /oauth/start, /oauth/callback and /auth/code) are mounted: when the
-// host's list has a usable entry, or when a control plane lets a project
-// keep a list of its own. A request whose project allows no return URL is
-// refused on the mounted routes; the headless BeginOAuthLogin / OAuthLogin
-// RPCs work regardless.
-func hostedOAuthServed(hostAllow service.ReturnAllowlist, projects service.ProjectResolver) bool {
-	return hostAllow.Enabled() || projects != nil
-}
-
-// logHostedOAuthFlow records at boot whether the hosted OAuth routes are
-// served and, when they are not, why.
-func logHostedOAuthFlow(logger *zap.Logger, hostAllow service.ReturnAllowlist, served bool) {
-	if served {
-		logger.Info("oauth_hosted_flow_enabled",
-			zap.Strings("host_allowed_return_urls", hostAllow.Entries()),
-			zap.Strings("host_allowed_return_url_patterns", hostAllow.Patterns()),
-			zap.String("detail", "each project returns only to its own return_urls; the host's list applies to the host's own projects (default, developer, staff) while their return_urls.source is unset and to projects whose return_urls.source is host_default"))
-		return
-	}
-	hint := "set GATEWAY_OAUTH_ALLOWED_RETURN_URLS to enable GET /oauth/start, /oauth/callback and /auth/code"
-	if len(hostAllow.Ignored()) > 0 {
-		hint = "every GATEWAY_OAUTH_ALLOWED_RETURN_URLS entry was ignored (see oauth_allowed_return_url_ignored); fix them to enable GET /oauth/start, /oauth/callback and /auth/code"
-	}
-	logger.Info("oauth_hosted_flow_disabled", zap.String("hint", hint))
-}
-
-// New assembles the identity service from injected dependencies. It
-// builds the middleware chain, the Connect-RPC service handler, and the
-// background workers — but does NOT start the workers; the caller starts
-// them with (*Built).Start once it is ready to serve, and drains them
-// with (*Built).Stop on shutdown. Configuration errors (e.g. invalid
-// CORS origins) are returned before any worker is constructed.
-func New(deps Deps) (*Built, error) {
-	logger := deps.Logger
-	if logger == nil {
-		logger = zap.NewNop()
-	}
-
-	if err := prepareConfig(deps.Config); err != nil {
-		return nil, err
-	}
-	tenantGov, err := wireTenantGovernance(deps, logger)
-	if err != nil {
-		return nil, err
-	}
-
-	allowedOrigins, err := loadAllowedOrigins(deps.Config, logger)
-	if err != nil {
-		return nil, err
-	}
-	returnAllow, err := loadReturnAllowlist(deps.Config, logger)
-	if err != nil {
-		return nil, err
-	}
-
-	trustedProxies, err := middleware.ParseTrustedProxies(deps.Config.TrustedProxies)
-	if err != nil {
-		logger.Error("trusted_proxies_invalid", zap.Error(err))
-	}
-	rateLimits := buildRateLimits(deps.Config)
-
-	// The audit logger is a boot-scoped singleton, but each write is scoped to
-	// the request's project at Log time via the injected ProjectScoper: it
-	// resolves the project from the request's ProjectScope (falling back to the
-	// boot default) and binds the writer to that project's storage partition
-	// (ADR-0002 — the Project is the data-plane shard). This keeps audit writes
-	// under the SAME project ProfileService.ListAuditEvents reads from, so
-	// events round-trip in a multi-project deployment. deps.DB is captured by
-	// the closure so the scoper rebinds the live boot DB per request.
-	bootDB := deps.DB
-	defaultProjectID := deps.Config.DefaultProjectID
-	auditLog := audit.NewLogger(bootDB, defaultProjectID, logger).
-		WithProjectScoper(func(ctx context.Context) (audit.NodeWriter, string) {
-			scopedDB, projectID := service.ScopedDB(ctx, bootDB, defaultProjectID)
-			if scopedDB == nil {
-				// Preserve audit.Logger's nil-writer contract: hand back a
-				// typed nil so the logger's nil check fires, rather than a
-				// non-nil interface wrapping a nil *DB.
-				return nil, projectID
-			}
-			return scopedDB, projectID
-		})
-
-	// Garbage-collection sweeper for expired ephemeral rows (#94) plus the
-	// self-service account-deletion purge and the audit-log retention sweep
-	// (GDPR Art 5(1)(e)). Disabled when SweeperIntervalSeconds <= 0 — deployers
-	// who already run their own GC, and the unit-test harness, both flip it off
-	// via GATEWAY_SWEEPER_INTERVAL_SECONDS=0. Constructed below once adminSvc
-	// (the account purger) exists.
-	var sweep *sweeper
-
-	// Background-worker lifecycle. The audit flusher and sweeper do NOT
-	// start in New — they start when the consumer calls (*Built).Start,
-	// so an embedding host controls when goroutines run, and drain when
-	// it calls (*Built).Stop. Until Start runs, audit writes happen
-	// synchronously on the calling goroutine (audit.Logger falls back to
-	// sync mode), so a never-started Built is still correct, just slower.
-	var stopAudit, stopSweeper func()
-	// Event-worker lifecycle hooks; populated below only when outbound
-	// eventing is enabled (else they stay nil and the worker never runs).
-	var startEvents, stopEvents func()
-	startWork := func() {
-		// Move audit writes off the auth hot path. Drops are counted and
-		// surfaced via auditLog.DroppedCount().
-		stopAudit = auditLog.StartAsync(deps.Config.AuditQueueSize)
-		if sweep != nil {
-			stopSweeper = sweep.start()
-		}
-		if startEvents != nil {
-			startEvents()
-		}
-	}
-	stopWork := func() {
-		if stopEvents != nil {
-			stopEvents()
-		}
-		if stopSweeper != nil {
-			stopSweeper()
-		}
-		if stopAudit != nil {
-			stopAudit()
-		}
-	}
-
-	// Session cache + metric for mode=session. mode=ttl returns a nil
-	// cache (and the middleware wrapper falls back to the zero-cost
-	// AuthMiddleware). The Repository wrapper invalidates the cache on
-	// same-process revokes so a forced revoke is visible on the very
-	// next request rather than at the next TTL boundary.
-	var sessionCache *middleware.SessionCache
-	repo := deps.Repo
-	if deps.Config.RevocationMode == config.RevocationModeSession {
-		sessionMetrics, err := middleware.NewSessionMetricsWithMeter(deps.MetricsRegistry, deps.MeterProvider)
-		if err != nil {
-			return nil, fmt.Errorf("session metrics: %w", err)
-		}
-		sessionCache = middleware.NewSessionCache(repo, deps.Config.SessionCacheTTL(), sessionMetrics)
-		repo = middleware.WrapSessionRepository(repo, sessionCache)
-	}
-
-	senders, err := buildOutboundSenders(deps, auditLog, logger)
-	if err != nil {
-		return nil, err
-	}
-	mailer := senders.mailer
-
-	// An embedder's registry is opaque, so only an env-built one can be rebuilt
-	// with a host's own client (ADR-0019).
-	oauthRegistry := deps.OAuthRegistry
-	var envOAuthBuilder service.EnvOAuthProviderBuilder
-	if oauthRegistry == nil {
-		oauthRegistry = buildOAuthRegistry(deps.Config, logger)
-		envOAuthBuilder = envOAuthProviderBuilder(deps.Config)
-	}
-	oauthRegistry = wrapOAuthRegistry(oauthRegistry)
-
-	nativeVerifier := nativeOAuthVerifier(deps, logger)
-
-	// User-lifecycle eventing (#261): webhooks disabled yields a nil publisher
-	// (the service treats nil as the no-op path) and nil lifecycle hooks; enabled,
-	// an outbox-backed publisher plus a background worker deliver signed webhooks.
-	// Extracted to buildEventing so New's wiring stays flat.
-	// Each project's webhook subscriptions and SCIM token, read the one way
-	// this driver allows; with a control plane, the environment's values are
-	// imported into their projects once, here.
-	regs, err := buildProjectRegistrations(deps, auditLog, logger)
-	if err != nil {
-		return nil, err
-	}
-	eventPublisher, startEvents, stopEvents, drainEvents, err := buildEventing(deps, regs, logger)
-	if err != nil {
-		return nil, err
-	}
-
-	authSvc := service.NewAuthServiceWithOAuth(
-		repo, deps.Config, deps.Signer, deps.Passkeys,
-		auditLog, deps.TOTPKey, deps.TOTPRecoveryPepper, mailer, senders.sms, logger,
-		oauthRegistry,
-	).WithTenantAutoFormer(deps.TenantAutoFormer).
-		WithLoginGovernance(deps.LoginGovernance).
-		// A nil reader refuses every tenant selection: the switch is off,
-		// or the driver has no governance stores (memory, SQLite).
-		WithTenantSelection(tenantGov.selection).
-		// The reach rule reads tenant roles whether or not selection is on.
-		WithTenantReach(tenantReachReader(deps)).
-		WithOpenInvitations(deps.InvitationStore).
-		WithManagedAccounts(deps.ManagedSetups, deps.TenantStore).
-		WithManagedMemberships(managedMembershipReader(deps), managedTenantStatusReader(deps)).
-		WithManagedHelp(deps.ManagedHelp).
-		WithDomainJoin(deps.DomainStore, deps.TenantStore).
-		WithMailDelivery(senders.mailDelivers).
-		WithTemplateMessages(senders.templates).
-		WithProjectSecretVault(service.NewProjectSecretVault(deps.ProjectSecretsKey)).
-		WithEventPublisher(eventPublisher).
-		WithActiveProjects(deps.ActiveProjects).
-		WithNativeProductRoutes(deps.NativeProducts).
-		WithNativeOAuth(nativeVerifier).
-		WithProjectOAuthSecrets(deps.ProjectSecretsKey, observability.WrapOAuthExchanger).
-		WithEnvOAuthProviders(envOAuthBuilder).
-		WithHostReturnAllowlist(returnAllow).
-		WithNonHumanIdentityLimiter(nonHumanIdentityLimiter(deps.Config))
-	if authSvc, err = withAuthDispatch(authSvc, deps); err != nil {
-		return nil, err
-	}
-	if deps.Clock != nil {
-		authSvc = authSvc.WithClock(deps.Clock)
-	}
-	adminSvc := service.NewAdminService(repo, deps.DB, deps.Config.DefaultProjectID, auditLog, deps.Config, mailer, logger).
-		WithEventPublisher(eventPublisher).
-		WithManagedSetups(deps.ManagedSetups)
-	// Guardian-initiated erasure of a managed child account runs the admin
-	// service's hard-delete cascade rather than a second copy of it.
-	authSvc = authSvc.WithAccountPurger(adminSvc)
-
-	// Now that the account purger (adminSvc) exists, build the sweeper. It runs
-	// the ephemeral-row GC AND the account-deletion purge on the same tick.
-	sweep = newSweeper(
-		deps.Repo,
-		adminSvc,
-		deps.Config.SweeperIntervalSeconds,
-		deps.Config.SweeperBatchSize,
-		deps.Config.SweeperGraceSeconds,
-		deps.Config.AuditRetentionDays,
-		deps.Config.AssuranceDeviceRetentionDays,
-		logger,
-	).withMeterProvider(deps.MeterProvider)
-	configureAnonymousRetentionSweep(sweep, deps)
-	configureNonHumanIdentityDelegationSweep(sweep, deps)
-	configureOIDCProviderSweep(sweep, deps)
-	configureNonHumanIdentitySweep(sweep, deps, authSvc)
-	groupsSvc := service.NewGroupService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger)
-	helpSvc := service.NewHelpService(deps.DB, deps.Config.DefaultProjectID, auditLog, logger).WithAdminHelpRouter(authSvc)
-	// COPPA data-minimization: one minimizer derived from the age gate +
-	// GATEWAY_MINOR_DATA_MINIMIZATION, shared by the profile and IDV services
-	// so the "is this a minimized child?" rule lives in one place. A no-op
-	// when either toggle is off.
-	minorData := service.NewMinorDataMinimizer(
-		deps.Config.MinorDataMinimization,
-		service.BuildAgeGate(deps.Config, logger),
-		nil,
-	)
-
-	profileSvc := service.NewProfileService(repo, deps.DB, deps.Config.DefaultProjectID, auditLog, logger).
-		WithMinorDataMinimizer(minorData).
-		WithLoginGovernance(deps.LoginGovernance).
-		WithServerConfig(deps.Config).
-		WithActiveProjects(deps.ActiveProjects).
-		WithHostBounds(service.NewHostBounds(deps.Config)).
-		WithManagedStanding(managedMembershipReader(deps), managedTenantStatusReader(deps))
-
-	idvSvc, err := buildIdentityVerification(deps, repo, minorData, logger)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := wireHostIntegrations(deps, senders, oauthRegistry.Providers(), returnAllow, authSvc, auditLog, logger); err != nil {
-		return nil, err
-	}
-
-	domainSvc := buildDomainService(deps, repo, auditLog, logger)
-	users := service.RepositoryUserDirectory(repo)
-	sessions := sessionInvalidator(sessionCache)
-	membershipSvc := buildMembershipService(deps, repo, users, mailer, senders.mailDelivers, auditLog, logger, sessions)
-	if membershipSvc != nil {
-		membershipSvc = membershipSvc.WithNoticeDispatch(authSvc).WithNonHumanIdentityReach(authSvc)
-	}
-	if err := importNativeProducts(deps, auditLog, logger); err != nil {
-		return nil, err
-	}
-	controlAdminSvc := buildControlPlaneAdminService(deps, users, auditLog, logger, sessions)
-	configureStaff(controlAdminSvc, deps, repo, logger)
-	configureNonHumanIdentityOperator(controlAdminSvc, authSvc, membershipSvc, deps)
-	oidcProvider, err := buildOIDCProvider(deps, authSvc, groupsSvc, membershipSvc, controlAdminSvc)
-	if err != nil {
-		return nil, err
-	}
-	directorySvc := buildDirectoryService(deps, repo, auditLog, logger)
-	handler := identityconnect.NewIdentityHandler(authSvc, adminSvc, groupsSvc, helpSvc, profileSvc, idvSvc, domainSvc, membershipSvc, controlAdminSvc, directorySvc, deps.Config)
-	handler.WithManagedChildAuthorization(buildManagedChildAuthorization(deps, authSvc, logger))
-	handler.WithOIDCProvider(oidcProvider)
-	consoleSvc := buildProjectConsole(deps, consoleAccounts{repo: repo, users: users, admin: adminSvc, auth: authSvc}, senders.mailDelivers, auditLog, logger)
-	handler.WithProjectConsole(consoleSvc)
-	linkProjectConsole(consoleSvc, oidcProvider, authSvc, controlAdminSvc)
-	handler.WithAccountClassification(buildAccountClassification(deps, authSvc, logger))
-
-	resourceServers, err := wireProjectRecords(deps, regs, controlAdminSvc, consoleSvc, auditLog, logger)
-	if err != nil {
-		return nil, err
-	}
-
-	mux := http.NewServeMux()
-	if err := mountIdentityService(mux, deps, authSvc, handler, resourceServers.resolver); err != nil {
-		return nil, err
-	}
-
-	// Default auth UI (login/signup). Rendered per request so it offers
-	// exactly the sign-in options the resolved project enables server-side.
-	mux.Handle("/auth/", ui.Handler(authSvc))
-	mountProjectConsole(mux, deps.Config, consoleSvc, authSvc)
-	mountOIDCProvider(mux, deps.Config, oidcProvider, authSvc)
-	hostedServed := hostedOAuthServed(returnAllow, deps.ProjectResolver)
-	logHostedOAuthFlow(logger, returnAllow, hostedServed)
-	if hostedServed {
-		(&hostedOAuthHandler{auth: authSvc, logger: logger}).register(mux)
-	}
-
-	warnMergeWithoutWebhooks(deps.Config, logger)
-	// Inbound SCIM 2.0 provisioning (#260); see mountSCIM.
-	if err := mountSCIM(mux, deps, regs.scimTokens, repo, auditLog, eventPublisher, logger); err != nil {
-		return nil, err
-	}
-
-	// SAML 2.0 IdP surface (#255). Mounted only when GATEWAY_SAML_IDP_ENABLED
-	// is set with valid signing material; a disabled deployment registers no
-	// routes, so /saml/* returns 404 (unchanged behavior). Each project then
-	// serves its own identity, and only once it turned SAML on.
-	samlIssuer, err := buildSAMLIssuer(deps.Config, logger)
-	if err != nil {
-		return nil, fmt.Errorf("saml issuer: %w", err)
-	}
-	(&samlHandler{resolver: service.NewSAMLIDPResolver(deps.Config, samlIssuer, service.NewProjectSecretVault(deps.ProjectSecretsKey)), logger: logger}).register(mux)
-
-	rpcMetrics, err := middleware.NewRPCMetricsWithMeter(deps.MetricsRegistry, deps.MeterProvider)
-	if err != nil {
-		return nil, fmt.Errorf("rpc metrics: %w", err)
-	}
-
-	// Order (outermost runs first on request path):
-	//   logging → recover → health → project → CORS → product → client-IP → rate-limit → JWKS → auth → project-guard → metrics → Connect
-	// client-IP must precede rate-limit (the limiter keys on the resolved
-	// IP). health is the outermost functional hop so liveness/readiness
-	// probes short-circuit before any per-request work — including the
-	// project resolver's Host lookup, which must not run on probe traffic.
-	// The project resolver runs just OUTSIDE CORS (and thus outside auth,
-	// rate-limit and the rest) so the resolved project is in context for the
-	// CORS middleware — including the unauthenticated OPTIONS preflight,
-	// which carries no credential key and so resolves by Host. CORS layers
-	// the resolved project's per-project allow-list on top of the global
-	// floor and short-circuits the preflight before rate-limit, so a
-	// preflight is never rate-limited. The resolver still precedes auth and
-	// the service layer, and pins the default project when no control-plane
-	// resolver is wired. product resolution sits just INSIDE CORS, so it is
-	// skipped for a short-circuited preflight but stamps every real request —
-	// including the ones the rate limiter or auth will reject — with the
-	// X-Product slug the session-issuing paths gate on. metrics sits just
-	// outside the Connect mux so it observes every RPC's final status,
-	// including any failure synthesized by the otelconnect interceptor.
-	var chain http.Handler = mux
-	chain = middleware.MetricsMiddleware(rpcMetrics)(chain)
-	// Project-scope guard runs just after auth (which surfaces the verified
-	// project), rejecting an access token replayed across projects.
-	chain = middleware.NewProjectScopeGuard(logger)(chain)
-	chain = middleware.NonHumanIdentityGate(authSvc, logger)(chain)
-	chain = middleware.SessionAuthMiddleware(
-		deps.Signer, tenantGov.tokens, deps.Config.JWTAudience,
-		deps.Config.JWTRequireAudience, sessionCache,
-	)(chain)
-	chain = middleware.JWKSMiddleware(deps.Signer)(chain)
-	chain = middleware.RateLimitMiddleware(rateLimits, logger)(chain)
-	chain = middleware.ClientIPMiddleware(trustedProxies)(chain)
-	chain = middleware.NewProductResolver(deps.Config.DefaultProduct)(chain)
-	chain = middleware.CORSMiddleware(allowedOrigins)(chain)
-	defaultProject, err := buildDefaultProject(deps, logger)
-	if err != nil {
-		return nil, err
-	}
-	projectResolver := service.NewCachingProjectResolver(deps.ProjectResolver, deps.Config.ProjectResolutionCacheTTL(), deps.Config.ProjectResolutionCacheMaxEntries)
-	chain = middleware.NewProjectResolver(defaultProject, projectResolver, logger)(chain)
-	chain = nonHumanIdentityDelegationRequestBounds(deps.Config, chain)
-	chain = oidcProviderRequestBounds(deps.Config, chain)
-	chain = middleware.HealthMiddleware(newDBReadinessProbe(deps.DB), chain)
-	chain = middleware.RecoverMiddleware(logger)(chain)
-	chain = middleware.RequestTelemetryMiddleware(middleware.RequestTelemetryConfig{
-		Logger:          logger,
-		TracerProvider:  deps.TracerProvider,
-		TrustedCallers:  deps.Config.TraceTrustedCallerList(),
-		TrustAllCallers: deps.Config.TraceTrustAllCallers,
-		ResolveCaller:   buildCallerResolver(deps),
-	})(chain)
-
-	return &Built{
-		Handler:         chain,
-		ConnectHandler:  handler,
-		RateLimits:      rateLimits,
-		TrustedProxies:  trustedProxies,
-		ProjectResolver: projectResolver,
-
-		DefaultProjectID: deps.Config.DefaultProjectID,
-		startWork:        startWork,
-		stopWork:         stopWork,
-		repairEmails:     emailRepair(deps, adminSvc),
-		drainEvents:      drainEvents,
-	}, nil
 }
 
 // buildDefaultProject is the pin the project resolver stamps on a request that
@@ -1226,86 +792,9 @@ func buildDefaultProject(deps Deps, logger *zap.Logger) (middleware.DefaultProje
 		// from the access mode: the two gate different things.
 		Anonymous: service.ProjectAnonymousConfig{Enabled: deps.Config.AnonymousEnabled},
 		Accounts:  defaultAccounts,
-		Tenants:   service.ProjectTenantsConfig{SelfService: deps.Config.SelfServiceTenantsEnabled},
+		Tenants:   service.ProjectTenantsConfig{},
 		Host:      deps.Config,
 	}, nil
-}
-
-// nativeOAuthVerifier resolves the native-OAuth verifier into the
-// service-layer seam: an embedder's, else one built from config. Only a
-// non-nil concrete verifier is assigned, so the interface stays a true nil
-// when native login is disabled — boxing a typed-nil *oauth.NativeVerifier
-// would make WithNativeOAuth's "nil disables the RPC" guard read non-nil.
-func nativeOAuthVerifier(deps Deps, logger *zap.Logger) service.NativeIDTokenVerifier {
-	if v := deps.NativeOAuthVerifier; v != nil {
-		return v
-	}
-	if v := buildNativeOAuthVerifier(deps.Config, logger); v != nil {
-		return v
-	}
-	return nil
-}
-
-// withAuthDispatch sets how the auth service sends: credential emails are
-// dispatched asynchronously in the served deployment so SMTP latency cannot
-// time the gated send/no-send decision (tests that read the mailer
-// synchronously opt out via Deps.SynchronousEmailSend), and managed-account
-// help requests are counted where managed accounts are on.
-func withAuthDispatch(authSvc *service.AuthService, deps Deps) (*service.AuthService, error) {
-	var err error
-	if !deps.SynchronousEmailSend {
-		if authSvc, err = authSvc.WithAsyncEmailDispatchWithMeter(deps.MetricsRegistry, deps.MeterProvider); err != nil {
-			return nil, err
-		}
-	}
-	if deps.Config.ManagedAccountsEnabled {
-		if authSvc, err = authSvc.WithManagedHelpMetricsWithMeter(deps.MetricsRegistry, deps.MeterProvider); err != nil {
-			return nil, err
-		}
-	}
-	return authSvc, nil
-}
-
-// wireProjectRecords gives the operator and console services, where they
-// exist, each project's webhook subscriptions, SCIM token and resource
-// servers, and returns the resource servers for the delegation endpoints.
-func wireProjectRecords(
-	deps Deps, regs projectRegistrations, controlAdminSvc *service.ControlPlaneAdminService, consoleSvc *service.ProjectConsoleService,
-	auditLog *audit.Logger, logger *zap.Logger,
-) (projectResourceServers, error) {
-	resourceServers, err := buildResourceServers(deps, auditLog, logger)
-	if err != nil {
-		return projectResourceServers{}, err
-	}
-	if controlAdminSvc != nil {
-		controlAdminSvc.WithProjectRegistrations(regs.webhooks, regs.scim, deps.ProjectScopes)
-		controlAdminSvc.WithResourceServers(resourceServers.manager, deps.ProjectScopes)
-	}
-	if consoleSvc != nil {
-		consoleSvc.WithProjectRegistrations(regs.webhooks, regs.scim)
-		consoleSvc.WithResourceServers(resourceServers.manager)
-	}
-	return resourceServers, nil
-}
-
-// linkProjectConsole connects the project console, when there is one, to the
-// services that hand its links and invitations to it.
-func linkProjectConsole(consoleSvc *service.ProjectConsoleService, oidcProvider *service.OIDCProviderService, authSvc *service.AuthService, controlAdminSvc *service.ControlPlaneAdminService) {
-	if consoleSvc == nil {
-		return
-	}
-	if oidcProvider != nil {
-		consoleSvc.WithOIDCProvider(oidcProvider)
-	}
-	// An invitation that appoints a project's owner is accepted like any
-	// account invitation, and the console decides what it grants.
-	authSvc.WithOwnerInvitations(consoleSvc)
-	// The console is the developer project's app, so the reset and
-	// verification links that project mails go to it.
-	authSvc.WithConsoleLinks(consoleSvc)
-	if controlAdminSvc != nil {
-		controlAdminSvc.WithProjectConsole(consoleSvc)
-	}
 }
 
 // outboundSenders are the transports New hands the services: mail, with
@@ -1340,8 +829,9 @@ func projectSMTPDialer(deps Deps) (email.Dialer, error) {
 
 // buildOutboundSenders takes each sender the embedder wired in deps and
 // builds the others from the config. The message channel's sender is the one
-// GATEWAY_TEMPLATEMSG_PROVIDER names; no provider builds none, and neither
-// does local_capture, since the service mails those codes itself.
+// GATEWAY_TEMPLATEMSG_PROVIDER names; no provider builds none. A text that is
+// caught on a developer's own machine goes by the host's mail, whatever mail
+// server a project has of its own.
 func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger) (outboundSenders, error) {
 	out := outboundSenders{
 		mailer: deps.EmailTransport, mailDelivers: deps.EmailTransport != nil,
@@ -1354,9 +844,10 @@ func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger)
 	if err != nil {
 		return outboundSenders{}, err
 	}
+	hostMail := observability.WrapMailer(out.mailer)
 	out.mailer = service.NewProjectMailTransport(service.ProjectMailTransportDeps{
 		Config:           deps.Config,
-		Host:             observability.WrapMailer(out.mailer),
+		Host:             hostMail,
 		HostDelivers:     out.mailDelivers,
 		DefaultProjectID: deps.Config.DefaultProjectID,
 		Projects:         deps.ActiveProjects,
@@ -1366,7 +857,7 @@ func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger)
 		Logger:           logger,
 	})
 	if out.sms == nil {
-		if out.sms, err = buildSMSSender(deps.Config, logger); err != nil {
+		if out.sms, err = buildSMSSender(deps.Config, hostMail, logger); err != nil {
 			return outboundSenders{}, fmt.Errorf("sms sender: %w", err)
 		}
 	}
@@ -1375,8 +866,8 @@ func buildOutboundSenders(deps Deps, auditLog *audit.Logger, logger *zap.Logger)
 		smsProvider = "custom"
 	}
 	out.sms = observability.WrapSMSSender(smsProvider, out.sms)
-	if out.templates == nil && deps.Config.TemplateMessageProvider == config.TemplateMessageProviderWhatsAppCloud {
-		if out.templates, err = buildWhatsAppCloudSender(deps.Config, logger); err != nil {
+	if out.templates == nil && deps.Config.TemplateMessageProvider != "" {
+		if out.templates, err = buildTemplateMessageSender(deps.Config, hostMail, logger); err != nil {
 			return outboundSenders{}, fmt.Errorf("template message sender: %w", err)
 		}
 	}
@@ -1408,6 +899,10 @@ func logBootNotices(cfg *config.Config, defaultAccess service.ProjectAccessConfi
 		logger.Info("passkey_relying_parties_per_host",
 			zap.Strings("hosts", cfg.PasskeyRelyingPartyHosts()))
 	}
+	for _, name := range cfg.UnreadVariables() {
+		logger.Warn("variable_not_read", zap.String("variable", name),
+			zap.String("hint", "take it out: nothing reads it, see docs/UPGRADE.md"))
+	}
 	// Default-DENY is safe but easy to trip into unknowingly: warn loudly when
 	// the default project denies all auth, so a fresh deployment that forgot to
 	// open it isn't silently locked out with no signal.
@@ -1415,52 +910,6 @@ func logBootNotices(cfg *config.Config, defaultAccess service.ProjectAccessConfi
 		logger.Warn("default_project_access_closed",
 			zap.String("hint", "default project denies all authentication; set GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=open (or allowlist/invite) to admit users"))
 	}
-}
-
-// emailRepair binds the stored-email repair to every project: the control
-// plane's, or the default project alone on a driver without one.
-func emailRepair(deps Deps, adminSvc *service.AdminService) func(ctx context.Context, apply bool) (*service.EmailRepairReport, error) {
-	return func(ctx context.Context, apply bool) (*service.EmailRepairReport, error) {
-		projectIDs := []string{deps.Config.DefaultProjectID}
-		if deps.Projects != nil {
-			ids, err := deps.Projects.ListProjectIDs(ctx)
-			if err != nil {
-				return nil, fmt.Errorf("list projects: %w", err)
-			}
-			projectIDs = ids
-		}
-		return adminSvc.RepairStoredEmails(ctx, projectIDs, apply)
-	}
-}
-
-// RepairStoredEmails runs the stored-email repair over every project (see
-// service.AdminService.RepairStoredEmails). With apply false it writes nothing
-// and reports what it would do.
-func (b *Built) RepairStoredEmails(ctx context.Context, apply bool) (*service.EmailRepairReport, error) {
-	return b.repairEmails(ctx, apply)
-}
-
-// DrainEvents delivers the webhook events already queued, retrying as the
-// worker does, until none is left or ctx ends, and returns how many were not
-// delivered: still queued, or abandoned after the worker's last attempt. It is for a process that emits events and then exits, such as
-// a one-shot repair run, which would otherwise drop what its in-memory outbox
-// holds; a serving process delivers with the background worker Start runs.
-// With webhooks off there is nothing to deliver.
-func (b *Built) DrainEvents(ctx context.Context) (int, error) {
-	if b.drainEvents == nil {
-		return 0, nil
-	}
-	return b.drainEvents(ctx)
-}
-
-// buildConnectHandlerOptions returns the Connect outcome/tracing interceptor
-// plus any Connect-level options.
-func buildConnectHandlerOptions(tp trace.TracerProvider) ([]connect.HandlerOption, error) {
-	if tp == nil {
-		tp = otel.GetTracerProvider()
-	}
-	interceptor := identityconnect.NewOutcomeInterceptor(tp)
-	return []connect.HandlerOption{connect.WithInterceptors(interceptor)}, nil
 }
 
 func buildCallerResolver(deps Deps) func(r *http.Request) (string, []string, []string) {
@@ -1517,73 +966,6 @@ func buildCallerResolver(deps Deps) func(r *http.Request) (string, []string, []s
 	}
 }
 
-// buildEventing wires user-lifecycle eventing (#261). Webhooks disabled returns
-// a nil publisher — the service treats nil as the no-op events.Discard — and nil
-// start/stop hooks so no worker runs. Enabled, it returns an outbox-backed
-// publisher plus start/stop hooks that gate a background webhook worker
-// (retry/backoff), so the embedding host controls when its goroutine runs, and
-// a drain that delivers what is queued without that goroutine (Built.DrainEvents).
-// The in-memory outbox backs the single-node tier; a durable SQL outbox is a
-// follow-up. An event reaches only its own project's subscriptions, read
-// from regs, and each delivery connects through the outbound guard.
-func buildEventing(deps Deps, regs projectRegistrations, logger *zap.Logger) (events.Publisher, func(), func(), func(context.Context) (int, error), error) {
-	if !deps.Config.WebhooksEnabled {
-		return nil, nil, nil, nil, nil
-	}
-	outbox := events.NewMemoryOutbox()
-	pub := events.NewOutboxPublisher(outbox, regs.subscriptions, randomEventID, time.Now, logger)
-	worker := events.NewWorker(events.WorkerConfig{
-		Store:         outbox,
-		Subscriptions: regs.subscriptions,
-		Sender:        regs.sender,
-		Policy: events.RetryPolicy{
-			MaxAttempts: deps.Config.WebhooksMaxAttempts,
-			BaseDelay:   time.Duration(deps.Config.WebhooksBackoffBaseSeconds) * time.Second,
-			MaxDelay:    time.Duration(deps.Config.WebhooksBackoffMaxSeconds) * time.Second,
-		},
-		Interval:    time.Duration(deps.Config.WebhooksWorkerIntervalSeconds) * time.Second,
-		Batch:       deps.Config.WebhooksBatchSize,
-		Logger:      logger,
-		FailureHook: newWebhookFailureHook(logger),
-	})
-	ctx, cancel := context.WithCancel(context.Background())
-	start := func() {
-		go func() {
-			if err := worker.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				logger.Warn("events_worker_stopped", zap.Error(err))
-			}
-		}()
-	}
-	// undelivered counts what is still queued and what the worker gave up on:
-	// either way the receiver never got it.
-	undelivered := func() int { return outbox.Pending() + outbox.Failed() }
-	drain := func(ctx context.Context) (int, error) {
-		for {
-			if err := worker.ProcessOnce(ctx); err != nil {
-				return undelivered(), err
-			}
-			if outbox.Pending() == 0 {
-				return undelivered(), nil
-			}
-			select {
-			case <-ctx.Done():
-				return undelivered(), ctx.Err()
-			case <-time.After(drainPollInterval):
-			}
-		}
-	}
-	return pub, start, cancel, drain, nil
-}
-
-// drainPollInterval is how often DrainEvents looks for deliveries whose retry
-// is due.
-const drainPollInterval = time.Second
-
-// checkTenantFeatures refuses a boot whose tenant switches are on without
-// the stores that serve them, which a host injecting its own repository may
-// leave out (Config.Validate refuses the other drivers by name), and logs
-// once, as SCIM and LookupUsers do, whether each feature is served and under
-// which limits.
 // prepareConfig validates the config invariants that can't be expressed as
 // per-field defaults (most importantly the mode=ttl access-token TTL cap),
 // before any goroutine starts, so a misconfigured deploy never serves a
@@ -1591,13 +973,10 @@ const drainPollInterval = time.Second
 // default. The env loader (config.Load) already defaults
 // GATEWAY_DEFAULT_PROJECT_ID, but struct-literal Configs — every test
 // harness and every embedding caller that builds Config directly — bypass
-// that. This value becomes the boot-default project shard id for the audit
-// logger and every service (and, via requestProjectID, the graph partition
-// key / postgres WHERE project_id), so it must never be "": the graph
-// transport rejects an empty partition key outright, and a data-plane row
-// written under "" has no valid project. Default it rather than reject it,
-// mirroring how the env loader defaults DefaultTenantID, so embedding
-// ergonomics hold.
+// that. It is the project of the audit logger and of every service where a
+// request names none, so it must never be "": a row written under "" has no
+// valid project. Default it rather than reject it, mirroring how the env
+// loader defaults DefaultTenantID, so embedding ergonomics hold.
 func prepareConfig(cfg *config.Config) error {
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -1608,330 +987,61 @@ func prepareConfig(cfg *config.Config) error {
 	return nil
 }
 
-// tenantGovernance is what the tenant switches wire into the build: the
-// reader RefreshToken resolves a selected tenant through, and the rule the
-// access-token check holds a token's tenant claim to.
-type tenantGovernance struct {
-	selection service.UserTenantReader
-	tokens    middleware.TokenTenants
-}
-
-// wireTenantGovernance refuses a tenant switch the build cannot serve, then
-// wires what the switches turn on.
-func wireTenantGovernance(deps Deps, logger *zap.Logger) (tenantGovernance, error) {
-	if err := checkTenantFeatures(deps, logger); err != nil {
-		return tenantGovernance{}, err
-	}
-	tokens, err := tokenTenants(deps, logger)
-	if err != nil {
-		return tenantGovernance{}, err
-	}
-	return tenantGovernance{selection: tenantSelectionReader(deps), tokens: tokens}, nil
-}
-
-func checkTenantFeatures(deps Deps, logger *zap.Logger) error {
-	cfg := deps.Config
-	if cfg.TenantSelectionEnabled && !tenantSelectionServed(deps) {
-		return errors.New("app: GATEWAY_TENANT_SELECTION_ENABLED needs the tenant and membership stores, which only the postgres driver provides")
-	}
-	if cfg.SelfServiceTenantsEnabled && !membershipServiceServed(deps) {
-		return errors.New("app: GATEWAY_SELF_SERVICE_TENANTS_ENABLED needs the tenant, membership and invitation stores, which only the postgres driver provides")
-	}
-	if cfg.TenantSelectionEnabled {
-		logger.Info("tenant_selection_enabled", zap.Duration("status_cache_ttl", cfg.TenantStatusCacheTTL()))
-	} else {
-		logger.Info("tenant_selection_disabled",
-			zap.String("hint", "set GATEWAY_TENANT_SELECTION_ENABLED=true (postgres only) once every replica runs this release and resource servers accept a selected tenant"))
-	}
-	if cfg.DefaultProjectAdmitTenantInvitations && !membershipServiceServed(deps) {
-		return errors.New("app: GATEWAY_DEFAULT_PROJECT_ADMIT_TENANT_INVITATIONS needs the tenant, membership and invitation stores, which only the postgres driver provides")
-	}
-	switch {
-	case cfg.DefaultProjectAdmitTenantInvitations:
-		logger.Info("invited_signup_enabled")
-	case strings.EqualFold(strings.TrimSpace(cfg.DefaultProjectAccessMode), "invite"):
-		logger.Info("invited_signup_disabled",
-			zap.Bool("other_projects_may_enable", membershipServiceServed(deps)),
-			zap.String("hint", "set GATEWAY_DEFAULT_PROJECT_ADMIT_TENANT_INVITATIONS=true (postgres only) to let the default project create the account a tenant invitation names; other projects set access.admit_tenant_invitations in their config_json"))
-	default:
-		logger.Info("invited_signup_disabled",
-			zap.Bool("other_projects_may_enable", membershipServiceServed(deps)))
-	}
-	if cfg.ManagedAccountsEnabled && (managedMembershipReader(deps) == nil || managedTenantStatusReader(deps) == nil) {
-		return errors.New("app: GATEWAY_MANAGED_ACCOUNTS_ENABLED needs the membership and tenant stores to judge a managed account's standing; without them every managed account would answer UNAVAILABLE where a personal one does not")
-	}
-	if cfg.DefaultProjectAdmitManagedAccounts && !membershipServiceServed(deps) {
-		return errors.New("app: GATEWAY_DEFAULT_PROJECT_ADMIT_MANAGED_ACCOUNTS needs the tenant, membership and invitation stores, which only the postgres driver provides")
-	}
-	if cfg.DefaultProjectAdmitDomainJoin && !domainJoinServed(deps) {
-		return errors.New("app: GATEWAY_DEFAULT_PROJECT_ADMIT_DOMAIN_JOIN needs the domain and tenant stores, which only the postgres driver provides")
-	}
-	if cfg.DefaultProjectAdmitDomainJoin {
-		logger.Info("domain_join_signup_enabled")
-	} else {
-		logger.Info("domain_join_signup_disabled", zap.Bool("other_projects_may_enable", domainJoinServed(deps)))
-	}
-	if cfg.SelfServiceTenantsEnabled {
-		logger.Info("self_service_tenants_enabled",
-			zap.Int("max_per_user", cfg.SelfServiceTenantsLimit()),
-			zap.Duration("window", cfg.SelfServiceTenantsWindow()))
-	} else {
-		logger.Info("self_service_tenants_disabled",
-			zap.Bool("other_projects_may_enable", membershipServiceServed(deps)),
-			zap.String("hint", "set GATEWAY_SELF_SERVICE_TENANTS_ENABLED=true (postgres only) for the default project; other projects set tenants.self_service in their config_json"))
-	}
-	return nil
-}
-
-// tenantSelectionServed reports whether the build has what tenant selection
-// reads: the membership store RefreshToken checks a selection against, and
-// the tenant store the access-token check reads a selected tenant's status
-// from.
-func tenantSelectionServed(deps Deps) bool {
-	return deps.MembershipStore != nil && deps.TenantStore != nil
-}
-
-// membershipServiceServed reports whether the build has the stores the
-// MembershipService is built from, and so serves the invitation RPCs and
-// CreateTenant.
-func membershipServiceServed(deps Deps) bool {
-	return deps.InvitationStore != nil && deps.MembershipStore != nil && deps.TenantStore != nil
-}
-
-// domainJoinServed reports whether the build has what access.admit_domain_join
-// reads at sign-up: the domain and tenant stores.
-func domainJoinServed(deps Deps) bool {
-	return deps.DomainStore != nil && deps.TenantStore != nil
-}
-
-// tenantSelectionReader is what RefreshToken resolves a selected tenant
-// through: the membership store when GATEWAY_TENANT_SELECTION_ENABLED is on,
-// nil otherwise. A nil interface, never a typed nil, so the service refuses.
-func tenantSelectionReader(deps Deps) service.UserTenantReader {
-	if !deps.Config.TenantSelectionEnabled || !tenantSelectionServed(deps) {
-		return nil
-	}
-	return deps.MembershipStore
-}
-
-// tenantReachReader is what the reach rule reads a non-human identity's
-// tenant roles through: the membership store wherever there is one, whatever
-// GATEWAY_TENANT_SELECTION_ENABLED says, since the rule holds on a project that
-// selects no tenant. A nil interface, never a typed nil, in a build with no
-// tenants.
-func tenantReachReader(deps Deps) service.UserTenantReader {
-	if deps.MembershipStore == nil {
-		return nil
-	}
-	return deps.MembershipStore
-}
-
 // tokenTenants is the rule the access-token check holds a token's "tenant"
 // claim to: the internal storage tenant key (DefaultTenantID), or a claimed
 // tenant of the token's project that RefreshToken selected for a member,
-// read through a TTL cache. With selection off, or without its stores
-// (memory, SQLite), only the default is accepted.
+// read through a TTL cache. With selection off, only the default is accepted.
 func tokenTenants(deps Deps, logger *zap.Logger) (middleware.TokenTenants, error) {
 	tenants := middleware.TokenTenants{Default: deps.Config.DefaultTenantID, Logger: logger}
-	if !deps.Config.TenantSelectionEnabled || !tenantSelectionServed(deps) {
+	if !deps.Config.TenantSelectionEnabled {
 		return tenants, nil
 	}
 	metrics, err := middleware.NewTenantStatusMetricsWithMeter(deps.MetricsRegistry, deps.MeterProvider)
 	if err != nil {
 		return middleware.TokenTenants{}, fmt.Errorf("tenant status metrics: %w", err)
 	}
-	tenants.Selectable = middleware.NewTenantStatusCache(deps.TenantStore, deps.Config.TenantStatusCacheTTL(), metrics)
+	tenants.Selectable = middleware.NewTenantStatusCache(deps.TenantStore, deps.Config.TenantStatusCacheTTL(), deps.clock(), metrics)
 	return tenants, nil
 }
 
-// buildDomainService returns the wired DomainService backing the tenant
-// domain-verification RPCs, or nil when the governance stores are absent
-// (the memory driver has no control plane). The Connect handler treats nil as
-// "disabled" and returns CodeUnimplemented. A nil deps.DNSResolver lets
-// NewDomainService default to net.DefaultResolver. accounts is the account
-// store a recovery hold on the caller is read from. auditLog receives the
-// SetDomainJoin trail.
-func buildDomainService(deps Deps, accounts service.Repository, auditLog *audit.Logger, logger *zap.Logger) *service.DomainService {
-	if deps.DomainStore == nil || deps.TenantStore == nil || deps.MembershipStore == nil {
-		return nil
-	}
-	return service.NewDomainService(
-		deps.DomainStore,
-		deps.TenantStore,
-		deps.MembershipStore,
-		deps.DNSResolver,
-		deps.Config,
-		logger,
-	).WithAudit(auditLog).WithAccounts(accounts)
-}
-
-// buildMembershipService returns the wired MembershipService backing the
-// tenant invitation/membership RPCs, or nil when the governance stores are
-// absent (the memory driver has no control plane). The Connect handler treats nil
-// as "disabled" and returns CodeUnimplemented.
+// configureStaff has a change to the staff project (ADR-0023) refused where it
+// would end its author's own sign-in, when GATEWAY_STAFF_PROJECT_ID is set and
+// the build has a control plane. Without one the setting is refused at boot by
+// Config.Validate.
 //
-// mailDelivers tells the service whether mailer's Send reports delivery (an
-// injected transport or a configured provider chain, even one with no valid
-// provider) rather than being the log-only fallback for a server with no SMTP
-// settings. For that fallback alone CreateTenantInvitation returns the raw
-// token in its response, so a headless deployment can still complete the
-// flow. users resolves a caller in the request's project
-// (RepositoryUserDirectory over the boot repository), as accounts are
-// partitioned by project, and accounts is that repository, which a recovery
-// hold on the caller is read from. deps.DomainStore, when present, backs
-// joining by domain. auditLog receives the CreateTenant, ownership-transfer
-// and join trail.
-func buildMembershipService(deps Deps, accounts service.Repository, users service.UserDirectory, mailer email.Transport, mailDelivers bool, auditLog *audit.Logger, logger *zap.Logger, sessions service.SessionInvalidator) *service.MembershipService {
-	if !membershipServiceServed(deps) {
-		return nil
-	}
-	return service.NewMembershipService(
-		deps.InvitationStore,
-		deps.MembershipStore,
-		deps.TenantStore,
-		users,
-		mailer,
-		mailDelivers,
-		deps.Config,
-		logger,
-	).WithAudit(auditLog).WithDomains(deps.DomainStore).WithAccounts(accounts).WithActiveProjects(deps.ActiveProjects).
-		WithManagedSetups(deps.ManagedSetups).
-		WithManagedAddressCheckBudget(deps.Config.RateLimitManagedAddressCheckPerTenant, deps.Config.RateLimitWindow().Milliseconds()).
-		WithManagedMembers(deps.ManagedMembers, sessions)
-}
-
-// sessionInvalidator is cache as a service.SessionInvalidator, or a true nil
-// when there is no session cache (GATEWAY_REVOCATION_MODE=ttl).
-func sessionInvalidator(cache *middleware.SessionCache) service.SessionInvalidator {
-	if cache == nil {
-		return nil
-	}
-	return cache
-}
-
-// buildControlPlaneAdminService returns the wired ControlPlaneAdminService
-// backing the platform-operator admin RPCs, or nil when the control-plane
-// stores are absent (the memory driver has no control plane). The Connect handler
-// treats nil as "disabled" and returns CodeUnimplemented.
-//
-// The service is constructed even when no admin secret is configured: in that
-// case every admin RPC returns Unimplemented (the secret check short-circuits
-// on an empty secret), except the tenant operations called with a
-// tenant_operator credential and no secret (see ControlPlaneAdminService).
-// This keeps the "off by default" guarantee in the service's authorization
-// (authorize, and authorizeTenantOperator for TenantOperatorProcedures) rather
-// than splitting it across the wiring. users resolves an account in a named
-// project, as for buildMembershipService; the service requires it, so without
-// one there is no service.
-// configureStaff lets the operator RPCs admit platform admins of the staff
-// project (ADR-0023) when GATEWAY_STAFF_PROJECT_ID is set and the build has a
-// control plane. Without one the setting is refused at boot by
-// Config.Validate, so reaching here without a service means memory.
-func configureStaff(svc *service.ControlPlaneAdminService, deps Deps, repo service.Repository, logger *zap.Logger) {
+// staysIn is service.StaffAccess.StaysIn.
+func configureStaff(
+	svc *service.ControlPlaneAdminService, deps Deps, logger *zap.Logger,
+	staysIn func(ctx context.Context, userID string, next service.ProjectConfig) (bool, error),
+) {
 	if svc == nil || deps.Config == nil || deps.Config.StaffProjectID == "" {
 		return
 	}
-	svc.WithStaff(service.StaffAccess{
-		ProjectID:    deps.Config.StaffProjectID,
-		ReauthMaxAge: deps.Config.StaffReauthMaxAge(),
-		Accounts:     repo,
-		Config:       deps.Config,
-	})
-	logger.Info("platform_admins_enabled",
-		zap.String("staff_project_id", deps.Config.StaffProjectID),
-		zap.Duration("reauth_max_age", deps.Config.StaffReauthMaxAge()))
+	svc.WithStaff(service.StaffAccess{ProjectID: deps.Config.StaffProjectID, StaysIn: staysIn})
+	logger.Info("platform_admins_enabled", zap.String("staff_project_id", deps.Config.StaffProjectID))
 }
 
-func buildControlPlaneAdminService(deps Deps, users service.UserDirectory, auditLog *audit.Logger, logger *zap.Logger, sessions service.SessionInvalidator) *service.ControlPlaneAdminService {
-	if deps.ControlPlaneStore == nil || deps.TenantStore == nil || deps.MembershipStore == nil || users == nil {
-		return nil
-	}
-	secret := ""
-	disableBootstrap := false
-	if deps.Config != nil {
-		secret = deps.Config.AdminAPISecret
-		disableBootstrap = deps.Config.DisableFirstAdminBootstrap
-	}
+// buildControlPlaneAdminService returns the wired ControlPlaneAdminService
+// behind the operator's calls.
+func buildControlPlaneAdminService(deps Deps, auditLog *audit.Logger, logger *zap.Logger) *service.ControlPlaneAdminService {
 	return service.NewControlPlaneAdminService(
-		secret,
-		disableBootstrap,
 		deps.ProjectSecretsKey,
 		deps.ControlPlaneStore,
-		deps.TenantStore,
-		deps.MembershipStore,
-		users,
-		deps.LoginPolicyStore,
-		deps.PlatformAdminStore,
 		deps.DNSResolver,
 		auditLog,
 		logger,
-	).WithServerConfig(deps.Config).WithSessionInvalidator(sessions).WithProjectSecrets(buildProjectSecrets(deps, auditLog)).WithSAMLSigningKeys(buildSAMLSigningKeys(deps, auditLog)).WithNativeProducts(deps.NativeProducts)
+	).WithServerConfig(deps.Config).WithProjectSecrets(buildProjectSecrets(deps, auditLog)).WithNativeProducts(deps.NativeProducts)
 }
 
 // buildProjectSecrets returns the writer of a project's integration secrets
-// (ADR-0027), or nil without a control plane, where there is no per-project
-// config to hold them.
+// (ADR-0027).
 func buildProjectSecrets(deps Deps, auditLog *audit.Logger) *service.ProjectSecrets {
-	if deps.ControlPlaneStore == nil {
-		return nil
-	}
 	return service.NewProjectSecrets(deps.ControlPlaneStore, service.NewProjectSecretVault(deps.ProjectSecretsKey), auditLog)
 }
 
-// buildSAMLSigningKeys returns the writer of projects' SAML signing keys, or
-// nil without a control plane, which leaves the rotation RPC unimplemented.
+// buildSAMLSigningKeys returns the writer of projects' SAML signing keys.
 func buildSAMLSigningKeys(deps Deps, auditLog *audit.Logger) *service.SAMLSigningKeys {
-	secrets := buildProjectSecrets(deps, auditLog)
-	if secrets == nil {
-		return nil
-	}
-	return service.NewSAMLSigningKeys(secrets, auditLog)
-}
-
-// consoleAccounts is the account-side wiring the project console is built
-// from: where console accounts are read, and the services whose logic it
-// runs on a project's users.
-type consoleAccounts struct {
-	repo  service.Repository
-	users service.UserDirectory
-	admin *service.AdminService
-	auth  *service.AuthService
-}
-
-// buildProjectConsole builds the project console service (ADR-0022,
-// ADR-0023), or returns nil when GATEWAY_CONSOLE_ENABLED is off or the build
-// has no control plane (memory), in which case its RPCs answer Unimplemented
-// and its page is not mounted. Console accounts are the developer project's
-// accounts, so that project's id is the one the service admits tokens of.
-func buildProjectConsole(deps Deps, accounts consoleAccounts, mailDelivers bool, auditLog *audit.Logger, logger *zap.Logger) *service.ProjectConsoleService {
-	if deps.Config == nil || !deps.Config.ConsoleEnabled {
-		return nil
-	}
-	if deps.ProjectMemberStore == nil || deps.ControlPlaneStore == nil || deps.ProjectScopes == nil || deps.ActiveProjects == nil || accounts.users == nil {
-		logger.Info("project_console_disabled", zap.String("hint", "GATEWAY_CONSOLE_ENABLED needs the postgres control plane"))
-		return nil
-	}
-	logger.Info("project_console_enabled", zap.String("developer_project_id", deps.Config.DeveloperProjectID))
-	return service.NewProjectConsoleService(service.ProjectConsoleDeps{
-		DeveloperProjectID: deps.Config.DeveloperProjectID,
-		StaffProjectID:     deps.Config.StaffProjectID,
-		Members:            deps.ProjectMemberStore,
-		Settings:           deps.ControlPlaneStore,
-		Projects:           deps.ActiveProjects,
-		Scopes:             deps.ProjectScopes,
-		AuthDomains:        deps.ControlPlaneStore,
-		Users:              accounts.users,
-		Accounts:           accounts.admin,
-		Resets:             accounts.auth,
-		NonHumanIdentities: accounts.auth,
-		Repo:               accounts.repo,
-		MailDelivers:       mailDelivers,
-		Secrets:            buildProjectSecrets(deps, auditLog),
-		ServerConfig:       deps.Config,
-		Notifier:           accounts.auth,
-		Audit:              auditLog,
-		Logger:             logger,
-	})
+	return service.NewSAMLSigningKeys(buildProjectSecrets(deps, auditLog))
 }
 
 // mountProjectConsole serves the console page when the console is built. The
@@ -1945,7 +1055,12 @@ func mountProjectConsole(mux *http.ServeMux, cfg *config.Config, console *servic
 	if console == nil {
 		return
 	}
-	page := ui.ConsoleHandler(func(r *http.Request) (ui.ConsoleOptions, error) {
+	// Mail of the developer project links to the pages of any project, right
+	// under its look.link_base, and to the one the older calls name. The page
+	// opens three of them; at the others somebody signs in, or types the code
+	// of the same mail.
+	linked := append(words.Pages(), older.PageVerify)
+	page := ui.ConsoleHandler(linked, func(r *http.Request) (ui.ConsoleOptions, error) {
 		// Read for each page, so a key the operator replaces is the one the
 		// next page load carries.
 		key, err := console.PublishableKey(r.Context())
@@ -1975,50 +1090,6 @@ func mountProjectConsole(mux *http.ServeMux, cfg *config.Config, console *servic
 	}))
 }
 
-func buildAccountClassification(deps Deps, auth *service.AuthService, logger *zap.Logger) *service.AccountClassificationService {
-	if deps.ProjectResolver == nil || deps.DirectoryCredentials == nil {
-		logger.Info("account_classification_disabled", zap.String("hint", "ClassifyAccounts requires a project resolver and account_classifier credentials from the postgres control plane"))
-		return nil
-	}
-	logger.Info("account_classification_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitAccountClassificationPerIP), zap.Duration("rate_limit_window", deps.Config.RateLimitWindow()))
-	return service.NewAccountClassificationService(deps.DirectoryCredentials, auth)
-}
-
-// buildManagedChildAuthorization keeps incomplete control-plane wiring disabled
-// and exposes the effective per-operation budget to operators once at boot.
-func buildManagedChildAuthorization(deps Deps, auth *service.AuthService, logger *zap.Logger) *service.ManagedChildAuthorizationService {
-	if deps.ProjectResolver == nil || deps.DirectoryCredentials == nil {
-		logger.Info("managed_child_authorization_disabled", zap.String("hint", "GetManagedChildAuthorization needs a project resolver and managed_child_reader credentials from the postgres control plane"))
-		return nil
-	}
-	logger.Info("managed_child_authorization_enabled", zap.Int("rate_limit_per_ip", deps.Config.RateLimitManagedChildAuthPerIP), zap.Duration("rate_limit_window", deps.Config.RateLimitWindow()))
-	return service.NewManagedChildAuthorizationService(deps.DirectoryCredentials, auth)
-}
-
-// buildDirectoryService returns the DirectoryService backing LookupUsers and,
-// where tenant memberships are stored, MatchTenantMemberPhones, or nil when
-// the build has no control plane to hold directory credentials. The Connect
-// handler treats nil as "disabled" and returns CodeUnimplemented. Either way
-// the outcome is logged once at boot, as SCIM's is.
-func buildDirectoryService(deps Deps, users service.Repository, auditLog *audit.Logger, logger *zap.Logger) *service.DirectoryService {
-	if deps.DirectoryCredentials == nil {
-		logger.Info("directory_lookup_disabled",
-			zap.String("hint", "LookupUsers and MatchTenantMemberPhones need directory_reader credentials, which only the postgres driver's control plane holds"))
-		return nil
-	}
-	window := deps.Config.RateLimitWindow()
-	logger.Info("directory_lookup_enabled",
-		zap.Int("rate_limit_per_ip", deps.Config.RateLimitDirectoryPerIP),
-		zap.Duration("rate_limit_window", window),
-		zap.Bool("tenant_member_phone_match", deps.MembershipStore != nil),
-		zap.Int("phone_match_per_tenant", deps.Config.RateLimitPhoneMatchPerTenant))
-	directory := service.NewDirectoryService(deps.DirectoryCredentials, users, deps.Config, deps.ProjectScopes, auditLog)
-	if deps.MembershipStore != nil {
-		directory.WithTenantMemberPhones(deps.MembershipStore, deps.Config.RateLimitPhoneMatchPerTenant, window.Milliseconds())
-	}
-	return directory
-}
-
 // wrapOAuthRegistry returns a registry whose Exchangers are wrapped
 // with an OTel client-kind span for the outbound token-endpoint POST.
 // The wrapped registry shares no state with the input — the input is
@@ -2037,35 +1108,6 @@ func wrapOAuthRegistry(in *oauth.Registry) *oauth.Registry {
 		out.Register(name, observability.WrapOAuthExchanger(name, e))
 	}
 	return out
-}
-
-// newWebhookFailureHook returns the hook the events worker invokes when a
-// delivery is abandoned after exhausting its retry budget. It surfaces the
-// abandonment via the structured logger rather than swallowing it
-// (acceptance criterion: failures surfaced, not hidden). Audit-event
-// surfacing is a follow-up once the outbox is durable and per-tenant.
-func newWebhookFailureHook(logger *zap.Logger) events.FailureHook {
-	return func(d *events.Delivery) {
-		logger.Error(
-			"webhook_delivery_abandoned",
-			zap.String("project_id", d.ProjectID),
-			zap.String("event_id", d.EventID),
-			zap.String("subscription_id", d.SubscriptionID),
-			zap.Int("attempts", d.Attempts),
-			zap.String("last_error", d.LastError),
-		)
-	}
-}
-
-// randomEventID generates a unique outbox/event id for at-least-once
-// delivery idempotency. crypto/rand failure is unrecoverable, so it panics
-// rather than returning a guessable or empty id.
-func randomEventID() string {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		panic("app: crypto/rand failed generating event id: " + err.Error())
-	}
-	return "evt_" + hex.EncodeToString(b[:])
 }
 
 // buildDefaultProjectAccounts builds the env-configured default project's
@@ -2091,38 +1133,6 @@ func buildDefaultProjectAccounts(cfg *config.Config, access service.ProjectAcces
 		logger.Info("default_project_account_addresses_enabled", zap.String("domain", accounts.Domain))
 	}
 	return accounts, nil
-}
-
-// warnMergeWithoutWebhooks warns when self-service merging is on but
-// outbound webhooks are off: a merge retires an account for good and
-// announces it only through the user.merged webhook, so with webhooks off
-// applications never learn that data under the retired id belongs elsewhere.
-func warnMergeWithoutWebhooks(cfg *config.Config, logger *zap.Logger) {
-	if cfg.AccountMergeEnabled && !cfg.WebhooksEnabled {
-		logger.Warn("account_merge_without_webhooks",
-			zap.String("hint", "GATEWAY_ACCOUNT_MERGE_ENABLED is on but GATEWAY_WEBHOOKS_ENABLED is off: applications will not receive user.merged"))
-	}
-}
-
-// managedMembershipReader is the reader that decides whether a managed
-// account may hold a session: the membership store wherever there is one,
-// whatever the managed-account switch says, since accounts managed while it
-// was on stay managed. nil (memory, SQLite) has no managed accounts.
-func managedMembershipReader(deps Deps) service.ManagedMembershipReader {
-	if deps.MembershipStore == nil {
-		return nil
-	}
-	return deps.MembershipStore
-}
-
-// managedTenantStatusReader is the reader of a managed account's tenant's
-// status, alongside managedMembershipReader: the tenant store wherever there
-// is one.
-func managedTenantStatusReader(deps Deps) service.ManagedTenantStatusReader {
-	if deps.TenantStore == nil {
-		return nil
-	}
-	return deps.TenantStore
 }
 
 // NonHumanIdentityAssertionProcedures are the calls a non-human identity
@@ -2195,6 +1205,39 @@ func nonHumanIdentityRateLimits(window time.Duration, cfg *config.Config) []midd
 		for _, path := range procedures {
 			limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: tag, Limiter: limiter})
 		}
+	}
+	return limits
+}
+
+// oidcProviderProcedures are the OpenID Connect provider's RPCs, which share
+// its per-address budget with its browser-facing HTTP endpoints.
+var oidcProviderProcedures = []string{
+	identityconnectgen.IdentityServiceGetOIDCAuthorizationProcedure,
+	identityconnectgen.IdentityServiceDecideOIDCAuthorizationProcedure,
+	identityconnectgen.IdentityServiceAdminCreateOIDCClientProcedure,
+	identityconnectgen.IdentityServiceAdminGetOIDCClientProcedure,
+	identityconnectgen.IdentityServiceAdminListOIDCClientsProcedure,
+	identityconnectgen.IdentityServiceAdminUpdateOIDCClientProcedure,
+	identityconnectgen.IdentityServiceAdminRotateOIDCClientSecretProcedure,
+	identityconnectgen.IdentityServiceCreateProjectOIDCClientProcedure,
+	identityconnectgen.IdentityServiceGetProjectOIDCClientProcedure,
+	identityconnectgen.IdentityServiceListProjectOIDCClientsProcedure,
+	identityconnectgen.IdentityServiceUpdateProjectOIDCClientProcedure,
+	identityconnectgen.IdentityServiceRotateProjectOIDCClientSecretProcedure,
+}
+
+// oidcProviderRateLimits are the provider's per-address budgets: the token
+// endpoint's own, where a secret or a code could be guessed, and one shared
+// by the browser-facing endpoints and the provider's RPCs.
+func oidcProviderRateLimits(window time.Duration, cfg *config.Config) []middleware.PathLimit {
+	if !cfg.OIDCProviderEnabled {
+		return nil
+	}
+	token := middleware.NewFixedWindowLimiter(window, cfg.OIDCProviderTokenPerIP, 0)
+	browser := middleware.NewFixedWindowLimiter(window, cfg.OIDCProviderPerIP, 0)
+	limits := []middleware.PathLimit{{PathPrefix: apps.TokenPath, Tag: "oidc_provider_token", Limiter: token}}
+	for _, path := range append([]string{apps.AuthorizePath, apps.UserInfoPath, apps.EndSessionPath}, oidcProviderProcedures...) {
+		limits = append(limits, middleware.PathLimit{PathPrefix: path, Tag: "oidc_provider", Limiter: browser})
 	}
 	return limits
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/repo/memory"
+	"github.com/elloloop/identity/internal/repo"
 	"github.com/elloloop/identity/internal/service"
 )
 
@@ -33,6 +34,18 @@ func (p returnURLProjects) ResolveByHostname(_ context.Context, host string) (*s
 	return p[host], nil
 }
 
+func (p returnURLProjects) ResolveByID(_ context.Context, projectID string) (*service.ResolvedProject, error) {
+	for _, project := range p {
+		if project.ID == projectID {
+			return project, nil
+		}
+	}
+	if projectID == config.DefaultProjectIDFallback { // The server's own, to which no host leads here.
+		return &service.ResolvedProject{ID: projectID, StorageScopeID: projectID}, nil
+	}
+	return nil, nil
+}
+
 func returnURLProject(t *testing.T, id string, urls service.ProjectReturnURLsConfig) *service.ResolvedProject {
 	t.Helper()
 	resolved, err := urls.Resolve()
@@ -50,23 +63,44 @@ func returnURLProject(t *testing.T, id string, urls service.ProjectReturnURLsCon
 	}
 }
 
+// keepProjects gives each project its row, with the return URLs it chose. A sign-in is kept under its project, and the
+// list it is held to is the stored one.
+func keepProjects(t *testing.T, built *repo.Built, chose map[string]service.ProjectReturnURLsConfig) {
+	t.Helper()
+	for id, urls := range chose {
+		_, err := built.ProjectStore.EnsureDefaultProject(t.Context(), id, id, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored, err := json.Marshal(map[string]any{"return_urls": urls})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = storeOf(built.Repository).Exec(keptIn(t, id), `UPDATE projects SET config_json = $2::jsonb WHERE id = $1`, id, string(stored))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // The hosted flow's start checks the return_to against the list of the
 // project it starts in: another project's URL is refused, and the host's
 // list only where the project chose it.
 func TestHostedHTTP_StartChecksTheProjectsOwnReturnURLs(t *testing.T) {
-	repo := memory.New()
-	deps := hostedTestDeps(t, repo, repo, hostReturnURL, hostedTestRegistry(&appTestStubProvider{}), func(*config.Config) {})
+	deps, built := onDatabase(t, hostedTestDeps(t, hostReturnURL, hostedTestRegistry(&appTestStubProvider{}),
+		func(*config.Config) {}))
+	chose := map[string]service.ProjectReturnURLsConfig{
+		"project-a":            {Source: service.IntegrationSourceProject, Allowed: []string{"https://app.a.example.test"}},
+		"project-b":            {Source: service.IntegrationSourceProject, Allowed: []string{"https://app.b.example.test"}},
+		"project-host-default": {Source: service.IntegrationSourceHostDefault},
+		"project-none":         {Source: service.IntegrationSourceNone},
+	}
+	keepProjects(t, built, chose)
 	deps.ProjectResolver = returnURLProjects{
-		projectAHost: returnURLProject(t, "project-a", service.ProjectReturnURLsConfig{
-			Source: service.IntegrationSourceProject, Allowed: []string{"https://app.a.example.test"},
-		}),
-		projectBHost: returnURLProject(t, "project-b", service.ProjectReturnURLsConfig{
-			Source: service.IntegrationSourceProject, Allowed: []string{"https://app.b.example.test"},
-		}),
-		"auth.host-default.example.test": returnURLProject(t, "project-host-default", service.ProjectReturnURLsConfig{
-			Source: service.IntegrationSourceHostDefault,
-		}),
-		"auth.none.example.test": returnURLProject(t, "project-none", service.ProjectReturnURLsConfig{}),
+		projectAHost:                     returnURLProject(t, "project-a", chose["project-a"]),
+		projectBHost:                     returnURLProject(t, "project-b", chose["project-b"]),
+		"auth.host-default.example.test": returnURLProject(t, "project-host-default", chose["project-host-default"]),
+		"auth.none.example.test":         returnURLProject(t, "project-none", chose["project-none"]),
 	}
 	h := startHostedTestHandler(t, deps)
 
@@ -103,13 +137,10 @@ func TestHostedHTTP_StartChecksTheProjectsOwnReturnURLs(t *testing.T) {
 // With no host list the routes are still served where projects can have
 // their own, and a project with none is refused rather than 404'd.
 func TestHostedHTTP_RoutesServedForProjectsWithoutAHostList(t *testing.T) {
-	repo := memory.New()
-	deps := hostedTestDeps(t, repo, repo, "", hostedTestRegistry(&appTestStubProvider{}), func(*config.Config) {})
-	deps.ProjectResolver = returnURLProjects{
-		projectAHost: returnURLProject(t, "project-a", service.ProjectReturnURLsConfig{
-			Source: service.IntegrationSourceProject, Allowed: []string{"https://app.a.example.test"},
-		}),
-	}
+	deps, built := onDatabase(t, hostedTestDeps(t, "", hostedTestRegistry(&appTestStubProvider{}), func(*config.Config) {}))
+	chose := service.ProjectReturnURLsConfig{Source: service.IntegrationSourceProject, Allowed: []string{"https://app.a.example.test"}}
+	keepProjects(t, built, map[string]service.ProjectReturnURLsConfig{"project-a": chose})
+	deps.ProjectResolver = returnURLProjects{projectAHost: returnURLProject(t, "project-a", chose)}
 	h := startHostedTestHandler(t, deps)
 
 	for host, want := range map[string]int{projectAHost: http.StatusFound, "unknown.example.test": http.StatusBadRequest} {
@@ -160,10 +191,8 @@ func TestHostedHTTP_PinnedStartChecksTheDefaultProjectsStoredReturnURLs(t *testi
 		{name: "an unreadable config", stored: storedDefaultProject{err: errors.New("control plane down")}, want: http.StatusServiceUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := memory.New()
-			deps := hostedTestDeps(t, repo, repo, hostReturnURL, hostedTestRegistry(&appTestStubProvider{}), func(c *config.Config) {
-				c.DefaultProjectID = "default"
-			})
+			deps, _ := onDatabase(t, hostedTestDeps(t, hostReturnURL, hostedTestRegistry(&appTestStubProvider{}),
+				func(c *config.Config) { c.DefaultProjectID = "default" }))
 			deps.ProjectResolver = returnURLProjects{}
 			deps.ActiveProjects = tc.stored
 			h := startHostedTestHandler(t, deps)

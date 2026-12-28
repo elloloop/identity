@@ -1,0 +1,150 @@
+{{- /* The one layout of every mail. asHTML says what holds for it. */ -}}
+<!DOCTYPE html>
+<html lang="{{.Sheet.Language}}" dir="{{.Direction}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="x-apple-disable-message-reformatting">
+<title>{{.Sheet.Heading}}</title>
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+@media (prefers-color-scheme: dark) {
+.page { background-color: #0b0f19 !important; }
+.card { background-color: #111827 !important; }
+.ink { color: #f9fafb !important; }
+.soft { color: #d1d5db !important; }
+.line { border-color: #4b5563 !important; }
+.button { border-color: #9ca3af !important; }
+.mark { background-color: #ffffff !important; padding: 4px !important; border-radius: 4px !important; }
+}
+[data-ogsb] .page { background-color: #0b0f19 !important; }
+[data-ogsb] .card { background-color: #111827 !important; }
+[data-ogsc] .ink { color: #f9fafb !important; }
+[data-ogsc] .soft { color: #d1d5db !important; }
+[data-ogsb] .line { border-color: #4b5563 !important; }
+[data-ogsb] .button { border-color: #9ca3af !important; }
+[data-ogsb] .mark { background-color: #ffffff !important; padding: 4px !important; border-radius: 4px !important; }
+</style>
+</head>
+{{- $paint := .Sheet.Paint}}
+<body class="page" style="margin:0;padding:0;background-color:#f3f4f6;">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;">{{.Sheet.Preview}}{{.Filler}}</div>
+<div class="page" lang="{{.Sheet.Language}}" dir="{{.Direction}}" style="background-color:#f3f4f6;">
+<table role="presentation" class="page" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#f3f4f6" style="background-color:#f3f4f6;">
+<tr>
+<td align="center" style="padding:24px 12px;">
+{{- with .Sheet.Test}}
+<table role="presentation" width="480" border="0" cellpadding="0" cellspacing="0" style="width:100%;max-width:480px;">
+<tr>
+<td style="padding:0 24px 16px 24px;">
+<p class="ink" style="margin:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;font-weight:bold;color:#111827;">{{.}}</p>
+</td>
+</tr>
+</table>
+{{- end}}
+<table role="presentation" class="card" width="480" border="0" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:480px;background-color:#ffffff;word-break:break-word;overflow-wrap:break-word;">
+<tr>
+<td height="4" bgcolor="{{$paint.Button}}" style="height:4px;line-height:4px;font-size:4px;background-color:{{$paint.Button}};">&nbsp;</td>
+</tr>
+<tr>
+<td style="padding:24px 24px 0 24px;">
+{{- if .Sheet.LogoURL}}
+<img class="mark" src="{{.Sheet.LogoURL}}" alt="{{.Sheet.Product}}" height="32" style="display:block;height:32px;width:auto;max-width:100%;object-fit:contain;border:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:18px;line-height:32px;font-weight:bold;color:#111827;">
+{{- else}}
+<p class="ink" style="margin:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:18px;line-height:32px;font-weight:bold;color:#111827;">{{.Sheet.Product}}</p>
+{{- end}}
+</td>
+</tr>
+<tr>
+<td style="padding:24px 24px 0 24px;">
+<h1 class="ink" style="margin:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:28px;font-weight:bold;color:#111827;">{{.Sheet.Heading}}</h1>
+</td>
+</tr>
+{{- range .Blocks}}
+<tr>
+<td style="padding:16px 24px 0 24px;">
+{{- if .Button}}
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="border-collapse:separate;">
+<tr>
+<td class="button" align="center" bgcolor="{{$paint.Button}}" style="background-color:{{$paint.Button}};border:1px solid {{$paint.Edge}};border-radius:6px;mso-padding-alt:12px 20px;">
+<a href="{{.Button.Href}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 20px;mso-padding-alt:0px;background-color:{{$paint.Button}};border-radius:6px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:bold;color:{{$paint.Ink}};text-decoration:none;">{{.Button.Text}}</a>
+</td>
+</tr>
+</table>
+<p class="soft" style="margin:8px 0 0 0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#4b5563;"><a class="ink" href="{{.Button.Href}}" target="_blank" rel="noopener noreferrer" dir="ltr" style="word-break:break-all;color:{{$paint.Text}};text-decoration:underline;">{{.Button.Shown}}</a></p>
+{{- else if .Code}}
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:separate;">
+<tr>
+<td class="card line ink" align="center" dir="ltr" bgcolor="#ffffff" style="padding:16px 8px;background-color:#ffffff;border:1px solid #d1d5db;border-radius:6px;font-family:Menlo,Consolas,'Courier New',monospace;font-size:32px;line-height:40px;font-weight:bold;letter-spacing:4px;color:{{$paint.Text}};">{{.Code}}</td>
+</tr>
+</table>
+{{- else}}
+<p class="ink" style="margin:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#111827;">{{range $i, $row := .Lines}}{{if $i}}<br>
+{{end}}{{$row}}{{end}}</p>
+{{- end}}
+</td>
+</tr>
+{{- end}}
+{{- with .Sheet.Box}}
+<tr>
+<td style="padding:24px 24px 0 24px;">
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:separate;">
+<tr>
+<td class="card line" bgcolor="#ffffff" style="padding:12px 16px 16px 16px;background-color:#ffffff;border:1px solid #d1d5db;border-radius:6px;">
+<p class="ink" style="margin:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;font-weight:bold;color:#111827;">{{.Label}}</p>
+{{- if .LogoURL}}
+<img class="mark" src="{{.LogoURL}}" alt="{{.Name}}" height="24" style="display:block;margin:8px 0 0 0;height:24px;width:auto;max-width:100%;object-fit:contain;border:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:24px;color:#111827;">
+{{- end}}
+{{- if .Domain}}
+<p class="soft" style="margin:8px 0 0 0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#4b5563;">{{.Domain}}</p>
+{{- end}}
+{{- if .Note}}
+<p class="soft" style="margin:12px 0 0 0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#4b5563;">{{.NoteLabel}}</p>
+<blockquote class="line ink" style="margin:4px 0 0 0;{{if $.Sheet.RightToLeft}}padding:0 12px 0 0;border-right:3px solid #d1d5db;{{else}}padding:0 0 0 12px;border-left:3px solid #d1d5db;{{end}}font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#111827;">{{range $i, $row := .Note}}{{if $i}}<br>
+{{end}}{{$row}}{{end}}</blockquote>
+{{- end}}
+{{- if .Help}}
+<p class="soft" style="margin:12px 0 0 0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#4b5563;">{{.Help}}</p>
+{{- end}}
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{{- end}}
+{{- with .Sheet.Notices}}
+<tr>
+<td style="padding:24px 24px 0 24px;">
+{{- range .}}
+<p class="soft" style="margin:0 0 4px 0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#4b5563;">{{.}}</p>
+{{- end}}
+</td>
+</tr>
+{{- end}}
+{{- with .Sheet.Report}}
+<tr>
+<td style="padding:16px 24px 0 24px;">
+<p class="soft" style="margin:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#4b5563;"><a class="soft" href="{{.Href}}" target="_blank" rel="noopener noreferrer" style="color:#4b5563;text-decoration:underline;">{{.Text}}</a></p>
+</td>
+</tr>
+{{- end}}
+<tr>
+<td height="24" style="height:24px;line-height:24px;font-size:24px;">&nbsp;</td>
+</tr>
+</table>
+<table role="presentation" width="480" border="0" cellpadding="0" cellspacing="0" style="width:100%;max-width:480px;">
+<tr>
+<td style="padding:16px 24px 0 24px;">
+<p class="soft" style="margin:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#4b5563;">{{range $i, $a := .Sheet.Foot}}{{if $i}} &middot; {{end}}{{if $a.Href}}<a class="soft" href="{{$a.Href}}" target="_blank" rel="noopener noreferrer" style="color:#4b5563;text-decoration:underline;">{{$a.Text}}</a>{{else}}{{$a.Text}}{{end}}{{end}}</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</div>
+</body>
+</html>

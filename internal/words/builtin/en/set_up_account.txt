@@ -1,0 +1,14 @@
+Subject: Set up your account for {tenant} in {product}
+Button: Set up the account
+
+Hello {name},
+
+{tenant} asks you to set up the account {account} in {product}.
+
+Open this page and choose how you want to sign in.
+
+{link}
+
+It works once, for {expires_in}.
+
+If it has stopped working, ask an admin of {tenant} for a new one.

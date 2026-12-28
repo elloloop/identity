@@ -74,8 +74,6 @@ func TestHostOwnProjects_ARequestWithNoProjectScopeIsTheDefaultProjects(t *testi
 // source is only resolved for a project that texts.
 func TestHostOwnProjects_AChoiceTheProjectMadeIsKept(t *testing.T) {
 	svc := hostOwnService(t)
-	off := false
-
 	ctx := inProjectWith(testHostDefaultProject,
 		ProjectPhoneConfig{SMS: ProjectPhoneSMSConfig{Source: IntegrationSourceNone}},
 		ProjectAssuranceWeb{Source: IntegrationSourceProject})
@@ -84,6 +82,4 @@ func TestHostOwnProjects_AChoiceTheProjectMadeIsKept(t *testing.T) {
 
 	listsOnlyTheMessageChannel := inProjectWith(testHostDefaultProject, ProjectPhoneConfig{Channels: []string{PhoneChannelMessage}}, ProjectAssuranceWeb{})
 	assert.Empty(t, svc.phoneConfig(listsOnlyTheMessageChannel).SMS.Source, "a project that does not text uses no SMS account")
-	phoneOff := inProjectWith(testHostDefaultProject, ProjectPhoneConfig{Enabled: &off}, ProjectAssuranceWeb{})
-	assert.Empty(t, svc.phoneConfig(phoneOff).SMS.Source, "nor one with phone verification off")
 }

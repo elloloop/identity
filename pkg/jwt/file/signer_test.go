@@ -625,13 +625,12 @@ func pemForKey(priv *rsa.PrivateKey) string {
 	}))
 }
 
-func TestDelegatedFileProfile(t *testing.T) {
+func TestFileLogoutProfile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "keys.json")
-	writeKeys(t, path, []keysEntryFixture{{kid: "delegated", priv: mustGenKey(t), notBeforeOff: -time.Minute, expiresAtOff: time.Hour}})
+	writeKeys(t, path, []keysEntryFixture{{kid: "logout", priv: mustGenKey(t), notBeforeOff: -time.Minute, expiresAtOff: time.Hour}})
 	signer, err := New(path, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwttest.AssertDelegatedProfile(t, signer)
 	jwttest.AssertLogoutProfile(t, signer)
 }

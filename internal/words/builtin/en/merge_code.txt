@@ -1,0 +1,12 @@
+Subject: Your code to make two accounts in {product} into one
+Button: Or do it here
+
+Use this code to make your account in {product} and the account {account} into one:
+
+{code}
+
+It works for {expires_in}.
+
+{link}
+
+This cannot be undone.

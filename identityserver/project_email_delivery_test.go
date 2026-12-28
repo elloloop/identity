@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
@@ -16,7 +17,6 @@ import (
 	"github.com/elloloop/identity/internal/app"
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/middleware"
-	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 	"github.com/elloloop/identity/pkg/passkeys"
@@ -49,20 +49,28 @@ func (emailPolicyProjects) ResolveByHostname(context.Context, string) (*service.
 	return nil, nil
 }
 
+func (p emailPolicyProjects) ResolveByID(_ context.Context, id string) (*service.ResolvedProject, error) {
+	if id != p.defaultID && id != restrictedEmailProject {
+		return nil, nil
+	}
+	return &service.ResolvedProject{ID: id}, nil
+}
+
 func TestProjectEmailDeliveryDiscovery(t *testing.T) {
 	cfg := config.Load()
-	cfg.RepoDriver = "memory"
 	cfg.DefaultProjectID = "ordinary-email"
 	cfg.RateLimitVerifyPerIP = 3
 	projects := emailPolicyProjects{defaultID: cfg.DefaultProjectID}
-	repo := memory.New()
 	pk, err := passkeys.NewWebAuthnService(passkeys.Config{RPID: "localhost", RPName: "Example", Origin: "http://localhost:9002"})
 	require.NoError(t, err)
-	built, err := app.New(app.Deps{
-		Config: cfg, Logger: zap.NewNop(), Signer: jwttest.NewSigner(t, "email-policy"), Repo: repo, DB: repo, Passkeys: pk,
+	deps, own := onDatabase(t, app.Deps{
+		Config: cfg, Logger: zap.NewNop(), Signer: jwttest.NewSigner(t, "email-policy"), Passkeys: pk,
 		TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 		ProjectResolver: projects, ActiveProjects: projects,
 	})
+	_, err = own.ProjectStore.EnsureDefaultProject(t.Context(), restrictedEmailProject, restrictedEmailProject, "Restricted")
+	require.NoError(t, err)
+	built, err := app.New(t.Context(), deps)
 	require.NoError(t, err)
 	server := httptest.NewServer(built.Handler)
 	t.Cleanup(server.Close)
@@ -82,12 +90,10 @@ func TestProjectEmailDeliveryDiscovery(t *testing.T) {
 	_, err = client.GetProjectEmailDelivery(ctx, invalid)
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 
-	bridge := newGRPCBridge(built, zap.NewNop(), grpcTrust{})
-	nativeCtx := service.WithProjectScope(ctx, &service.ProjectScope{ProjectID: restrictedEmailProject})
-	native, err := bridge.GetProjectEmailDelivery(nativeCtx, &identitypb.GetProjectEmailDeliveryRequest{})
+	bridge := overGRPC(t, built.Handler)
+	native, err := bridge.GetProjectEmailDelivery(metadata.AppendToOutgoingContext(ctx, "x-project-key", "public-test-key"), &identitypb.GetProjectEmailDeliveryRequest{})
 	require.NoError(t, err)
 	require.True(t, native.Disabled)
-	missing := service.WithProjectScope(ctx, &service.ProjectScope{ProjectID: "missing"})
-	_, err = bridge.GetProjectEmailDelivery(missing, &identitypb.GetProjectEmailDeliveryRequest{})
-	require.Equal(t, codes.Unavailable, status.Code(err))
+	_, err = bridge.GetProjectEmailDelivery(metadata.AppendToOutgoingContext(ctx, "x-project-key", "invalid"), &identitypb.GetProjectEmailDeliveryRequest{})
+	require.Equal(t, codes.Unauthenticated, status.Code(err))
 }

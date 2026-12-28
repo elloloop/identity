@@ -1,0 +1,11 @@
+Subject: The company sign-in of {tenant} does not work
+
+Hello {name},
+
+Nobody can come in to {tenant} in {product} by its company sign-in just now. It fails for everybody.
+
+When we saw it: {asked_at}
+
+The company sign-in is the one that {tenant} runs itself for its people. Ask whoever looks after it to put it right.
+
+Until it works, an owner who may use the emergency way into {tenant} can still come in.

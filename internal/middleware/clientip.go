@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -136,7 +135,3 @@ func ipIn(addr string, nets []*net.IPNet) bool {
 	}
 	return false
 }
-
-// ErrInvalidTrustedProxy is returned by ParseTrustedProxies for entries
-// the parser cannot interpret.
-var ErrInvalidTrustedProxy = errors.New("invalid trusted proxy entry")

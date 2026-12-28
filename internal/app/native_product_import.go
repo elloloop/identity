@@ -19,12 +19,8 @@ const nativeProductImportTimeout = time.Minute
 
 // importNativeProducts runs, once per deployment, the upgrade that keeps the
 // native product selectors GATEWAY_NATIVE_OAUTH_PRODUCT_PROJECTS routed now
-// that they are claims in the control plane. Without a control plane there is
-// nowhere to claim them (config.Validate refuses a map there).
+// that they are claims in the control plane.
 func importNativeProducts(deps Deps, auditLog *audit.Logger, logger *zap.Logger) error {
-	if deps.NativeProducts == nil || deps.UpgradeSteps == nil {
-		return nil
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), nativeProductImportTimeout)
 	defer cancel()
 	imported := service.NewNativeProductImport(deps.NativeProducts, deps.UpgradeSteps, deps.Config.NativeOAuthProductProjectMap(), auditLog, logger)

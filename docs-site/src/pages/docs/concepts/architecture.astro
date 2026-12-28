@@ -1,90 +1,201 @@
 ---
 import DocsLayout from "../../../layouts/DocsLayout.astro";
-import { Code } from "astro-expressive-code/components";
+
+const board = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/architecture/identity`;
 ---
 
 <DocsLayout title="Architecture">
   <h1>Architecture</h1>
   <p>
-    Identity is a stateless Connect-RPC server. All durable state lives in the
-    datastore (Postgres or SQLite). The container does five things on startup,
-    then serves requests.
+    The server is one program beside one Postgres. Everything it keeps is in the
+    database, so any number of servers run beside each other, and a request may go
+    to any of them.
   </p>
 
   <p>
-    <a href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/architecture/identity.svg`}>Explore the architecture board</a>
-    or <a href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/architecture/identity.excalidraw`} download>download the editable Excalidraw file</a>.
-    Choose a chapter, follow a use case, and open its method or source links.
-    The browser board follows your system appearance. In Excalidraw, open the file and use the named frames to navigate.
+    <a href={`${board}.svg`}>
+      <img src={`${board}.svg`} alt="A call passes the edge, the gate and the calls of its group and reaches one area. The areas decide, the stores write to Postgres, and the clock sends what was written down." />
+    </a>
+  </p>
+  <p>
+    In the <a href={`${board}.svg`}>drawing itself</a> each box leads to its page. Take the{" "}
+    <a href={`${board}.excalidraw`} download>Excalidraw file</a> to change it.
   </p>
 
-  <h2>Process layout</h2>
-  <Code code={`Browser / SDK
-     |
-     |  Connect-RPC over HTTP/JSON  (port 80)
-     v
-+-------------------------------+        +---------------------+
-| Identity container            | -----> |                     |
-|                               |        |     Datastore       |
-|  Logging -> Recover -> Health |        | (Postgres / SQLite) |
-|   -> Project -> CORS          |        |                     |
-|   -> Client-IP -> Rate-limit  |        |                     |
-|   -> JWKS -> Auth             |        |                     |
-|   -> Project-guard -> Metrics |        |                     |
-|   -> service.IdentityHandler  |        |                     |
-+-------------------------------+        +---------------------+
-     |
-     |  Prometheus  (port 9090)
-     v
-  /metrics`} lang="plaintext" />
-
-  <h2>Layers</h2>
+  <h2 id="process-layout">Process layout</h2>
+  <p>One container has two listeners:</p>
+  <table>
+    <thead>
+      <tr><th>Port</th><th>What answers there</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>80</code></td>
+        <td>
+          The calls of the contract over HTTP, as JSON or as Protobuf. The pages
+          people see. OpenID Connect and SAML for other apps, SCIM for directories,
+          the public keys, and the two health probes.
+        </td>
+      </tr>
+      <tr>
+        <td><code>9090</code></td>
+        <td>The metrics, for your network alone.</td>
+      </tr>
+    </tbody>
+  </table>
   <p>
-    Concrete files live under <code>internal/</code> and <code>pkg/</code>.
-    Each layer has a single responsibility:
+    The same container runs <code>identity migrate</code>, which brings the
+    tables to its version and ends. See{" "}
+    <a href="/identity/docs/installation/database-migrations">database migrations</a>.
+    In a Go program of your own, <code>identityserver</code> gives you the same
+    server without the container.
   </p>
-  <ul>
-    <li><code>cmd/identity/main.go</code> — process bootstrap, config and key-ring loading, listener startup, graceful shutdown.</li>
-    <li><code>internal/app/app.go</code> — the <code>New</code> function assembles the middleware chain (project resolver, project-scope guard, auth, etc.) and the Connect handler.</li>
-    <li><code>internal/middleware/</code> — logging, CORS, health, JWKS endpoint, bearer-token auth.</li>
-    <li><code>internal/connect/</code> — Connect-RPC adapter that translates between proto types and the service-layer Go types.</li>
-    <li><code>internal/service/</code> — business logic. <code>AuthService</code>, <code>AdminService</code>, <code>GroupService</code>, <code>HelpService</code>, <code>ProfileService</code>. None of these import Connect or proto types.</li>
-    <li><code>internal/repo</code> — backends behind the <code>service.Repository</code> / <code>service.DB</code> interfaces, picked by <code>GATEWAY_REPO_DRIVER</code>: <code>postgres</code> (production, multi-node), <code>sqlite</code> (embedded / single-node / dev, pure-Go <code>modernc.org/sqlite</code>), and <code>memory</code> (tests / smoke). The <code>conformance</code> sub-package runs the same suite of behavioural tests against every backend so semantics (uniqueness, ordering, error translation) don't drift.</li>
-    <li><code>pkg/jwt</code> — <code>KeyRing</code>, <code>SigningKey</code>, <code>CreateAccessToken</code>, <code>VerifyAccessToken</code>, JWKS marshalling.</li>
-    <li><code>pkg/passwords</code> — bcrypt hashing (cost 12) + a strength validator.</li>
-    <li><code>pkg/passkeys</code> — WebAuthn (<code>go-webauthn/webauthn</code>) wrapper.</li>
-    <li><code>pkg/totp</code> — RFC 6238 TOTP + AES-GCM encryption for secrets at rest.</li>
-    <li><code>pkg/audit</code> — append-only logger that records <code>AuditEvent</code> rows through the repository.</li>
-    <li><code>pkg/emailaddr</code> — the one rule for when two spellings of an email address name the same mailbox (case, <code>+tag</code>, Gmail dots, <code>googlemail.com</code>, IDN domains). Every address the service writes or looks up is in this form; a service keying its own records on an account email compares through it too.</li>
-  </ul>
 
-  <h2>Middleware chain</h2>
+  <h2 id="layers">Layers</h2>
+  <p>A layer knows the one below it and never the one above.</p>
+  <table>
+    <thead>
+      <tr><th>Layer</th><th>Where</th><th>What it does, and what it leaves alone</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>The edge</td>
+        <td><code>internal/middleware</code></td>
+        <td>
+          Finds the project, checks the token, counts calls by network. It knows no
+          call by name.
+        </td>
+      </tr>
+      <tr>
+        <td>The gate</td>
+        <td><code>internal/gate</code></td>
+        <td>Asks what the table of calls says of this one, before anything of the call runs.</td>
+      </tr>
+      <tr>
+        <td>The calls</td>
+        <td><code>internal/connect</code></td>
+        <td>
+          One group for each area. A call reads its request, asks the area and writes
+          the answer. It decides nothing.
+        </td>
+      </tr>
+      <tr>
+        <td>The areas</td>
+        <td>
+          <code>internal/account</code>, <code>internal/proof</code>,{" "}
+          <code>internal/ways</code>, <code>internal/session</code>,{" "}
+          <code>internal/door</code>, <code>internal/tenant</code>,{" "}
+          <code>internal/member</code>, <code>internal/connection</code>,{" "}
+          <code>internal/directory</code>, <code>internal/apps</code>,{" "}
+          <code>internal/apppassword</code>, <code>internal/attach</code>,{" "}
+          <code>internal/merging</code>, <code>internal/message</code>,{" "}
+          <code>internal/words</code>, <code>internal/settings</code>,{" "}
+          <code>internal/nonhuman</code>, <code>internal/family</code>,{" "}
+          <code>internal/event</code>
+        </td>
+        <td>
+          Here everything is decided. An area never imports another one: it says in an
+          interface of its own what it needs, and is handed something that does it.
+          All may ask <code>internal/door</code>, which only works out what a session
+          opens. No area has SQL in it, and only those that other servers call or are
+          called by, such as directories and apps, know HTTP.
+        </td>
+      </tr>
+      <tr>
+        <td>What they share</td>
+        <td><code>internal/identity</code></td>
+        <td>The words all areas use: a project, a name, a proof, a session, a refusal.</td>
+      </tr>
+      <tr>
+        <td>The stores</td>
+        <td><code>internal/store</code></td>
+        <td>
+          SQL, one type for each table or question. A statement joins the transaction
+          of whoever asks, and always carries the project. A store decides nothing.
+        </td>
+      </tr>
+      <tr>
+        <td>Putting it together</td>
+        <td><code>internal/app</code></td>
+        <td>
+          Makes every area, hands each what it asks for, puts the edge around them
+          and starts the clock. Nothing else knows them all.
+        </td>
+      </tr>
+    </tbody>
+  </table>
   <p>
-    The chain is built in <code>internal/app/app.go</code> (the
-    <code>New</code> function). Outermost runs first on the request path:
+    Beside them, <code>pkg</code> has what another Go program may use too, such as{" "}
+    <code>pkg/jwt</code> to check tokens and <code>pkg/emailaddr</code> to tell when
+    two spellings are one mailbox.
   </p>
-  <Code code={`logging -> recover -> health -> non-human identity OAuth request bounds -> project -> CORS -> product -> client-IP -> rate-limit -> JWKS -> auth -> project-guard -> metrics -> mux`} lang="plaintext" />
-  <ul>
-    <li><strong>logging</strong> — structured zap logs with request ID, latency, status.</li>
-    <li><strong>recover</strong> — turns a panicking handler into a 500 instead of crashing the process.</li>
-    <li><strong>health</strong> — answers <code>/health</code> and <code>/healthz</code> as the outermost functional hop, so liveness/readiness probes short-circuit before any per-request work (including the project resolver's Host lookup).</li>
-    <li><strong>non-human identity OAuth request bounds</strong> — bounds requests to the delegated OAuth protocol endpoints when configured.</li>
-    <li><strong>project</strong> — the project resolver maps the request (by credential or Host) to a project and pins it into context. This is the entry point of the Project/Tenant isolation model; it pins the default project when no control-plane resolver is wired.</li>
-    <li><strong>CORS</strong> — layers the resolved project's per-project allow-list on top of the global floor from <code>GATEWAY_ALLOWED_ORIGINS</code>, and short-circuits the OPTIONS preflight before rate-limit.</li>
-    <li><strong>product</strong> — puts the product context used by session-issuing flows on the request.</li>
-    <li><strong>client-IP</strong> — resolves the caller IP from trusted proxies; must precede rate-limit, which keys on the resolved IP.</li>
-    <li><strong>rate-limit</strong> — per-IP request throttling.</li>
-    <li><strong>JWKS</strong> — serves <code>/.well-known/jwks.json</code> straight from the in-memory <code>KeyRing</code>.</li>
-    <li><strong>auth</strong> — verifies bearer tokens and writes the user ID to <code>X-Authenticated-User-Id</code>. Skipped for the exempt-path list (signup, login, JWKS, health, etc.).</li>
-    <li><strong>project-guard</strong> — runs just after auth (which surfaces the verified project) and rejects an access token replayed across projects, enforcing project-scope isolation.</li>
-    <li><strong>metrics</strong> — sits just outside the Connect mux so it observes every RPC's final status, including failures synthesized by the otelconnect interceptor.</li>
-  </ul>
 
-  <h2>Graceful shutdown</h2>
+  <h2 id="what-a-call-asks">What is asked before a call</h2>
   <p>
-    On <code>SIGTERM</code> or <code>SIGINT</code>, the server stops accepting
-    new connections, waits up to 10 seconds for in-flight RPCs, then closes
-    the datastore connection. The metrics server runs in its own goroutine and is
-    cleaned up by process exit.
+    One table says of each call who may make it, with which role in a tenant or in a
+    project, and whether a recent proof is needed. The gate reads it before the call
+    begins, and <a href="/identity/docs/api-reference/grpc">the reference</a> is made
+    from it, so what is said of a call is what the server does. A call that is not in
+    the table stops the build.
+  </p>
+  <p>
+    What remains is what only the call can know, such as whether the member it names
+    is in that tenant. The area asks that in the transaction in which it writes, so
+    nothing changes between the question and the change. The kinds of caller are on{" "}
+    <a href="/identity/docs/concepts/auth-model#what-a-call-asks">the page about tokens</a>.
+  </p>
+
+  <h2 id="news">How news is sent</h2>
+  <p>
+    A change writes three things in one transaction: the change, its line in the
+    audit log, and what has to be sent because of it, which may be a mail, an event
+    for your listeners or a word to an app that a session is over. A sender takes
+    these from the tables a moment later and tries until each is taken or too old.
+  </p>
+  <p>
+    So nothing is sent for a change that failed, and nothing is lost when a server
+    stops between the change and the sending. What is sent may come twice, and has an
+    id to see that by. Several servers share the work: one that takes a piece holds it
+    until it is done.
+  </p>
+  <p>
+    Everything else that is due by the clock works the same way, such as ending the
+    place of a guest or deleting an account whose waiting time is over. The{" "}
+    <a href="/identity/docs/operations/observability#work-by-the-clock">metrics</a> name each piece.
+  </p>
+
+  <h2 id="middleware-chain">Middleware chain</h2>
+  <p>A request passes these in this order before it reaches the gate:</p>
+  <ol>
+    <li><strong>Log and trace</strong>: one line and one span for each request, whatever becomes of it.</li>
+    <li><strong>Recover</strong>: a fault in the server becomes an <code>INTERNAL</code> answer and never ends the process.</li>
+    <li><strong>Headers</strong> that every answer has.</li>
+    <li><strong>Health</strong>: <code>/livez</code> and <code>/readyz</code> are answered here, before any project is looked for.</li>
+    <li><strong>Size</strong>: a request that is too large is refused before a row is read.</li>
+    <li><strong>Project</strong>: from the key, the host or the default, <a href="/identity/docs/concepts/multi-tenancy#isolation">in this order</a>.</li>
+    <li><strong>CORS</strong>: with the origins of that project beside those of the server.</li>
+    <li><strong>Product</strong>: from <code>X-Product</code>, where a project has several.</li>
+    <li><strong>Network address</strong>: from the connection, or from <code>X-Forwarded-For</code> when a proxy you trust sent it.</li>
+    <li><strong>Limits</strong> by that address, for the calls that anybody may make.</li>
+    <li><strong>Public keys</strong>: <code>/.well-known/jwks.json</code>, from memory.</li>
+    <li><strong>Token</strong>: its signature, its time, its project and, where that is on, its session.</li>
+    <li><strong>Metrics</strong>: how each call ended, and how long it took.</li>
+  </ol>
+  <p>
+    A program that mounts the server beside its own routes gets this chain with it, and
+    needs none of its own for these.
+  </p>
+
+  <h2 id="graceful-shutdown">Graceful shutdown</h2>
+  <p>On <code>SIGTERM</code> or <code>SIGINT</code> the server ends in this order, within ten seconds:</p>
+  <ol>
+    <li>It takes no new connection.</li>
+    <li>It finishes the requests in hand.</li>
+    <li>It ends the clock, after the pieces that are under way.</li>
+    <li>It closes the database.</li>
+  </ol>
+  <p>
+    A piece it could not finish is still in the tables, and another server takes it
+    up. Give the container a little more than ten seconds before it is killed.
   </p>
 </DocsLayout>

@@ -5,124 +5,130 @@ import { Code } from "astro-expressive-code/components";
 
 <DocsLayout title="Quick Start">
   <h1>Quick Start</h1>
-  <p>Run Identity locally with the embedded SQLite backend — no external services — then sign up a user and verify the access token.</p>
-
-  <h2>1. Start Identity (SQLite, fastest start)</h2>
   <p>
-    The quickest way to run is the embedded SQLite backend
-    (<code>GATEWAY_REPO_DRIVER=sqlite</code>, pure-Go
-    <code>modernc.org/sqlite</code>). It needs no external database — point
-    <code>GATEWAY_SQLITE_PATH</code> at a file on a mounted volume so data
-    survives restarts (use <code>:memory:</code> for a throwaway instance).
-  </p>
-  <Code code={`docker run -d --name identity \\
-  -p 80:80 -p 9090:9090 \\
-  -v identity-data:/data \\
-  -e GATEWAY_REPO_DRIVER=sqlite \\
-  -e GATEWAY_SQLITE_PATH=/data/identity.db \\
-  -e GATEWAY_DEFAULT_PROJECT_ID=proj_local \\
-  -e GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=open \\
-  -e GATEWAY_PASSKEY_RP_ID=localhost \\
-  -e GATEWAY_PASSKEY_ORIGIN=http://localhost \\
-  -e GATEWAY_AUTH_ALLOW_LOCAL=true \\
-  -e GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL=false \\
-  ghcr.io/elloloop/identity:1.2.0`} lang="bash" title="docker run (sqlite)" />
-  <p>
-    <code>GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=open</code> opens self-signup on
-    the default project (which defaults to <code>closed</code>), and
-    <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL=false</code> lets step 4 log in
-    without an SMTP server. With no JWT key file configured, Identity auto-generates a
-    throwaway RSA key (kid <code>dev</code>) on startup and logs
-    <code>jwt_signer_dev_key_generated</code>.
-    See <a href="/identity/docs/installation/jwt-keys">JWT Keys</a> for production setup.
+    Start a server on your own machine, make its first platform admin, sign a user
+    up and sign them in. You need Docker, <code>curl</code> and <code>jq</code>. The
+    commands build on each other, so run them in order and in one shell.
   </p>
 
-  <h2>2. Production: use Postgres</h2>
+  <h2 id="start">Start Postgres and the server</h2>
   <p>
-    For multi-node or production deployments, run against Postgres
-    (<code>GATEWAY_REPO_DRIVER=postgres</code>) instead. Start a Postgres
-    and point Identity at it with a DSN:
+    The server keeps everything in Postgres. Save this as{" "}
+    <code>docker-compose.yml</code>:
   </p>
-  <Code code={`docker run -d --name identity \\
-  -p 80:80 -p 9090:9090 \\
-  -e GATEWAY_REPO_DRIVER=postgres \\
-  -e GATEWAY_POSTGRES_DSN=postgres://identity:secret@postgres:5432/identity \\
-  -e GATEWAY_POSTGRES_AUTO_MIGRATE=true \\
-  -e GATEWAY_DEFAULT_PROJECT_ID=proj_local \\
-  -e GATEWAY_DEFAULT_PROJECT_ACCESS_MODE=open \\
-  -e GATEWAY_PROJECT_SECRETS_KEY="$(openssl rand -base64 32)" \\
-  -e GATEWAY_PASSKEY_RP_ID=localhost \\
-  -e GATEWAY_PASSKEY_ORIGIN=http://localhost \\
-  -e GATEWAY_AUTH_ALLOW_LOCAL=true \\
-  ghcr.io/elloloop/identity:1.2.0`} lang="bash" title="docker run (postgres)" />
+  <Code code={`services:
+  postgres:
+    image: postgres:16.13-alpine3.23
+    environment:
+      POSTGRES_USER: identity
+      POSTGRES_PASSWORD: identity
+      POSTGRES_DB: identity
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U identity"]
+      interval: 2s
+      retries: 30
+
+  identity:
+    image: ghcr.io/elloloop/identity:8.0.0
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports:
+      - "8080:80"
+      - "9090:9090"
+    environment:
+      GATEWAY_POSTGRES_DSN: postgres://identity:identity@postgres:5432/identity?sslmode=disable
+      # For a trial alone. Make a real one with: openssl rand -base64 32
+      GATEWAY_PROJECT_SECRETS_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      # Anybody may sign up, and with an address that is not proved, as this server sends no mail.
+      GATEWAY_DEFAULT_PROJECT_ACCESS_MODE: open
+      GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL: "false"
+      # The project of the people who run the server, and the secret that makes the first of them.
+      GATEWAY_STAFF_PROJECT_ID: staff
+      GATEWAY_REVOCATION_MODE: session
+      GATEWAY_ADMIN_API_SECRET: secret-for-this-trial`} lang="yaml" title="docker-compose.yml" />
+  <p>Bring the database to this release, then start the server and wait until it answers:</p>
+  <Code code={`docker compose run --rm identity migrate
+docker compose up -d
+curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8080/readyz`} lang="bash" />
   <p>
-    To let your own people manage the deployment through the operator RPCs,
-    name a staff project with <code>GATEWAY_STAFF_PROJECT_ID</code> and make
-    its first platform admin with <code>CreateFirstPlatformAdmin</code>, which
-    always requires the admin secret. See
-    <a href="/identity/docs/operations/platform-admins">Platform admins</a>.
+    With no keys configured the server makes one at every start and logs{" "}
+    <code>jwt_signer_dev_key_generated</code>. Its tokens end with it, so a real
+    server is given <a href="/identity/docs/installation/jwt-keys">keys that stay</a>.
   </p>
 
-  <h2>3. Sign up a user</h2>
+  <h2 id="first-admin">The first platform admin</h2>
   <p>
-    Connect-RPC accepts JSON over HTTP. Each RPC is a POST to
-    <code>/identity.v1.IdentityService/&lt;Method&gt;</code> with the request
-    message as the body and <code>Content-Type: application/json</code>.
+    Somebody has to run the server. <code>CreateFirstPlatformAdmin</code> makes that
+    account in the staff project. It is the only call the admin secret opens, and it
+    works once:
   </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/PasswordSignup \\
+  <Code code={`curl -s http://localhost:8080/identity.v1.IdentityService/CreateFirstPlatformAdmin \\
+  -H 'X-Admin-Secret: secret-for-this-trial' -H 'Content-Type: application/json' \\
+  -d '{ "email": "admin@acme.example" }' | jq
+# -> { "adminId": "8c1d...", "email": "admin@acme.example", "generatedPassword": "..." }`} lang="bash" />
+  <p>
+    The password is shown this once.{" "}
+    <a href="/identity/docs/operations/platform-admins">Platform admins</a> says how
+    they sign in, and what they can do.
+  </p>
+
+  <h2 id="sign-up">Sign up a user</h2>
+  <p>
+    Your product's users are in another project, the default one, where a request
+    goes that names no project. Every call is a <code>POST</code> to{" "}
+    <code>/identity.v1.IdentityService/&lt;Call&gt;</code> with the request as JSON:
+  </p>
+  <Code code={`curl -s http://localhost:8080/identity.v1.IdentityService/PasswordSignup \\
   -H 'Content-Type: application/json' \\
-  -d '{"email":"alice@example.com","password":"Correct-Horse-Battery-7"}'`} lang="bash" />
-  <p>Response (truncated):</p>
-  <Code code={`{
-  "user": {
-    "id": "user_...",
-    "email": "alice@example.com",
-    "status": "USER_STATUS_ACTIVE",
-    "role": "admin"
-  },
-  "accessToken": "eyJhbGciOiJSUzI1NiIs...",
-  "refreshToken": "rt_...",
-  "expiresIn": 900
-}`} lang="json" />
-
-  <h2>4. Call an authenticated RPC</h2>
-  <Code code={`TOKEN=$(curl -sX POST http://localhost/identity.v1.IdentityService/PasswordLogin \\
-  -H 'Content-Type: application/json' \\
-  -d '{"email":"alice@example.com","password":"Correct-Horse-Battery-7"}' \\
-  | jq -r .accessToken)
-
-curl -sX POST http://localhost/identity.v1.IdentityService/GetCurrentUser \\
-  -H "Authorization: Bearer $TOKEN" \\
-  -H 'Content-Type: application/json' \\
-  -d '{}'`} lang="bash" />
-
-  <h2>5. Verify the token externally</h2>
+  -d '{ "email": "alice@acme.example", "password": "Horse-Battery-Staple-7" }' | jq
+# -> { "user": { "id": "7c10...", "email": "alice@acme.example", ... },
+#      "accessToken": "eyJ...", "refreshToken": "...", "expiresIn": 900 }`} lang="bash" />
   <p>
-    Downstream services should fetch the JWKS and verify access tokens
-    locally rather than calling Identity on every request. Check more than
-    the signature: the same keys also sign OpenID Connect ID tokens and
-    single-purpose tickets. Accept a token only when its <code>iss</code> is
-    exactly your <code>GATEWAY_JWT_ISSUER</code>, its <code>aud</code>
-    contains your <code>GATEWAY_JWT_AUDIENCE</code> (set
-    <code>GATEWAY_JWT_REQUIRE_AUD=true</code> so every access token carries
-    one), it has not expired, and it carries no <code>purpose</code> claim.
-    Refuse everything else.
+    They are signed in at once here. Where the project asks for a proved address, as
+    it does unless you say otherwise, the answer has no tokens, and they come in once
+    they have typed the code from the mail.
   </p>
-  <Code code={`curl -s http://localhost/.well-known/jwks.json`} lang="bash" />
-  <Code code={`{
-  "keys": [
-    {"kty":"RSA","use":"sig","alg":"RS256","kid":"dev","n":"...","e":"AQAB"}
-  ]
-}`} lang="json" />
 
-  <h2>6. Inspect metrics</h2>
-  <Code code={`curl -s http://localhost:9090/metrics | head`} lang="bash" />
+  <h2 id="sign-in">Sign in</h2>
+  <p>
+    Every way to sign in is the same two calls. <code>StartProof</code> begins, and{" "}
+    <code>FinishProof</code> takes the answer. With a password:
+  </p>
+  <Code code={`PROOF_ID=$(curl -s http://localhost:8080/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "use": "PROOF_USE_SIGN_IN", "way": "WAY_PASSWORD", "address": "alice@acme.example" }' \\
+  | jq -r .proofId)
 
-  <h2>Next steps</h2>
+ACCESS_TOKEN=$(curl -s http://localhost:8080/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "'"$PROOF_ID"'", "password": "Horse-Battery-Staple-7" }' \\
+  | jq -r .signedIn.accessToken)`} lang="bash" />
+  <p>
+    A code by mail, a passkey or a provider differs in what goes into the two calls,
+    and in nothing else. <a href="/identity/docs/auth/signing-in">Signing in</a> has
+    each of them, with every answer an app may get.
+  </p>
+
+  <h2 id="call">Call an authenticated RPC</h2>
+  <p>The access token says who asks:</p>
+  <Code code={`curl -s http://localhost:8080/identity.v1.IdentityService/GetCurrentUser \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \\
+  -d '{}' | jq
+# -> { "user": { "id": "7c10...", "email": "alice@acme.example", ... } }`} lang="bash" />
+  <p>
+    Your own services check the token themselves, with the public keys at{" "}
+    <code>/.well-known/jwks.json</code>. <a href="/identity/docs/concepts/auth-model#checking-a-token">Auth Model</a>{" "}
+    says what is in it, and what they check.
+  </p>
+  <p>To stop, and to throw the database away with it:</p>
+  <Code code={`docker compose down -v`} lang="bash" />
+
+  <h2 id="next">Next steps</h2>
   <ul>
-    <li><a href="/identity/docs/installation/configuration">Configuration</a> — every environment variable</li>
-    <li><a href="/identity/docs/installation/jwt-keys">JWT Keys</a> — production key ring</li>
-    <li><a href="/identity/docs/auth/passkey">Passkey login</a></li>
-    <li><a href="/identity/docs/auth/totp">TOTP (2FA)</a></li>
+    <li><a href="/identity/docs/auth/signing-in">Signing in</a>: codes, passkeys, providers and second steps.</li>
+    <li><a href="/identity/docs/concepts/multi-tenancy">Tenants</a>: your customers, each with its people and its rule.</li>
+    <li><a href="/identity/docs/operations/configuration-api">Settings of a project</a>: what your product sets for itself.</li>
+    <li><a href="/identity/docs/installation/docker">Docker</a> and <a href="/identity/docs/deployment/kubernetes">Kubernetes</a>: a server that stays.</li>
+    <li><a href="/identity/docs/installation/configuration">Configuration</a>: every variable of the server.</li>
   </ul>
 </DocsLayout>

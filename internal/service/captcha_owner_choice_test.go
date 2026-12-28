@@ -161,7 +161,7 @@ func TestConsoleSettings_AnOwnerCannotReplaceAnOperatorsOwnCaptchaWithoutTheHost
 			require.NoError(t, err)
 			f.svc.serverConfig = &config.Config{AssuranceWebOwnersMayChooseHostDefault: true}
 
-			_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, settings, version, "", "")
+			_, _, err = f.updateSettings(consoleCtx(), call.CallerID, testUsersProject, settings, version, "", "")
 
 			require.ErrorIs(t, err, ErrPermissionDenied)
 			assert.Contains(t, err.Error(), config.EnvAssuranceWebOwnersMayChooseOwn)
@@ -194,7 +194,7 @@ func TestConsoleSettings_AnOwnerMayStillLeaveAnOperatorsOwnCaptcha(t *testing.T)
 			require.NoError(t, err)
 			f.svc.serverConfig = tc.cfg
 
-			_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, tc.settings, version, "", "")
+			_, _, err = f.updateSettings(consoleCtx(), call.CallerID, testUsersProject, tc.settings, version, "", "")
 
 			require.NoError(t, err)
 			assert.Contains(t, f.settings.config[testUsersProject], tc.want)

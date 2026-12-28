@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http/httptest"
 	"regexp"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -20,7 +19,6 @@ import (
 	identityconnect "github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/app"
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/repo/memory"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/jwt"
@@ -39,13 +37,19 @@ func (recoverySignInProject) ResolveByCredential(context.Context, string) (*serv
 func (recoverySignInProject) ResolveByHostname(context.Context, string) (*service.ResolvedProject, error) {
 	return &service.ResolvedProject{
 		ID:             "project-recovery",
-		StorageScopeID: "tenant",
+		StorageScopeID: "project-recovery",
 		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
 		Access:         service.ProjectAccessConfig{Mode: service.AccessModeOpen},
-		RecoveryEmails: service.ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
 		Passkey:        service.ProjectPasskeyConfig{Source: service.IntegrationSourceHostDefault},
 		AgeGate:        service.ProjectAgeGateConfig{Source: service.IntegrationSourceHostDefault},
 	}, nil
+}
+
+func (p recoverySignInProject) ResolveByID(ctx context.Context, projectID string) (*service.ResolvedProject, error) {
+	if projectID != "project-recovery" {
+		return nil, nil
+	}
+	return p.ResolveByHostname(ctx, "")
 }
 
 // codeInbox keeps the codes mailed to each address, in order.
@@ -87,33 +91,31 @@ func bearerRequest[T any](msg *T, token string) *connect.Request[T] {
 	return req
 }
 
-// Over native gRPC a recovery session is told apart by the token keys the
-// host's interceptor forwards. With GRPCTrustAMR the bridge passes the amr
-// and the recovery email the token names, so once the owner removes the
-// address the session's account security changes are refused, in ttl mode,
-// where nothing else ends its token. Without it the bridge cannot tell, and
-// in a project whose recovery emails sign in every session is taken for a
-// recovery session that cannot name its address.
+// Over native gRPC, as over HTTP, the token itself says that an extra address
+// opened its session. Such a session makes no change of security during its
+// hold. Once the owner removes the address the session is over, in ttl mode
+// too.
 func TestGRPCBridge_ARemovedRecoveryEmailsSessionMakesNoSecurityChange(t *testing.T) {
 	ctx := context.Background()
 	cfg := &config.Config{ // #nosec G101 -- passkey relying-party settings are public WebAuthn metadata.
-		DefaultTenantID: "tenant", DefaultProjectID: config.DefaultProjectIDFallback,
+		DefaultTenantID: "tenant", DefaultProjectID: "project-recovery", ProjectLookJSON: `{"name":"Acme"}`,
 		DefaultProjectAccessMode: service.AccessModeOpen, AuthAllowLocal: true, PasswordlessSignupEnabled: true,
+		SMTPFrom:       "relay@example.com",
 		AllowedOrigins: "http://localhost:9002", JWTExpirySeconds: 900, RefreshExpirySeconds: 604800,
-		LoginMaxFailedAttempts: 5, LoginLockoutSeconds: 900, LoginChallengeExpirySeconds: 300,
+		LoginMaxFailedAttempts: 5, LoginLockoutSeconds: 900,
 		PasskeyRPID: "localhost", PasskeyRPName: "Bridge test", PasskeyOrigin: "http://localhost:9002",
-		PasskeyChallengeExpirySeconds: 300, RevocationMode: config.RevocationModeTTL,
+		RevocationMode: config.RevocationModeTTL,
 	}
-	repo := memory.New()
 	inbox := &codeInbox{codes: map[string][]string{}}
 	signer := jwttest.NewSigner(t, "bridge-recovery-test-key")
 	pk, err := passkeys.NewWebAuthnService(passkeys.Config{RPID: "localhost", RPName: "Bridge test", Origin: "http://localhost:9002"})
 	require.NoError(t, err)
-	built, err := app.New(app.Deps{
-		Config: cfg, Logger: zap.NewNop(), Signer: signer, Repo: repo, DB: repo, Passkeys: pk,
+	deps, _ := onDatabase(t, app.Deps{
+		Config: cfg, Logger: zap.NewNop(), Signer: signer, Passkeys: pk,
 		TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 		EmailTransport: inbox, ProjectResolver: recoverySignInProject{},
 	})
+	built, err := app.New(t.Context(), deps)
 	require.NoError(t, err)
 	server := httptest.NewServer(built.Handler)
 	t.Cleanup(server.Close)
@@ -141,47 +143,29 @@ func TestGRPCBridge_ARemovedRecoveryEmailsSessionMakesNoSecurityChange(t *testin
 	require.NoError(t, err)
 	require.NotEmpty(t, claims.RecoveryEmailID)
 
-	// What a host interceptor that owns every sign-in key forwards from the
-	// recovery session's verified token, in the project the session is in.
-	forwarded := service.WithProjectScope(peerContext("198.51.100.4", metadata.Pairs(
-		"x-authenticated-user-id", claims.Sub,
-		"x-authenticated-auth-time", strconv.FormatInt(claims.AuthTime, 10),
-		"x-authenticated-amr", "recovery_email",
-		"x-authenticated-recovery-email-id", claims.RecoveryEmailID,
-	)), &service.ProjectScope{
-		ProjectID: "project-recovery", StorageScopeID: "tenant",
-		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
-		Access:         service.ProjectAccessConfig{Mode: service.AccessModeOpen},
-		RecoveryEmails: service.ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
-	})
-	trusted := newGRPCBridge(built, zap.NewNop(), grpcTrust{authTime: true, amr: true})
-	unvouched := newGRPCBridge(built, zap.NewNop(), grpcTrust{authTime: true})
-	register := func(b *grpcBridge) error {
-		_, err := b.BeginPasskeyRegistration(forwarded, &identitypb.BeginPasskeyRegistrationRequest{DeviceName: "Key"})
-		return err
+	// Over native gRPC the session is known by its own token alone, as it is over HTTP.
+	native := overGRPC(t, built.Handler)
+	session := metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "Bearer "+recovery.Msg.AccessToken))
+	changes := map[string]func() error{
+		"BeginPasskeyRegistration": func() error {
+			_, err := native.BeginPasskeyRegistration(session, &identitypb.BeginPasskeyRegistrationRequest{DeviceName: "Key"})
+			return err
+		},
+		"LinkIdentity": func() error {
+			_, err := native.LinkIdentity(session, &identitypb.LinkIdentityRequest{Provider: "google", Code: "code", RedirectUri: "http://localhost:9002/cb"})
+			return err
+		},
 	}
-	link := func(b *grpcBridge) error {
-		_, err := b.LinkIdentity(forwarded, &identitypb.LinkIdentityRequest{Provider: "google", Code: "code", RedirectUri: "http://localhost:9002/cb"})
-		return err
-	}
-
-	for name, change := range map[string]func(*grpcBridge) error{"BeginPasskeyRegistration": register, "LinkIdentity": link} {
-		err := change(trusted)
+	for name, change := range changes {
+		err := change()
 		require.Equal(t, codes.FailedPrecondition, status.Code(err), "%s during the hold: %v", name, err)
-		require.ErrorContains(t, err, "recovery_hold")
-		err = change(unvouched)
-		require.Equal(t, codes.FailedPrecondition, status.Code(err), "%s by an unvouched session: %v", name, err)
-		require.ErrorContains(t, err, "recovery_session")
+		require.ErrorContains(t, err, "hold ends")
 	}
 
 	_, err = client.RemoveRecoveryEmail(ctx, bearerRequest(&identitypb.RemoveRecoveryEmailRequest{Email: "spare@example.net"}, owner.Msg.AccessToken))
 	require.NoError(t, err)
-
-	for name, change := range map[string]func(*grpcBridge) error{"BeginPasskeyRegistration": register, "LinkIdentity": link} {
-		err := change(trusted)
+	for name, change := range changes {
+		err := change()
 		require.Equal(t, codes.Unauthenticated, status.Code(err), "%s after the address was removed: %v", name, err)
-		err = change(unvouched)
-		require.Equal(t, codes.FailedPrecondition, status.Code(err), "%s by an unvouched session after the removal: %v", name, err)
-		require.ErrorContains(t, err, "recovery_session")
 	}
 }

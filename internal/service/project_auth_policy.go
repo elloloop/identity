@@ -28,22 +28,17 @@ type ProjectSessionsConfig struct {
 	// RefreshTokenSeconds is the lifetime of a refresh token, and so of a
 	// session that is not used again. 0 selects the default.
 	RefreshTokenSeconds int `json:"refresh_token_seconds"`
-	// ManagedAccessTokenSeconds is the lifetime of an access token issued to
-	// an account a tenant manages. 0 selects the default.
-	ManagedAccessTokenSeconds int `json:"managed_access_token_seconds"`
 }
 
-// ProjectLifetimesConfig is how long the links and codes the project sends
-// last, and how many wrong guesses a code takes.
+// ProjectLifetimesConfig is how long the links of a password reset and of an
+// invitation and a QR sign-in last, and how many wrong guesses a code takes.
+// How long a code or link that proves an address or a number lasts is
+// ways.times.proof_seconds.
 type ProjectLifetimesConfig struct {
 	// Source is where a value the section leaves unset comes from: none (or
 	// project) the compiled default, host_default the server's own value.
 	Source                  string `json:"source"`
-	EmailTokenSeconds       int    `json:"email_token_seconds"`
 	PasswordResetSeconds    int    `json:"password_reset_seconds"`
-	MagicLinkSeconds        int    `json:"magic_link_seconds"`
-	EmailCodeSeconds        int    `json:"email_code_seconds"`
-	PhoneCodeSeconds        int    `json:"phone_code_seconds"`
 	QRLoginSeconds          int    `json:"qr_login_seconds"`
 	TenantInvitationSeconds int    `json:"tenant_invitation_seconds"`
 	EmailCodeMaxAttempts    int    `json:"email_code_max_attempts"`
@@ -130,18 +125,8 @@ func (p policySections) value(path string) (value int64, set bool, err error) {
 		return policyNumber(p.sessions.AccessTokenSeconds)
 	case config.PolicyRefreshTokenSeconds:
 		return policyNumber(p.sessions.RefreshTokenSeconds)
-	case config.PolicyManagedAccessTokenSeconds:
-		return policyNumber(p.sessions.ManagedAccessTokenSeconds)
-	case config.PolicyEmailTokenSeconds:
-		return policyNumber(p.lifetimes.EmailTokenSeconds)
 	case config.PolicyPasswordResetSeconds:
 		return policyNumber(p.lifetimes.PasswordResetSeconds)
-	case config.PolicyMagicLinkSeconds:
-		return policyNumber(p.lifetimes.MagicLinkSeconds)
-	case config.PolicyEmailCodeSeconds:
-		return policyNumber(p.lifetimes.EmailCodeSeconds)
-	case config.PolicyPhoneCodeSeconds:
-		return policyNumber(p.lifetimes.PhoneCodeSeconds)
 	case config.PolicyQRLoginSeconds:
 		return policyNumber(p.lifetimes.QRLoginSeconds)
 	case config.PolicyTenantInvitationSeconds:
@@ -264,44 +249,6 @@ func (s *AuthService) authPolicy(ctx context.Context) AuthPolicy {
 	return resolveAuthPolicy(s.cfg, ProjectScopeFromContext(ctx))
 }
 
-// PasswordSignupEnabled reports whether the request's project lets people
-// create a password account themselves, so a transport can refuse before it
-// spends anything on a request. A project whose policy cannot be read is not
-// refused here: the sign-up itself fails on it.
-func (s *AuthService) PasswordSignupEnabled(ctx context.Context) bool {
-	scoped, err := s.activeProjectPolicyContext(ctx)
-	if err != nil {
-		return true
-	}
-	return s.authPolicy(scoped).PasswordSignupEnabled()
-}
-
-// throttleKey scopes a cooldown key to the request's project, so a message to
-// one address in one project never holds back another project's, whose
-// cooldown may be a different length.
-func (s *AuthService) throttleKey(ctx context.Context, key string) string {
-	return s.projectID(ctx) + "\x00" + key
-}
-
-// admitEmail counts one email to address against the request's project's
-// email cooldown. The count is the project's own: another project's mail to the
-// same address holds nothing back.
-func (s *AuthService) admitEmail(ctx context.Context, address string) bool {
-	return s.admitMessage(ctx, s.emailThrottle, config.PolicyEmailSendCooldownSeconds, s.throttleKey(ctx, address))
-}
-
-// admitMessage counts one message against the request's project's cooldown at
-// path on each of projectKeys. It admits the message, and records it, only when
-// none holds it back, so a refusal spends nothing.
-func (s *AuthService) admitMessage(ctx context.Context, tracker *keyCooldown, path string, projectKeys ...string) bool {
-	cooldown := time.Duration(s.authPolicy(ctx).value(path)) * time.Second
-	windows := make([]cooldownWindow, len(projectKeys))
-	for i, key := range projectKeys {
-		windows[i] = cooldownWindow{key: key, cooldown: cooldown}
-	}
-	return tracker.allowWindows(s.projectID(ctx), s.nowMs(), windows...)
-}
-
 // value is the policy value at path: what the project sets, or else the
 // server's value for a project on the host's defaults, or else the compiled
 // default. A value the project chose, or the compiled default, is held within
@@ -397,33 +344,11 @@ func (p AuthPolicy) RefreshExpiry() time.Duration {
 	return p.seconds(config.PolicyRefreshTokenSeconds)
 }
 
-// ManagedAccessTokenExpiry is the lifetime of an access token issued to an
-// account a tenant manages, never longer than the project's other access
-// tokens.
-func (p AuthPolicy) ManagedAccessTokenExpiry() time.Duration {
-	return min(p.seconds(config.PolicyManagedAccessTokenSeconds), p.AccessTokenExpiry())
-}
-
-// EmailTokenExpiry is how long an email-verification or password-reset token
-// lasts.
-func (p AuthPolicy) EmailTokenExpiry() time.Duration {
-	return p.seconds(config.PolicyEmailTokenSeconds)
-}
-
 // PasswordResetExpiry is how long a reset link an operator or an owner sends
 // lasts.
 func (p AuthPolicy) PasswordResetExpiry() time.Duration {
 	return p.seconds(config.PolicyPasswordResetSeconds)
 }
-
-// MagicLinkTTL is how long an emailed sign-in link lasts.
-func (p AuthPolicy) MagicLinkTTL() time.Duration { return p.seconds(config.PolicyMagicLinkSeconds) }
-
-// EmailCodeTTL is how long an emailed sign-in code lasts.
-func (p AuthPolicy) EmailCodeTTL() time.Duration { return p.seconds(config.PolicyEmailCodeSeconds) }
-
-// PhoneCodeTTL is how long a phone-verification code lasts.
-func (p AuthPolicy) PhoneCodeTTL() time.Duration { return p.seconds(config.PolicyPhoneCodeSeconds) }
 
 // QRLoginExpiry is how long a QR sign-in lasts.
 func (p AuthPolicy) QRLoginExpiry() time.Duration { return p.seconds(config.PolicyQRLoginSeconds) }
@@ -431,6 +356,16 @@ func (p AuthPolicy) QRLoginExpiry() time.Duration { return p.seconds(config.Poli
 // TenantInvitationExpiry is how long a tenant invitation stays valid.
 func (p AuthPolicy) TenantInvitationExpiry() time.Duration {
 	return p.seconds(config.PolicyTenantInvitationSeconds)
+}
+
+// EmailSendCooldown is the wait between two emails to one address.
+func (p AuthPolicy) EmailSendCooldown() time.Duration {
+	return p.seconds(config.PolicyEmailSendCooldownSeconds)
+}
+
+// PhoneCodeCooldown is the wait between two phone codes to one account.
+func (p AuthPolicy) PhoneCodeCooldown() time.Duration {
+	return p.seconds(config.PolicyPhoneCodeCooldownSeconds)
 }
 
 // MaxEmailCodeAttempts is how many wrong guesses an emailed code takes.

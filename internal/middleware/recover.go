@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"runtime/debug"
 
+	"connectrpc.com/connect"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/observability"
@@ -23,7 +24,7 @@ func RecoverMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			defer func() {
+			defer func() { //nolint:contextcheck // it reads the request's own context, below
 				if rec := recover(); rec != nil {
 					ctx := r.Context()
 					fields := []zap.Field{
@@ -38,7 +39,9 @@ func RecoverMiddleware(logger *zap.Logger) func(http.Handler) http.Handler {
 						fields = append(fields, zap.String("cause", cause), observability.TraceContextField(ctx))
 					}
 					logger.Error("http_handler_panic", fields...)
-					http.Error(w, "internal server error", http.StatusInternalServerError)
+					if !refuse(w, r, connect.CodeInternal, "internal error") {
+						http.Error(w, "internal server error", http.StatusInternalServerError)
+					}
 				}
 			}()
 			next.ServeHTTP(w, r)

@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// projectBindRepo embeds StubRepository and records the project it was bound
+// projectBindRepo is a Repository that records the project it was bound
 // to, so the tests can assert which project a request is scoped to.
 type projectBindRepo struct {
-	StubRepository
+	Repository
 	boundTo string
 }
 
