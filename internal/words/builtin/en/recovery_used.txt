@@ -1,0 +1,16 @@
+Subject: Somebody got back into your account in {product}
+
+Hello {name},
+
+Somebody signed in to your account in {product} with an address that you keep for getting back in.
+
+When: {asked_at}
+Device: {device}
+
+If this was you, you do not have to do anything.
+
+If it was not you, open {product} now, sign that device out, and look at the ways into your account.
+
+Until {until}, whoever signed in this way cannot change the ways into your account.
+
+If you need help, ask {support}.

@@ -38,6 +38,11 @@ const categoryOrder = [
   "HTTP, CORS & cookies",
   "Rate limiting",
   "OpenTelemetry",
+  "Webhooks / eventing",
+  "SCIM provisioning",
+  "SAML 2.0 IdP",
+  "OpenID Connect provider",
+  "Outbound connections",
   "Sweeper (GC)",
   "Audit",
 ];
@@ -72,51 +77,37 @@ const renderDefault = (v: ConfigVar): string => {
 <DocsLayout title="Configuration">
   <h1>Configuration</h1>
   <p>
-    All configuration is via environment variables with the
-    <code>GATEWAY_</code> prefix. Defaults are tuned for local development;
-    production deployments must override at minimum the datastore driver and
-    its connection (e.g. <code>GATEWAY_REPO_DRIVER=postgres</code> +
-    <code>GATEWAY_POSTGRES_DSN</code>), the JWT key ring, the passkey RP
-    ID/origin, and the TOTP encryption key.
+    The server reads its settings from environment variables that begin with{" "}
+    <code>GATEWAY_</code>, once, when it starts. What differs from product to
+    product is not here: each project has{" "}
+    <a href="/identity/docs/operations/configuration-api">settings of its own</a>,
+    which change while the server runs.
   </p>
-
-  <aside class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
-    <strong>This reference is generated from source.</strong> Every
-    <code>GATEWAY_*</code> row below — name, type, default, and whether it is
-    required — is extracted from <code>internal/config/config.go</code> by
-    <code>cmd/docsgen</code> and a CI drift guard fails the build if these docs
-    fall out of sync. To change a variable, its default, or its description,
-    edit the Go source and its doc comment (not this page), then regenerate with
-    <code>make docs-gen</code>. The conceptual guidance between the tables is
-    hand-written.
-  </aside>
-
-  <h2>Choosing a datastore driver</h2>
-  <p>
-    The backing store is selected with <code>GATEWAY_REPO_DRIVER</code>. All
-    drivers pass the same conformance suite (identical uniqueness, ordering, and
-    error semantics), so behaviour does not change between them — only
-    operational characteristics do.
-  </p>
+  <p>A server that people use needs at least these:</p>
   <table>
-    <tr><th>Driver</th><th>Use for</th><th>Notes</th></tr>
-    <tr><td><code>postgres</code></td><td>Production, multi-node</td><td>The recommended backend. Full control plane (projects, credentials, auth-domains, governance) and row-level security defence-in-depth.</td></tr>
-    <tr><td><code>sqlite</code></td><td>Embedded, single-node, dev</td><td>Pure-Go (<code>modernc.org/sqlite</code>, no cgo) — cross-compiles cleanly and runs in-process from a single file or <code>:memory:</code>. Ideal for the embeddable library and small self-host deployments.</td></tr>
-    <tr><td><code>memory</code></td><td>Tests / smoke</td><td>Non-durable; state is lost on restart.</td></tr>
+    <tr><th>Variable</th><th>What it holds</th></tr>
+    <tr><td><code>GATEWAY_POSTGRES_DSN</code></td><td>The database. <a href="/identity/docs/installation/database-migrations">Database Migrations</a> says how it is filled.</td></tr>
+    <tr><td><code>GATEWAY_PROJECT_SECRETS_KEY</code></td><td>The key the secrets of projects are encrypted with: 32 random bytes in base64, such as from <code>openssl rand -base64 32</code>.</td></tr>
+    <tr><td><code>GATEWAY_JWT_KEYS_FILE</code></td><td>The keys that tokens are signed with. Without it each start makes a new one, and every access token from before is refused. <a href="/identity/docs/installation/jwt-keys">JWT Keys</a></td></tr>
+    <tr><td><code>GATEWAY_PASSKEY_RP_ID</code>, <code>GATEWAY_PASSKEY_ORIGIN</code></td><td>The site that passkeys are for. <a href="/identity/docs/auth/passkey#configuration">Passkeys</a></td></tr>
+    <tr><td><code>GATEWAY_TOTP_ENCRYPTION_KEY</code></td><td>The key that authenticator secrets are encrypted with. <a href="/identity/docs/auth/totp">Authenticator</a></td></tr>
+    <tr><td><code>GATEWAY_ALLOWED_ORIGINS</code></td><td>The sites whose pages may call the server, for the projects that chose the server's list.</td></tr>
   </table>
-  <p>
-    See <a href="/identity/docs/installation/database-migrations">Database
-    migrations</a> for <code>GATEWAY_POSTGRES_AUTO_MIGRATE</code> and the
-    migration workflow.
-  </p>
 
-  <h2>Environment variable reference</h2>
+  <h2 id="environment-variables">Environment variable reference</h2>
   <p>
-    Every <code>GATEWAY_*</code> variable, grouped by area. A
-    <code>Default</code> of <code>(empty)</code> means unset; <code>(required)</code>
-    means the variable has no default and the server fails to boot without it
-    (often conditionally — e.g. only when a feature or driver is enabled).
+    A default of <code>(empty)</code> means that nothing is set.{" "}
+    <code>(required)</code> means that the server does not start without a value,
+    in some cases only when the feature it belongs to is on. A variable of a kind
+    that is on or off takes <code>true</code>, <code>1</code> or <code>yes</code>,
+    and <code>false</code>, <code>0</code> or <code>no</code>, in either case.
+    Anything else counts as not set.
   </p>
+  <aside class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
+    <strong>These tables are generated from the source.</strong> To change one,
+    edit the variable and its comment in <code>internal/config/config.go</code> and
+    run <code>make docs-gen</code>.
+  </aside>
   {
     categories.map((category) => (
       <section id={anchorByCategory.get(category)}>
@@ -149,749 +140,351 @@ const renderDefault = (v: ConfigVar): string => {
     ))
   }
 
+  <h2 id="what-a-project-sets">What a project sets for itself</h2>
+  <p>
+    Some variables are only what a project gets when it chose the server's values,
+    or what the default project has. The project's own setting is in{" "}
+    <a href="/identity/docs/operations/configuration-api">the settings of a
+    project</a>:
+  </p>
+  <table>
+    <tr><th>Variables</th><th>Sections of a project</th></tr>
+    <tr><td><code>GATEWAY_PROJECT_WAYS</code>: what a new project starts with</td><td><code>ways</code></td></tr>
+    <tr><td><code>GATEWAY_PROJECT_LOOK</code></td><td><code>look</code>. <a href="/identity/docs/operations/looks">Looks</a></td></tr>
+    <tr><td><code>GATEWAY_DEFAULT_PROJECT_*</code></td><td><code>access</code>, <code>accounts</code>. <a href="/identity/docs/auth/invitations">Invitations</a></td></tr>
+    <tr><td><code>GATEWAY_PASSWORD_*</code>, <code>GATEWAY_LOGIN_*</code>, <code>GATEWAY_PASSWORDLESS_*</code></td><td><code>login</code>, <code>lifetimes</code>, <code>cooldowns</code>. <a href="/identity/docs/auth/password">Password</a></td></tr>
+    <tr><td><code>GATEWAY_PASSKEY_*</code></td><td><code>passkey</code>. <a href="/identity/docs/auth/passkey#configuration">Passkeys</a></td></tr>
+    <tr><td><code>GATEWAY_OAUTH_*</code></td><td><code>oauth</code>, <code>return_urls</code>. <a href="/identity/docs/auth/oauth#per-project-providers">Providers</a></td></tr>
+    <tr><td><code>GATEWAY_ALLOWED_ORIGINS</code></td><td><code>cors</code></td></tr>
+    <tr><td><code>GATEWAY_SMTP_*</code></td><td><code>email_delivery</code>. <a href="#per-project-email">Mail</a></td></tr>
+    <tr><td><code>GATEWAY_SMS_*</code>, <code>GATEWAY_TEMPLATEMSG_*</code></td><td><code>phone</code>. <a href="/identity/docs/auth/phone-verification#project">Phone</a></td></tr>
+    <tr><td><code>GATEWAY_ASSURANCE_*</code></td><td><code>assurance</code>. <a href="/identity/docs/auth/assurance">Client Assurance</a></td></tr>
+    <tr><td><code>GATEWAY_AGEGATE_*</code></td><td><code>age_gate</code>, <code>jurisdictions</code>, <code>guardian</code></td></tr>
+    <tr><td><code>GATEWAY_IDV_*</code></td><td><code>idv</code>. <a href="/identity/docs/auth/identity-verification">Identity Verification</a></td></tr>
+    <tr><td><code>GATEWAY_RATE_LIMIT_*</code></td><td><code>rate_limits</code></td></tr>
+    <tr><td><code>GATEWAY_TENANT_INVITATION_*</code></td><td><code>invitations</code></td></tr>
+  </table>
+
   <h2 id="wildcard-origin-patterns">Wildcard origin patterns</h2>
   <p>
-    Two allowlists name browser origins: <code>GATEWAY_ALLOWED_ORIGINS</code>
-    (CORS, together with a project's <code>cors.allowed_origins</code>) and
-    <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code> (the hosted OAuth and
-    magic-link <code>return_to</code>, together with a project's
-    <code>return_urls.allowed</code>). Besides exact entries, both accept one
-    narrowly scoped pattern form for per-branch preview deployments: a single
-    leading wildcard label under a fixed parent domain.
+    Two lists name the addresses of your own pages:{" "}
+    <code>GATEWAY_ALLOWED_ORIGINS</code> with a project's{" "}
+    <code>cors.allowed_origins</code>, for the pages that may call the server, and{" "}
+    <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code> with a project's{" "}
+    <code>return_urls.allowed</code>, for the{" "}
+    <a href="/identity/docs/auth/oauth#return-urls">pages a sign-in may come back
+    to</a>. Where each branch has a preview of its own, an entry of either may hold
+    one <code>*</code>:
   </p>
-  <pre><code>{`GATEWAY_ALLOWED_ORIGINS=https://app.example.app,https://*.previews.example.app
-GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.app/auth,https://*.previews.example.app/auth`}</code></pre>
+  <Code lang="bash" code={`GATEWAY_ALLOWED_ORIGINS=https://app.example.com,https://*.previews.example.com
+GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com/auth,https://*.previews.example.com/auth`} />
   <ul>
     <li>
-      <strong>One DNS label.</strong> <code>*</code> matches exactly one
-      non-empty label of letters, digits and hyphens, compared
-      case-insensitively: <code>feature-1.previews.example.app</code> matches;
-      <code>a.b.previews.example.app</code> and <code>previews.example.app</code>
-      do not.
+      <strong>One label.</strong> <code>*</code> is one label of letters, digits and
+      hyphens. <code>feature-1.previews.example.com</code> matches;{" "}
+      <code>a.b.previews.example.com</code> and <code>previews.example.com</code> do
+      not.
     </li>
     <li>
-      <strong>Nothing else varies.</strong> The scheme is <code>https</code>
-      only, and the port is fixed (443 unless the pattern names one). For
-      return URLs the path-prefix rule is unchanged.
+      <strong>Nothing else varies.</strong> It is https only, on port 443 unless the
+      entry names another, and the path of a return address is held to as in any
+      entry.
     </li>
     <li>
-      <strong>CORS echoes the concrete origin.</strong> A matching request gets
-      <code>Access-Control-Allow-Origin: &lt;its own Origin&gt;</code> with
-      credentials, never the pattern, and every response carries
-      <code>Vary: Origin</code>.
+      <strong>Refused when the server starts,</strong> or when the project's list is
+      saved: a <code>*</code> anywhere but as the whole first label, one directly
+      under a top-level domain, and one under a domain where anybody can have a
+      subdomain, such as <code>co.uk</code> or <code>pages.dev</code>.
     </li>
     <li>
-      <strong>Refused at startup:</strong> a bare <code>*</code>,
-      <code>https://*</code>, <code>*.com</code>, an <code>http</code> pattern,
-      a wildcard anywhere but the leftmost label
-      (<code>https://a.*.example.app</code>) or inside a label
-      (<code>https://pr-*.example.app</code>), a parent with fewer than two
-      labels (<code>https://*.app</code>), and a parent that is itself a
-      <a href="https://publicsuffix.org/">public suffix</a> — an ICANN suffix
-      such as <code>co.uk</code> or a shared hosting domain such as
-      <code>vercel.app</code>, <code>netlify.app</code>, <code>pages.dev</code>
-      or <code>github.io</code>, or whose every one-label child is one (a
-      wildcard rule such as <code>*.compute.amazonaws.com</code>). Also refused: a parent whose last label is
-      numeric (<code>https://*.0.0.1</code>, which would match IP addresses)
-      and a port outside 1–65535; a zero-padded port is read as the number.
-    </li>
-    <li>
-      <strong>Per-project lists fail closed.</strong> The admin API refuses an
-      invalid entry in a project's <code>cors.allowed_origins</code>. If a
-      project's stored list still holds one, the project keeps serving, but
-      its whole per-project CORS list is dropped (only
-      <code>GATEWAY_ALLOWED_ORIGINS</code> applies to its browser requests)
-      and each resolution logs
+      <strong>A project's stored list that no longer passes is dropped whole.</strong>{" "}
+      None of its entries counts then, and the log says{" "}
       <code>project_cors_config_invalid_failing_closed</code>.
     </li>
     <li>
-      <strong>Malformed exact return URLs are skipped, not fatal.</strong> A
-      <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code> entry without
-      <code>*</code> that is not an absolute http(s) URL, or that carries a
-      query or fragment, admits nothing and is logged at startup as
-      <code>oauth_allowed_return_url_ignored</code>. If no usable entry is
-      left, the hosted flow stays off. A <code>return_to</code> containing a
-      backslash is always refused, since browsers read it as <code>/</code>
-      and it could otherwise step outside a path prefix.
-    </li>
-    <li>
-      <strong>A pattern never enables the code page.</strong> Identity's own
-      <code>/auth/code</code> shows sign-in codes only on a host whose
-      <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code> entry names it exactly;
-      a wildcard, origin or prefix entry that covers it does not count. See
-      <a href="/identity/docs/auth/oauth#hosted-code-page">the code page</a>.
+      <strong>An entry with a <code>*</code> never turns on the code page.</strong>{" "}
+      <a href="/identity/docs/auth/oauth#hosted-code-page">That page</a> has to be
+      named exactly.
     </li>
   </ul>
   <p>
-    The active patterns are logged at startup, in canonical form (lower case,
-    default port dropped), next to the exact entries
-    (<code>cors_allowed_origins</code> → <code>origin_patterns</code>,
-    <code>oauth_hosted_flow_enabled</code> →
-    <code>allowed_return_url_patterns</code>).
+    <strong>An entry admits every host under its parent.</strong> Whoever can publish
+    a page there can call the server as the person who is looking at it, and receive
+    their sign-in. So use one only under a domain whose every subdomain is yours. On
+    a shared preview host name your own project, as in{" "}
+    <code>https://*.acme.pages.dev</code>. The check for shared domains uses a public
+    list that is built into the release, and a domain missing from it is yours to
+    know about.
   </p>
-  <aside class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
-    <strong>Security:</strong> a pattern admits <em>every</em> host under its
-    parent. Anything that can publish a site under that parent can make
-    credentialed calls to identity from the browser and, through the
-    return-URL allowlist, receive a user's one-time OAuth code and redeem it.
-    Use a pattern only for a parent domain whose every subdomain you control.
-    On a shared preview host, scope the pattern to your own project —
-    <code>https://*.&lt;project&gt;.pages.dev</code>, never
-    <code>https://*.pages.dev</code>, <code>https://*.vercel.app</code>,
-    <code>https://*.netlify.app</code> or <code>https://*.github.io</code>,
-    which every other tenant of that host can publish under. Identity refuses
-    parents on the public suffix list compiled into the release you run; that
-    check is a backstop, not the boundary — a shared parent that is not on the
-    list is your responsibility.
-  </aside>
 
   <h2 id="application-scheme-origins">Application-scheme origins</h2>
   <p>
-    A desktop or mobile shell that serves its web client from its own scheme
-    (an Electron app registering <code>app</code> as a standard, secure scheme,
-    or a native web view with a custom scheme handler) runs those pages at an
-    origin such as <code>app://example-desktop</code>, and its browser engine
-    sends exactly that as the <code>Origin</code> of their requests. To let such
-    a client call identity directly, list the origin in
-    <code>GATEWAY_ALLOWED_ORIGINS</code> or a project's
-    <code>cors.allowed_origins</code>:
+    A desktop or phone app may serve its pages from a scheme of its own, such as{" "}
+    <code>app://example-desktop</code>, and its browser engine sends that as the
+    origin. List it like any other:
   </p>
-  <pre><code>{`GATEWAY_ALLOWED_ORIGINS=https://app.example.app,app://example-desktop`}</code></pre>
+  <Code lang="bash" code={`GATEWAY_ALLOWED_ORIGINS=https://app.example.com,app://example-desktop`} />
   <ul>
     <li>
-      <strong>Exact, the way the engine sends it.</strong> The entry is
-      <code>scheme://host</code>: a lower-case scheme, a host of lower-case DNS
-      labels, and nothing else — no port, path, trailing slash, query,
-      fragment or userinfo. It matches that origin byte for byte, so a
-      request from <code>app://other-desktop</code>,
-      <code>web://example-desktop</code>, <code>APP://example-desktop</code>
-      or <code>app://example-desktop/</code> is not admitted. A wildcard is
-      <code>https</code>-only, as above.
+      <strong>Exactly as the engine sends it:</strong> a scheme and a host in lower
+      case, and nothing else. No port, no path, no slash at the end, and no{" "}
+      <code>*</code>.
     </li>
     <li>
-      <strong>A named host.</strong> The shell must serve its pages from a
-      DNS-style host name, each label starting and ending with a letter or
-      digit. A placeholder host such as <code>app://-</code> or
-      <code>app://.</code> is refused, since it is not a DNS host name. Where
-      the helper that serves the shell's pages defaults to one, set its host
-      name option to a distinctive name and list that. An IP address
-      (<code>app://127.0.0.1</code>) and a host with an underscore are refused
-      too: the entry names the application by a DNS host. So is a host whose
-      last label is a number (<code>app://1</code>,
-      <code>app://example.123</code>, <code>app://0x7f</code>), since an
-      engine may read it as an IPv4 address and rewrite it, as Chromium sends
-      <code>app://1</code> as <code>app://0.0.0.1</code>.
+      <strong>The host is a name.</strong> <code>app://-</code>, an IP address, a
+      name with an underscore and one that ends in a number are refused. Set the name
+      where your shell serves its pages.
     </li>
     <li>
-      <strong>Refused</strong> at startup, and by the admin API in a
-      project's list: any other form of entry on such a scheme (<code>app://example-desktop:8080</code>,
-      <code>app://Example-Desktop</code>, <code>app://*.example</code>), and
-      every scheme the URL standards give a meaning of their own —
-      <code>file:</code>, <code>data:</code>, <code>blob:</code>,
-      <code>javascript:</code>, <code>about:</code>,
-      <code>filesystem:</code>, <code>ws:</code>, <code>wss:</code> and
-      <code>ftp:</code>. Their pages send <code>null</code> (which is refused
-      too), the origin of a URL inside them, or an origin every local file
-      shares; <code>ws:</code> and <code>wss:</code> name sockets, not pages,
-      and browsers no longer load <code>ftp:</code> pages. So are the schemes
-      a browser or a platform keeps for its own pages:
-      <code>chrome:</code>, <code>chrome-untrusted:</code>,
-      <code>chrome-search:</code>, <code>devtools:</code>,
-      <code>edge:</code>, <code>view-source:</code>, Firefox's
-      <code>resource:</code> and Android's <code>content:</code>. Some of a
-      browser's own pages show content it loads from elsewhere, and every
-      document a content provider serves shares its origin. That list holds
-      the schemes likeliest to be listed by mistake, not every engine's
-      internal scheme: list only an origin your own application serves.
+      <strong>Refused schemes</strong> are those with a meaning of their own:{" "}
+      <code>about:</code>, <code>blob:</code>, <code>data:</code>,{" "}
+      <code>file:</code>, <code>filesystem:</code>, <code>ftp:</code>,{" "}
+      <code>javascript:</code>, <code>ws:</code> and <code>wss:</code>; those a
+      browser or a platform keeps for its own pages: <code>chrome:</code>,{" "}
+      <code>chrome-search:</code>, <code>chrome-untrusted:</code>,{" "}
+      <code>content:</code>, <code>devtools:</code>, <code>edge:</code>,{" "}
+      <code>resource:</code> and <code>view-source:</code>; and near misses of{" "}
+      <code>http</code> and <code>https</code>, which are taken for a slip.
     </li>
     <li>
-      <strong>No near-miss of <code>http</code> or <code>https</code>.</strong>
-      A scheme one edit away from either, such as <code>htps:</code>,
-      <code>hhttps:</code> or <code>httsp:</code>, is refused as a
-      misspelling rather than read as an application's own.
+      <strong>A browser extension</strong> has an origin like this too, such as{" "}
+      <code>chrome-extension://</code> and its id. Firefox makes a new one for each
+      installation, so an entry there admits one browser.
     </li>
     <li>
-      <strong>Logged apart.</strong> The startup line
-      <code>cors_allowed_origins</code> lists the
-      <code>GATEWAY_ALLOWED_ORIGINS</code> entries on these schemes again
-      under <code>app_scheme_origins</code>. A project's list is not logged;
-      read it back with the admin API's <code>GetProjectConfig</code>.
-    </li>
-    <li>
-      <strong>Browser extensions.</strong> An extension page's origin, such
-      as <code>chrome-extension://</code> followed by the extension's ID,
-      follows the same rule and loads as an exact entry. An entry's host is
-      lower case, so an origin whose host an engine sends with upper-case
-      letters cannot be listed. Firefox gives each
-      installation of an extension its own <code>moz-extension://</code>
-      host, so an entry for one admits a single browser profile. An ID is
-      not proof of which extension is running: an unpacked extension can
-      declare any published extension's key and take its ID.
-    </li>
-    <li>
-      <strong>CORS only.</strong> <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code>
-      still takes <code>http</code> and <code>https</code> URLs only, and
-      passkey ceremonies still verify against
-      <code>GATEWAY_PASSKEY_ORIGIN</code> or a project's
-      <code>passkey.origin</code>. So hosted OAuth and a magic link cannot
-      return to a page on an application scheme, and a passkey cannot sign
-      it in; it signs in with a call that returns the tokens itself, such as
-      <code>PasswordLogin</code>, <code>VerifyEmailLoginCode</code> or
-      <code>NativeOAuthLogin</code>. Identity sets no session cookie: the sign-in
-      calls return the access and refresh tokens, and the client keeps them
-      and sends them itself, the access token as a bearer token and the
-      refresh token to <code>RefreshToken</code>.
+      <strong>It lets the pages call, and no more.</strong> A return address is still
+      http or https, and a passkey is still for the site it was made on. Such an app
+      signs people in with a code or a password through{" "}
+      <a href="/identity/docs/auth/signing-in#three-calls"><code>StartProof</code> and{" "}
+      <code>FinishProof</code></a>, or with a{" "}
+      <a href="/identity/docs/auth/oauth#in-an-app">provider's own kit</a>. It keeps
+      the tokens itself, as the server sets no cookie for them.
     </li>
   </ul>
-  <aside class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
-    <strong>Security:</strong> an entry for an origin your own application
-    serves admits no website. A browser
-    sets <code>Origin</code> itself and page script cannot change it; a page
-    loaded over <code>http</code> or <code>https</code> always presents that
-    origin, a sandboxed or <code>data:</code> page presents <code>null</code>,
-    and a <code>file:</code> page presents <code>null</code> or, in some
-    shells, <code>file://</code>; both are refused. Only an application that
-    registered the scheme
-    and loads its own pages from it presents the origin. A non-browser client
-    can send any <code>Origin</code> it likes, with or without this entry: CORS
-    governs what browsers let pages read, not who can call the server.
-    The origin is not an application's identity, though: another application
-    on the same machine can register the same scheme, and a framework's
-    default origin (such as <code>capacitor://localhost</code> or
-    <code>tauri://localhost</code>) is shared by every app built on it. Give
-    your shell a distinctive host, and list only an origin your own
-    application serves.
-  </aside>
+  <p>
+    An entry like this admits no website, because a browser sets the origin and a
+    page cannot change it. It does not prove which app is calling: another app on the
+    same machine can use the same scheme, and frameworks give every app the same one
+    at first, such as <code>capacitor://localhost</code>. So give yours a host of its
+    own.
+  </p>
 
   <h2 id="per-project-integrations">Per-project integrations and secrets</h2>
   <p>
-    A project shares none of the server's delivery configuration by default.
-    Each integration has a per-project <code>source</code>:
-    <code>none</code> (the default; the feature is off and a send is refused
-    and audited), <code>project</code> (the project's own settings and
-    secrets) or <code>host_default</code> (the server-wide configuration).
-    The WhatsApp phone-code sender
-    (<a href="/identity/docs/auth/phone-verification#whatsapp-source">phone verification</a>)
-    and email (<a href="#per-project-email">below</a>) use it; other
-    integrations follow the same rules.
+    A project uses nothing of the server's unless that was chosen. Mail, texts,
+    passkeys, return addresses, allowed origins and the rest each have a{" "}
+    <code>source</code>:
   </p>
-  <ul>
-    <li>
-      <code>GATEWAY_TEMPLATEMSG_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> (default
-      <code>false</code>) lets project owners choose <code>host_default</code>
-      themselves. Otherwise only the operator assigns it.
-    </li>
-    <li>
-      A project's secrets are write-only and need
-      <code>GATEWAY_PROJECT_SECRETS_KEY</code>. They are set through
-      <code>AdminSetProjectSecret</code> or the console's
-      <code>SetProjectSecret</code>, listed as set or not set with their
-      last-set time, and audited without their value. Rotating the key makes
-      every stored secret unreadable, and sends that need one refuse until it
-      is set again.
-    </li>
-    <li>
-      On upgrade, a one-time step sets <code>host_default</code> for existing
-      projects only where the server has a value configured and the project
-      already used the feature. See the upgrade guide. Projects created
-      afterwards start at <code>none</code>.
-    </li>
-  </ul>
-
-  <h3 id="per-project-email">Per-project email</h3>
+  <table>
+    <tr><th><code>source</code></th><th>What is used</th></tr>
+    <tr><td><code>none</code></td><td>Nothing, as at first. What needs it is refused.</td></tr>
+    <tr><td><code>project</code></td><td>The project's own settings and secrets.</td></tr>
+    <tr><td><code>host_default</code></td><td>What the server's variables say.</td></tr>
+  </table>
   <p>
-    A project sends email only as its <code>email_delivery.source</code>
-    says. <code>none</code> (the default) refuses every send, so sign-in
-    codes, resets and invitations fail; <code>host_default</code> sends
-    through the server's own relay (<code>GATEWAY_SMTP_*</code>) and is the
-    operator's to assign unless
-    <code>GATEWAY_EMAIL_OWNERS_MAY_CHOOSE_HOST_DEFAULT=true</code>;
-    <code>project</code> sends through the project's own SMTP server. The
-    server's own projects, the default one (which has no stored config), the
-    developer one (the console's accounts) and the staff one, send through
-    the relay where they chose no source. <code>email_delivery.disabled</code>
-    still switches email off whatever the source.
+    <strong><code>host_default</code> is the operator's to give,</strong> as the
+    operator pays and answers for it. A variable that ends in{" "}
+    <code>_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> lets a project's owners choose it
+    themselves, for that one integration.
   </p>
-  <Code lang="json" code={`{
+  <p>
+    <strong>Secrets are written and never read back.</strong> Each is set by name:
+    with <code>SetProjectSecret</code> by a project's owner or admin, after a recent
+    passkey or two steps, and with <code>AdminSetProjectSecret</code> by the operator.{" "}
+    <code>ListProjectSecrets</code> says which are set, and since when. They are
+    encrypted with <code>GATEWAY_PROJECT_SECRETS_KEY</code>. With another key none of
+    them can be read, and each has to be set again.
+  </p>
+
+  <h3 id="per-project-email">Mail</h3>
+  <p>
+    <code>email_delivery</code> says which server carries a project's mail. With{" "}
+    <code>host_default</code> it is the one in <code>GATEWAY_SMTP_*</code>. With{" "}
+    <code>project</code> it is the project's own:
+  </p>
+  <Code
+    lang="json"
+    code={`{
   "email_delivery": {
     "source": "project",
     "smtp": {
       "host": "smtp.example.com",
       "port": 587,
       "tls_mode": "starttls",
-      "username": "mailer",
-      "from": "no-reply@example.com"
+      "username": "mailer"
     }
   }
-}`} />
-  <p>
-    The password is the write-only secret
-    <code>email_delivery.smtp.password</code>, set with
-    <code>AdminSetProjectSecret</code> or the console's
-    <code>SetProjectSecret</code>, entered after the server it is for: it is
-    kept for that host, port, <code>tls_mode</code> and <code>username</code>,
-    setting it is refused until they are set, a config write that changes one
-    of them while it is stored and <code>source</code> is
-    <code>project</code> is refused, and it never opens for another server.
-    To move to another server, clear the password, change the settings, and set
-    it again. A project's own server needs its host, port and
-    <code>from</code>; a login name without its password yet is saved and sends
-    nothing until the password is set. <code>port</code> is 25, 465,
-    587 or 2525; <code>tls_mode</code> is <code>starttls</code> (the default)
-    or <code>implicit</code>, which is for 465, and there is no unencrypted
-    mode. The host must be a bare host name or IP address, with no scheme,
-    port, path or credentials. The connection to it goes through the outbound
-    guard described under
-    <a href="#project-supplied-hosts">outbound guard for project-supplied hosts</a>: the name is
-    resolved as the connection is made, and an address on a private network is
-    refused unless <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code> allows it. The
-    server's own relay (<code>GATEWAY_SMTP_*</code>) is the operator's and is
-    not guarded. A refused send is audited as
-    <code>project_delivery_refused</code> with the reason
-    <code>source_none</code>, <code>host_default_unavailable</code>,
-    <code>project_secret_unavailable</code>, <code>smtp_busy</code> (the
-    server's share of four sends in flight is taken, each lasting at most ten
-    seconds) or <code>smtp_unguarded</code>
-    (the last only for an embedder that built the transport with no dialer,
-    which then sends nothing from a project's own server).
-  </p>
-
-  <h3 id="webhook-subscriptions">Webhook subscriptions</h3>
-  <p>
-    With <code>GATEWAY_WEBHOOKS_ENABLED=true</code>, each project's events
-    are delivered only to that project's own subscriptions, each signed
-    (<code>X-Identity-Signature</code>, hex HMAC-SHA256 of the body) with the
-    subscription's own secret. Every delivery connects through the
-    <a href="#project-supplied-hosts">outbound address guard</a>, so a subscription
-    on loopback or a private network needs
-    <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code>. What registers a subscription
-    depends on the storage driver:
-  </p>
+}`}
+  />
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetProjectSecret \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme", "name": "email_delivery.smtp.password", "value": "..." }'`}
+  />
   <ul>
     <li>
-      <strong>Postgres.</strong> A project's subscriptions are registered with
-      <code>AdminCreateWebhookSubscription</code> (the operator) or the
-      console's <code>CreateProjectWebhookSubscription</code> (an owner or
-      admin, with a recent sign-in and a second factor), and listed, deleted and re-keyed with the
-      matching <code>List</code>, <code>Delete</code> and
-      <code>Rotate…Secret</code> calls. The URL must be
-      <code>https://</code> and reach a public address, checked when it is
-      registered and again at every delivery. The server generates the
-      signing secret and returns it once; it is stored sealed with
-      <code>GATEWAY_PROJECT_SECRETS_KEY</code>, which is required. A project
-      has at most 16 subscriptions. <code>GATEWAY_WEBHOOK_SUBSCRIPTIONS</code>
-      is read once, by the first boot of v6.2.0, which moves each entry into
-      the project it names (the default project when it names none) and is
-      ignored after that.
+      The port is 25, 465, 587 or 2525. <code>tls_mode</code> is{" "}
+      <code>starttls</code>, or <code>implicit</code> for port 465. Mail never goes
+      out unencrypted.
     </li>
     <li>
-      <strong>SQLite and memory.</strong>
-      <code>GATEWAY_WEBHOOK_SUBSCRIPTIONS</code> is the default project's list,
-      read at boot; an entry naming another project refuses the boot.
+      The password belongs to that host, port, <code>tls_mode</code> and user name,
+      and opens for no other. Set the server first and the password after it. To move,
+      clear the password, change the server, and set the new one.
+    </li>
+    <li>
+      The host is one the project chose, so it is reached through the{" "}
+      <a href="#project-supplied-hosts">guard below</a>. The server's own relay is
+      not.
+    </li>
+    <li>
+      <code>email_delivery.disabled</code> stops all mail of the project, whatever the
+      source. <code>GetProjectEmailDelivery</code> tells an app so, before anybody is
+      signed in.
     </li>
   </ul>
   <p>
-    The SCIM token follows the same rule: see
-    <a href="/identity/docs/operations/scim">SCIM provisioning</a>.
+    Mail is sent from the project's own address,{" "}
+    <code>look.sender_address</code>, once its domain lets the mail server send for
+    it. <code>CheckSender</code> says whether it does, and which records are missing:
   </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/CheckSender \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme" }'`}
+  />
+  <p>
+    <a href="/identity/docs/operations/messages#sender">Messages</a> explains the
+    answer. A mail that the project's choice stops is in the audit list as{" "}
+    <code>project_delivery_refused</code>, with one of these reasons:
+  </p>
+  <table>
+    <tr><th>Reason</th><th>What to do</th></tr>
+    <tr><td><code>source_none</code></td><td>Choose a source.</td></tr>
+    <tr><td><code>host_default_unavailable</code></td><td>The server has no mail relay. Set <code>GATEWAY_SMTP_HOST</code>, or use the project's own server.</td></tr>
+    <tr><td><code>project_secret_unavailable</code></td><td>The password is not set, or cannot be read with today's key. Set it.</td></tr>
+    <tr><td><code>smtp_busy</code></td><td>Four mails are on their way to the project's server, and it has not taken them. Each has ten seconds.</td></tr>
+    <tr><td><code>smtp_unguarded</code></td><td>Only where the server is built into another program: it was given no guard for the hosts that projects choose.</td></tr>
+  </table>
 
-  <h2>Password reset &amp; signup toggles</h2>
+  <h3 id="webhook-subscriptions">Webhooks</h3>
   <p>
-    When <code>GATEWAY_PASSWORD_RESET_ENABLED=false</code>,
-    <code>RequestPasswordReset</code> still returns success so callers cannot
-    use it to enumerate accounts, but Identity does not create a reset token
-    or send recovery email. A refused
-    <code>product</code> or <code>return_to</code> (see
-    <a href="#reset-and-verification-links">Reset and verification links</a>)
-    still fails the call with <code>invalid_argument</code>, whether or not
-    reset is enabled. Likewise <code>GATEWAY_PASSWORD_SIGNUP_ENABLED=false</code>
-    rejects self-serve <code>PasswordSignup</code>, <code>UsernameSignup</code> and
-    <code>SignUpWithTenantInvitation</code> while leaving admin-driven account creation, and a
-    proven sign-in a tenant invitation admits, intact. See the
-    <a href="/identity/docs/operations/password-toggle-rollout">password-toggle
-    rollout runbook</a>.
+    With <code>GATEWAY_WEBHOOKS_ENABLED=true</code> a project can have its events sent
+    to addresses of its own, up to 16. An owner or admin of the project adds one after
+    a recent passkey or two steps, and the operator with{" "}
+    <code>AdminCreateWebhookSubscription</code>:
   </p>
-
-  <h2>Email branding &amp; deliverability</h2>
-  <p>
-    Transactional emails (magic link, login code, verification, password
-    reset, invitations) carry optional branding. Every field is optional:
-    when unset, mail is byte-compatible with the default unbranded look and
-    the From address falls back to <code>GATEWAY_SMTP_FROM</code>. The
-    <code>GATEWAY_EMAIL_BRAND_*</code> variables above, with
-    <code>GATEWAY_EMAIL_LIST_UNSUBSCRIBE</code> and
-    <code>GATEWAY_TOTP_ISSUER</code>, are the <strong>host defaults</strong>.
-    A project never shows them unless it chose them: a project's own
-    <code>branding</code> is what its emails carry (see below).
-  </p>
-  <h3>Per-project branding (one server, two products)</h3>
-  <p>
-    A project's <code>config_json</code> may carry a <code>branding</code> and a
-    <code>passkey</code> block for requests resolved to that project (by
-    credential key or Host header, or for a native sign-in by its product).
-    Per-field precedence is <em>per-project value → host default, only if the
-    project set <code>branding.source</code> to <code>host_default</code> →
-    unbranded</em>. A project that left <code>source</code> at
-    <code>none</code> has no host default filled in, and a project's values
-    never reach another project. Project owners may choose
-    <code>host_default</code> only when
-    <code>GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> is true;
-    the operator always may. This lets one deployment brand, say, a kids
-    product and a B2B product distinctly, and bind passkeys to each product's
-    own relying-party ID so a passkey registered on
-    <code>kids.example.com</code> validates under that
-    product's RP-ID rather than the other's. When
-    <code>GATEWAY_PASSKEY_RELYING_PARTIES</code> is set, a host's entry there wins
-    over the block, and a block must name both <code>rp_id</code> and
-    <code>origin</code> (see <a href="/identity/docs/auth/passkey">Passkeys</a>).
-  </p>
-  <p>
-    <code>email_from</code> must be a bare address on a domain the project has
-    verified as an auth domain (or a subdomain of one); any other is refused
-    when the setting is written. <code>list_unsubscribe</code> sets the
-    <code>List-Unsubscribe</code> header (up to three <code>&lt;mailto:...&gt;</code>
-    or <code>&lt;https://...&gt;</code> entries), <code>terms_url</code> and
-    <code>privacy_url</code> add links to the foot of every email, and
-    <code>totp_issuer</code> names the project in authenticator apps (falling
-    back to the product name).
-  </p>
-  <pre><code>{`{
-  "branding": {
-    "product_name": "Acme Kids",
-    "email_from": "no-reply@kids.example.com",
-    "email_from_name": "Acme Kids",
-    "logo_url": "https://kids.example.com/logo.png",
-    "primary_color": "#1a73e8",
-    "support_email": "help@kids.example.com",
-    "email_link_base_url": "https://signin.kids.example.com"
-  },
-  "passkey": {
-    "rp_id": "kids.example.com",
-    "rp_name": "Acme Kids",
-    "origin": "https://kids.example.com"
-  }
-}`}</code></pre>
-  <h3>Per-product branding (one project, several products)</h3>
-  <p>
-    A project whose account pool signs into several products can brand the
-    password-reset and email-verification emails per product. Put a
-    <code>branding</code> block, with the same fields, under the product in
-    the project's <code>products</code> block. It applies when the request
-    names that product in its <code>product</code> field (see
-    <a href="#reset-and-verification-links">reset and verification links</a>).
-    Per-field precedence becomes <em>product value → per-project value →
-    host default if the project chose it → unbranded</em>. A request that names no product,
-    or a product without a <code>branding</code> block, gets the project's
-    branding. Other emails do not use it.
-  </p>
-  <pre><code>{`{
-  "branding": { "product_name": "Acme", "email_from_name": "Acme" },
-  "products": {
-    "kids": {
-      "minimum_age_band": "child",
-      "branding": {
-        "product_name": "Acme Kids",
-        "email_from": "no-reply@kids.example.com",
-        "email_from_name": "Acme Kids",
-        "logo_url": "https://kids.example.com/logo.png"
-      }
-    }
-  }
-}`}</code></pre>
-  <h3>Deliverability (DKIM / SPF / DMARC)</h3>
-  <p>
-    Branding the From address only helps if the receiving mail server trusts
-    it. Configure your sending domain's DNS so auth mail is not flagged as
-    phishing:
-  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/CreateProjectWebhookSubscription \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme", "url": "https://app.example.com/hooks/identity", "eventTypes": [ "user.deleted" ] }'
+# -> { "subscription": { "id": "whsub_...", ... }, "signingSecret": "..." }`}
+  />
   <ul>
-    <li><strong>SPF</strong>: publish a TXT record authorising your SMTP relay
-    to send for the From domain (e.g. <code>v=spf1 include:your-relay -all</code>).</li>
-    <li><strong>DKIM</strong>: enable DKIM signing at your relay and publish the
-    public key as a TXT record so receivers can verify the signature.</li>
-    <li><strong>DMARC</strong>: publish a <code>_dmarc</code> policy aligning SPF
-    and DKIM with the From domain (start with <code>p=none</code> for
-    monitoring, then tighten to <code>quarantine</code>/<code>reject</code>).</li>
+    <li>
+      The secret is shown this once. Every delivery carries{" "}
+      <code>X-Identity-Signature</code>, the HMAC-SHA256 of the body with that secret,
+      in hex. Check it before you read the body.
+    </li>
+    <li>
+      Any answer from 200 to 299 takes the event. Anything else is tried again, after
+      a wait that doubles up to <code>GATEWAY_WEBHOOKS_BACKOFF_MAX_SECONDS</code>,
+      until it is taken or the address is deleted.
+    </li>
+    <li>
+      The same event can arrive twice. <code>X-Identity-Event-Id</code> is the same
+      each time.
+    </li>
+    <li>
+      The address must be https and public. A private one needs{" "}
+      <a href="#project-supplied-hosts"><code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code></a>.
+    </li>
   </ul>
-  <p>
-    When you set a per-project <code>email_from</code> on a custom domain, that
-    domain needs its own SPF/DKIM/DMARC records.
-  </p>
 
   <h2 id="reset-and-verification-links">Reset and verification links</h2>
   <p>
-    Password-reset and email-verification emails link to a page that redeems
-    the token through <code>ConfirmPasswordReset</code> or
-    <code>VerifyEmail</code>. Identity does not serve that page. By default
-    the link is <code>/auth/reset-password?token=…</code> or
-    <code>/auth/verify-email?token=…</code> on the request's project primary
-    auth domain, else on <code>GATEWAY_APP_BASE_URL</code> where the project
-    chose the server's defaults (see <a href="#per-project-links">Links are
-    per project</a>), so your app must serve those paths. A project with
-    neither has no address to link to, and the email is not sent. The
-    developer project's are the exception: while the
-    project console is on, its links go to the console, which redeems them
-    (see <a href="/identity/docs/operations/project-console#developer-accounts">Project console</a>).
+    A link in a mail opens a page of your product, never one of this server. The
+    project says where its pages are with <code>look.link_base</code>, for example{" "}
+    <code>https://app.example.com/account</code>:
   </p>
+  <table>
+    <tr><th>Link</th><th>What your page does with the <code>token</code></th></tr>
+    <tr><td><code>/reset-password?token=…</code></td><td>Asks for a new password, and sends both to <code>ConfirmPasswordReset</code>.</td></tr>
+    <tr><td><code>/add-address?token=…</code></td><td>Sends it to <code>FinishProof</code> as <code>link_secret</code>, with the <code>proof_id</code> of the app that asked. On another device it proves nothing, so the page says to type the code instead.</td></tr>
+    <tr><td><code>/tenant-invitation?token=…</code></td><td>Shows the invitation, and signs the person in with it. <a href="/identity/docs/tenants/members">Members</a></td></tr>
+  </table>
   <p>
-    A verification link proves only the address it was mailed to. Once the
-    account holds another address, <code>VerifyEmail</code> refuses the link
-    with <code>unauthenticated</code> and spends it; send a new one to the
-    current address. Another spelling of the same mailbox (capitals, or a
-    dotted Gmail address) still verifies. A reset link is bound the same way:
-    once the account holds another address, <code>ConfirmPasswordReset</code>
-    refuses it as an invalid link and spends it.
-  </p>
-  <p>
-    When the pages live somewhere else, such as a sign-in hub that serves
-    several products, set <code>GATEWAY_EMAIL_LINK_BASE_URL</code>. The links
-    become <code>&lt;base&gt;/reset-password?token=…</code> and
-    <code>&lt;base&gt;/verify-email?token=…</code> for every project that chose
-    the server's link defaults (<code>links.source: host_default</code>) and
-    sets no base of its own, and take precedence over a project's primary auth
-    domain. A project that did not choose them never uses it. The value must be an
-    absolute <code>https</code> URL (<code>http</code> only for a loopback
-    host) with no userinfo, query or fragment, and with a space, a quote and
-    the other ASCII characters a URL carries only percent-encoded
-    (<code>&lt; &gt; \ ^ ` &#123; | &#125;</code>) written as <code>%XX</code>; a path
-    prefix is kept, and a trailing slash is ignored. Identity refuses to start
-    with any other value.
-    Magic-link, email-change and invitation links are not affected.
-  </p>
-  <p>
-    When each project's pages live on a domain of their own, set
-    <code>email_link_base_url</code> in the project's
-    <a href="#per-project-branding-one-server-two-products">branding</a> block
-    instead, or as well. A project's base wins over the variable for that
-    project's links, and a product's <code>branding</code> block can set one
-    for the emails that name the product (per-field precedence <em>product →
-    project → <code>GATEWAY_EMAIL_LINK_BASE_URL</code> → primary auth
-    domain</em>). Set the project's base too whenever its pages are not at the
-    variable's: the emails that name no product, including the ones listed
-    below, use it. It takes the same values as the variable (a plain
-    <code>http</code> loopback base is for local development), and a project
-    config that holds any other value is refused. The page there redeems the
-    token against the project that sent it, so it must call Identity on a host
-    that resolves to that project, and its origin must be admitted for that
-    project, by the project's <code>cors.allowed_origins</code> or by
-    <code>GATEWAY_ALLOWED_ORIGINS</code>. A native sign-in resolves its
-    project from its product, not a host, so with no base set its links fall
-    back to <code>GATEWAY_APP_BASE_URL</code> (where the project chose the
-    server's defaults) rather than the primary auth domain. A project's
-    owners can change it in the console like the other
-    <a href="#per-project-links">link bases</a>.
-  </p>
-  <p>
-    The three calls that send these emails, <code>RequestPasswordReset</code>,
-    <code>PasswordSignup</code> and <code>SendEmailVerification</code>, take
-    two optional fields for the page. Each is appended to the link after the
-    token, URL-encoded, and only when it is set:
+    <a href="/identity/docs/operations/looks">Looks</a> has the whole list. The QR
+    code for signing in on a second device opens{" "}
+    <code>/qr-login/</code> and an id under the same address.
   </p>
   <ul>
     <li>
-      <code>product</code> becomes <code>&amp;product=&lt;slug&gt;</code>: the
-      product the request is for, as in the hub's own
-      <code>?product=</code>. It is trimmed and lower-cased, and must then be
-      1–64 characters of <code>a-z</code>, <code>0-9</code>, <code>-</code>
-      and <code>_</code>, starting with a letter or digit.
+      Without a <code>look.link_base</code> no mail goes out that cannot do without a
+      link. A mail with a code goes out without the link.
     </li>
     <li>
-      <code>return_to</code> becomes <code>&amp;redirect=&lt;url&gt;</code>:
-      where the page sends the user afterwards. It must match the project's
-      return URLs, the allowlist hosted OAuth and magic links use
-      (<code>return_urls</code>, or <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code>
-      where the project takes the host's default), so an email never carries
-      a redirect you do not trust. With that allowlist empty, every
-      <code>return_to</code> is refused.
+      The address is https. Only <code>localhost</code> may be http. It has no query.
+      A path in it is kept.
+    </li>
+    <li>
+      An app may ask that the page sends the person on afterwards:{" "}
+      <code>return_to</code> of <code>RequestPasswordReset</code>, and{" "}
+      <code>redirect_uri</code> of <code>StartProof</code>. It must be one of the
+      project's{" "}
+      <a href="/identity/docs/auth/oauth#return-urls">return addresses</a>, and is in
+      the link as <code>redirect</code>. Your page checks it once more before it
+      follows it, as anybody can write a link by hand.
+    </li>
+    <li>
+      The page calls the server from the browser, so its origin has to be in the
+      project's <code>cors.allowed_origins</code>.
     </li>
   </ul>
-  <p>
-    A refused <code>product</code> or <code>return_to</code> fails the call
-    with <code>invalid_argument</code> before anything is created or sent.
-    The check reads only the request, so <code>RequestPasswordReset</code>
-    gives the same answer for every address and still reveals nothing about
-    which accounts exist.
-  </p>
-  <p>
-    The check covers only the links Identity sends. The page receives
-    <code>redirect</code> and <code>product</code> as ordinary query
-    parameters, which anyone can put on a link by hand next to a token of
-    their own, so the page must check <code>redirect</code> against its own
-    allowlist before following it.
-  </p>
-  <p>
-    The other verification emails use the same base with neither field: the
-    one sent when <code>UpgradeAnonymousAccount</code> or
-    <code>AcceptInvitation</code> leaves an address unverified, and the one a
-    sign-in refused under <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code>
-    sends.
-  </p>
-  <pre><code>{`GATEWAY_EMAIL_LINK_BASE_URL=https://signin.example.com
-GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://kids.example.com
-
-# RequestPasswordReset {"email": "…", "product": "kids", "returnTo": "https://kids.example.com/home"}
-https://signin.example.com/reset-password?token=…&product=kids&redirect=https%3A%2F%2Fkids.example.com%2Fhome`}</code></pre>
-
-  <h2 id="per-project-links">Links are per project</h2>
-  <p>
-    The addresses Identity puts in emails and QR codes are a project's own.
-    <code>GATEWAY_APP_BASE_URL</code>, <code>GATEWAY_EMAIL_LINK_BASE_URL</code>,
-    <code>GATEWAY_TENANT_INVITATION_PAGE_URL</code> and
-    <code>GATEWAY_TENANT_MEMBERS_PAGE_URL</code> are the server's defaults,
-    and a project gets them only when its <code>links.source</code> is
-    <code>host_default</code>, and then only for the addresses it leaves empty.
-    The default, developer and staff projects are the server's own and take
-    them without choosing. <code>none</code> (the default) and
-    <code>project</code> use the project's addresses only.
-  </p>
-  <ul>
-    <li>
-      <code>links.app_base_url</code>: where links into the project's app go
-      (magic link, email change, account set-up, tenant invitation) and the
-      cross-device sign-in QR code, ahead of the project's primary auth
-      domain. The QR code has no variable of its own any more:
-      <code>GATEWAY_QR_LOGIN_BASE_URL</code> is removed.
-    </li>
-    <li>
-      <code>links.tenant_invitation_page_url</code> and
-      <code>links.tenant_members_page_url</code>: the pages described below,
-      for this project.
-    </li>
-    <li>
-      <code>branding.email_link_base_url</code>: the base of the reset and
-      verification pages, above.
-    </li>
-  </ul>
-  <p>
-    Every address follows the rules of
-    <code>GATEWAY_EMAIL_LINK_BASE_URL</code> and is checked when it is
-    written. A project with no address to build a link on sends no email that
-    needs one, and a call that must send answers
-    <code>failed_precondition</code>. In the console only an owner can
-    move an address, with a recent sign-in from a session that proved a second
-    factor; the move is audited as <code>project_link_base_changed</code> and
-    told to the project's owners and to whoever made it.
-    <code>GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT</code> (default
-    <code>false</code>) lets owners choose <code>host_default</code>
-    themselves.
-  </p>
-
-  <h2 id="tenant-invitation-links">Tenant invitation links</h2>
-  <p>
-    A tenant invitation email (<code>CreateTenantInvitation</code>) links to
-    <code>/auth/accept-invitation?token=…</code> on the project's primary auth
-    domain, else on <code>GATEWAY_APP_BASE_URL</code> (under
-    <code>host_default</code>), never on
-    <code>GATEWAY_EMAIL_LINK_BASE_URL</code>. That page is your app's: it
-    signs the invitee in and redeems the token with
-    <code>AcceptTenantInvitation</code>, in the same project the invitation
-    was made in. When your app accepts invitations elsewhere, set
-    <code>GATEWAY_TENANT_INVITATION_PAGE_URL</code> to that page. The link
-    becomes <code>&lt;page&gt;?token=…</code> for every project that chose the
-    server's link defaults, ahead of a
-    project's primary auth domain, with the path kept exactly, trailing slash
-    included. The link does not name the project, so on a server that hosts
-    several projects, set it only when that one page can accept every
-    project's invitations. The value has the same rules as
-    <code>GATEWAY_EMAIL_LINK_BASE_URL</code> above, or Identity refuses to
-    start.
-  </p>
-  <p>
-    The account-setup link an <code>InviteUser</code> email carries also goes
-    to <code>/auth/accept-invitation?token=…</code> on the project's primary
-    auth domain, else on <code>GATEWAY_APP_BASE_URL</code>, and this variable
-    does not move it. Both tokens look alike, so a page at the
-    default path that serves both flows has to try both redemptions; setting
-    the variable gives tenant invitations a page of their own.
-  </p>
-  <pre><code>{`GATEWAY_TENANT_INVITATION_PAGE_URL=https://app.example.com/invitations/accept/
-
-# CreateTenantInvitation emails
-https://app.example.com/invitations/accept/?token=…`}</code></pre>
-  <p>
-    <code>GATEWAY_TENANT_MEMBERS_PAGE_URL</code> (default empty) is the page
-    where a tenant's owners and admins manage its members. When a human
-    asks for help signing in to an account a tenant manages, the notice to
-    the tenant's owners and admins has an Open Members button to
-    <code>&lt;page&gt;?tenant_id=&lt;tenant&gt;</code>; with the variable
-    empty the notice has no button. It is validated like
-    <code>GATEWAY_TENANT_INVITATION_PAGE_URL</code>.
-  </p>
 
   <h2 id="project-supplied-hosts">Outbound connections to project-supplied hosts</h2>
   <p>
-    A project owner can point the server at a host or URL of their choosing, for
-    example a project's own OpenID Connect provider. Left unchecked, that would
-    let an owner make the server call its own loopback, other machines on the
-    private network, or a cloud metadata service. Every connection the server
-    makes to a project-supplied host or URL is therefore guarded:
+    A project names hosts that the server then calls: a mail server, a webhook, a
+    tenant's own sign-in. Nobody can use that to reach what only the server can
+    reach. For every such connection:
   </p>
   <ul>
     <li>
-      <strong>Checked at connect time.</strong> The name is resolved and the
-      address that answered is checked as the connection is made, so a name that
-      was public when it was saved and resolves to a private address later (DNS
-      rebinding) is refused. A name that answers with any refused address is
-      refused whole.
+      <strong>The address is checked as the connection is made.</strong> A name that
+      was public when it was saved and leads to a private address later is refused, and
+      so is a name of which any address is refused.
     </li>
     <li>
-      <strong>Only global addresses.</strong> Refused: loopback, private
-      (RFC 1918 and unique-local) networks, link-local (including
-      <code>169.254.169.254</code>), carrier-grade NAT, multicast, the
-      unspecified address, documentation and reserved ranges, and the IPv6
-      forms that wrap an IPv4 address (IPv4-mapped, NAT64, 6to4), which are
-      judged by the IPv4 address inside.
+      <strong>Only public addresses are called.</strong> Not the machine itself, a
+      private network, a link-local address such as the one a cloud keeps its machine
+      credentials at, nor an IPv6 address that wraps one of these.
     </li>
     <li>
-      <strong>No redirects, no proxy.</strong> A redirect is returned to the
-      caller as the failure it is rather than followed, and the environment's
-      proxy settings are ignored.
-    </li>
-    <li>
-      <strong>Shape checked when the setting is saved.</strong> URLs must be
-      absolute <code>https://</code> with no embedded credentials and a valid
-      port; a project's SMTP host must be a bare host name on port 25, 465, 587
-      or 2525.
+      <strong>No redirect is followed,</strong> and the proxy settings of the machine
+      are not used.
     </li>
   </ul>
   <p>
-    Endpoints you configure yourself in the environment, such as
-    <code>GATEWAY_OAUTH_OIDC_ISSUER</code> or the server's own SMTP relay settings, are
-    the operator's own and are not subject to this guard. Webhook deliveries are
-    always guarded, since a project registers its own
-    (<a href="#webhook-subscriptions">webhook subscriptions</a>).
+    The providers you set yourself with <code>GATEWAY_OAUTH_*</code> are called by the
+    same rules. The server's own mail relay is not checked. A refused connection is only
+    a failure to the caller. The address and the reason are in the server's log.
   </p>
   <p>
-    <code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code> (default empty) is for a
-    self-hosted setup whose projects legitimately use an internal provider or
-    mail relay: a
-    list of CIDRs, separated by commas or whitespace, that the guard permits
-    despite being private, such as <code>10.20.0.0/16</code>. Name the
-    narrowest ranges that cover the service. Each entry must be a network with
-    no host bits set and narrower than <code>/0</code>; a malformed list stops
-    the server at boot.
+    <strong><code>GATEWAY_OUTBOUND_ALLOW_CIDRS</code></strong> lets projects reach a
+    service on a private network: a list of ranges such as <code>10.20.0.0/16</code>,
+    separated by commas or spaces. Name the narrowest that cover it. A list that cannot
+    be read stops the start.
   </p>
   <p>
-    <code>GATEWAY_OUTBOUND_NAT64_PREFIXES</code> (default empty) is for a
-    network that translates IPv6 to IPv4 with its own NAT64 prefix. A NAT64
-    gateway turns a connection to an address in its prefix into a connection to
-    the IPv4 address inside it, so the guard must judge such an address by the
-    IPv4 address it carries. The well-known <code>64:ff9b::/96</code> is always
-    unwrapped; list any other prefix your network runs, separated by commas or
-    whitespace, each an IPv6 CIDR of length /32, /40, /48, /56, /64 or /96.
-    Without it, an address in your prefix that wraps a private IPv4 address looks
-    like an ordinary public one.
-  </p>
-  <p>
-    A refused connection is reported to the caller only as a generic failure;
-    the address and the reason are written to the server's log.
-  </p>
-
-  <h2>Boolean parsing</h2>
-  <p>
-    <code>GATEWAY_*</code> boolean variables accept (case-insensitive)
-    <code>true</code> / <code>1</code> / <code>yes</code> for true and
-    <code>false</code> / <code>0</code> / <code>no</code> for false. Any
-    other value falls back to the default.
+    <strong><code>GATEWAY_OUTBOUND_NAT64_PREFIXES</code></strong> is for a network that
+    turns IPv6 into IPv4 with a prefix of its own. List it, with a length of 32, 40, 48,
+    56, 64 or 96, so that an address in it is judged by the IPv4 address it holds. The
+    common <code>64:ff9b::/96</code> needs no entry.
   </p>
 </DocsLayout>

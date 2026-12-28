@@ -20,7 +20,6 @@ func TestEnvTest_AllDefaults(t *testing.T) {
 	}{
 		{"ConnectPort", cfg.ConnectPort, 80},
 		{"MetricsPort", cfg.MetricsPort, 9090},
-		{"RepoDriver", cfg.RepoDriver, "postgres"},
 		{"DefaultTenantID", cfg.DefaultTenantID, "local"},
 		{"JWTSigner", cfg.JWTSigner, "file"},
 		{"JWTKeysFile", cfg.JWTKeysFile, ""},
@@ -40,23 +39,16 @@ func TestEnvTest_AllDefaults(t *testing.T) {
 		{"MicrosoftClientSecret", cfg.MicrosoftClientSecret, ""},
 		{"MicrosoftTenantID", cfg.MicrosoftTenantID, ""},
 		{"PasswordSignupEnabled", cfg.PasswordSignupEnabled, true},
-		{"AccountMergeEnabled", cfg.AccountMergeEnabled, false},
 		{"PasswordResetEnabled", cfg.PasswordResetEnabled, true},
 		{"PasswordResetExpirySeconds", cfg.PasswordResetExpirySeconds, 900},
 		{"PasswordlessSignupEnabled", cfg.PasswordlessSignupEnabled, true},
-		{"PasswordlessCodeTTLSeconds", cfg.PasswordlessCodeTTLSeconds, 300},
 		{"PasswordlessCodeMaxAttempts", cfg.PasswordlessCodeMaxAttempts, 5},
-		{"PasswordlessMagicLinkTTLSeconds", cfg.PasswordlessMagicLinkTTLSeconds, 900},
 		{"RateLimitPasswordlessPerIP", cfg.RateLimitPasswordlessPerIP, 5},
 		{"TOTPEncryptionKey", cfg.TOTPEncryptionKey, ""},
-		{"TOTPIssuer", cfg.TOTPIssuer, "Identity"},
 		{"TOTPRecoveryPepper", cfg.TOTPRecoveryPepper, ""},
-		{"LoginChallengeExpirySeconds", cfg.LoginChallengeExpirySeconds, 300},
 		{"PasskeyRPID", cfg.PasskeyRPID, "localhost"},
 		{"PasskeyRPName", cfg.PasskeyRPName, "Identity"},
 		{"PasskeyOrigin", cfg.PasskeyOrigin, "http://localhost:9002"},
-		{"PasskeyChallengeExpirySeconds", cfg.PasskeyChallengeExpirySeconds, 300},
-		{"AppBaseURL", cfg.AppBaseURL, DefaultAppBaseURL},
 		{"QRLoginExpirySeconds", cfg.QRLoginExpirySeconds, 300},
 		{"LoginMaxFailedAttempts", cfg.LoginMaxFailedAttempts, 5},
 		{"LoginLockoutSeconds", cfg.LoginLockoutSeconds, 900},
@@ -64,9 +56,6 @@ func TestEnvTest_AllDefaults(t *testing.T) {
 		{"DefaultProjectEmailSignup", cfg.DefaultProjectEmailSignup, ""},
 		{"DefaultProjectUsernameSignup", cfg.DefaultProjectUsernameSignup, ""},
 		{"AllowedOrigins", cfg.AllowedOrigins, "http://localhost:9002,http://localhost:3000"},
-		{"CookieDomain", cfg.CookieDomain, ""},
-		{"CookieSecure", cfg.CookieSecure, false},
-		{"CookieSameSite", cfg.CookieSameSite, "Lax"},
 		{"AuthAllowLocal", cfg.AuthAllowLocal, true},
 		{"AuthRequireVerifiedEmail", cfg.AuthRequireVerifiedEmail, true},
 		{"SMTPHost", cfg.SMTPHost, ""},
@@ -76,10 +65,6 @@ func TestEnvTest_AllDefaults(t *testing.T) {
 		{"SMTPFrom", cfg.SMTPFrom, ""},
 		{"SMTPTLS", cfg.SMTPTLS, true},
 		{"SMTPProviders", cfg.SMTPProviders, ""},
-		{"AppBaseURL", cfg.AppBaseURL, "http://localhost:9002"},
-		{"EmailLinkBaseURL", cfg.EmailLinkBaseURL, ""},
-		{"TenantInvitationPageURL", cfg.TenantInvitationPageURL, ""},
-		{"EmailTokenExpirySeconds", cfg.EmailTokenExpirySeconds, 86400},
 		{"RevocationMode", cfg.RevocationMode, RevocationModeTTL},
 		{"SessionCacheTTLSeconds", cfg.SessionCacheTTLSeconds, 60},
 	}
@@ -169,24 +154,6 @@ func TestEnvTest_OverrideAuthRequireVerifiedEmail(t *testing.T) {
 	}
 }
 
-func TestEnvTest_OverrideCookieSecure(t *testing.T) {
-	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_COOKIE_SECURE", "true")
-	cfg := Load()
-	if !cfg.CookieSecure {
-		t.Errorf("CookieSecure: got false, want true")
-	}
-}
-
-func TestEnvTest_OverrideCookieSameSite(t *testing.T) {
-	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_COOKIE_SAMESITE", "None")
-	cfg := Load()
-	if cfg.CookieSameSite != "None" {
-		t.Errorf("CookieSameSite: got %q, want None", cfg.CookieSameSite)
-	}
-}
-
 func TestEnvTest_OverrideQRLoginExpiry(t *testing.T) {
 	clearGatewayEnv(t)
 	t.Setenv("GATEWAY_QR_LOGIN_EXPIRY_SECONDS", "600")
@@ -220,48 +187,6 @@ func TestEnvTest_OverrideSMTPTLS(t *testing.T) {
 	cfg := Load()
 	if cfg.SMTPTLS {
 		t.Errorf("SMTPTLS: got true, want false")
-	}
-}
-
-func TestEnvTest_OverrideAppBaseURL(t *testing.T) {
-	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_APP_BASE_URL", "https://identity.test")
-	cfg := Load()
-	if cfg.AppBaseURL != "https://identity.test" {
-		t.Errorf("AppBaseURL: got %q, want https://identity.test", cfg.AppBaseURL)
-	}
-}
-
-func TestEnvTest_OverrideEmailLinkBaseURL(t *testing.T) {
-	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_EMAIL_LINK_BASE_URL", "https://signin.example.com")
-	cfg := Load()
-	if cfg.EmailLinkBaseURL != "https://signin.example.com" {
-		t.Errorf("EmailLinkBaseURL: got %q, want https://signin.example.com", cfg.EmailLinkBaseURL)
-	}
-	if err := cfg.validateEmailLinkBaseURL(); err != nil {
-		t.Errorf("a loaded https base must validate: %v", err)
-	}
-}
-
-func TestEnvTest_OverrideTenantInvitationPageURL(t *testing.T) {
-	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_TENANT_INVITATION_PAGE_URL", "https://app.example.com/invitations/accept/")
-	cfg := Load()
-	if cfg.TenantInvitationPageURL != "https://app.example.com/invitations/accept/" {
-		t.Errorf("TenantInvitationPageURL: got %q, want https://app.example.com/invitations/accept/", cfg.TenantInvitationPageURL)
-	}
-	if err := cfg.validateTenantInvitationPageURL(); err != nil {
-		t.Errorf("a loaded https page must validate: %v", err)
-	}
-}
-
-func TestEnvTest_OverrideEmailTokenExpiry(t *testing.T) {
-	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS", "7200")
-	cfg := Load()
-	if cfg.EmailTokenExpirySeconds != 7200 {
-		t.Errorf("EmailTokenExpirySeconds: got %d, want 7200", cfg.EmailTokenExpirySeconds)
 	}
 }
 
@@ -301,10 +226,10 @@ func TestEnvTest_BoolVariants_True(t *testing.T) {
 	for _, v := range []string{"true", "1", "yes", "TRUE", "True", "YES", "Yes"} {
 		t.Run("true="+v, func(t *testing.T) {
 			clearGatewayEnv(t)
-			t.Setenv("GATEWAY_COOKIE_SECURE", v)
+			t.Setenv("GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP", v)
 			cfg := Load()
-			if !cfg.CookieSecure {
-				t.Errorf("CookieSecure with %q: got false, want true", v)
+			if !cfg.DisableFirstAdminBootstrap {
+				t.Errorf("DisableFirstAdminBootstrap with %q: got false, want true", v)
 			}
 		})
 	}
@@ -349,34 +274,8 @@ func TestEnvTest_PasswordResetExpiry(t *testing.T) {
 func TestValidate_UsernameTakenBudgetNotNegative(t *testing.T) {
 	cfg := Load()
 	cfg.RateLimitUsernameTakenPerIP = -1
-	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP") {
+	if err := validated(cfg); err == nil || !strings.Contains(err.Error(), "GATEWAY_RATE_LIMIT_USERNAME_TAKEN_PER_IP") {
 		t.Fatalf("Validate = %v, want the negative budget refused", err)
-	}
-}
-
-func TestAccountMergeReauthMaxAge(t *testing.T) {
-	c := &Config{}
-	if got := c.AccountMergeReauthMaxAge(); got != DefaultAccountMergeReauthMaxAgeSeconds*time.Second {
-		t.Fatalf("unset: got %v, want the default", got)
-	}
-	c.AccountMergeReauthMaxAgeSeconds = 60
-	if got := c.AccountMergeReauthMaxAge(); got != time.Minute {
-		t.Fatalf("set: got %v", got)
-	}
-	c.AccountMergeReauthMaxAgeSeconds = 86400
-	if got := c.AccountMergeReauthMaxAge(); got != MaxAccountMergeReauthMaxAgeSeconds*time.Second {
-		t.Fatalf("over the cap: got %v, want the cap", got)
-	}
-	c = Load()
-	for _, v := range []int{-1, MaxAccountMergeReauthMaxAgeSeconds + 1} {
-		c.AccountMergeReauthMaxAgeSeconds = v
-		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS") {
-			t.Fatalf("%d must be refused, got %v", v, err)
-		}
-	}
-	c.AccountMergeReauthMaxAgeSeconds = MaxAccountMergeReauthMaxAgeSeconds
-	if err := c.Validate(); err != nil {
-		t.Fatalf("the cap itself is allowed: %v", err)
 	}
 }
 
@@ -433,19 +332,19 @@ func TestSelfServiceTenantsLimits(t *testing.T) {
 	c = Load()
 	for _, v := range []int{-1, MaxSelfServiceTenantsMaxPerUser + 1} {
 		c.SelfServiceTenantsMaxPerUser = v
-		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER") {
+		if err := validated(c); err == nil || !strings.Contains(err.Error(), "GATEWAY_SELF_SERVICE_TENANTS_MAX_PER_USER") {
 			t.Fatalf("limit %d must be refused, got %v", v, err)
 		}
 	}
 	c.SelfServiceTenantsMaxPerUser = 0
 	for _, v := range []int{-1, MaxSelfServiceTenantsWindowSeconds + 1} {
 		c.SelfServiceTenantsWindowSeconds = v
-		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS") {
+		if err := validated(c); err == nil || !strings.Contains(err.Error(), "GATEWAY_SELF_SERVICE_TENANTS_WINDOW_SECONDS") {
 			t.Fatalf("window %d must be refused, got %v", v, err)
 		}
 	}
 	c.SelfServiceTenantsMaxPerUser, c.SelfServiceTenantsWindowSeconds = MaxSelfServiceTenantsMaxPerUser, MaxSelfServiceTenantsWindowSeconds
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatalf("the caps themselves are allowed: %v", err)
 	}
 }
@@ -496,13 +395,13 @@ func TestTenantInvitationLimits(t *testing.T) {
 		for _, v := range []int{-1, tc.max + 1} {
 			c := Load()
 			tc.set(c, v)
-			if err := c.Validate(); err == nil || !strings.Contains(err.Error(), tc.env) {
+			if err := validated(c); err == nil || !strings.Contains(err.Error(), tc.env) {
 				t.Fatalf("%s=%d must be refused, got %v", tc.env, v, err)
 			}
 		}
 		c := Load()
 		tc.set(c, tc.max)
-		if err := c.Validate(); err != nil {
+		if err := validated(c); err != nil {
 			t.Fatalf("%s at its cap is allowed: %v", tc.env, err)
 		}
 	}
@@ -516,18 +415,6 @@ func TestTenantInvitationLimits(t *testing.T) {
 		c.TenantInvitationResendCooldownSeconds != 45 || c.RateLimitInvitationPerIP != 9 {
 		t.Fatalf("env not read: %d %d %d %d", c.TenantInvitationMaxPerTenant,
 			c.TenantInvitationWindowSeconds, c.TenantInvitationResendCooldownSeconds, c.RateLimitInvitationPerIP)
-	}
-}
-
-// Self-service tenants are opt-in for the default project.
-func TestSelfServiceTenantsEnabled_DefaultsOff(t *testing.T) {
-	t.Setenv("GATEWAY_SELF_SERVICE_TENANTS_ENABLED", "")
-	if Load().SelfServiceTenantsEnabled {
-		t.Fatal("self-service tenants must default off")
-	}
-	t.Setenv("GATEWAY_SELF_SERVICE_TENANTS_ENABLED", "true")
-	if !Load().SelfServiceTenantsEnabled {
-		t.Fatal("GATEWAY_SELF_SERVICE_TENANTS_ENABLED=true must turn them on")
 	}
 }
 
@@ -582,13 +469,13 @@ func TestTenantSenderAndDomainLimits(t *testing.T) {
 		for _, v := range []int{-1, tc.max + 1} {
 			c := Load()
 			tc.set(c, v)
-			if err := c.Validate(); err == nil || !strings.Contains(err.Error(), tc.env) {
+			if err := validated(c); err == nil || !strings.Contains(err.Error(), tc.env) {
 				t.Fatalf("%s=%d must be refused, got %v", tc.env, v, err)
 			}
 		}
 		c := Load()
 		tc.set(c, tc.max)
-		if err := c.Validate(); err != nil {
+		if err := validated(c); err != nil {
 			t.Fatalf("%s at its cap is allowed: %v", tc.env, err)
 		}
 	}
@@ -599,7 +486,7 @@ func TestTenantSenderAndDomainLimits(t *testing.T) {
 		} else {
 			c.RateLimitDomainPerIP = -1
 		}
-		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), env) {
+		if err := validated(c); err == nil || !strings.Contains(err.Error(), env) {
 			t.Fatalf("%s=-1 must be refused, got %v", env, err)
 		}
 	}
@@ -615,32 +502,6 @@ func TestTenantSenderAndDomainLimits(t *testing.T) {
 		c.TenantDomainAttemptsMaxPerTenant != 12 || c.TenantDomainAttemptsWindowSeconds != 600 ||
 		c.RateLimitDomainPerIP != 0 || c.TenantStatusCacheTTLSeconds != DefaultTenantStatusCacheTTLSeconds {
 		t.Fatalf("env not read: %+v", c)
-	}
-}
-
-// The postgres-only features are refused at boot on any other driver, where
-// their RPCs could only answer UNIMPLEMENTED.
-func TestTenantFeaturesNeedPostgres(t *testing.T) {
-	for name, set := range map[string]func(*Config){
-		"GATEWAY_SELF_SERVICE_TENANTS_ENABLED": func(c *Config) { c.SelfServiceTenantsEnabled = true },
-		"GATEWAY_CONSOLE_ENABLED": func(c *Config) {
-			c.ConsoleEnabled = true
-			c.DeveloperProjectID = "developers"
-		},
-		"GATEWAY_TENANT_SELECTION_ENABLED": func(c *Config) { c.TenantSelectionEnabled = true },
-		"GATEWAY_MANAGED_ACCOUNTS_ENABLED": func(c *Config) {
-			c.ManagedAccountsEnabled = true
-			c.RevocationMode = RevocationModeSession
-		},
-	} {
-		for _, driver := range []string{"memory", "sqlite"} {
-			c := Load()
-			c.RepoDriver = driver
-			set(c)
-			if err := c.Validate(); err == nil || !strings.Contains(err.Error(), name) {
-				t.Fatalf("%s on %s must be refused, got %v", name, driver, err)
-			}
-		}
 	}
 }
 
@@ -662,7 +523,6 @@ func TestConsoleSettings(t *testing.T) {
 	}
 
 	c = Load()
-	c.RepoDriver = "postgres"
 	c.ConsoleEnabled = true
 	c.DeveloperProjectID = ""
 	if err := c.validateTenantGovernance(); err == nil || !strings.Contains(err.Error(), "GATEWAY_DEVELOPER_PROJECT_ID") {
@@ -687,27 +547,22 @@ func TestConsoleSettings(t *testing.T) {
 	c.StaffProjectID = "staff"
 	c.ConsoleEnabled = true
 	if err := c.validateTenantGovernance(); err != nil {
-		t.Fatalf("the console with a developer project on postgres: %v", err)
+		t.Fatalf("the console with a developer project: %v", err)
 	}
 }
 
 // Platform admins read a session on every call and live in a project of
-// their own, so the staff project needs session revocation, the postgres
-// driver, and an id other than the default project's.
+// their own, so the staff project needs session revocation and an id other
+// than the default project's.
 func TestStaffSettings(t *testing.T) {
 	t.Setenv("GATEWAY_STAFF_PROJECT_ID", "")
-	t.Setenv("GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS", "")
 	c := Load()
 	if c.StaffProjectID != "" {
 		t.Fatal("platform admins must default off")
 	}
-	if got := c.StaffReauthMaxAge(); got != DefaultStaffReauthMaxAgeSeconds*time.Second {
-		t.Fatalf("unset reauth window: got %v, want the default", got)
-	}
 
 	valid := func() *Config {
 		c := Load()
-		c.RepoDriver = "postgres"
 		c.RevocationMode = RevocationModeSession
 		c.StaffProjectID = "staff"
 		return c
@@ -719,23 +574,15 @@ func TestStaffSettings(t *testing.T) {
 		mutate func(*Config)
 		want   string
 	}{
-		"ttl revocation":   {func(c *Config) { c.RevocationMode = RevocationModeTTL }, "GATEWAY_REVOCATION_MODE=session"},
-		"memory driver":    {func(c *Config) { c.RepoDriver = "memory" }, "GATEWAY_REPO_DRIVER=postgres"},
-		"default project":  {func(c *Config) { c.StaffProjectID = c.DefaultProjectID }, "must not be the default project"},
-		"padded id":        {func(c *Config) { c.StaffProjectID = " staff" }, "surrounding spaces"},
-		"window too short": {func(c *Config) { c.StaffReauthMaxAgeSeconds = MinStaffReauthMaxAgeSeconds - 1 }, "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS"},
-		"window too long":  {func(c *Config) { c.StaffReauthMaxAgeSeconds = MaxStaffReauthMaxAgeSeconds + 1 }, "GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS"},
+		"ttl revocation":  {func(c *Config) { c.RevocationMode = RevocationModeTTL }, "GATEWAY_REVOCATION_MODE=session"},
+		"default project": {func(c *Config) { c.StaffProjectID = c.DefaultProjectID }, "must not be the default project"},
+		"padded id":       {func(c *Config) { c.StaffProjectID = " staff" }, "surrounding spaces"},
 	} {
 		c := valid()
 		tc.mutate(c)
 		if err := c.validateStaff(); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want it to mention %q", name, err, tc.want)
 		}
-	}
-	c = valid()
-	c.StaffReauthMaxAgeSeconds = MaxStaffReauthMaxAgeSeconds
-	if err := c.validateStaff(); err != nil || c.StaffReauthMaxAge() != MaxStaffReauthMaxAgeSeconds*time.Second {
-		t.Fatalf("the longest window: err=%v window=%v", err, c.StaffReauthMaxAge())
 	}
 }
 
@@ -744,24 +591,24 @@ func TestTenantSelectionNeedsADefaultTenant(t *testing.T) {
 	c := Load()
 	c.TenantSelectionEnabled = true
 	c.DefaultTenantID = " "
-	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_DEFAULT_TENANT_ID") {
+	if err := validated(c); err == nil || !strings.Contains(err.Error(), "GATEWAY_DEFAULT_TENANT_ID") {
 		t.Fatalf("selection without a default tenant must be refused, got %v", err)
 	}
 	c.DefaultTenantID = "local"
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatalf("selection with a default tenant: %v", err)
 	}
 }
 
-// Tenant selection is opt-in.
-func TestTenantSelectionEnabled_DefaultsOff(t *testing.T) {
+// Tokens for a tenant are on unless a server turns them off.
+func TestTenantSelectionEnabled_DefaultsOn(t *testing.T) {
 	t.Setenv("GATEWAY_TENANT_SELECTION_ENABLED", "")
-	if Load().TenantSelectionEnabled {
-		t.Fatal("tenant selection must default off")
-	}
-	t.Setenv("GATEWAY_TENANT_SELECTION_ENABLED", "true")
 	if !Load().TenantSelectionEnabled {
-		t.Fatal("GATEWAY_TENANT_SELECTION_ENABLED=true must turn it on")
+		t.Fatal("tenant selection must default on")
+	}
+	t.Setenv("GATEWAY_TENANT_SELECTION_ENABLED", "false")
+	if Load().TenantSelectionEnabled {
+		t.Fatal("GATEWAY_TENANT_SELECTION_ENABLED=false must turn it off")
 	}
 }
 
@@ -777,14 +624,14 @@ func TestAccountClassificationBudget(t *testing.T) {
 		t.Fatal("ignored classifier budget")
 	}
 	c.RateLimitAccountClassificationPerIP = 0
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatal(err)
 	}
 	if c.RateLimitAccountClassificationPerIP != DefaultRateLimitAccountClassificationPerIP {
 		t.Fatal("zero disabled the budget")
 	}
 	c.RateLimitAccountClassificationPerIP = -1
-	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_RATE_LIMIT_ACCOUNT_CLASSIFICATION_PER_IP") {
+	if err := validated(c); err == nil || !strings.Contains(err.Error(), "GATEWAY_RATE_LIMIT_ACCOUNT_CLASSIFICATION_PER_IP") {
 		t.Fatalf("negative classifier budget: %v", err)
 	}
 }
@@ -807,11 +654,11 @@ func TestManagedAccountsNeedSessionRevocation(t *testing.T) {
 	c := Load()
 	c.ManagedAccountsEnabled = true
 	c.RevocationMode = RevocationModeTTL
-	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_REVOCATION_MODE=session") {
+	if err := validated(c); err == nil || !strings.Contains(err.Error(), "GATEWAY_REVOCATION_MODE=session") {
 		t.Fatalf("managed accounts under ttl revocation must be refused, got %v", err)
 	}
 	c.RevocationMode = RevocationModeSession
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatalf("managed accounts under session revocation: %v", err)
 	}
 }
@@ -823,16 +670,16 @@ func TestManagedAccountsBoundTheSessionCache(t *testing.T) {
 	c.ManagedAccountsEnabled = true
 	c.RevocationMode = RevocationModeSession
 	c.SessionCacheTTLSeconds = MaxManagedAccountsSessionCacheTTLSeconds + 1
-	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_SESSION_CACHE_TTL_SECONDS") {
+	if err := validated(c); err == nil || !strings.Contains(err.Error(), "GATEWAY_SESSION_CACHE_TTL_SECONDS") {
 		t.Fatalf("a session cache past the bound must be refused, got %v", err)
 	}
 	c.SessionCacheTTLSeconds = MaxManagedAccountsSessionCacheTTLSeconds
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatalf("a session cache at the bound: %v", err)
 	}
 	c.ManagedAccountsEnabled = false
 	c.SessionCacheTTLSeconds = 3600
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatalf("the bound applies only with managed accounts on: %v", err)
 	}
 }
@@ -842,11 +689,11 @@ func TestManagedAccountsBoundTheSessionCache(t *testing.T) {
 func TestRateLimitManagedAddressCheckPerTenant(t *testing.T) {
 	c := Load()
 	c.RateLimitManagedAddressCheckPerTenant = 0
-	if err := c.Validate(); err != nil || c.RateLimitManagedAddressCheckPerTenant != DefaultRateLimitManagedAddressCheckPerTenant {
+	if err := validated(c); err != nil || c.RateLimitManagedAddressCheckPerTenant != DefaultRateLimitManagedAddressCheckPerTenant {
 		t.Fatalf("zero = %d %v, want the default", c.RateLimitManagedAddressCheckPerTenant, err)
 	}
 	c.RateLimitManagedAddressCheckPerTenant = -1
-	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT") {
+	if err := validated(c); err == nil || !strings.Contains(err.Error(), "GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT") {
 		t.Fatalf("negative = %v, want refused", err)
 	}
 	t.Setenv("GATEWAY_RATE_LIMIT_MANAGED_ADDRESS_CHECK_PER_TENANT", "7")
@@ -879,7 +726,7 @@ func TestManagedHelpLimits(t *testing.T) {
 		for _, v := range []int{-1, tc.max + 1} {
 			c := Load()
 			tc.set(c, v)
-			if err := c.Validate(); err == nil || !strings.Contains(err.Error(), tc.env) {
+			if err := validated(c); err == nil || !strings.Contains(err.Error(), tc.env) {
 				t.Fatalf("%s=%d must be refused, got %v", tc.env, v, err)
 			}
 		}
@@ -888,47 +735,5 @@ func TestManagedHelpLimits(t *testing.T) {
 	t.Setenv("GATEWAY_MANAGED_HELP_MAX_PER_SOURCE", "4")
 	if c := Load(); c.ManagedHelpMaxPerTenant != 9 || c.ManagedHelpMaxPerSource != 4 {
 		t.Fatalf("env not read: %+v", c)
-	}
-}
-
-// An access token issued to a managed account lasts a minute at most where
-// managed accounts are on, and never longer than any other token.
-func TestManagedAccessTokenExpiry(t *testing.T) {
-	c := &Config{JWTExpirySeconds: 900}
-	if got := c.ManagedAccessTokenExpiry(); got != DefaultManagedAccessTokenExpirySeconds*time.Second {
-		t.Fatalf("unset = %v, want the default", got)
-	}
-	c.ManagedAccessTokenExpirySeconds = 30
-	if got := c.ManagedAccessTokenExpiry(); got != 30*time.Second {
-		t.Fatalf("set = %v, want 30s", got)
-	}
-	c.ManagedAccessTokenExpirySeconds = 3600
-	if got := c.ManagedAccessTokenExpiry(); got != MaxManagedAccessTokenExpirySeconds*time.Second {
-		t.Fatalf("an hour with managed accounts off = %v, want the one-minute ceiling", got)
-	}
-	c.ManagedAccessTokenExpirySeconds = 30
-	c.JWTExpirySeconds = 20
-	if got := c.ManagedAccessTokenExpiry(); got != 20*time.Second {
-		t.Fatalf("over the access-token expiry = %v, want it capped at 20s", got)
-	}
-
-	on := Load()
-	on.RepoDriver, on.ManagedAccountsEnabled, on.RevocationMode = "postgres", true, RevocationModeSession
-	on.ManagedAccessTokenExpirySeconds = MaxManagedAccessTokenExpirySeconds + 1
-	if err := on.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS") {
-		t.Fatalf("over a minute with managed accounts on = %v, want refused", err)
-	}
-	on.ManagedAccessTokenExpirySeconds = MaxManagedAccessTokenExpirySeconds
-	if err := on.Validate(); err != nil && strings.Contains(err.Error(), "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS") {
-		t.Fatalf("a minute is allowed: %v", err)
-	}
-	off := Load()
-	off.ManagedAccessTokenExpirySeconds = -1
-	if err := off.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS") {
-		t.Fatalf("negative = %v, want refused", err)
-	}
-	t.Setenv("GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS", "45")
-	if got := Load().ManagedAccessTokenExpirySeconds; got != 45 {
-		t.Fatalf("env = %d, want 45", got)
 	}
 }

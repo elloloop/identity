@@ -58,24 +58,25 @@ func GenerateKeyPair(subject string, notBefore time.Time, validity time.Duration
 	return KeyPair{KeyDER: keyDER, CertDER: certDER}, nil
 }
 
-// NewRSAIssuerFromKeyPair builds an RSAIssuer that signs with pair and
-// publishes its certificate, and that of each retiring certificate (DER) a
-// rotation still publishes so SPs that have not refreshed yet keep trusting
-// what was signed before it.
-func NewRSAIssuerFromKeyPair(pair KeyPair, retiringCertsDER ...[]byte) (*RSAIssuer, error) {
-	key, err := x509.ParsePKCS8PrivateKey(pair.KeyDER)
+// Check refuses a pair nothing could be signed with: a key that is no RSA key,
+// a certificate that does not parse, and one that is not the key's.
+func (p KeyPair) Check() error {
+	parsed, err := x509.ParsePKCS8PrivateKey(p.KeyDER)
 	if err != nil {
-		return nil, fmt.Errorf("samlidp: parse signing key: %w", err)
+		return fmt.Errorf("samlidp: parse signing key: %w", err)
 	}
-	rsaKey, ok := key.(*rsa.PrivateKey)
+	key, ok := parsed.(*rsa.PrivateKey)
 	if !ok {
-		return nil, errors.New("samlidp: signing key is not an RSA key")
+		return errors.New("samlidp: signing key is not an RSA key")
 	}
-	cert, err := x509.ParseCertificate(pair.CertDER)
+	cert, err := x509.ParseCertificate(p.CertDER)
 	if err != nil {
-		return nil, fmt.Errorf("samlidp: parse signing certificate: %w", err)
+		return fmt.Errorf("samlidp: parse signing certificate: %w", err)
 	}
-	return newRSAIssuer(rsaKey, cert, retiringCertsDER)
+	if !key.PublicKey.Equal(cert.PublicKey) {
+		return errors.New("samlidp: certificate does not match private key")
+	}
+	return nil
 }
 
 // CertificateFingerprint is the SHA-256 of a DER certificate in hex, the

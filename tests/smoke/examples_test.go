@@ -22,11 +22,13 @@
 //     The shape rules are derived FROM config.go's loader (not hardcoded), so
 //     they track the implementation automatically.
 //
-//  2. TestDocsQuickstartMinimalBoots — boots the real cmd/identity binary with
-//     the documented MINIMAL config (the embedded-sqlite ":memory:" run, which
-//     needs no Docker and no external datastore) on random ports, asserts
-//     /health serves 200, then SIGTERMs it. This proves the headline
-//     "no external services" example actually starts and serves.
+//  2. TestDocsQuickstartMinimalBoots — starts the real cmd/identity binary with
+//     the settings of the quick start page's docker-compose.yml, on a database
+//     of the test and random ports, asserts /readyz serves 200, then SIGTERMs
+//     it. This proves the page's example starts and serves.
+//
+//  3. TestDocsQuickstartWalkthroughExecutes — makes the calls the page shows,
+//     in its order, as a reader who copies them would.
 //
 // Why this lives in tests/smoke (package smoke, `smoke` build tag): the boot
 // leg needs the compiled-binary harness already implemented here (repoRoot,
@@ -69,7 +71,7 @@ var docCodeRe = regexp.MustCompile("(?s)<Code\\s+code=\\{\x60(.*?)\x60\\}\\s*([^
 
 var docTitleRe = regexp.MustCompile(`title="([^"]*)"`)
 
-// dockerEnvRe matches a `docker run` env flag, e.g. `-e GATEWAY_REPO_DRIVER=sqlite`.
+// dockerEnvRe matches a `docker run` env flag, e.g. `-e GATEWAY_CONNECT_PORT=9002`.
 var dockerEnvRe = regexp.MustCompile(`-e\s+(GATEWAY_[A-Z0-9_]+)=(\S+)`)
 
 // composeEnvRe matches a docker-compose environment entry, e.g.
@@ -80,6 +82,13 @@ var (
 	qsCurlSplitRe  = regexp.MustCompile(`(?m)\bcurl\b`)
 	qsRPCProcRe    = regexp.MustCompile(`(/identity\.v1\.IdentityService/[A-Za-z0-9_]+)`)
 	qsDataSingleRe = regexp.MustCompile(`(?s)-d\s+'([^']*)'`)
+	qsHeaderRe     = regexp.MustCompile(`-H\s+(?:'([^']*)'|"([^"]*)")`)
+	// qsSpliceRe is a variable put into a quoted body: the quote ends, the variable stands, the quote goes on.
+	qsSpliceRe = regexp.MustCompile(`'"(\$[A-Z_]+)"'`)
+	qsVarRe    = regexp.MustCompile(`\$([A-Z_]+)`)
+	// qsIntoRe is the variable that keeps what a command answers, and qsPickRe what of the answer it keeps.
+	qsIntoRe = regexp.MustCompile(`([A-Z_]+)=\$\($`)
+	qsPickRe = regexp.MustCompile(`jq -r \.([A-Za-z.]+)`)
 )
 
 // gatewayTokenInExampleRe finds any GATEWAY_ token used in an example body.
@@ -276,95 +285,112 @@ func TestDocsExamplesEnvVarsAreReal(t *testing.T) {
 	}
 }
 
-// findMinimalSqliteExample returns the documented minimal run: the example that
-// configures the embedded sqlite driver against an in-memory database. This is
-// the "no Docker, no external services" config the quickstart/installation
-// pages headline.
-func findMinimalSqliteExample(examples []docExample) (docExample, bool) {
-	for _, ex := range examples {
-		if ex.envPairs["GATEWAY_REPO_DRIVER"] == "sqlite" && ex.envPairs["GATEWAY_SQLITE_PATH"] == ":memory:" {
-			return ex, true
+// quickstartComposeTitle is the title of the quick start page's example of a server.
+const quickstartComposeTitle = "docker-compose.yml"
+
+// quickstartSettings are the settings the page's docker-compose.yml gives the server, without the address of its
+// database: a test has its own, which cfgEnv names.
+func quickstartSettings(t *testing.T, root string) map[string]string {
+	t.Helper()
+	for _, ex := range collectGettingStartedExamples(t, root) {
+		if ex.title != quickstartComposeTitle || filepath.Base(ex.file) != "quickstart.astro" {
+			continue
 		}
+		if ex.envPairs["GATEWAY_POSTGRES_DSN"] == "" {
+			t.Fatalf("the %s of the quick start names no GATEWAY_POSTGRES_DSN", quickstartComposeTitle)
+		}
+		delete(ex.envPairs, "GATEWAY_POSTGRES_DSN")
+		return ex.envPairs
 	}
-	return docExample{}, false
+	t.Fatalf("the quick start has no example titled %q", quickstartComposeTitle)
+	return nil
 }
 
-// TestDocsQuickstartMinimalBoots boots the real binary with the documented
-// minimal embedded-sqlite (:memory:) config and asserts it serves /health 200,
-// then shuts down cleanly on SIGTERM. The env values come straight from the
-// doc block (only the listener ports are overridden, since the doc maps host
-// ports via `-p` rather than GATEWAY_*_PORT), so a minimal example that stops
-// booting fails this test.
-func TestDocsQuickstartMinimalBoots(t *testing.T) {
-	root := repoRoot(t)
-	examples := collectGettingStartedExamples(t, root)
+// quickstartStart does what the page says to start the server: bring the database to this release, start it, and wait
+// until it says it is ready. It returns the server's address and a function that stops it and checks how it ended.
+func quickstartStart(t *testing.T, settings map[string]string) (baseURL string, out *captureBuf, stop func()) {
+	t.Helper()
+	env, port := cfgEnv(t, settings)
 
-	ex, ok := findMinimalSqliteExample(examples)
-	if !ok {
-		t.Fatal("no documented minimal sqlite :memory: example found; the quickstart/docker pages changed shape")
+	migrate := exec.Command(cfgBuildBinary(t), "migrate")
+	migrate.Env = env
+	if said, err := migrate.CombinedOutput(); err != nil {
+		t.Fatalf("identity migrate failed: %v\n%s", err, said)
 	}
-	t.Logf("booting documented minimal config from %s [%s]: %v", ex.file, ex.title, ex.envPairs)
-
-	// Use the documented env values verbatim; cfgEnv layers in random ports and
-	// strips the developer's inherited GATEWAY_* so only the doc's config (plus
-	// the test's port overrides) drives the boot.
-	overrides := map[string]string{}
-	for k, v := range ex.envPairs {
-		overrides[k] = v
-	}
-	env, port := cfgEnv(t, overrides)
 
 	out, exited, waitErr, cmd := cfgStart(t, env)
-	baseURL := "http://127.0.0.1:" + strconv.Itoa(port)
+	baseURL = "http://127.0.0.1:" + strconv.Itoa(port)
+	if err := waitReady(t, baseURL+"/readyz", cmd.Process, exited, 20*time.Second); err != nil {
+		t.Fatalf("the quick start's server did not get ready: %v\n--- captured output ---\n%s", err, out.String())
+	}
 
-	if err := waitReady(t, baseURL+"/health", cmd.Process, exited, 20*time.Second); err != nil {
-		captured := out.String()
-		// modernc.org/sqlite is pure Go, so CGO_ENABLED=0 is expected to work;
-		// if a future build genuinely needs CGO and lacks it, skip the boot leg
-		// with a logged reason rather than failing (the static checks above
-		// still validated this snippet).
-		if strings.Contains(strings.ToLower(captured), "cgo") {
-			t.Skipf("sqlite driver unavailable without CGO in this build; skipped boot leg: %v", err)
+	return baseURL, out, func() {
+		t.Helper()
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatalf("sending SIGTERM: %v", err)
 		}
-		t.Fatalf("minimal sqlite example failed to serve /health: %v\n--- captured output ---\n%s", err, captured)
-	}
-
-	// Clean shutdown.
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatalf("sending SIGTERM: %v", err)
-	}
-	select {
-	case <-exited:
-		var ee *exec.ExitError
-		if errors.As(*waitErr, &ee) && ee.ExitCode() != 0 {
-			t.Fatalf("non-zero exit after SIGTERM: %v\n--- captured output ---\n%s", *waitErr, out.String())
+		select {
+		case <-exited:
+			var ee *exec.ExitError
+			if errors.As(*waitErr, &ee) && ee.ExitCode() != 0 {
+				t.Fatalf("non-zero exit after SIGTERM: %v\n--- captured output ---\n%s", *waitErr, out.String())
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("process did not exit within 5s of SIGTERM\n--- captured output ---\n%s", out.String())
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("process did not exit within 5s of SIGTERM\n--- captured output ---\n%s", out.String())
-	}
-
-	if captured := out.String(); strings.Contains(captured, "panic:") || strings.Contains(captured, "fatal error:") {
-		t.Fatalf("binary printed panic/fatal during minimal-example boot\n--- captured output ---\n%s", captured)
+		if captured := out.String(); strings.Contains(captured, "panic:") || strings.Contains(captured, "fatal error:") {
+			t.Fatalf("binary printed panic/fatal during the quick start\n--- captured output ---\n%s", captured)
+		}
 	}
 }
 
+// TestDocsQuickstartMinimalBoots starts the real binary with the settings of the quick start's docker-compose.yml. The
+// values come straight from the page (only the database and the listener ports are the test's), so an example that
+// stops starting fails this test.
+func TestDocsQuickstartMinimalBoots(t *testing.T) {
+	_, _, stop := quickstartStart(t, quickstartSettings(t, repoRoot(t)))
+	stop()
+}
+
+// TestTheRepositorysComposeFileBoots starts the real binary with the settings the repository's own docker-compose.yml
+// gives the server, and with no others but the database and the ports, which are the test's.
+func TestTheRepositorysComposeFileBoots(t *testing.T) {
+	file, err := os.ReadFile(filepath.Join(repoRoot(t), quickstartComposeTitle))
+	if err != nil {
+		t.Fatalf("reading the compose file: %v", err)
+	}
+	settings := extractEnvPairs(string(file))
+	if settings["GATEWAY_POSTGRES_DSN"] == "" {
+		t.Fatalf("%s names no GATEWAY_POSTGRES_DSN", quickstartComposeTitle)
+	}
+	delete(settings, "GATEWAY_POSTGRES_DSN")
+
+	env, port := cfgEnv(t, settings)
+	cfgExpectBootClean(t, env, port, nil, func(t *testing.T, baseURL string) {
+		if len(cfgFetchJWKS(t, baseURL)) == 0 {
+			t.Fatal("the server gives no key to check its tokens with")
+		}
+	})
+}
+
+// quickstartCall is one curl command of the page.
 type quickstartCall struct {
 	procedure string
+	headers   []string
 	body      string
+	// into is the variable the command keeps a part of the answer in, and pick the path of that part.
+	into, pick string
 }
 
-func extractQuickstartRequests(t *testing.T, root string) (envPairs map[string]string, rpcCalls []quickstartCall) {
+// quickstartCalls are the calls of the page, in the order it shows them.
+func quickstartCalls(t *testing.T, root string) (calls []quickstartCall) {
 	t.Helper()
-	quickstartPath := filepath.Join(root, "docs-site", "src", "pages", "docs", "quickstart.astro")
-	b, err := os.ReadFile(quickstartPath)
+	b, err := os.ReadFile(filepath.Join(root, "docs-site", "src", "pages", "docs", "quickstart.astro"))
 	if err != nil {
 		t.Fatalf("read quickstart.astro: %v", err)
 	}
 	for _, m := range docCodeRe.FindAllStringSubmatch(string(b), -1) {
-		body, attrs := unescapeDocCode(m[1]), m[2]
-		if tm := docTitleRe.FindStringSubmatch(attrs); tm != nil && tm[1] == "docker run (sqlite)" {
-			envPairs = extractEnvPairs(body)
-		}
+		body := qsSpliceRe.ReplaceAllString(unescapeDocCode(m[1]), "$1")
 		locs := qsCurlSplitRe.FindAllStringIndex(body, -1)
 		for i, loc := range locs {
 			end := len(body)
@@ -373,19 +399,28 @@ func extractQuickstartRequests(t *testing.T, root string) (envPairs map[string]s
 			}
 			cmd := body[loc[0]:end]
 			pm := qsRPCProcRe.FindStringSubmatch(cmd)
-			dm := qsDataSingleRe.FindStringSubmatch(cmd)
-			if pm != nil && dm != nil {
-				rpcCalls = append(rpcCalls, quickstartCall{procedure: pm[1], body: dm[1]})
+			if pm == nil {
+				continue // The command that waits for the server, which waitReady does here.
 			}
+			dm := qsDataSingleRe.FindStringSubmatch(cmd)
+			if dm == nil {
+				t.Fatalf("the page calls %s with no body in single quotes", pm[1])
+			}
+			call := quickstartCall{procedure: pm[1], body: dm[1]}
+			for _, h := range qsHeaderRe.FindAllStringSubmatch(cmd, -1) {
+				call.headers = append(call.headers, h[1]+h[2])
+			}
+			if im := qsIntoRe.FindStringSubmatch(body[:loc[0]]); im != nil {
+				picked := qsPickRe.FindStringSubmatch(cmd)
+				if picked == nil {
+					t.Fatalf("the page keeps the answer of %s in %s and picks nothing from it", pm[1], im[1])
+				}
+				call.into, call.pick = im[1], picked[1]
+			}
+			calls = append(calls, call)
 		}
 	}
-	if len(envPairs) == 0 {
-		t.Fatal("missing docker run (sqlite) example in quickstart.astro")
-	}
-	if len(rpcCalls) < 3 {
-		t.Fatalf("expected >= 3 curl RPC calls in quickstart.astro, got %d", len(rpcCalls))
-	}
-	return envPairs, rpcCalls
+	return calls
 }
 
 func unescapeDocCode(s string) string {
@@ -394,81 +429,101 @@ func unescapeDocCode(s string) string {
 	return strings.ReplaceAll(s, `\$`, `$`)
 }
 
-// TestDocsQuickstartWalkthroughExecutes boots cmd/identity with the exact
-// quickstart.astro sqlite configuration and executes the documented
-// PasswordSignup -> PasswordLogin -> GetCurrentUser -> JWKS -> /metrics flow.
+// quickstartFill puts into a line what the variables hold, as the shell would.
+func quickstartFill(t *testing.T, line string, held map[string]string) string {
+	t.Helper()
+	return qsVarRe.ReplaceAllStringFunc(line, func(name string) string {
+		value, ok := held[name[1:]]
+		if !ok {
+			t.Fatalf("the page uses %s before a command filled it", name)
+		}
+		return value
+	})
+}
+
+// quickstartPick is the string at a dotted path of an answer.
+func quickstartPick(t *testing.T, answer []byte, path string) string {
+	t.Helper()
+	var at any
+	if err := json.Unmarshal(answer, &at); err != nil {
+		t.Fatalf("the answer is no JSON: %s (%v)", answer, err)
+	}
+	for _, name := range strings.Split(path, ".") {
+		object, ok := at.(map[string]any)
+		if !ok {
+			t.Fatalf("the answer has nothing at .%s: %s", path, answer)
+		}
+		at = object[name]
+	}
+	value, ok := at.(string)
+	if !ok || value == "" {
+		t.Fatalf("the answer has nothing at .%s: %s", path, answer)
+	}
+	return value
+}
+
+// TestDocsQuickstartWalkthroughExecutes starts cmd/identity as the quick start says and makes the calls it shows: the
+// first platform admin, a sign-up, a sign-in by password in two calls, and a call with the access token. Then it reads
+// the public keys and the metrics.
 func TestDocsQuickstartWalkthroughExecutes(t *testing.T) {
 	root := repoRoot(t)
-	envPairs, rpcCalls := extractQuickstartRequests(t, root)
-
-	overrides := map[string]string{}
-	for k, v := range envPairs {
-		overrides[k] = v
+	calls := quickstartCalls(t, root)
+	const service = "/identity.v1.IdentityService/"
+	var shown []string
+	for _, c := range calls {
+		shown = append(shown, strings.TrimPrefix(c.procedure, service))
 	}
-	overrides["GATEWAY_SQLITE_PATH"] = filepath.Join(t.TempDir(), "identity-quickstart.db")
-	metricsPort := freePort(t)
-	overrides["GATEWAY_METRICS_PORT"] = strconv.Itoa(metricsPort)
+	want := "CreateFirstPlatformAdmin PasswordSignup StartProof FinishProof GetCurrentUser"
+	if got := strings.Join(shown, " "); got != want {
+		t.Fatalf("the quick start makes the calls %q, want %q", got, want)
+	}
 
-	env, connectPort := cfgEnv(t, overrides)
-	out, exited, waitErr, cmd := cfgStart(t, env)
-	baseURL := "http://127.0.0.1:" + strconv.Itoa(connectPort)
+	settings := quickstartSettings(t, root)
+	metricsPort := freePort(t)
+	settings["GATEWAY_METRICS_PORT"] = strconv.Itoa(metricsPort)
+	baseURL, out, stop := quickstartStart(t, settings)
 	metricsURL := "http://127.0.0.1:" + strconv.Itoa(metricsPort)
 
-	if err := waitReady(t, baseURL+"/health", cmd.Process, exited, 20*time.Second); err != nil {
-		captured := out.String()
-		if strings.Contains(strings.ToLower(captured), "cgo") {
-			t.Skipf("sqlite driver unavailable without CGO: %v", err)
-		}
-		t.Fatalf("quickstart binary failed to become ready: %v\n--- captured ---\n%s", err, captured)
-	}
-
-	var token string
-	for i, c := range rpcCalls {
-		req, err := http.NewRequest(http.MethodPost, baseURL+c.procedure, bytes.NewBufferString(c.body))
+	held := map[string]string{}
+	client := &http.Client{Timeout: 5 * time.Second}
+	for i, c := range calls {
+		req, err := http.NewRequest(http.MethodPost, baseURL+c.procedure,
+			bytes.NewBufferString(quickstartFill(t, c.body, held)))
 		if err != nil {
 			t.Fatalf("call %d NewRequest: %v", i, err)
 		}
-		req.Header.Set("Content-Type", "application/json")
-		if c.procedure == "/identity.v1.IdentityService/GetCurrentUser" {
-			req.Header.Set("Authorization", "Bearer "+token)
+		for _, header := range c.headers {
+			name, value, ok := strings.Cut(quickstartFill(t, header, held), ": ")
+			if !ok {
+				t.Fatalf("call %d %s has the header %q", i, c.procedure, header)
+			}
+			req.Header.Set(name, value)
 		}
-		resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			t.Fatalf("call %d %s: %v", i, c.procedure, err)
 		}
 		body, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("call %d %s status = %d, want 200 (body=%s)\n--- server ---\n%s", i, c.procedure, resp.StatusCode, body, out.String())
+			t.Fatalf("call %d %s status = %d, want 200 (body=%s)\n--- server ---\n%s",
+				i, c.procedure, resp.StatusCode, body, out.String())
 		}
-		switch c.procedure {
-		case "/identity.v1.IdentityService/PasswordSignup":
-			var res struct {
-				User struct {
-					ID    string `json:"id"`
-					Email string `json:"email"`
-				} `json:"user"`
-				AccessToken string `json:"accessToken"`
+		if c.into != "" {
+			held[c.into] = quickstartPick(t, body, c.pick)
+		}
+		switch strings.TrimPrefix(c.procedure, service) {
+		case "CreateFirstPlatformAdmin":
+			quickstartPick(t, body, "adminId")
+			quickstartPick(t, body, "generatedPassword")
+		case "PasswordSignup":
+			quickstartPick(t, body, "accessToken")
+			if email := quickstartPick(t, body, "user.email"); email != "alice@acme.example" {
+				t.Fatalf("PasswordSignup made an account of %q", email)
 			}
-			if err := json.Unmarshal(body, &res); err != nil || res.User.ID == "" || res.User.Email != "alice@example.com" {
-				t.Fatalf("unexpected PasswordSignup response: %s (%v)", body, err)
-			}
-		case "/identity.v1.IdentityService/PasswordLogin":
-			var res struct {
-				AccessToken string `json:"accessToken"`
-			}
-			if err := json.Unmarshal(body, &res); err != nil || res.AccessToken == "" {
-				t.Fatalf("PasswordLogin returned empty accessToken: %s (%v)", body, err)
-			}
-			token = res.AccessToken
-		case "/identity.v1.IdentityService/GetCurrentUser":
-			var res struct {
-				User struct {
-					Email string `json:"email"`
-				} `json:"user"`
-			}
-			if err := json.Unmarshal(body, &res); err != nil || res.User.Email != "alice@example.com" {
-				t.Fatalf("GetCurrentUser unexpected body: %s (%v)", body, err)
+		case "GetCurrentUser":
+			if email := quickstartPick(t, body, "user.email"); email != "alice@acme.example" {
+				t.Fatalf("GetCurrentUser returned %q", email)
 			}
 		}
 	}
@@ -486,14 +541,5 @@ func TestDocsQuickstartWalkthroughExecutes(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 
-	_ = cmd.Process.Signal(syscall.SIGTERM)
-	select {
-	case <-exited:
-		var ee *exec.ExitError
-		if errors.As(*waitErr, &ee) && ee.ExitCode() != 0 {
-			t.Fatalf("non-zero exit after SIGTERM: %v\n--- captured ---\n%s", *waitErr, out.String())
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("process did not exit within 5s of SIGTERM\n--- captured ---\n%s", out.String())
-	}
+	stop()
 }

@@ -3,9 +3,9 @@ package oauth
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -17,22 +17,20 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jwt"
 )
 
-// maxNativeReplayTTL bounds how long a redeemed native token's replay key is
-// retained. Google ID tokens live ~1h; the replay cache never needs to
-// remember a redeemed key past the token's own `exp`, and a mis-issued
-// far-future `exp` must not pin a row indefinitely, so retention is
-// min(exp, now+max). Every native token is guaranteed to carry an `exp`
-// (requireNativeExp rejects one that does not), so a zero `exp` never reaches
-// the replay-expiry computation.
+// maxNativeReplayTTL is how long after it was issued a native token is taken at
+// most, and so how long a used one has to be remembered. Google's live an hour;
+// Apple's a day, and a mis-issued one could live for years. A token that
+// outlived the memory of its use could be used again.
 const maxNativeReplayTTL = time.Hour
 
 // NativeVerification is the result of verifying a native ID token: the
 // canonical Identity plus the material NativeOAuthLogin needs to enforce
 // single-use (replay protection). ReplayKey uniquely identifies the one
 // issued token — the token's `jti` when the provider stamps one, else a
-// stable digest of (provider|iss|sub|iat|aud|nonce). ExpiresAtMs is the
-// token's `exp` (epoch ms, bounded to a sane max) so the redeemed-key row
-// is retained only as long as the token could still be presented.
+// stable digest of (provider|iss|sub|iat|aud|nonce). ExpiresAtMs is when the
+// token stops being taken (epoch ms): its `exp`, or maxNativeReplayTTL after it
+// was issued where that is sooner. The redeemed key has to be kept until then
+// and no longer.
 type NativeVerification struct {
 	Identity    *Identity
 	ReplayKey   string
@@ -84,6 +82,14 @@ type NativeVerifyParams struct {
 	// the id_token nonce claim; Microsoft stamps it VERBATIM; Google does not
 	// use it. Empty skips the nonce check.
 	RawNonce string
+	// NonceSHA256 is the SHA-256, in small hex, of a number of the caller's
+	// that the app handed to the SDK as the nonce. Every SDK writes what it is
+	// handed into the token, so where this is set the token's nonce claim must
+	// be exactly it, whichever the provider. Empty skips the check; with
+	// RawNonce set too, both must hold.
+	NonceSHA256 string
+	// AllowUnverifiedEmail is ExchangeParams.AllowUnverifiedEmail.
+	AllowUnverifiedEmail bool
 	// Audiences is the accepted `aud` allow-list for this request's project +
 	// provider. Empty means the provider is not configured for the project, so
 	// the token is rejected.
@@ -110,9 +116,9 @@ type NativeVerifyParams struct {
 // a canonical Identity. It reuses the same JWKS cache + JWS verification + claim
 // parsing the hosted Exchangers use; the difference is that `aud` is matched
 // against the audience set supplied PER REQUEST (resolved from the caller's
-// project scope — never a single web client id), and the provider nonce handling
-// differs (Apple: SHA-256; Microsoft: verbatim; Google: none). The JWKS caches
-// are shared across projects because a provider's signing keys are
+// project scope — never a single web client id), and that what a provider makes
+// of a RawNonce differs (Apple: SHA-256; Microsoft: verbatim; Google: none). The
+// JWKS caches are shared across projects because a provider's signing keys are
 // project-independent.
 type NativeVerifier struct {
 	googleIssuers []string
@@ -170,9 +176,9 @@ func NewNativeVerifier(cfg NativeVerifierConfig) *NativeVerifier {
 }
 
 // Verify validates a native ID token against the per-request params and returns
-// a canonical, verified Identity. p.Audiences is the accepted `aud` set for the
+// a canonical Identity. p.Audiences is the accepted `aud` set for the
 // request's project + provider; p.RawNonce is the un-hashed request nonce
-// (Apple/Microsoft). Every failure returns an error wrapping
+// (Apple/Microsoft) and p.NonceSHA256 the digest every kit was handed. Every failure returns an error wrapping
 // ErrIdentityVerification or ErrEmailNotVerified so the caller can map it to a
 // single, safe Unauthenticated response — the reason (bad aud, wrong project,
 // expired, …) is never leaked to the client. Failure errors deliberately omit
@@ -206,41 +212,31 @@ func (v *NativeVerifier) verifyGoogle(ctx context.Context, p NativeVerifyParams)
 	if !audInSet(tok.Audience(), auds) {
 		return nil, fmt.Errorf("%w: bad aud", ErrIdentityVerification)
 	}
-	if err := checkTokenTimes(tok, v.now()); err != nil {
-		return nil, err
-	}
-	if err := requireNativeExp(tok); err != nil {
+	until, err := takenUntil(tok, v.now())
+	if err != nil {
 		return nil, err
 	}
 
-	var claims googleIDClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return nil, fmt.Errorf("%w: decode claims: %w", ErrIdentityVerification, err)
+	var claims nativeGoogleClaims
+	if err := decodeClaims(payload, &claims); err != nil {
+		return nil, err
 	}
 	if claims.Sub == "" {
 		return nil, fmt.Errorf("%w: missing sub", ErrIdentityVerification)
 	}
-	email := strings.ToLower(strings.TrimSpace(claims.Email))
-	if email == "" {
-		return nil, fmt.Errorf("%w: missing email", ErrIdentityVerification)
+	if !nonceHolds(p, claims.Nonce, func(_, _ string) bool { return true }) {
+		return nil, fmt.Errorf("%w: nonce mismatch", ErrIdentityVerification)
 	}
-	if !claims.EmailVerified {
-		return nil, fmt.Errorf("%w: provider reports email unverified", ErrEmailNotVerified)
+	id := claims.identity()
+	if err := refuseUnvouched(p.AllowUnverifiedEmail, id.Email, id.EmailVerified); err != nil {
+		return nil, err
 	}
-	return v.buildVerification(&Identity{
-		ProviderUserID: claims.Sub,
-		Email:          email,
-		EmailVerified:  true,
-		Name:           claims.Name,
-		AvatarURL:      claims.Picture,
-		Provider:       "google",
-	}, tok, "google", ""), nil
+	return nativeVerification(id, tok, "google", claims.Nonce, until), nil
 }
 
-// nativeAppleClaims extends the hosted appleIDClaims (polymorphic
-// email_verified) with the nonce claim the native flow verifies.
-type nativeAppleClaims struct {
-	appleIDClaims
+// nativeGoogleClaims extends the hosted googleIDClaims with the nonce claim.
+type nativeGoogleClaims struct {
+	googleIDClaims
 	Nonce string `json:"nonce"`
 }
 
@@ -259,23 +255,17 @@ func (v *NativeVerifier) verifyApple(ctx context.Context, p NativeVerifyParams) 
 	if !audInSet(tok.Audience(), auds) {
 		return nil, fmt.Errorf("%w: bad aud", ErrIdentityVerification)
 	}
-	if err := checkTokenTimes(tok, v.now()); err != nil {
-		return nil, err
-	}
-	if err := requireNativeExp(tok); err != nil {
+	until, err := takenUntil(tok, v.now())
+	if err != nil {
 		return nil, err
 	}
 
-	var claims nativeAppleClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return nil, fmt.Errorf("%w: decode claims: %w", ErrIdentityVerification, err)
+	var claims appleIDClaims
+	if err := decodeClaims(payload, &claims); err != nil {
+		return nil, err
 	}
 	if claims.Sub == "" {
 		return nil, fmt.Errorf("%w: missing sub", ErrIdentityVerification)
-	}
-	email := strings.ToLower(strings.TrimSpace(claims.Email))
-	if email == "" {
-		return nil, fmt.Errorf("%w: missing email", ErrIdentityVerification)
 	}
 
 	// Nonce: when the client supplied a raw nonce, the id_token's nonce claim
@@ -283,163 +273,96 @@ func (v *NativeVerifier) verifyApple(ctx context.Context, p NativeVerifyParams) 
 	// / Firebase convention; base64url also accepted). A missing or mismatched
 	// claim is a hard reject — it is the native flow's replay protection. NOTE:
 	// Apple HASHES the nonce; Microsoft (verifyMicrosoft) compares it VERBATIM.
-	if strings.TrimSpace(p.RawNonce) != "" {
-		if !nonceMatches(p.RawNonce, claims.Nonce) {
-			return nil, fmt.Errorf("%w: nonce mismatch", ErrIdentityVerification)
-		}
+	if !nonceHolds(p, claims.Nonce, nonceMatches) {
+		return nil, fmt.Errorf("%w: nonce mismatch", ErrIdentityVerification)
 	}
-
-	// email_verified is polymorphic (bool OR string "true") — reuse the hosted
-	// Apple flow's stance. Relay (Hide My Email) addresses arrive verified and
-	// are accepted as-is, exactly like apple.go's Exchange path.
-	if !claimIsTrue(claims.EmailVerified) {
-		return nil, fmt.Errorf("%w: provider reports email unverified", ErrEmailNotVerified)
+	id := claims.identity()
+	if err := refuseUnvouched(p.AllowUnverifiedEmail, id.Email, id.EmailVerified); err != nil {
+		return nil, err
 	}
-	return v.buildVerification(&Identity{
-		ProviderUserID: claims.Sub,
-		Email:          email,
-		EmailVerified:  true,
-		Name:           claims.Name,
-		Provider:       "apple",
-	}, tok, "apple", claims.Nonce), nil
+	return nativeVerification(id, tok, "apple", claims.Nonce, until), nil
 }
 
-// nativeMicrosoftClaims extends the hosted microsoftIDClaims with the nonce
-// claim the native flow verifies. Microsoft stamps the nonce VERBATIM (unlike
-// Apple, which hashes it).
-type nativeMicrosoftClaims struct {
-	microsoftIDClaims
-	Nonce string `json:"nonce"`
-}
-
-// verifyMicrosoft verifies a native Microsoft (Azure AD) id_token, mirroring the
-// hosted verifier's claim handling (microsoft.go verifyIDToken): the expected
-// issuer is derived from the token's `tid` and the project's issuer format, the
-// email is coalesced from email → preferred_username → upn, and the subject is
-// oid then sub. A single-tenant project pins the tenant via p.MicrosoftTenantID;
+// verifyMicrosoft verifies a native Microsoft (Azure AD) id_token with the
+// checks of the hosted page (microsoft.go readMicrosoftToken, microsoftIdentity):
+// the expected issuer is derived from the token's `tid` and the project's issuer
+// format, the email is coalesced from email → preferred_username → upn, and the
+// subject is oid then sub. A single-tenant project pins the tenant via p.MicrosoftTenantID;
 // the default keeps multi-tenant (issuer from the token's own `tid`).
 func (v *NativeVerifier) verifyMicrosoft(ctx context.Context, p NativeVerifyParams) (*NativeVerification, error) {
 	auds := toSet(p.Audiences)
 	if len(auds) == 0 {
 		return nil, fmt.Errorf("%w: microsoft native login not configured", ErrIdentityVerification)
 	}
-	payload, tok, err := parseVerifiedIDToken(ctx, v.microsoftJWKS, p.IDToken, jwa.RS256)
-	if err != nil {
-		return nil, err
-	}
-
-	var claims nativeMicrosoftClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return nil, fmt.Errorf("%w: decode claims: %w", ErrIdentityVerification, err)
-	}
-	if claims.TID == "" {
-		return nil, fmt.Errorf("%w: missing tid", ErrIdentityVerification)
-	}
-	pin := microsoftTenantPin{TenantID: p.MicrosoftTenantID, AllowedTenants: p.MicrosoftAllowedTenants}
-	pinned, err := pin.enforce(claims.TID)
-	if err != nil {
-		return nil, err
-	}
 	issuerFormat := p.MicrosoftIssuerFormat
 	if issuerFormat == "" {
 		issuerFormat = microsoftIssuerFormat
 	}
-	expectedIss := fmt.Sprintf(issuerFormat, claims.TID)
-	if iss := tok.Issuer(); iss != expectedIss {
-		return nil, fmt.Errorf("%w: bad iss: %s", ErrIdentityVerification, iss)
+	pin := microsoftTenantPin{TenantID: p.MicrosoftTenantID, AllowedTenants: p.MicrosoftAllowedTenants}
+	tok, err := readMicrosoftToken(ctx, v.microsoftJWKS, p.IDToken, issuerFormat, pin)
+	if err != nil {
+		return nil, err
 	}
 	if !audInSet(tok.Audience(), auds) {
 		return nil, fmt.Errorf("%w: bad aud", ErrIdentityVerification)
 	}
-	if err := checkTokenTimes(tok, v.now()); err != nil {
+	until, err := takenUntil(tok, v.now())
+	if err != nil {
 		return nil, err
-	}
-	if err := requireNativeExp(tok); err != nil {
-		return nil, err
-	}
-
-	email := strings.TrimSpace(claims.Email)
-	if email == "" {
-		email = strings.TrimSpace(claims.PreferredUsername)
-	}
-	if email == "" {
-		email = strings.TrimSpace(claims.UPN)
-	}
-	if email == "" || !strings.Contains(email, "@") {
-		return nil, fmt.Errorf("%w: missing email", ErrIdentityVerification)
-	}
-	if claims.VerifiedEmail != nil && !*claims.VerifiedEmail {
-		return nil, fmt.Errorf("%w: provider reports email unverified", ErrEmailNotVerified)
-	}
-	// nOAuth guard (identical to the hosted exchanger): a multi-tenant Microsoft
-	// email is trusted only when the tenant is pinned, or xms_edov proves domain
-	// ownership. Unproven ⇒ treat as unverified.
-	if !microsoftEmailTrusted(pinned, &claims.microsoftIDClaims) {
-		return nil, fmt.Errorf("%w: provider reports email unverified", ErrEmailNotVerified)
-	}
-
-	subject := claims.OID
-	if subject == "" {
-		subject = claims.Sub
-	}
-	if subject == "" {
-		return nil, fmt.Errorf("%w: missing subject", ErrIdentityVerification)
 	}
 
 	// Nonce: Microsoft echoes the client-supplied nonce VERBATIM (it is not a
 	// digest, unlike Apple). When the client supplied one, require an exact
 	// match; when it did not, skip the check (like Google).
-	if strings.TrimSpace(p.RawNonce) != "" {
-		if claims.Nonce != p.RawNonce {
-			return nil, fmt.Errorf("%w: nonce mismatch", ErrIdentityVerification)
-		}
+	if !nonceHolds(p, tok.claims.Nonce, func(raw, claim string) bool { return raw == claim }) {
+		return nil, fmt.Errorf("%w: nonce mismatch", ErrIdentityVerification)
 	}
-
-	return v.buildVerification(&Identity{
-		ProviderUserID: subject,
-		Email:          strings.ToLower(email),
-		EmailVerified:  true,
-		Name:           claims.Name,
-		AvatarURL:      claims.Picture,
-		Provider:       "microsoft",
-	}, tok, "microsoft", claims.Nonce), nil
+	id, err := microsoftIdentity(&tok.claims, tok.pinned, p.AllowUnverifiedEmail)
+	if err != nil {
+		return nil, err
+	}
+	return nativeVerification(id, tok, "microsoft", tok.claims.Nonce, until), nil
 }
 
-// requireNativeExp rejects a native ID token that carries no `exp` claim. Real
-// Google/Apple native ID tokens always stamp `exp`; the shared checkTokenTimes
-// is intentionally tolerant of a missing `exp` for the hosted flows, so a
-// native token without one would otherwise pass the time check and be retained
-// for only the default replay TTL. This stricter rule is native-only — it does
-// not change hosted google/apple/microsoft/oidc behavior.
-func requireNativeExp(tok jwt.Token) error {
-	if tok.Expiration().IsZero() {
-		return fmt.Errorf("%w: native id token missing exp", ErrIdentityVerification)
+// nonceHolds says whether a token's nonce claim is the one it was asked for with. NonceSHA256 must be in it as it is,
+// for every provider. What becomes of a RawNonce on its way into the token differs, so rawHolds is the provider's.
+func nonceHolds(p NativeVerifyParams, claim string, rawHolds func(raw, claim string) bool) bool {
+	if p.NonceSHA256 != "" && subtle.ConstantTimeCompare([]byte(claim), []byte(p.NonceSHA256)) != 1 {
+		return false
 	}
-	return nil
+	return strings.TrimSpace(p.RawNonce) == "" || rawHolds(p.RawNonce, claim)
 }
 
-// buildVerification packages a verified Identity with the replay-cache
-// material derived from the same token. Both provider paths funnel through
+// takenUntil checks a native ID token's times and returns when it stops being taken: at its `exp`, and no later than
+// maxNativeReplayTTL after it was issued. Real tokens always carry `exp` and `iat`; checkTokenTimes tolerates a missing
+// one for the hosted flows, where a token comes from the provider itself. Here it comes from the caller, so one that
+// lacks either is refused.
+func takenUntil(tok jwt.Token, now time.Time) (time.Time, error) {
+	if err := checkTokenTimes(tok, now); err != nil {
+		return time.Time{}, err
+	}
+	until, issued := tok.Expiration(), tok.IssuedAt()
+	if until.IsZero() || issued.IsZero() {
+		return time.Time{}, fmt.Errorf("%w: native id token missing exp or iat", ErrIdentityVerification)
+	}
+	if latest := issued.Add(maxNativeReplayTTL); until.After(latest) {
+		until = latest
+	}
+	if now.After(until) {
+		return time.Time{}, fmt.Errorf("%w: %w: it was issued too long ago", ErrIdentityVerification, ErrExpired)
+	}
+	return until, nil
+}
+
+// nativeVerification packages a verified Identity with the replay-cache
+// material derived from the same token. Every provider path funnels through
 // it so the replay key and expiry are computed identically.
-func (v *NativeVerifier) buildVerification(id *Identity, tok jwt.Token, provider, nonce string) *NativeVerification {
+func nativeVerification(id *Identity, tok jwt.Token, provider, nonce string, until time.Time) *NativeVerification {
 	return &NativeVerification{
 		Identity:    id,
 		ReplayKey:   nativeReplayKey(tok, provider, nonce),
-		ExpiresAtMs: v.replayExpiryMs(tok),
+		ExpiresAtMs: until.UnixMilli(),
 	}
-}
-
-// replayExpiryMs is the epoch-ms bound after which the redeemed-key row may
-// be swept: the token's own `exp`, capped at now+maxNativeReplayTTL so a
-// mis-issued far-future `exp` cannot pin the row indefinitely. Callers reach
-// this only after requireNativeExp, so `exp` is always present.
-func (v *NativeVerifier) replayExpiryMs(tok jwt.Token) int64 {
-	now := v.now()
-	until := tok.Expiration()
-	if capAt := now.Add(maxNativeReplayTTL); until.After(capAt) {
-		until = capAt
-	}
-	return until.UnixMilli()
 }
 
 // nativeReplayKey derives a stable identifier for a single issued native ID

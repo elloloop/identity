@@ -90,21 +90,17 @@ func normalizeNativeProduct(raw string) (string, error) {
 }
 
 // operatorNativeProductCall admits an operator call on a project's native
-// product selectors: the admin secret or a platform admin, never a
-// tenant_operator credential, whose authority is a tenant's. It returns the
-// context bound to the operator, which records who acted.
-func (s *ControlPlaneAdminService) operatorNativeProductCall(ctx context.Context, call OperatorCall, access operatorAccess) (context.Context, string, error) {
-	op, err := s.authorize(ctx, call.Credentials, access)
+// product selectors. It returns the context bound to the operator, which
+// records who acted.
+func (s *ControlPlaneAdminService) operatorNativeProductCall(ctx context.Context, project string) (context.Context, string, error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return nil, "", err
-	}
-	if op.isCredential() {
-		return nil, "", ErrPermissionDenied
 	}
 	if s.nativeProducts == nil {
 		return nil, "", ErrUnimplemented
 	}
-	projectID := strings.TrimSpace(call.ProjectID)
+	projectID := strings.TrimSpace(project)
 	if projectID == "" {
 		return nil, "", fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
@@ -116,8 +112,8 @@ func (s *ControlPlaneAdminService) operatorNativeProductCall(ctx context.Context
 // exist is ErrNotFound; a selector that is another project's id, in any
 // case, is ErrInvalidArgument; one held by another project is
 // ErrAlreadyExists. A claim that changes nothing writes no audit event.
-func (s *ControlPlaneAdminService) AdminClaimNativeProduct(ctx context.Context, call OperatorCall, rawProduct string) error {
-	ctx, projectID, err := s.operatorNativeProductCall(ctx, call, operatorWrite)
+func (s *ControlPlaneAdminService) AdminClaimNativeProduct(ctx context.Context, project, rawProduct string) error {
+	ctx, projectID, err := s.operatorNativeProductCall(ctx, project)
 	if err != nil {
 		return err
 	}
@@ -137,8 +133,8 @@ func (s *ControlPlaneAdminService) AdminClaimNativeProduct(ctx context.Context, 
 
 // AdminReleaseNativeProduct takes a product selector from the project that
 // holds it.
-func (s *ControlPlaneAdminService) AdminReleaseNativeProduct(ctx context.Context, call OperatorCall, rawProduct string) error {
-	ctx, projectID, err := s.operatorNativeProductCall(ctx, call, operatorWrite)
+func (s *ControlPlaneAdminService) AdminReleaseNativeProduct(ctx context.Context, project, rawProduct string) error {
+	ctx, projectID, err := s.operatorNativeProductCall(ctx, project)
 	if err != nil {
 		return err
 	}
@@ -154,8 +150,8 @@ func (s *ControlPlaneAdminService) AdminReleaseNativeProduct(ctx context.Context
 }
 
 // AdminListNativeProducts returns the product selectors the project holds.
-func (s *ControlPlaneAdminService) AdminListNativeProducts(ctx context.Context, call OperatorCall) ([]string, error) {
-	ctx, projectID, err := s.operatorNativeProductCall(ctx, call, operatorRead)
+func (s *ControlPlaneAdminService) AdminListNativeProducts(ctx context.Context, project string) ([]string, error) {
+	ctx, projectID, err := s.operatorNativeProductCall(ctx, project)
 	if err != nil {
 		return nil, err
 	}

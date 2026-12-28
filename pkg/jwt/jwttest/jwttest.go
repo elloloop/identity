@@ -24,6 +24,7 @@ import (
 // goroutine-safe; AddKey / SetActive / DropKey may be called
 // concurrently with Sign / Verify.
 type Signer struct {
+	now       func() time.Time
 	mu        sync.RWMutex
 	keys      []*signedKey
 	byKID     map[string]*signedKey
@@ -35,11 +36,24 @@ type signedKey struct {
 	jwk jwk.Key
 }
 
+// Options are what a test may choose about its signer.
+type Options struct {
+	// Now is the clock the signer dates its tokens by, and the one they are
+	// checked on. Without one it is the machine's.
+	Now func() time.Time
+}
+
 // NewSigner constructs a Signer with a single key (the active one).
-// Subsequent keys are added with AddKey.
-func NewSigner(tb testing.TB, kid string) *Signer {
+// Subsequent keys are added with AddKey. A test that moves the time hands
+// over its clock in Options.
+func NewSigner(tb testing.TB, kid string, opts ...Options) *Signer {
 	tb.Helper()
-	s := &Signer{byKID: make(map[string]*signedKey)}
+	s := &Signer{now: time.Now, byKID: make(map[string]*signedKey)}
+	for _, o := range opts {
+		if o.Now != nil {
+			s.now = o.Now
+		}
+	}
 	s.AddKey(tb, kid)
 	s.SetActive(kid)
 	return s
@@ -97,6 +111,9 @@ func (s *Signer) DropKey(kid string) {
 	s.keys = out
 }
 
+// Now is the time on the signer's clock, which its tokens are checked on.
+func (s *Signer) Now() time.Time { return s.now() }
+
 // ActiveKID returns the kid stamped on new tokens.
 func (s *Signer) ActiveKID() string {
 	s.mu.RLock()
@@ -128,7 +145,7 @@ func (s *Signer) Get(kid string) (*rsa.PublicKey, bool) {
 
 // SignAccessToken signs an access-token JWT.
 func (s *Signer) SignAccessToken(ctx context.Context, claims jwt.Claims, expiry time.Duration) (string, error) {
-	return s.SignClaims(ctx, claims.ClaimsMap(time.Now().UTC(), expiry))
+	return s.SignClaims(ctx, claims.ClaimsMap(s.now().UTC(), expiry))
 }
 
 // SignClaims signs a generic claim map.
@@ -138,14 +155,6 @@ func (s *Signer) SignClaims(ctx context.Context, claims map[string]any) (string,
 
 func (s *Signer) SignOIDCLogoutTicket(ctx context.Context, t jwt.OIDCLogoutTicket) (string, error) {
 	return s.signClaims(ctx, t.ClaimsMap(), jwt.OIDCLogoutTicketType)
-}
-
-func (s *Signer) SignDelegatedAccessToken(ctx context.Context, claims jwt.DelegatedAccessClaims) (string, error) {
-	m, err := claims.ClaimsMap()
-	if err != nil {
-		return "", err
-	}
-	return s.signClaims(ctx, m, jwt.DelegatedAccessTokenType)
 }
 
 func (s *Signer) signClaims(_ context.Context, claims map[string]any, profile string) (string, error) {

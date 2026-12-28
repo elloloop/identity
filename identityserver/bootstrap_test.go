@@ -11,24 +11,6 @@ import (
 	"github.com/elloloop/identity/internal/repo"
 )
 
-// TestEnsureDefaultProject_NoControlPlane covers the postgres-only guard:
-// when the built repository has no control plane (memory →
-// ProjectStore nil), the bootstrap is a no-op and never errors. No
-// database is required.
-func TestEnsureDefaultProject_NoControlPlane(t *testing.T) {
-	t.Parallel()
-
-	err := ensureDefaultProject(
-		context.Background(),
-		&repo.Built{}, // ProjectStore nil, as for memory
-		&Config{DefaultProjectID: "default", DefaultTenantID: "local"},
-		zap.NewNop(),
-	)
-	if err != nil {
-		t.Fatalf("ensureDefaultProject with nil ProjectStore: want nil, got %v", err)
-	}
-}
-
 // TestEnsureDefaultProject_SeedsPostgres drives the real boot-time
 // bootstrap against a live Postgres pointed to by GATEWAY_TEST_POSTGRES_DSN
 // (CI's coverage job sets it; the test skips when unset). It asserts the
@@ -44,7 +26,6 @@ func TestEnsureDefaultProject_SeedsPostgres(t *testing.T) {
 	defer cancel()
 
 	built, err := repo.Build(ctx, repo.Config{
-		Driver:              repo.DriverPostgres,
 		PostgresDSN:         dsn,
 		ProjectID:           "bootstrap-test-project",
 		PostgresAutoMigrate: true,
@@ -96,7 +77,6 @@ func TestEnsureProjectAuthDomains_SeedsBrandedHosts(t *testing.T) {
 	defer cancel()
 
 	built, err := repo.Build(ctx, repo.Config{
-		Driver:              repo.DriverPostgres,
 		PostgresDSN:         dsn,
 		ProjectID:           "authdom-test-project",
 		PostgresAutoMigrate: true,
@@ -117,12 +97,12 @@ func TestEnsureProjectAuthDomains_SeedsBrandedHosts(t *testing.T) {
 
 	// No domains configured → no-op.
 	bare := &Config{DefaultProjectID: projectID, DefaultTenantID: "authdom-scope"}
-	if err := ensureProjectAuthDomains(ctx, built, bare, zap.NewNop()); err != nil {
+	if err := ensureProjectAuthDomains(ctx, built, bare, time.Now, zap.NewNop()); err != nil {
 		t.Fatalf("ensureProjectAuthDomains (no domains): %v", err)
 	}
 
 	// Seed the branded hosts.
-	if err := ensureProjectAuthDomains(ctx, built, cfg, zap.NewNop()); err != nil {
+	if err := ensureProjectAuthDomains(ctx, built, cfg, time.Now, zap.NewNop()); err != nil {
 		t.Fatalf("ensureProjectAuthDomains (seed): %v", err)
 	}
 
@@ -152,7 +132,7 @@ func TestEnsureProjectAuthDomains_SeedsBrandedHosts(t *testing.T) {
 	}
 
 	// Idempotent re-seed.
-	if err := ensureProjectAuthDomains(ctx, built, cfg, zap.NewNop()); err != nil {
+	if err := ensureProjectAuthDomains(ctx, built, cfg, time.Now, zap.NewNop()); err != nil {
 		t.Fatalf("ensureProjectAuthDomains (idempotent): %v", err)
 	}
 	domains, _ = built.ProjectStore.ListProjectAuthDomains(ctx, projectID)

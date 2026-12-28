@@ -2,7 +2,11 @@ package email
 
 import (
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMessageValidate(t *testing.T) {
@@ -113,28 +117,59 @@ func TestMessageValidate(t *testing.T) {
 	}
 }
 
-func TestNewMessage(t *testing.T) {
+func TestMessageValidateNamesOfTheMessage(t *testing.T) {
 	t.Parallel()
+	for name, tc := range map[string]struct {
+		id, kind, language string
+		valid              bool
+	}{
+		"all three":                    {"0190c2f0-7d1e_a.b", "sign_in_code", "pt-BR", true},
+		"none":                         {"", "", "", true},
+		"as long as they may be":       {strings.Repeat("a", 128), strings.Repeat("b", 128), strings.Repeat("c", 35), true},
+		"an ID with a line break":      {"message-1\r\nBcc: x@example.com", "", "", false},
+		"an ID that ends in one":       {"message-1\n", "", "", false},
+		"an ID with an angle bracket":  {"message-1>", "", "", false},
+		"an ID of 129 letters":         {strings.Repeat("a", 129), "", "", false},
+		"a Kind with a space":          {"", "sign in code", "", false},
+		"a Kind of 129 letters":        {"", strings.Repeat("a", 129), "", false},
+		"a Language of 40 letters":     {"", "", strings.Repeat("a", 40), false},
+		"a Language with an underline": {"", "", "pt_BR", false},
+		"letters outside ASCII":        {"nachricht-ä", "", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := validMsg()
+			m.ID, m.Kind, m.Language = tc.id, tc.kind, tc.language
+			err := m.Validate()
+			if tc.valid {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorIs(t, err, ErrInvalidMessage)
+		})
+	}
+}
 
-	t.Run("valid", func(t *testing.T) {
-		t.Parallel()
-		m, err := NewMessage("u@example.com", "f@example.com", "s", "<p>h</p>", "t")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if m.To != "u@example.com" {
-			t.Fatalf("To: got %q want u@example.com", m.To)
-		}
-	})
-
-	t.Run("invalid wraps sentinel", func(t *testing.T) {
-		t.Parallel()
-		_, err := NewMessage("", "", "", "", "")
-		if err == nil {
-			t.Fatalf("expected error")
-		}
-		if !errors.Is(err, ErrInvalidMessage) {
-			t.Fatalf("want ErrInvalidMessage, got %v", err)
-		}
-	})
+// The errors of Validate reach log lines, so they name the field and never
+// repeat what was in it.
+func TestMessageValidateSaysNoAddress(t *testing.T) {
+	t.Parallel()
+	for field, set := range map[string]func(m *Message, address string){
+		"to":       func(m *Message, address string) { m.To = address },
+		"from":     func(m *Message, address string) { m.From = address },
+		"reply-to": func(m *Message, address string) { m.ReplyTo = address },
+	} {
+		t.Run(field, func(t *testing.T) {
+			t.Parallel()
+			for _, broken := range []string{"alice.acme.example", `"<alice@acme.example>"@beta.example`} {
+				m := validMsg()
+				set(&m, broken)
+				err := m.Validate()
+				require.ErrorIs(t, err, ErrInvalidMessage, broken)
+				assert.Contains(t, err.Error(), ": "+field+" is not an address")
+				assert.NotContains(t, err.Error(), "alice")
+				assert.NotContains(t, err.Error(), "acme")
+			}
+		})
+	}
 }

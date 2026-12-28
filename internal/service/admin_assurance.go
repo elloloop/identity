@@ -54,8 +54,8 @@ type ProjectAssuranceView struct {
 // rotation cannot destroy the Android service-account key, which is
 // ciphertext the operator cannot recover. Use ClearIOS / ClearAndroid to
 // remove a platform on purpose.
-func (s *ControlPlaneAdminService) AdminSetProjectAssurance(ctx context.Context, caller OperatorCredentials, projectID string, in *ProjectAssuranceInput) (*ProjectAssuranceView, error) {
-	op, err := s.authorize(ctx, caller, operatorWrite)
+func (s *ControlPlaneAdminService) AdminSetProjectAssurance(ctx context.Context, projectID string, in *ProjectAssuranceInput) (*ProjectAssuranceView, error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -109,8 +109,8 @@ func (s *ControlPlaneAdminService) AdminSetProjectAssurance(ctx context.Context,
 
 // GetProjectAssurance returns the project's stored assurance block in its
 // redacted read shape.
-func (s *ControlPlaneAdminService) GetProjectAssurance(ctx context.Context, caller OperatorCredentials, projectID string) (*ProjectAssuranceView, error) {
-	op, err := s.authorize(ctx, caller, operatorRead)
+func (s *ControlPlaneAdminService) GetProjectAssurance(ctx context.Context, projectID string) (*ProjectAssuranceView, error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}

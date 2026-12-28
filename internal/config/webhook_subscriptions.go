@@ -11,14 +11,14 @@ import (
 
 // WebhookSubscription is one declared webhook endpoint of one project, parsed
 // from the GATEWAY_WEBHOOK_SUBSCRIPTIONS JSON array (see
-// Config.WebhookSubscriptions for how each driver reads it). Secret is the
+// Config.WebhookSubscriptions for when it is read). Secret is the
 // HMAC-SHA256 signing key the endpoint verifies against; it is sensitive and
 // never logged.
 type WebhookSubscription struct {
 	// URL is the HTTPS endpoint the signed webhook is POSTed to. Plain HTTP is
-	// accepted only for a loopback host (local development, on a driver
-	// without a control plane), which the outbound address guard reaches only
-	// when GATEWAY_OUTBOUND_ALLOW_CIDRS allows loopback.
+	// accepted only for a loopback host (local development), which the
+	// outbound address guard reaches only when GATEWAY_OUTBOUND_ALLOW_CIDRS
+	// allows loopback.
 	URL string `json:"url"`
 	// Secret is the HMAC-SHA256 signing key. Required; never logged.
 	Secret string `json:"secret"`

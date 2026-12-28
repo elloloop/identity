@@ -2,13 +2,18 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/elloloop/identity/internal/settings"
+	"github.com/elloloop/identity/pkg/audit"
 )
 
 // memberRestrictedFields are the sections a project's members edit in part:
@@ -18,17 +23,10 @@ import (
 // makes the server issue, and mail, addresses on a domain nobody has proven
 // the project controls. assurance.ios and assurance.android bind the project
 // to app identities, and the Play key, that an operator vouches for; its web
-// captcha and the endpoints that demand a token are the project's own. The
-// addresses that decide where emailed tokens go (branding.email_link_base_url,
-// and the links section) are theirs, but a change to one needs a recent
-// sign-in, is audited and is told to the other owners (link_base_change.go).
+// captcha and the endpoints that demand a token are the project's own.
 var memberRestrictedFields = map[string][]string{
 	"accounts":  {"email_signup", "username_signup"},
 	"assurance": {"web", "enforce"},
-	"branding": {
-		"source", "product_name", "email_from", "email_from_name", "logo_url", "primary_color",
-		"support_email", "list_unsubscribe", "terms_url", "privacy_url", "totp_issuer", "email_link_base_url",
-	},
 }
 
 // memberEditable reports whether section is one a project's members may edit
@@ -52,6 +50,11 @@ func memberEditable(editable []string, section string) (fields []string, ok bool
 // the operator set, so while a project has one these sections are the
 // operator's too.
 var sectionsUnderProductGuardrails = []string{"age_gate", "jurisdictions"}
+
+// wholeSections are the sections kept and shown with every value written out.
+// A false or a 0 in one was chosen, where in every other section it is the
+// same as saying nothing.
+var wholeSections = []string{"ways", "look"}
 
 // jsonNull is the JSON literal that clears a section to its default.
 const jsonNull = "null"
@@ -83,13 +86,35 @@ func editableSections(editable []string) []string {
 	return sections
 }
 
+// sectionsNow is those of sections that a member's save may change as the
+// project is now: without the ones its product guardrails are built on, which
+// are the operator's while it has one. Members are still shown those.
+func sectionsNow(configJSON string, sections []string) ([]string, error) {
+	stored, err := parseStoredConfig(configJSON)
+	if err != nil {
+		return nil, err
+	}
+	if !hasProductGuardrails(stored) {
+		return sections, nil
+	}
+	now := make([]string, 0, len(sections))
+	for _, section := range sections {
+		if !slices.Contains(sectionsUnderProductGuardrails, section) {
+			now = append(now, section)
+		}
+	}
+	return now, nil
+}
+
 // MemberSettings returns the member-editable part of a project's config_json
 // as a JSON object, read through the config parser: each section of editable
 // members may edit (memberEditable), and of a field-restricted section only
 // its editable fields, under the names and with the values
 // ParseProjectConfig gives them. A field at its
 // default is absent, and so is a section with none set, since to the parser
-// an absent key and a zero value are the same thing.
+// an absent key and a zero value are the same thing. wholeSections are there
+// with every value, also in a project that has stored none of them, so a page
+// that shows them needs no defaults of its own.
 //
 // It is the parsed config, not the stored text, on purpose. encoding/json
 // reads keys without regard to case, so a stored "Access", or an
@@ -111,6 +136,10 @@ func MemberSettings(configJSON string, editable []string) (string, error) {
 	for _, section := range editable {
 		fields, ok := memberEditable(editable, section)
 		if !ok {
+			continue
+		}
+		if slices.Contains(wholeSections, section) {
+			out[section] = sections[section]
 			continue
 		}
 		values, err := nonZeroFields(sections[section])
@@ -228,9 +257,20 @@ func ApplyMemberSettings(configJSON, settingsJSON string, editable []string) (ne
 		if after != nil {
 			config[section] = after
 		}
+		same := sameJSON(before, after)
+		if slices.Contains(wholeSections, section) {
+			if same, err = sameWholeSection(section, stored, after); err != nil {
+				return "", nil, err
+			}
+			if after != nil && len(before) > 0 {
+				if config[section], err = withOtherKeys(section, before, after); err != nil {
+					return "", nil, err
+				}
+			}
+		}
 		// Collapsing several spellings into one changes what the parser reads
 		// even when the value written equals one of them.
-		if len(spellings) > 1 || !sameJSON(before, after) {
+		if len(spellings) > 1 || !same {
 			changed = append(changed, section)
 		}
 	}
@@ -259,9 +299,77 @@ func parseStoredConfig(configJSON string) (ProjectConfig, error) {
 	return parsed, nil
 }
 
+// refuseOwnersSettings refuses to an admin of a project a change that is an
+// owner's alone. Each of these settings opens every account of the project in
+// a new way: to a program that acts for the person, to whoever comes in to
+// the other account of two that become one, or to the pages at another
+// address, which the links in the project's mail then carry their tokens to.
+func refuseOwnersSettings(project *MemberProject, current, next string) error {
+	if project.Role == ProjectRoleOwner {
+		return nil
+	}
+	before, err := parseStoredConfig(current)
+	if err != nil {
+		return err
+	}
+	after, err := parseStoredConfig(next)
+	if err != nil {
+		return err
+	}
+	for _, setting := range []struct {
+		path   string
+		change bool
+	}{
+		{"ways.merge_accounts", before.Ways.MergeAccounts != after.Ways.MergeAccounts},
+		{"ways.programs.on", before.Ways.Programs.On != after.Ways.Programs.On},
+		{"look.link_base", before.Look.LinkBase != after.Look.LinkBase},
+	} {
+		if setting.change {
+			return fmt.Errorf("%w: only a project's owners can change %s", ErrPermissionDenied, setting.path)
+		}
+	}
+	return nil
+}
+
+// linkBaseMoved is what the audit line of a change of settings says of the
+// address the project's emailed links point to: where it was and where it is
+// now. It is nil where the change leaves the address alone. Whoever can move it
+// can have a reset or a sign-in link sent to a page of their own, so only a
+// project's owners may (refuseOwnersSettings), and the line is written whoever
+// moved it, the operator too. A stored configuration that does not parse names
+// no address.
+func linkBaseMoved(projectID, current, next string) (map[string]any, error) {
+	after, err := parseStoredConfig(next)
+	if err != nil {
+		return nil, err
+	}
+	var from string
+	if before, err := parseStoredConfig(current); err == nil {
+		from = before.Look.LinkBase
+	}
+	var moved map[string]any
+	if to := after.Look.LinkBase; to != from {
+		moved = map[string]any{
+			"project_id": projectID,
+			"link_bases": map[string]any{"look.link_base": map[string]string{"from": from, "to": to}},
+		}
+	}
+	return moved, nil
+}
+
+// auditLinkBaseMoved writes the line linkBaseMoved made, where there is one. The
+// event's target is the project, not whoever made the change: the actor and the
+// request come from opts.
+func auditLinkBaseMoved(ctx context.Context, log *audit.Logger, projectID string, moved map[string]any, opts ...audit.Option) {
+	if moved == nil {
+		return
+	}
+	opts = append(opts, audit.WithTarget(projectID), audit.WithSuccess(true), audit.WithDetails(moved))
+	log.Log(ctx, audit.EventProjectLinkBaseChanged, opts...)
+}
+
 // hasProductGuardrails reports whether any of the project's products refuses
-// accounts below an age band. A product configured for its branding alone
-// imposes no guardrail.
+// accounts below an age band.
 func hasProductGuardrails(cfg ProjectConfig) bool {
 	for _, product := range cfg.Products {
 		if product.MinimumAgeBand != "" {
@@ -318,7 +426,8 @@ func mergeSection(section string, fields []string, stored, value json.RawMessage
 // canonicalSection returns a member's value for a whole section as the
 // config parser reads it: decoded into the config's own type and written
 // back under its canonical field names, with fields at their default left
-// out. nil when nothing is set.
+// out. nil when nothing is set. One of wholeSections is written back with
+// every field (wholeSection).
 //
 // A member's JSON is not stored as sent. Two keys that differ only in case
 // name one field, and which of them wins depends on their order, which the
@@ -330,6 +439,9 @@ func mergeSection(section string, fields []string, stored, value json.RawMessage
 func canonicalSection(section string, value json.RawMessage) (json.RawMessage, error) {
 	if isJSONNull(value) {
 		return nil, nil
+	}
+	if slices.Contains(wholeSections, section) {
+		return wholeSection(section, value)
 	}
 	wrapped, err := json.Marshal(map[string]json.RawMessage{section: value})
 	if err != nil {
@@ -357,6 +469,81 @@ func canonicalSection(section string, value json.RawMessage) (json.RawMessage, e
 		return nil, fmt.Errorf("project config: section %s: %w", section, err)
 	}
 	return encoded, nil
+}
+
+// wholeSection returns a member's value for one of wholeSections with the
+// default for whatever it leaves out, and a false or a 0 as it was written.
+// The refusal of a key that is no setting, or of a value of the wrong kind,
+// names its path; whether a value may be what it is, is asked when the config
+// is saved.
+func wholeSection(section string, value json.RawMessage) (json.RawMessage, error) {
+	wrapped, err := json.Marshal(map[string]json.RawMessage{section: value})
+	if err != nil {
+		return nil, fmt.Errorf("%w: settings_json: section %s: %s", ErrInvalidArgument, section, err.Error())
+	}
+	parsed, err := settings.Parse(string(wrapped))
+	if err != nil {
+		return nil, fmt.Errorf("%w: settings_json: %w", ErrInvalidArgument, err)
+	}
+	sections, err := configSections(ProjectConfig{Ways: parsed.Ways, Look: parsed.Look})
+	if err != nil {
+		return nil, fmt.Errorf("project config: section %s: %w", section, err)
+	}
+	return sections[section], nil
+}
+
+// sameWholeSection reports whether after, as canonicalSection returns it for
+// one of wholeSections, says what stored already has in force. A cleared
+// section says its defaults, and the order of keys says nothing, since the
+// store does not keep it.
+func sameWholeSection(section string, stored ProjectConfig, after json.RawMessage) (bool, error) {
+	if after == nil {
+		var err error
+		if after, err = wholeSection(section, json.RawMessage(emptyJSONObject)); err != nil {
+			return false, err
+		}
+	}
+	sections, err := configSections(stored)
+	if err != nil {
+		return false, fmt.Errorf("stored project config: %w", err)
+	}
+	was, wasErr := decodeJSONValue(sections[section])
+	is, isErr := decodeJSONValue(after)
+	if err := errors.Join(wasErr, isErr); err != nil {
+		return false, fmt.Errorf("project config: section %s: %w", section, err)
+	}
+	return reflect.DeepEqual(was, is), nil
+}
+
+// withOtherKeys returns after, one of wholeSections as wholeSection returns it,
+// with every key of before that this server has no setting for. A newer server
+// wrote those and reads them again, and no member is shown them.
+func withOtherKeys(section string, before, after json.RawMessage) (json.RawMessage, error) {
+	was, wasErr := json.Marshal(map[string]json.RawMessage{section: before})
+	is, isErr := json.Marshal(map[string]json.RawMessage{section: after})
+	if err := errors.Join(wasErr, isErr); err != nil {
+		return nil, fmt.Errorf("project config: section %s: %w", section, err)
+	}
+	next, err := settings.Read(string(is))
+	if err != nil {
+		return nil, fmt.Errorf("project config: section %s: %w", section, err)
+	}
+	config, err := settings.Write(string(was), next)
+	if err != nil {
+		return nil, fmt.Errorf("stored project config: section %s: %w", section, err)
+	}
+	sections, err := decodeJSONObject(config)
+	return sections[section], err
+}
+
+// decodeJSONValue decodes any JSON value and keeps each number as it is
+// written, so none is out of range.
+func decodeJSONValue(raw json.RawMessage) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var value any
+	err := dec.Decode(&value)
+	return value, err
 }
 
 // configSections returns cfg's sections keyed by their canonical names, each
@@ -397,10 +584,7 @@ func decodeJSONObject(text string) (map[string]json.RawMessage, error) {
 	}
 	dec := json.NewDecoder(strings.NewReader(text))
 	var object map[string]json.RawMessage
-	if err := dec.Decode(&object); err != nil {
-		return nil, errors.New("must be a JSON object")
-	}
-	if object == nil {
+	if err := dec.Decode(&object); err != nil || object == nil {
 		return nil, errors.New("must be a JSON object")
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {

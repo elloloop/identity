@@ -95,19 +95,18 @@ func TestProjectLimits_AHostWithTheLimitOffStillLetsAProjectChooseOne(t *testing
 // The operator's own writes are held to the ceilings too.
 func TestUpsertProjectConfig_RefusesWhatTheHostDoesNotAllow(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(policyAdminSecret)
+	f := newAdminFixture()
 	f.svc.WithServerConfig(ceilingsConfig())
 	ctx := context.Background()
-	op := OperatorCredentials{AdminSecret: policyAdminSecret}
-	projectID, err := f.svc.AdminCreateProject(ctx, op, "Acme", "scope-acme")
+	projectID, err := f.svc.AdminCreateProject(asOperator(ctx), "Acme", "scope-acme")
 	require.NoError(t, err)
 
-	_, _, err = f.svc.UpsertProjectConfig(ctx, op, projectID, `{"rate_limits":{"login_per_ip":31}}`, nil)
+	_, _, err = f.svc.UpsertProjectConfig(asOperator(ctx), projectID, `{"rate_limits":{"login_per_ip":31}}`, nil)
 	require.ErrorIs(t, err, ErrInvalidArgument)
-	_, _, err = f.svc.UpsertProjectConfig(ctx, op, projectID, `{"retention":{"account_deletion_grace_days":1}}`, nil)
+	_, _, err = f.svc.UpsertProjectConfig(asOperator(ctx), projectID, `{"retention":{"account_deletion_grace_days":1}}`, nil)
 	require.ErrorIs(t, err, ErrInvalidArgument)
 
-	stored, _, err := f.svc.UpsertProjectConfig(ctx, op, projectID, `{"rate_limits":{"login_per_ip":3}}`, nil)
+	stored, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), projectID, `{"rate_limits":{"login_per_ip":3}}`, nil)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"rate_limits":{"login_per_ip":3}}`, stored)
 }
@@ -174,80 +173,6 @@ func TestProjectLimits_AProjectsChoicesNeverReachAnother(t *testing.T) {
 	require.Equal(t, 500, bounds.ExportMaxAuditEventsFor(b))
 }
 
-// DeleteMyAccount schedules the purge after the grace window of the account's
-// own project.
-func TestDeleteMyAccount_UsesTheProjectsGraceWindow(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		days int
-		blob string
-	}{
-		{"a project's own window", 7, `{"retention":{"account_deletion_grace_days":7}}`},
-		{"the host's where it chose none", 30, `{}`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			repo := newFakeRepo()
-			svc := newTestProfileServiceForDeletion(repo, newRecordingAuditWriter())
-			u := seedRevocableUser(t, repo, "grace@example.com", StatusActive)
-			ctx := WithProjectScope(context.Background(), scopeOf("acme", tc.blob))
-
-			before := nowMs()
-			scheduledAt, err := svc.DeleteMyAccount(ctx, u.ID, SessionSignIn{}, "")
-			require.NoError(t, err)
-			require.GreaterOrEqual(t, scheduledAt, before+int64(tc.days)*msPerDay)
-			require.Less(t, scheduledAt, before+int64(tc.days)*msPerDay+int64(time.Minute/time.Millisecond))
-		})
-	}
-}
-
-// One project's "username taken" answers are budgeted apart from another's,
-// and a project may tighten its own below the host's.
-func TestUsernameSignup_TakenAnswersAreBudgetedPerProject(t *testing.T) {
-	svc, _, _ := newAuthSvcWithMailer(t)
-	svc.usernameProbes = newProbeBudget(60_000, 2)
-	const ip = "198.51.100.7"
-	open := `{"access":{"mode":"open"},"accounts":{"username_signup":"self"}`
-	scoped := func(project, blob string) context.Context {
-		cfg, err := ParseProjectConfig(blob)
-		require.NoError(t, err)
-		return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
-			ProjectID: project, Access: cfg.Access, Accounts: cfg.Accounts, RateLimits: cfg.RateLimits,
-		}))
-	}
-	a := scoped("acme", open+`}`)
-	b := scoped("globex", open+`}`)
-
-	_, err := svc.UsernameSignup(a, "kim", accessTestPassword, "", nil, "", ip)
-	require.NoError(t, err)
-	for i := 0; i < 2; i++ {
-		_, err = svc.UsernameSignup(a, "kim", accessTestPassword, "", nil, "", ip)
-		require.ErrorIs(t, err, ErrAlreadyExists)
-	}
-	_, err = svc.UsernameSignup(a, "lee", accessTestPassword, "", nil, "", ip)
-	require.ErrorIs(t, err, ErrSignupThrottled, "the flooded project is throttled")
-
-	_, err = svc.UsernameSignup(b, "lee", accessTestPassword, "", nil, "", ip)
-	require.NoError(t, err, "the flood did not spend the other project's budget")
-
-	tight := scoped("initech", open+`,"rate_limits":{"username_taken_per_ip":1}}`)
-	_, err = svc.UsernameSignup(tight, "ivy", accessTestPassword, "", nil, "", ip)
-	require.NoError(t, err)
-	_, err = svc.UsernameSignup(tight, "ivy", accessTestPassword, "", nil, "", ip)
-	require.ErrorIs(t, err, ErrAlreadyExists)
-	_, err = svc.UsernameSignup(tight, "ivy", accessTestPassword, "", nil, "", ip)
-	require.ErrorIs(t, err, ErrSignupThrottled, "the project's own, tighter budget is spent")
-
-	loose := scoped("umbrella", open+`,"rate_limits":{"username_taken_per_ip":50}}`)
-	_, err = svc.UsernameSignup(loose, "zed", accessTestPassword, "", nil, "", ip)
-	require.NoError(t, err)
-	for i := 0; i < 2; i++ {
-		_, err = svc.UsernameSignup(loose, "zed", accessTestPassword, "", nil, "", ip)
-		require.ErrorIs(t, err, ErrAlreadyExists)
-	}
-	_, err = svc.UsernameSignup(loose, "zed", accessTestPassword, "", nil, "", ip)
-	require.ErrorIs(t, err, ErrSignupThrottled, "a project's value above the host's does not loosen it")
-}
-
 // A project owner may tighten their own limits and shorten or lengthen their
 // own retention within the host's bounds, and a write outside them is refused
 // and leaves the stored config as it was.
@@ -258,7 +183,7 @@ func TestProjectConsole_OwnersWritesAreHeldToTheHostBounds(t *testing.T) {
 	f.members.add(projectID, testConsoleOwner, ProjectRoleOwner)
 	f.settings.config[projectID] = "{}"
 	write := func(blob string) error {
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, blob, 0, "", "")
+		_, _, err := f.updateSettings(consoleCtx(), testConsoleOwner, projectID, blob, 0, "", "")
 		return err
 	}
 
@@ -330,7 +255,7 @@ func TestProjectLimits_TheGraceFloorDefaultsToOneDay(t *testing.T) {
 	const projectID = "project-a"
 	f.members.add(projectID, testConsoleOwner, ProjectRoleOwner)
 	f.settings.config[projectID] = "{}"
-	_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, `{"retention":{"account_deletion_grace_days":1}}`, 0, "", "")
+	_, _, err := f.updateSettings(consoleCtx(), testConsoleOwner, projectID, `{"retention":{"account_deletion_grace_days":1}}`, 0, "", "")
 	require.NoError(t, err, "a member may cut the grace period to one day")
 }
 
@@ -349,7 +274,7 @@ func TestProjectLimits_NarrowedBoundsRefuseOnlyTheValuesAWriteChanges(t *testing
 	require.Equal(t, 7, narrowed.AccountDeletionGraceDaysFor(scopeOf("acme", stored)), "read as the nearest end of the range")
 
 	// Unrelated settings, and the out-of-range values left as they are, are accepted.
-	require.NoError(t, validateProjectConfigWithin(stored, `{"retention":{"account_deletion_grace_days":2},"rate_limits":{"login_per_ip":20},"branding":{"product_name":"Acme"}}`, narrowed))
+	require.NoError(t, validateProjectConfigWithin(stored, `{"retention":{"account_deletion_grace_days":2},"rate_limits":{"login_per_ip":20},"look":{"name":"Acme"}}`, narrowed))
 	// A value that is changed, even to another one outside the range, is refused.
 	require.ErrorIs(t, validateProjectConfigWithin(stored, `{"retention":{"account_deletion_grace_days":3},"rate_limits":{"login_per_ip":20}}`, narrowed), ErrInvalidArgument)
 	require.ErrorIs(t, validateProjectConfigWithin(stored, `{"retention":{"account_deletion_grace_days":2},"rate_limits":{"login_per_ip":15}}`, narrowed), ErrInvalidArgument)
@@ -366,12 +291,12 @@ func TestProjectLimits_NarrowedBoundsRefuseOnlyTheValuesAWriteChanges(t *testing
 	f.settings.config[projectID] = stored
 	version := int64(0)
 	write := func(blob string) error {
-		_, next, err := f.svc.UpdateProjectSettings(consoleCtx(), testConsoleOwner, passwordSignIn(), projectID, blob, version, "", "")
+		_, next, err := f.updateSettings(consoleCtx(), testConsoleOwner, projectID, blob, version, "", "")
 		if err == nil {
 			version = next
 		}
 		return err
 	}
-	require.NoError(t, write(`{"retention":{"account_deletion_grace_days":2},"rate_limits":{"login_per_ip":20},"tenants":{"self_service":true}}`), "an unrelated setting is writable")
+	require.NoError(t, write(`{"retention":{"account_deletion_grace_days":2},"rate_limits":{"login_per_ip":20},"tenants":{"max_per_user":3}}`), "an unrelated setting is writable")
 	require.ErrorIs(t, write(`{"retention":{"account_deletion_grace_days":3}}`), ErrInvalidArgument)
 }

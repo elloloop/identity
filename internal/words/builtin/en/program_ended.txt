@@ -1,0 +1,19 @@
+Subject: A program cannot act for you any more in {product}
+
+Hello {name},
+
+A program that acted for you in {product} was stopped. It cannot act for you any more.
+
+It is the program that calls itself {program}, from {host}. The name is its own word: a program can call itself anything.
+
+Where it acted: {service}
+Company: {tenant}
+Why: {why}
+What was written about it: {reason}
+When: {asked_at}
+
+If you do not need it, you do not have to do anything.
+
+If you do, start it again and say there what it may do. Do that only if you know whose program it is.
+
+If you need help, ask {support}.

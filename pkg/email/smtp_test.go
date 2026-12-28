@@ -2,6 +2,7 @@ package email
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -13,13 +14,20 @@ import (
 	"errors"
 	"io"
 	"math/big"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // fakeSMTPServer is a minimal SMTP responder good enough to drive
@@ -34,6 +42,16 @@ type fakeSMTPServer struct {
 	starttls    bool
 	rejectMail  bool
 	implicitTLS bool
+
+	// rcptReply answers RCPT TO. Empty means "250 ok".
+	rcptReply string
+
+	// dropMessage closes the connection at the end of DATA, before it is
+	// answered; dropAfterMessage right after it was.
+	dropMessage, dropAfterMessage bool
+
+	// onQuit runs in place of an answer to QUIT; then the connection closes.
+	onQuit func()
 
 	// authMechs controls the mechanism list advertised after "250-AUTH".
 	// Empty means "PLAIN" for backwards compatibility with existing tests.
@@ -230,6 +248,10 @@ func (s *fakeSMTPServer) handle(c net.Conn) {
 			s.mu.Lock()
 			s.gotRcpt = line
 			s.mu.Unlock()
+			if s.rcptReply != "" {
+				write(s.rcptReply)
+				continue
+			}
 			write("250 ok")
 		case strings.HasPrefix(up, "DATA"):
 			write("354 end with .")
@@ -247,8 +269,18 @@ func (s *fakeSMTPServer) handle(c net.Conn) {
 			s.mu.Lock()
 			s.gotData = sb.String()
 			s.mu.Unlock()
+			if s.dropMessage {
+				return
+			}
 			write("250 ok queued")
+			if s.dropAfterMessage {
+				return
+			}
 		case strings.HasPrefix(up, "QUIT"):
+			if s.onQuit != nil {
+				s.onQuit()
+				return
+			}
 			write("221 bye")
 			return
 		case strings.HasPrefix(up, "NOOP"):
@@ -1092,36 +1124,59 @@ func TestSMTPDefaultFromInjected(t *testing.T) {
 	}
 }
 
-func TestSMTPAddressOnly(t *testing.T) {
+// An address can hold a second one. A mail that went there would prove the
+// first to whoever reads the second, so it goes to the one it names or nowhere.
+func TestSMTPGoesToTheAddressItNames(t *testing.T) {
 	t.Parallel()
-	cases := map[string]string{
-		"a@b.com":                 "a@b.com",
-		"Alice <alice@b.com>":     "alice@b.com",
-		"\"Alice\" <alice@b.com>": "alice@b.com",
-		"no-brackets":             "no-brackets",
-	}
-	for in, want := range cases {
-		if got := addressOnly(in); got != want {
-			t.Errorf("addressOnly(%q)=%q, want %q", in, got, want)
-		}
+	for address, want := range map[string]string{
+		"alice@acme.example":                        "<alice@acme.example>",
+		"Alice <alice@acme.example>":                "<alice@acme.example>",
+		`"Alice" <alice@acme.example>`:              "<alice@acme.example>",
+		`"<bob@beta.example>" <alice@acme.example>`: "<alice@acme.example>",
+		"alice@acme.example (<bob@beta.example>)":   "<alice@acme.example>",
+		`"alice"@acme.example`:                      "<alice@acme.example>",
+		`"<bob@beta.example>"@acme.example`:         "",
+		`Alice <"<bob@beta.example>"@acme.example>`: "",
+		`"bob@beta.example"@acme.example`:           "",
+		`"bob@beta.example>,<alice"@acme.example`:   "",
+		`"alice smith"@acme.example`:                "",
+	} {
+		t.Run(address, func(t *testing.T) {
+			t.Parallel()
+			for field, set := range map[string]func(*Message){
+				"RCPT TO:":   func(m *Message) { m.To = address },
+				"MAIL FROM:": func(m *Message) { m.From = address },
+			} {
+				s, m := &fakeSMTPServer{}, validMsg()
+				set(&m)
+				err := smtpTo(t, s).Send(context.Background(), m)
+				s.mu.Lock()
+				said := s.gotFrom + "\n" + s.gotRcpt
+				s.mu.Unlock()
+				if want == "" {
+					require.ErrorIs(t, err, ErrInvalidMessage, field)
+					assert.NotContains(t, said, "@", "%s nothing is sent", field)
+					continue
+				}
+				require.NoError(t, err, field)
+				assert.Contains(t, said, field+want)
+				assert.NotContains(t, said, "beta.example", field)
+			}
+		})
 	}
 }
 
-func TestBuildBody_ReplyToAndListUnsubscribe(t *testing.T) {
+func TestBuildBody_ReplyTo(t *testing.T) {
 	m := Message{
-		To:              "u@example.com",
-		From:            "no-reply@example.com",
-		Subject:         "Hi",
-		Text:            "body",
-		ReplyTo:         "help@example.com",
-		ListUnsubscribe: "<mailto:unsub@example.com>",
+		To:      "u@example.com",
+		From:    "no-reply@example.com",
+		Subject: "Hi",
+		Text:    "body",
+		ReplyTo: "help@example.com",
 	}
 	got := string(buildBody(m))
 	if !strings.Contains(got, "Reply-To: help@example.com\r\n") {
 		t.Fatalf("expected Reply-To header, got:\n%s", got)
-	}
-	if !strings.Contains(got, "List-Unsubscribe: <mailto:unsub@example.com>\r\n") {
-		t.Fatalf("expected List-Unsubscribe header, got:\n%s", got)
 	}
 }
 
@@ -1136,7 +1191,262 @@ func TestBuildBody_OmitsHeadersWhenUnset(t *testing.T) {
 	if strings.Contains(got, "Reply-To:") {
 		t.Fatalf("did not expect Reply-To header, got:\n%s", got)
 	}
-	if strings.Contains(got, "List-Unsubscribe:") {
-		t.Fatalf("did not expect List-Unsubscribe header, got:\n%s", got)
+}
+
+// smtpTo is a transport to s.
+func smtpTo(t *testing.T, s *fakeSMTPServer) Transport {
+	t.Helper()
+	startFake(t, s)
+	tr, err := NewSMTP(SMTPConfig{Host: s.host(), Port: s.port(), From: "no-reply@example.com"})
+	require.NoError(t, err)
+	return tr
+}
+
+// Once the server has the message, an error would have the caller send it
+// again.
+func TestSMTPQuitFails(t *testing.T) {
+	t.Parallel()
+
+	t.Run("the server closes after it took the message", func(t *testing.T) {
+		t.Parallel()
+		s := &fakeSMTPServer{dropAfterMessage: true}
+		require.NoError(t, smtpTo(t, s).Send(context.Background(), validMsg()))
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		assert.Contains(t, s.gotData, "Subject: s\r\n")
+	})
+
+	t.Run("the server closes before it answered the end of DATA", func(t *testing.T) {
+		t.Parallel()
+		err := smtpTo(t, &fakeSMTPServer{dropMessage: true}).Send(context.Background(), validMsg())
+		require.ErrorIs(t, err, ErrTransport)
+		assert.NotErrorIs(t, err, ErrNoMailbox)
+	})
+
+	t.Run("the caller's time ends while QUIT waits for its answer", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		returned := make(chan struct{})
+		s := &fakeSMTPServer{onQuit: func() {
+			cancel()
+			<-returned
+		}}
+		err := smtpTo(t, s).Send(ctx, validMsg())
+		close(returned)
+		assert.NoError(t, err)
+	})
+}
+
+func TestSMTPNoMailbox(t *testing.T) {
+	t.Parallel()
+
+	for reply, noMailbox := range map[string]bool{
+		"550 5.1.1 <u@example.com>: no such user":                       true,
+		"550-5.1.1 the account does not exist\r\n550 5.1.1 try another": true,
+		"550 no such user here":                                         true,
+		"551 user not local":                                            true,
+		"553 mailbox name not allowed":                                  true,
+		"550 5.1.10 recipient not found":                                true,
+		"554 5.1.2 no such host":                                        true,
+		"550 5.2.1 mailbox disabled":                                    true,
+		"550 5.7.1 relaying denied":                                     false,
+		"553 5.1.8 the sender's domain does not exist":                  false,
+		"450 mailbox busy":                                              false,
+		"450 5.1.1 try again later":                                     false,
+		"552 mailbox full":                                              false,
+		"554 no":                                                        false,
+	} {
+		t.Run(reply, func(t *testing.T) {
+			t.Parallel()
+			s := &fakeSMTPServer{rcptReply: reply}
+			err := smtpTo(t, s).Send(context.Background(), validMsg())
+			require.ErrorIs(t, err, ErrTransport)
+			assert.Equal(t, noMailbox, errors.Is(err, ErrNoMailbox), "%v", err)
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			assert.Empty(t, s.gotData, "a refused recipient gets no message")
+		})
 	}
+
+	assert.False(t, saysNoMailbox(io.EOF), "a connection that broke says nothing about the address")
+}
+
+// readBody is m as a mailbox reads it.
+func readBody(t *testing.T, m Message) mail.Header {
+	t.Helper()
+	parsed, err := mail.ReadMessage(strings.NewReader(string(buildBody(m))))
+	require.NoError(t, err)
+	return parsed.Header
+}
+
+func TestBuildBodyNamesTheMessage(t *testing.T) {
+	t.Parallel()
+	named := Message{
+		To: "u@example.com", From: "Acme <no-reply@acme.example>", Subject: "Hi", Text: "body",
+		ID: "message-1", Kind: "sign_in_code", Language: "pt-BR",
+	}
+
+	t.Run("with an ID", func(t *testing.T) {
+		t.Parallel()
+		head := readBody(t, named)
+		assert.Equal(t, "<message-1@acme.example>", head.Get("Message-ID"))
+		assert.Equal(t, "message-1", head.Get("X-Message-ID"))
+		assert.Equal(t, "auto-generated", head.Get("Auto-Submitted"))
+		assert.Equal(t, "sign_in_code", head.Get("X-Message-Kind"))
+		assert.Equal(t, "pt-BR", head.Get("Content-Language"))
+		at, err := head.Date()
+		require.NoError(t, err)
+		assert.WithinDuration(t, time.Now(), at, time.Minute)
+	})
+
+	t.Run("without one", func(t *testing.T) {
+		t.Parallel()
+		body := string(buildBody(Message{To: "u@example.com", From: "no-reply@acme.example", Subject: "Hi", Text: "body"}))
+		var kept []string
+		dates := 0
+		for _, line := range strings.Split(body, "\r\n") {
+			if strings.HasPrefix(line, "Date: ") {
+				dates++
+				continue
+			}
+			kept = append(kept, line)
+		}
+		assert.Equal(t, 1, dates)
+		assert.Equal(t, []string{
+			"From: no-reply@acme.example",
+			"To: u@example.com",
+			"Subject: Hi",
+			"MIME-Version: 1.0",
+			"Content-Type: text/plain; charset=UTF-8",
+			"Content-Transfer-Encoding: quoted-printable",
+			"",
+			"body",
+		}, kept)
+	})
+
+	t.Run("without an address to take the domain from", func(t *testing.T) {
+		t.Parallel()
+		m := named
+		m.From = ""
+		head := readBody(t, m)
+		assert.Empty(t, head.Get("Message-ID"))
+		assert.Equal(t, "message-1", head.Get("X-Message-ID"))
+	})
+}
+
+// readParts is each body of m as a mailbox reads it, by its content type.
+func readParts(t *testing.T, m Message) map[string]string {
+	t.Helper()
+	parsed, err := mail.ReadMessage(bytes.NewReader(buildBody(m)))
+	require.NoError(t, err)
+	kind, params, err := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
+	require.NoError(t, err)
+	if kind != "multipart/alternative" {
+		assert.Equal(t, "quoted-printable", parsed.Header.Get("Content-Transfer-Encoding"))
+		body, err := io.ReadAll(quotedprintable.NewReader(parsed.Body))
+		require.NoError(t, err)
+		return map[string]string{kind: string(body)}
+	}
+	parts := map[string]string{}
+	for r := multipart.NewReader(parsed.Body, params["boundary"]); ; {
+		part, err := r.NextPart() // It decodes quoted-printable itself.
+		if errors.Is(err, io.EOF) {
+			return parts
+		}
+		require.NoError(t, err)
+		kind, _, err := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		require.NoError(t, err)
+		require.NotContains(t, parts, kind)
+		body, err := io.ReadAll(part)
+		require.NoError(t, err)
+		parts[kind] = string(body)
+	}
+}
+
+func TestBuildBodyArrivesAsWritten(t *testing.T) {
+	t.Parallel()
+
+	const (
+		text = "आपका कोड: 123456\r\n\r\nhttps://app.acme.example/reset?token=a=b&c=20  \r\n.\r\nOlá"
+		html = `<p style="color:#111">आपका कोड: <b>123456</b> = ok</p>`
+	)
+	long := "<p>" + strings.Repeat("a long line that no editor broke ", 100) + "</p>"
+	for name, tc := range map[string]struct {
+		text, html string
+		want       map[string]string
+	}{
+		"both":       {text, html, map[string]string{"text/plain": text, "text/html": html}},
+		"text alone": {text, "", map[string]string{"text/plain": text}},
+		"HTML alone": {"", html, map[string]string{"text/html": html}},
+		"long lines": {long, long, map[string]string{"text/plain": long, "text/html": long}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := validMsg()
+			m.Text, m.HTML = tc.text, tc.html
+			assert.Equal(t, tc.want, readParts(t, m))
+			for _, line := range strings.Split(string(buildBody(m)), "\r\n") {
+				assert.LessOrEqual(t, len(line), 78, line) // RFC 5322, section 2.1.1
+				assert.NotRegexp(t, `[^\t -~]`, line, "only ASCII leaves")
+			}
+		})
+	}
+}
+
+func TestBuildBodyEncodesHeaders(t *testing.T) {
+	t.Parallel()
+
+	const hindi = "आपका साइन-इन कोड"
+	for name, subject := range map[string]string{
+		"a subject in Hindi": hindi,
+		"a long one":         strings.TrimSpace(strings.Repeat(hindi+" ", 8)),
+		"a short one":        "Olá",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := validMsg()
+			m.Subject = subject
+			read, err := new(mime.WordDecoder).DecodeHeader(readBody(t, m).Get("Subject"))
+			require.NoError(t, err)
+			assert.Equal(t, subject, read)
+
+			head, _, _ := strings.Cut(string(buildBody(m)), "\r\n\r\n")
+			for _, line := range strings.Split(head, "\r\n") {
+				assert.LessOrEqual(t, len(line), maxEncodedLine, line)
+				assert.NotRegexp(t, `[^\t -~]`, line, "only ASCII leaves")
+			}
+		})
+	}
+
+	for name, tc := range map[string]struct{ address, name string }{
+		"a name with a comma":                {`"Acme, Inc." <no-reply@acme.example>`, "Acme, Inc."},
+		"a name in Portuguese":               {"Serviço de Contas <no-reply@acme.example>", "Serviço de Contas"},
+		"a name in Portuguese with a period": {`"Serviço S.A." <no-reply@acme.example>`, "Serviço S.A."},
+		"a plain name":                       {"Acme <no-reply@acme.example>", "Acme"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := validMsg()
+			m.From, m.ReplyTo = tc.address, tc.address
+			head := readBody(t, m)
+			for _, field := range []string{"From", "Reply-To"} {
+				assert.NotRegexp(t, `[^\t -~]`, head.Get(field), "only ASCII leaves")
+				read, err := head.AddressList(field)
+				require.NoError(t, err, field)
+				assert.Equal(t, []*mail.Address{{Name: tc.name, Address: "no-reply@acme.example"}}, read, field)
+			}
+		})
+	}
+
+	t.Run("ASCII stays as it is", func(t *testing.T) {
+		t.Parallel()
+		m := validMsg()
+		m.Subject = "Hi\tthere, " + strings.Repeat("a long subject ", 10) + "= ?"
+		m.ReplyTo = "help@acme.example"
+		body := string(buildBody(m))
+		assert.Contains(t, body, "From: f@example.com\r\n")
+		assert.Contains(t, body, "Subject: "+m.Subject+"\r\n")
+		assert.Contains(t, body, "Reply-To: help@acme.example\r\n")
+	})
 }

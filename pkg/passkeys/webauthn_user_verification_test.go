@@ -88,11 +88,11 @@ func TestCompleteAuthenticationWithUserVerification_ReportsCeremonyFlag(t *testi
 			svc := newTestService(t)
 			credJSON, credID, pubKey := signedAssertion(t, tc.flags)
 
-			count, verified, err := svc.CompleteAuthenticationWithUserVerification(
-				credJSON, testAssertionChallenge, pubKey, 0, credID, testAssertionUserID, false, false)
+			got, err := svc.Assert(credJSON, testAssertionChallenge,
+				Kept{CredentialID: credID, PublicKey: pubKey, UserID: testAssertionUserID}, false)
 			require.NoError(t, err)
-			require.Equal(t, uint32(testAssertionSignCount), count)
-			require.Equal(t, tc.wantVerified, verified)
+			require.Equal(t, uint32(testAssertionSignCount), got.SignCount)
+			require.Equal(t, tc.wantVerified, got.Verified)
 		})
 	}
 }

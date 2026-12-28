@@ -5,17 +5,20 @@ package browsere2e
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 	"github.com/stretchr/testify/require"
+
+	"github.com/elloloop/identity/internal/middleware"
 )
 
-// browserTimeout bounds a single browser test end-to-end (container boot is
-// already covered by startServer's own context).
+// browserTimeout bounds what one browser test does, the start of its server aside.
 const browserTimeout = 90 * time.Second
 
 // browserWSURLTimeout bounds how long chromedp waits for Chrome to report its
@@ -23,6 +26,24 @@ const browserTimeout = 90 * time.Second
 // an idle machine; CI runners routinely need more right after a container
 // boot. Kept well under browserTimeout so it cannot mask a hung browser.
 const browserWSURLTimeout = 60 * time.Second
+
+// signInPage is a server, the public key of one of its projects, and the address of the sign-in page for that project.
+type signInPage struct {
+	*host
+	key, authURL string
+}
+
+// startServer starts the server with a project that is open for use, whose people may sign up with a password or not.
+func startServer(t *testing.T, signupEnabled bool) *signInPage {
+	t.Helper()
+	h := boot(t)
+	signup := "off"
+	if signupEnabled {
+		signup = "on"
+	}
+	p := h.newProject(t, "Acme Sign In", map[string]any{"login.password_signup": signup})
+	return &signInPage{host: h, key: p.key, authURL: h.origin + "/auth/?" + middleware.ProjectKeyParam + "=" + url.QueryEscape(p.key)}
+}
 
 // selectors for the auth UI (internal/app/ui/static/index.html).
 const (
@@ -32,6 +53,8 @@ const (
 	selToggle  = `#toggle-link`
 	selError   = `#error-message`
 	selSuccess = `#success-message`
+	selCode    = `#code`
+	selConfirm = `#code-submit`
 
 	// Submit-button labels the page renders per mode (index.html sets these in
 	// the toggle handler). Used as a barrier to confirm the form-mode toggle's
@@ -48,6 +71,37 @@ func waitSubmitText(want string) chromedp.Action {
 		selSubmit, want,
 	)
 	return chromedp.Poll(js, nil)
+}
+
+// watchPage fails the test when a script of the tab breaks, and says at the end of a failed test what the tab shows: a
+// page whose script broke offers only what was drawn before, and a test that waits for the rest says nothing of it.
+func watchPage(t *testing.T, tab context.Context) {
+	t.Helper()
+	var mu sync.Mutex
+	var broke []string
+	chromedp.ListenTarget(tab, func(event any) {
+		if thrown, is := event.(*runtime.EventExceptionThrown); is {
+			mu.Lock()
+			defer mu.Unlock()
+			broke = append(broke, thrown.ExceptionDetails.Error())
+		}
+	})
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, one := range broke {
+			t.Errorf("a script of the page broke: %s", one)
+		}
+		if !t.Failed() {
+			return
+		}
+		ctx, cancel := context.WithTimeout(tab, 5*time.Second)
+		defer cancel()
+		var shown string
+		if err := chromedp.Run(ctx, chromedp.Evaluate(`document.body.innerText`, &shown)); err == nil {
+			t.Logf("the page shows: %s", shown)
+		}
+	})
 }
 
 // newBrowser opens a headless Chrome context bound to the host binary, with a
@@ -93,6 +147,7 @@ func newBrowser(t *testing.T) context.Context {
 	// container boots is the slowest moment; isolating it makes the first
 	// in-test action deterministic.
 	require.NoError(t, chromedp.Run(ctx), "warm up browser")
+	watchPage(t, browserCtx)
 	return ctx
 }
 
@@ -208,10 +263,21 @@ func TestBrowser_PasswordSignupLogin_AuthenticatedCall(t *testing.T) {
 	require.NoError(t, chromedp.Run(ctx, chromedp.Navigate(h.authURL)))
 	signupViaUI(t, ctx, email, password)
 
-	// Reload to reset the form back to login mode, then log in with the same
-	// credentials and assert the success banner.
-	require.NoError(t, chromedp.Run(ctx, chromedp.Navigate(h.authURL)))
-	success, errMsg := loginViaUI(t, ctx, email, password)
+	// Reload to reset the form back to login mode, then log in with the same credentials. Nobody has proved the address
+	// yet, so the page asks for the code that was mailed to it.
+	require.NoError(t, chromedp.Run(ctx,
+		chromedp.Navigate(h.authURL),
+		chromedp.WaitVisible(selSubmit, chromedp.ByID),
+		chromedp.SendKeys(selEmail, email, chromedp.ByID),
+		chromedp.SendKeys(selPass, password, chromedp.ByID),
+		chromedp.Click(selSubmit, chromedp.ByID),
+		chromedp.WaitVisible(selCode, chromedp.ByID),
+	), "log in with the new password")
+	require.NoError(t, chromedp.Run(ctx,
+		chromedp.SendKeys(selCode, h.mail.codeTo(t, email), chromedp.ByID),
+		chromedp.Click(selConfirm, chromedp.ByID),
+	), "enter the mailed code")
+	success, errMsg := waitForBanner(t, ctx)
 	require.Empty(t, errMsg, "login with correct password must not error")
 	require.Contains(t, strings.ToLower(success), "logged in",
 		"login should render the logged-in banner")
@@ -237,9 +303,10 @@ func authenticatedCurrentUserEmail(t *testing.T, ctx context.Context, email, pas
 	// than a bare timeout.
 	js := fmt.Sprintf(`
 		(async () => {
+			const project = new URLSearchParams(window.location.search).get('project_key');
 			const login = await fetch('/identity.v1.IdentityService/PasswordLogin', {
 				method: 'POST',
-				headers: {'Content-Type': 'application/json'},
+				headers: {'Content-Type': 'application/json', 'X-Project-Key': project},
 				body: JSON.stringify({email: %q, password: %q}),
 			});
 			const loginBody = await login.json();
@@ -250,6 +317,7 @@ func authenticatedCurrentUserEmail(t *testing.T, ctx context.Context, email, pas
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
+					'X-Project-Key': project,
 					'Authorization': 'Bearer ' + token,
 				},
 				body: JSON.stringify({}),

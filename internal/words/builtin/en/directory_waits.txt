@@ -1,0 +1,9 @@
+Subject: {tenant} wants to add you in {product}
+
+Hello {name},
+
+{tenant} wants to add you to its people in {product}, with this email address.
+
+If you agree, open {product} and sign in with this address.
+
+If you do not want this, you do not have to do anything. Nothing changes until you sign in and agree.

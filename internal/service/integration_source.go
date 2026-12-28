@@ -159,17 +159,6 @@ var integrationSourceSettings = append(append([]integrationSourceSetting{
 		AdoptionStep:   "host_default_sources.idv_provider",
 	},
 	{
-		Path:                       "branding.source",
-		Source:                     func(c ProjectConfig) string { return c.Branding.Source },
-		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.BrandingOwnersMayChooseHostDefault },
-		Setting:                    config.EnvBrandingOwnersMayChooseHostDefault,
-		// Every project's email carried the host's branding before it was
-		// the project's own.
-		InUse:          func(ProjectConfig) bool { return true },
-		HostHasDefault: func(h HostDefaults) bool { return h.Branding },
-		AdoptionStep:   adoptionStepBranding,
-	},
-	{
 		Path:                       "cors.source",
 		Source:                     func(c ProjectConfig) string { return c.CORS.Source },
 		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.CORSOwnersMayChooseHostDefault },
@@ -234,17 +223,6 @@ var integrationSourceSettings = append(append([]integrationSourceSetting{
 		InUse:                      func(c ProjectConfig) bool { return c.SAMLIDP.Enabled },
 		HostHasDefault:             func(h HostDefaults) bool { return h.SAMLIDP },
 		AdoptionStep:               adoptionStepSAMLIDP,
-	},
-	{
-		Path:                       "links.source",
-		Source:                     func(c ProjectConfig) string { return c.Links.Source },
-		OwnersMayChooseHostDefault: func(c *config.Config) bool { return c.LinksOwnersMayChooseHostDefault },
-		Setting:                    config.EnvLinksOwnersMayChooseHostDefault,
-		// Every project's emails and QR codes were built on the host's
-		// addresses before they were the project's own.
-		InUse:          func(ProjectConfig) bool { return true },
-		HostHasDefault: func(h HostDefaults) bool { return h.Links },
-		AdoptionStep:   adoptionStepLinks,
 	},
 }, oauthSourceSettings()...), policyIntegrationSources()...)
 
@@ -359,18 +337,32 @@ func refuseUnpermittedHostDefaults(project *MemberProject, current, next Project
 	}
 	for _, setting := range integrationSourceSettings {
 		if movesToHostDefault(setting, project.ID, current, next, cfg) && (cfg == nil || !setting.OwnersMayChooseHostDefault(cfg)) {
-			if setting.Setting == "" {
-				return fmt.Errorf("%w: %s %q is the operator's to assign", ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault)
-			}
-			return fmt.Errorf("%w: %s %q is the operator's to assign unless the server sets %s",
-				ErrPermissionDenied, setting.Path, IntegrationSourceHostDefault, setting.Setting)
+			return hostDefaultIsTheOperators(setting.Path, setting.Setting)
 		}
 		if !setting.ownersMayBringTheirOwn(cfg) && (movesToProject(setting, current, next) || changesOwnSettings(setting, current, next)) {
 			return fmt.Errorf("%w: %s is the operator's to change, other than to move it to %q or %q, unless the server sets %s",
 				ErrPermissionDenied, strings.TrimSuffix(setting.Path, ".source"), IntegrationSourceNone, IntegrationSourceHostDefault, setting.ProjectSetting)
 		}
 	}
+	// The server's look is a name and a sender that people trust, so a project
+	// takes it only where the host lets it. A project's own is what it has
+	// where it says nothing, in the host's own projects too.
+	toHostsLook := usesHostDefault(next.Look.Source) && !usesHostDefault(current.Look.Source)
+	if toHostsLook && (cfg == nil || !cfg.LookOwnersMayChooseHostDefault) {
+		return hostDefaultIsTheOperators("look.source", config.EnvLookOwnersMayChooseHostDefault)
+	}
 	return nil
+}
+
+// hostDefaultIsTheOperators refuses an owner who chooses the host's default at
+// path. setting is the server's setting that would let them, or empty where
+// none does.
+func hostDefaultIsTheOperators(path, setting string) error {
+	if setting == "" {
+		return fmt.Errorf("%w: %s %q is the operator's to assign", ErrPermissionDenied, path, IntegrationSourceHostDefault)
+	}
+	return fmt.Errorf("%w: %s %q is the operator's to assign unless the server sets %s",
+		ErrPermissionDenied, path, IntegrationSourceHostDefault, setting)
 }
 
 // refuseUnpermittedSecret refuses a project member's write to a secret of an

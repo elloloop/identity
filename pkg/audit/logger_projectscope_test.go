@@ -5,7 +5,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 )
 
@@ -18,73 +17,34 @@ func ctxWithProject(projectID string) context.Context {
 	return context.WithValue(context.Background(), projectCtxKey{}, projectID)
 }
 
-// partitionedWriter is a NodeWriter that records, per project id (the tenant
-// argument), the events written to it. A WithProject sibling shares the parent
-// store so a rebound writer and the boot writer agree on what landed where —
-// mirroring postgres's WithProject (filters on the bound project) and the graph driver's
-// per-call partition argument in one fake.
+// partitionedWriter keeps, for each project, the events written to it.
 type partitionedWriter struct {
-	mu      sync.Mutex
-	byProj  map[string][]string // projectID -> event types
-	boundTo string              // "" for the boot writer; set on a WithProject sibling
-	store   *partitionedWriter  // shared backing store (self for the root)
+	mu     sync.Mutex
+	byProj map[string][]string // projectID -> event types
 }
 
 func newPartitionedWriter() *partitionedWriter {
-	w := &partitionedWriter{byProj: map[string][]string{}}
-	w.store = w
-	return w
+	return &partitionedWriter{byProj: map[string][]string{}}
 }
 
-// WithProject returns a sibling bound to projectID. It satisfies neither
-// audit's interfaces directly nor service.Repository here; the test wires it
-// through a ProjectScoper, matching how internal/app rebinds the writer.
-func (w *partitionedWriter) WithProject(projectID string) *partitionedWriter {
-	return &partitionedWriter{boundTo: projectID, store: w.store}
-}
-
-func (w *partitionedWriter) ExecuteAtomic(
-	_ context.Context,
-	tenantID, _ string,
-	ops []graph.Operation,
-) (*graph.CommitResult, error) {
-	// A postgres-shaped writer ignores tenantID and lands under boundTo; an
-	// graph-shaped writer lands under tenantID. The boot writer (boundTo == "")
-	// lands under tenantID. Resolve the effective partition the same way a real
-	// backend would: a bound writer wins, else the per-call tenant argument.
-	proj := tenantID
-	if w.boundTo != "" {
-		proj = w.boundTo
-	}
-	w.store.mu.Lock()
-	defer w.store.mu.Unlock()
-	for _, op := range ops {
-		et, _ := op.Data[fieldEventType].(string)
-		w.store.byProj[proj] = append(w.store.byProj[proj], et)
-	}
-	return &graph.CommitResult{Success: true, Applied: true}, nil
+func (w *partitionedWriter) WriteAudit(_ context.Context, record Record) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.byProj[record.ProjectID] = append(w.byProj[record.ProjectID], string(record.Event))
+	return nil
 }
 
 func (w *partitionedWriter) events(projectID string) []string {
-	w.store.mu.Lock()
-	defer w.store.mu.Unlock()
-	out := make([]string, len(w.store.byProj[projectID]))
-	copy(out, w.store.byProj[projectID])
-	return out
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.byProj[projectID]...)
 }
 
-// scoperFromContext builds a ProjectScoper that rebinds w to the project read
-// from ctx (falling back to the boot default), exactly as internal/app wires
-// service.ScopedDB. It models BOTH backend shapes: it both rebinds the writer
-// (postgres) and passes the project id back (graph driver).
-func scoperFromContext(w *partitionedWriter, defaultProjectID string) ProjectScoper {
-	return func(ctx context.Context) (NodeWriter, string) {
-		projectID := defaultProjectID
-		if p, ok := ctx.Value(projectCtxKey{}).(string); ok && p != "" {
-			projectID = p
-		}
-		return w.WithProject(projectID), projectID
-	}
+// scopeOfContext is a ProjectScoper that reads the project from ctx, as
+// internal/app reads it from the request's scope.
+func scopeOfContext(ctx context.Context) string {
+	projectID, _ := ctx.Value(projectCtxKey{}).(string)
+	return projectID
 }
 
 // TestLog_ScopesWriteToRequestProject is the core regression for issue #21:
@@ -98,7 +58,7 @@ func TestLog_ScopesWriteToRequestProject(t *testing.T) {
 	)
 	w := newPartitionedWriter()
 	l := NewLogger(w, defaultProj, zap.NewNop()).
-		WithProjectScoper(scoperFromContext(w, defaultProj))
+		WithProjectScoper(scopeOfContext)
 
 	l.Log(ctxWithProject(projA), EventLoginSuccess, WithActor("user-a"))
 
@@ -124,7 +84,7 @@ func TestLog_AsyncScopesWriteToRequestProject(t *testing.T) {
 	)
 	w := newPartitionedWriter()
 	l := NewLogger(w, defaultProj, zap.NewNop()).
-		WithProjectScoper(scoperFromContext(w, defaultProj))
+		WithProjectScoper(scopeOfContext)
 	stop := l.StartAsync(64)
 	defer stop()
 
@@ -149,9 +109,9 @@ func TestLog_FallsBackToDefaultProjectWhenUnscoped(t *testing.T) {
 	const defaultProj = "default"
 	w := newPartitionedWriter()
 	l := NewLogger(w, defaultProj, zap.NewNop()).
-		WithProjectScoper(scoperFromContext(w, defaultProj))
+		WithProjectScoper(scopeOfContext)
 
-	// No project in context — scoper falls back to the boot default.
+	// No project in context: the logger's own project it is.
 	l.Log(context.Background(), EventLoginSuccess, WithActor("user-x"))
 
 	if got := w.events(defaultProj); len(got) != 1 || got[0] != string(EventLoginSuccess) {
@@ -161,7 +121,7 @@ func TestLog_FallsBackToDefaultProjectWhenUnscoped(t *testing.T) {
 
 // TestLog_NoScoperUsesBootDefault proves that without a ProjectScoper the
 // logger behaves as before: writes go to the boot-default project via the
-// boot writer. This preserves the zero-config single-project path.
+// writer. This preserves the zero-config single-project path.
 func TestLog_NoScoperUsesBootDefault(t *testing.T) {
 	const defaultProj = "default"
 	w := newPartitionedWriter()
@@ -179,40 +139,12 @@ func TestLog_NoScoperUsesBootDefault(t *testing.T) {
 	}
 }
 
-// TestResolveProject_PartialResolutionFallsBack proves the field-by-field
-// fallback: a scoper that returns a project id but a nil writer keeps the
-// boot writer (so the write is not dropped) while honouring the project id;
-// a scoper that returns an empty project id is ignored entirely.
+// TestResolveProject_PartialResolutionFallsBack proves that a scoper with no
+// answer changes nothing: the write still lands in the logger's own project.
 func TestResolveProject_PartialResolutionFallsBack(t *testing.T) {
-	const defaultProj = "default"
-	bootW := newPartitionedWriter()
-
-	t.Run("nil writer keeps boot writer, honours project id", func(t *testing.T) {
-		l := NewLogger(bootW, defaultProj, zap.NewNop()).
-			WithProjectScoper(func(context.Context) (NodeWriter, string) {
-				return nil, "project-z"
-			})
-		w, proj := l.resolveProject(context.Background())
-		if w != NodeWriter(bootW) {
-			t.Errorf("expected boot writer when scoper writer is nil")
-		}
-		if proj != "project-z" {
-			t.Errorf("expected project-z, got %q", proj)
-		}
-	})
-
-	t.Run("empty project id ignored entirely", func(t *testing.T) {
-		other := newPartitionedWriter()
-		l := NewLogger(bootW, defaultProj, zap.NewNop()).
-			WithProjectScoper(func(context.Context) (NodeWriter, string) {
-				return other, ""
-			})
-		w, proj := l.resolveProject(context.Background())
-		if w != NodeWriter(bootW) {
-			t.Errorf("expected boot writer when scoper project id is empty")
-		}
-		if proj != defaultProj {
-			t.Errorf("expected boot default %q, got %q", defaultProj, proj)
-		}
-	})
+	l := NewLogger(newPartitionedWriter(), "default", zap.NewNop()).
+		WithProjectScoper(func(context.Context) string { return "" })
+	if got := l.resolveProject(context.Background()); got != "default" {
+		t.Errorf("expected the boot default, got %q", got)
+	}
 }

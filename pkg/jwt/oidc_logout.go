@@ -48,7 +48,7 @@ func VerifyOIDCLogoutTicket(raw string, keys KeyProvider, endpoint, clientID, br
 	if err != nil {
 		return "", "", err
 	}
-	t, err := jwtoken.Parse([]byte(raw), jwtoken.WithKey(jwa.RS256, key), jwtoken.WithValidate(true),
+	t, err := jwtoken.Parse([]byte(raw), jwtoken.WithKey(jwa.RS256, key), jwtoken.WithValidate(true), jwtoken.WithClock(clockOf(keys)),
 		jwtoken.WithIssuer(endpoint), jwtoken.WithAudience(OIDCLogoutAudience), jwtoken.WithRequiredClaim(jwtoken.ExpirationKey))
 	if err != nil {
 		return "", "", err

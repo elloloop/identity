@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"slices"
 	"strconv"
 	"testing"
 )
@@ -41,5 +42,43 @@ func TestEveryDeclaredEventTypeIsValid(t *testing.T) {
 	}
 	if declared != len(validEventTypes) {
 		t.Errorf("declared %d event types, validEventTypes holds %d", declared, len(validEventTypes))
+	}
+}
+
+func TestEventTypeValid(t *testing.T) {
+	t.Parallel()
+	for eventType := range validEventTypes {
+		if !eventType.Valid() {
+			t.Errorf("%q is known and not valid", eventType)
+		}
+	}
+	for _, unknown := range []EventType{"", "nobody.knows.this", "LOGIN"} {
+		if unknown.Valid() {
+			t.Errorf("%q is unknown and valid", unknown)
+		}
+	}
+}
+
+func TestEventTypes(t *testing.T) {
+	t.Parallel()
+	names := EventTypes()
+	if len(names) != len(validEventTypes) {
+		t.Errorf("EventTypes names %d event types, the log knows %d", len(names), len(validEventTypes))
+	}
+	for _, name := range names {
+		if !EventType(name).Valid() {
+			t.Errorf("%q is named and not valid", name)
+		}
+	}
+	if !slices.IsSorted(names) {
+		t.Errorf("the names are not sorted: %v", names)
+	}
+	if again := slices.Compact(slices.Clone(names)); len(again) != len(names) {
+		t.Errorf("a name is there twice: %v", names)
+	}
+	first := names[0]
+	names[0] = "changed by who asked"
+	if got := EventTypes()[0]; got != first {
+		t.Errorf("a caller changed the list of everybody: %q, want %q", got, first)
 	}
 }

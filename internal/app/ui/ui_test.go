@@ -147,15 +147,6 @@ func TestHandler_RendersPerRequestProjectOptions(t *testing.T) {
 	}
 }
 
-// captchaOptions is a project whose page renders a Turnstile widget with
-// siteKey and demands a token at sign-in.
-func captchaOptions(siteKey string) OptionsSource {
-	return stubOptions{opts: service.HostedUIOptions{
-		PasswordLoginEnabled: true,
-		Captcha:              service.HostedUICaptcha{Provider: "turnstile", SiteKey: siteKey, EnforceLogin: true},
-	}}
-}
-
 // TestHandler_InjectsCaptchaConfig confirms the public CAPTCHA provider + site
 // key reach the SPA from the request's project, only where a widget can render,
 // and that the enforce flags follow the project: the sign-up widget renders
@@ -246,43 +237,6 @@ func projectIDOf(ctx context.Context) string {
 var captchaByProject = map[string]service.HostedUICaptcha{
 	"acme":   {Provider: "turnstile", SiteKey: "0xACME"},
 	"globex": {Provider: "turnstile", SiteKey: "0xGLOBEX"},
-}
-
-// originRecorder records the page origin each render asks the options for.
-type originRecorder struct{ origins *[]string }
-
-func (o originRecorder) HostedUIOptions(_ context.Context, pageOrigin string) service.HostedUIOptions {
-	*o.origins = append(*o.origins, pageOrigin)
-	return service.HostedUIOptions{PasswordLoginEnabled: true}
-}
-
-// The sign-in page and the non-human identity consent page ask for the options
-// of the origin they are served on, so a host's own OAuth client (ADR-0019)
-// starts on that host: the request's Host, or the forwarded host and scheme a
-// proxy in front of the server reports.
-func TestHandlers_PassThePageOrigin(t *testing.T) {
-	var origins []string
-	rec := originRecorder{origins: &origins}
-	pages := map[string]http.Handler{
-		"/auth/":                           Handler(rec),
-		"/auth/non-human-identity-consent": NonHumanIdentityConsentHandler(rec),
-	}
-	for path, h := range pages {
-		origins = origins[:0]
-		plain := httptest.NewRequest(http.MethodGet, path, nil)
-		plain.Host = "auth.b.example"
-		h.ServeHTTP(httptest.NewRecorder(), plain)
-
-		proxied := httptest.NewRequest(http.MethodGet, path, nil)
-		proxied.Host = "internal.example:8080"
-		proxied.Header.Set("X-Forwarded-Host", "auth.a.example")
-		proxied.Header.Set("X-Forwarded-Proto", "https")
-		h.ServeHTTP(httptest.NewRecorder(), proxied)
-
-		if want := []string{"http://auth.b.example", "https://auth.a.example"}; strings.Join(origins, " ") != strings.Join(want, " ") {
-			t.Errorf("%s: page origins = %v, want %v", path, origins, want)
-		}
-	}
 }
 
 // A site key that tries to close the script element and run its own cannot:

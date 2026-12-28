@@ -1,0 +1,11 @@
+{
+  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+  "Operations": [
+    {
+      "op": "Add",
+      "path": "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:manager",
+      "value": [{ "$ref": "https://example.com/scim/v2/Users/u-2", "value": "u-2" }]
+    },
+    { "op": "Add", "path": "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department", "value": "Purchasing" }
+  ]
+}

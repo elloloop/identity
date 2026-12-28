@@ -6,97 +6,215 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Platform admins">
   <h1>Platform admins</h1>
   <p>
-    The operator RPCs (every <code>Admin*</code> RPC, project config, auth
-    domains, login policies and the tenant operations) are how a host runs its
-    deployment. They accept the admin secret, and they accept the access token
-    of a <strong>platform admin</strong>: an account of the host's staff
-    project that has been granted the right to act as the operator. A host can
-    build its own admin UI on these RPCs, with each human signed in as
-    themselves, and never put the admin secret in a browser.
+    The staff who run a server make projects, change any project's settings and help
+    a tenant that cannot help itself. They do it as people who sign in, or as a
+    program with a key of its own. Every call has a name on it.
+  </p>
+  <p>
+    Their accounts are in the <strong>staff project</strong>, apart from every
+    product's people. A <strong>platform admin</strong> is an account of the staff
+    project that was given that role.
   </p>
 
   <h2 id="turning-it-on">Turning it on</h2>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Platform admin settings">
   <table>
-    <thead>
-      <tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><code>GATEWAY_STAFF_PROJECT_ID</code></td>
-        <td>unset</td>
-        <td>Names the staff project. The server creates it at boot if absent, with sign-up by invitation only. Needs the postgres driver and <code>GATEWAY_REVOCATION_MODE=session</code>, and must differ from the default project.</td>
-      </tr>
-      <tr>
-        <td><code>GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS</code></td>
-        <td><code>900</code></td>
-        <td>How old a platform admin's sign-in may be for a change: 60 to 3600. Reads have no such bound.</td>
-      </tr>
-    </tbody>
+    <tr><th>Variable</th><th>What it does</th></tr>
+    <tr>
+      <td><code>GATEWAY_STAFF_PROJECT_ID</code></td>
+      <td>
+        Names the staff project. It is not the default project. The server makes it
+        at start when it is not there, for people who are invited, and logs its
+        publishable key as <code>staff_project_ensured</code>.
+      </td>
+    </tr>
+    <tr>
+      <td><code>GATEWAY_REVOCATION_MODE</code></td>
+      <td><code>session</code>, so that taking the role or ending a session holds at the next call.</td>
+    </tr>
+    <tr>
+      <td><code>GATEWAY_ADMIN_API_SECRET</code></td>
+      <td>The admin secret, for the one call below. Take it out of the server's variables afterwards.</td>
+    </tr>
   </table>
-  </div>
-
-  <h2 id="getting-started">Getting started</h2>
-  <ol>
-    <li>Set <code>GATEWAY_STAFF_PROJECT_ID</code>, <code>GATEWAY_REVOCATION_MODE=session</code> and <code>GATEWAY_ADMIN_API_SECRET</code>.</li>
-    <li>Mint the staff project a publishable key with the admin secret.</li>
-    <li>Make the first platform admin with the admin secret.</li>
-    <li>Sign in as that account, enroll TOTP or a passkey, and sign in again with it.</li>
-    <li>Invite more staff into the staff project and grant them.</li>
-  </ol>
-  <Code lang="bash" code={`API=https://auth.example.com/identity.v1.IdentityService
-SECRET=...   # GATEWAY_ADMIN_API_SECRET
-
-# 2. The staff project's publishable key.
-curl -s $API/AdminCreateProjectCredential -H "X-Admin-Secret: $SECRET" \\
-  -H 'Content-Type: application/json' -d '{"projectId":"staff","kind":"publishable"}'
-
-# 3. The first platform admin. The response carries a generated password once.
-curl -s $API/CreateFirstPlatformAdmin -H "X-Admin-Secret: $SECRET" \\
-  -H 'Content-Type: application/json' -d '{"email":"ops@example.com"}'`} />
   <p>
-    Every request the staff make, sign-in included, sends the staff project's
-    publishable key in <code>X-Project-Key</code> (or uses the staff project's
-    auth domain), so it resolves to the staff project.
+    Every request of the staff names the staff project, sign-in included: with its
+    publishable key in <code>X-Project-Key</code>, or by coming to its auth domain.
   </p>
 
-  <h2 id="checks">What is checked on every call</h2>
-  <p>A platform admin's token is admitted only when, read from the store on that call:</p>
+  <h2 id="the-first">The first one</h2>
+  <p>
+    The admin secret makes the first platform admin, with{" "}
+    <code>CreateFirstPlatformAdmin</code>. It opens no other call.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -s https://auth.example.com/identity.v1.IdentityService/CreateFirstPlatformAdmin \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{ "email": "alice@acme.example",
+        "machineKey": { "name": "setup script", "algorithm": "KEY_ALGORITHM_ED25519", "publicKey": "MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=" } }'
+# -> { "adminId": "8c1d...", "email": "alice@acme.example", "generatedPassword": "...",
+#      "nonHumanIdentityId": "b7a0...", "keyId": "41ce..." }`}
+  />
   <ul>
-    <li>the request resolves to the staff project;</li>
-    <li>the account is an active human with a verified email, not managed by a tenant, and holds a grant;</li>
-    <li>the token's session exists, is not revoked, and was opened by a sign-in that proved a second factor (a TOTP or recovery code, or a passkey with user verification), never by a recovery email;</li>
-    <li>for a change, that sign-in is recent enough.</li>
+    <li>
+      The password is shown once. Leave <code>password</code> out to get one, or send
+      your own.
+    </li>
+    <li>
+      <code>machine_key</code> is optional. It makes a non-human identity with the
+      same role, so that a script which sets the server up signs in with its key and
+      never needs the secret again.
+    </li>
+    <li>
+      The same address and key sent again answer the same ids and no password. So a
+      script may repeat the call when it did not get the answer.
+    </li>
+    <li>
+      Once there is a platform admin, any other request is{" "}
+      <code>FAILED_PRECONDITION</code>. <code>GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP</code>{" "}
+      turns the call off for good.
+    </li>
   </ul>
   <p>
-    A revoked grant, an ended session or a deactivated account is refused on
-    the very next call. Every refusal is <code>PERMISSION_DENIED</code>, the
-    same for every check, and is audited in the staff project as
-    <code>platform_admin_refused</code> with the reason. A change with too old
-    a sign-in is <code>FAILED_PRECONDITION</code>
-    (<code>reauthentication_required</code>): sign in again.
+    The first platform admin then signs in and adds an authenticator app, as every
+    change asks for a second step: <code>BeginTotpSetup</code> and{" "}
+    <code>VerifyTotpSetup</code>, then a new sign-in with a code. A passkey does as
+    well once the staff project has an address of its own. After that they invite the
+    others into the staff project with <code>InviteUser</code>.
+  </p>
+  <p>
+    The staff project is called Staff, on its mails and in the authenticator app, until
+    you give it a <a href="/identity/docs/operations/looks">name of its own</a>.
   </p>
 
-  <h2 id="secret-only">What only the admin secret can do</h2>
-  <ul>
-    <li>Make the first platform admin (<code>CreateFirstPlatformAdmin</code>).</li>
-    <li>Revoke the last platform admin.</li>
-    <li>Change the staff project in a way that would end the changer's own sign-in to it: a platform admin is refused such a change, so nobody locks the staff out by mistake.</li>
-  </ul>
+  <h2 id="grants">Granting and revoking</h2>
+  <Code
+    lang="bash"
+    code={`API=https://auth.example.com/identity.v1.IdentityService
 
-  <h2 id="grants">Managing grants</h2>
+curl -s $API/AdminGrantPlatformAdmin \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \\
+  -d '{ "userId": "77e2..." }'
+# -> { "granted": true }
+
+curl -s $API/AdminRevokePlatformAdmin \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \\
+  -d '{ "userId": "77e2..." }'
+# -> { "revoked": true }`}
+  />
   <p>
-    <code>AdminGrantPlatformAdmin</code>, <code>AdminRevokePlatformAdmin</code>
-    and <code>AdminListPlatformAdmins</code> take either credential. A grant can
-    only be given to an active, verified human of the staff project; an
-    account of any other project is <code>NOT_FOUND</code>. Grants and
-    revocations are audited with the granting platform admin as actor.
+    <code>AdminListPlatformAdmins</code> lists them, the oldest first. The role goes
+    to an active account of the staff project: a person with a proved address, or a
+    non-human identity. An id from any other project is <code>NOT_FOUND</code>.
+  </p>
+  <p>
+    <strong>The last person who has the role keeps it.</strong> Taking it is{" "}
+    <code>FAILED_PRECONDITION</code>, whoever asks. Give it to somebody else first,
+    so that nobody locks the staff out. Have at least two.
+  </p>
+  <p>Each call is judged again, from what is stored at that moment:</p>
+  <table>
+    <tr><th>What is asked</th><th>What somebody sees who does not meet it</th></tr>
+    <tr>
+      <td>The token is of the staff project, and its account is active and has the role.</td>
+      <td><code>PERMISSION_DENIED</code>, one answer whatever is missing. It is recorded as <code>call_refused</code>.</td>
+    </tr>
+    <tr>
+      <td>For a person: the session opens their own space. A tenant's account does not do.</td>
+      <td><code>PERMISSION_DENIED</code>, or the steps that open it.</td>
+    </tr>
+    <tr>
+      <td>
+        For a person's change: a passkey or two steps within{" "}
+        <code>ways.times.recent_seconds</code> of the staff project. Reading asks for
+        no new proof.
+      </td>
+      <td><code>FAILED_PRECONDITION</code> with <code>MoreProofNeededDetails</code>. Prove again and repeat the call; the session stays.</td>
+    </tr>
+  </table>
+  <p>
+    The role in the staff project says what somebody may do there. An account without
+    the platform admin role is an ordinary account of that project, and makes none of
+    these calls.
+  </p>
+  <p>
+    A page of your own calls these from the browser. The browser asks first, without
+    the project's key, so add the page's origin to{" "}
+    <a href="/identity/docs/installation/configuration"><code>GATEWAY_ALLOWED_ORIGINS</code></a>.
   </p>
 
-  <h2 id="browsers">Calling from a browser</h2>
+  <h2 id="programs">What a program may do</h2>
   <p>
-    A host UI on its own origin calls these RPCs cross-origin. The CORS
-    preflight carries no project key and resolves by <code>Host</code>, so add
-    the UI's origin to <code>GATEWAY_ALLOWED_ORIGINS</code>.
+    A program gets a credential made for one duty. It opens the calls of that duty in
+    one project, and nothing else.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -s https://auth.example.com/identity.v1.IdentityService/AdminCreateProjectCredential \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \\
+  -d '{ "projectId": "acme", "kind": "tenant_operator" }'
+# -> { "credentialId": "...", "publicId": "...", "rawKey": "..." }   rawKey is shown once`}
+  />
+  <table>
+    <tr><th>Kind</th><th>Header</th><th>What it opens</th></tr>
+    <tr>
+      <td><code>tenant_operator</code></td>
+      <td><code>X-Tenant-Operator-Key</code></td>
+      <td><code>AdminGetTenant</code>, <code>AdminListTenants</code>, <code>AdminCreateTenant</code>, <code>AdminAddTenantAdmin</code>, <code>AdminAddTenantMember</code>, <code>AdminSuspendTenant</code>, <code>AdminRestoreTenant</code>, <code>AdminRecoverTenantOwnership</code>, <code>GetTenantRule</code></td>
+    </tr>
+    <tr>
+      <td><code>directory_reader</code></td>
+      <td><code>X-Directory-Key</code></td>
+      <td><code>LookupUsers</code>, <code>MatchTenantMemberPhones</code>, <code>ListTenantGroups</code>, <code>ListTenantGroupMembers</code></td>
+    </tr>
+    <tr>
+      <td><code>account_classifier</code></td>
+      <td><code>X-Account-Classifier-Key</code></td>
+      <td><code>ClassifyAccounts</code></td>
+    </tr>
+    <tr>
+      <td><code>managed_child_reader</code></td>
+      <td><code>X-Managed-Child-Key</code></td>
+      <td><code>GetManagedChildAuthorization</code></td>
+    </tr>
+    <tr>
+      <td><code>delivery_reporter</code></td>
+      <td><code>X-Delivery-Reporter-Key</code></td>
+      <td><code>ReportDelivery</code>. See <a href="/identity/docs/operations/messages#bounces">Bounces and reports</a>.</td>
+    </tr>
+    <tr>
+      <td><code>mail_host</code></td>
+      <td><code>X-Mail-Host-Key</code></td>
+      <td><code>ListTenantDomains</code>, <code>CreateDomain</code>, <code>RemoveDomain</code>, <code>SetDomainMailboxes</code>, <code>KeepAddress</code>, <code>FreeAddress</code></td>
+    </tr>
+  </table>
+  <p>
+    A program that needs more than one duty covers signs in as a non-human identity
+    of the staff project, with a key of its own, and a platform admin gives it the
+    role. It has no passkey, so nobody asks it for a recent proof: keep its key where
+    you keep your most guarded secrets.
+  </p>
+
+  <h2 id="told">What is told</h2>
+  <p>
+    Every call of the staff is a line in the audit log, <code>operator_call</code>,
+    under the name of whoever made it.
+  </p>
+  <p>
+    <strong>What the staff do to a tenant is told to its owners and admins</strong>,
+    in a mail and in the tenant's own audit log, with the <code>reason</code> that was
+    given. A person's change to a tenant without a reason is refused. For example, a tenant
+    whose owner and admins have all gone gets a new owner:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -s https://auth.example.com/identity.v1.IdentityService/AdminRecoverTenantOwnership \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \\
+  -d '{ "projectId": "acme", "tenantId": "3f9c...", "userId": "c02b...",
+        "reason": "The only owner closed their account." }'`}
+  />
+  <p>
+    It works only while nobody can govern the tenant. More on that is in{" "}
+    <a href="/identity/docs/concepts/multi-tenancy#operating-tenants">Operating tenants</a>.
   </p>
 </DocsLayout>

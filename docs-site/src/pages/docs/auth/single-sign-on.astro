@@ -3,460 +3,381 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 import { Code } from "astro-expressive-code/components";
 ---
 
-<DocsLayout title="Single sign-on (OpenID Connect)">
-  <h1>Single sign-on (OpenID Connect)</h1>
+<DocsLayout title="Single Sign-On">
+  <h1>Single Sign-On</h1>
   <p>
-    A project can be an OpenID Connect provider for the applications it
-    registers. An application such as Grafana or Gitea then signs people in
-    with their account in the project, and can map their roles from the
-    project's groups, their project role and their tenants. The provider is
-    off by default. The design is
-    <a href="https://github.com/elloloop/identity/blob/main/docs/adr/0026-openid-connect-provider.md">ADR-0026</a>.
+    People open other applications with the login they have here: dashboards, a
+    code host, a tool a tenant uses. An application speaks OpenID Connect or SAML
+    2.0. One that has no sign-in at all stands behind a gate. When somebody loses
+    their place, every app they had opened closes.
   </p>
   <p>
-    Only a human signs in this way. A non-human identity, an anonymous
-    account and a delegated token are refused. For a non-human identity
-    acting for a human, see
-    <a href="/identity/docs/auth/non-human-identity-delegation">delegated access</a>.
+    This page is about signing in to <em>other</em> apps with an account here. For
+    a tenant's own identity provider, see{" "}
+    <a href="/identity/docs/tenants/sign-in-connections">Sign-In Connections</a>.
+    Only people open apps this way. A program that acts for a person is{" "}
+    <a href="/identity/docs/auth/programs">let in as a program</a>.
   </p>
 
   <h2 id="enable">Turn it on</h2>
   <ol>
     <li>
-      Set <code>GATEWAY_OIDC_PROVIDER_ENABLED=true</code>. It requires the
-      Postgres driver (<code>GATEWAY_REPO_DRIVER=postgres</code>, the
-      default), the only one that stores clients. It requires
-      <code>GATEWAY_REVOCATION_MODE=session</code>, since every sign-in to an
-      application is bound to the human's session. It also requires
-      <code>GATEWAY_JWT_ISSUER</code> to be an HTTPS origin without a path,
-      query, fragment or trailing slash. And it requires
-      <code>GATEWAY_JWT_AUDIENCE</code> with
-      <code>GATEWAY_JWT_REQUIRE_AUD=true</code>, an audience that does not
-      begin with <code>oidc_</code>: ID tokens are signed by the same key as
-      the service's access tokens and name their client as audience, so a
-      required audience on access tokens keeps any verifier from taking one
-      for the other. The server refuses to start otherwise.
+      Set <code>GATEWAY_OIDC_PROVIDER_ENABLED=true</code> on the server, with an
+      HTTPS origin in <code>GATEWAY_JWT_ISSUER</code>, and with{" "}
+      <code>GATEWAY_JWT_AUDIENCE</code> and{" "}
+      <code>GATEWAY_JWT_REQUIRE_AUD=true</code>. The server says at start what is
+      missing.
     </li>
     <li>
-      Turn it on for each project that serves it, the default project
-      included, with <code>oidc_provider.enabled</code> in the project's
-      stored settings. The server switch alone turns no project on, and
-      turning a project's setting off stops it at once.
+      Turn on <code>oidc_provider.enabled</code> in the project's{" "}
+      <a href="/identity/docs/operations/configuration-api">settings</a>.
     </li>
     <li>
-      Give the project a primary auth domain. The provider is served on its
-      origin, <code>https://</code> and that domain; the default project
-      without one uses <code>GATEWAY_JWT_ISSUER</code>. The issuer is that
-      origin followed by <code>/oidc</code>, for example
-      <code>https://id.example.com/oidc</code>, so it is never the issuer of
-      the service's own access tokens, and an ID token never passes for one.
-      The issuer is never taken from the request. An application must use it
-      exactly, so it fetches discovery from
-      <code>https://id.example.com/oidc/.well-known/openid-configuration</code>.
-    </li>
-    <li>
-      For social sign-in on the hosted page, let the project's return URLs
-      (<code>return_urls</code>, or <code>GATEWAY_OAUTH_ALLOWED_RETURN_URLS</code>
-      where it takes the host's default) admit
-      <code>https://&lt;origin&gt;/auth/oidc</code>.
+      Give the project a primary auth domain. Its issuer is that domain and{" "}
+      <code>/oidc</code>, such as <code>https://id.example.com/oidc</code>.
     </li>
   </ol>
-  <p>The project settings, with their defaults:</p>
   <table>
-    <thead>
-      <tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">What it does</th></tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><code>oidc_provider.enabled</code></td>
-        <td>false</td>
-        <td>Serves discovery and the endpoints below for the project.</td>
-      </tr>
-      <tr>
-        <td><code>oidc_provider.sign_in_max_age_seconds</code></td>
-        <td>300</td>
-        <td>How recently, 60 to 3600 seconds, a human must have signed in for an application to be signed in to. A request's <code>max_age</code> can only shorten it.</td>
-      </tr>
-      <tr>
-        <td><code>oidc_provider.max_access_token_seconds</code></td>
-        <td>3600</td>
-        <td>The longest, 60 to 86400 seconds, a client's access tokens may last.</td>
-      </tr>
-    </tbody>
+    <tr><th>Setting of the project</th><th>What it does</th><th>Starts as</th></tr>
+    <tr><td><code>oidc_provider.enabled</code></td><td>Serves everything on this page for the project.</td><td>off</td></tr>
+    <tr><td><code>oidc_provider.sign_in_max_age_seconds</code></td><td>How recently somebody must have signed in when an app opens, 60 to 3600 seconds. An app may ask for less.</td><td>300</td></tr>
+    <tr><td><code>oidc_provider.max_access_token_seconds</code></td><td>The longest an app's access token may last, 60 to 86400 seconds.</td><td>3600</td></tr>
   </table>
 
   <h2 id="clients">Register an application</h2>
   <p>
-    Each application is a client of one project. A project owner or admin
-    registers it in the project console. The operator uses the
-    <code>Admin*OIDCClient*</code> calls with the admin secret or a platform
-    admin's token. Clients can be registered as soon as the server switch is
-    on, before the project serves the provider.
+    An owner or admin of the project registers an app, after a recent passkey or
+    two steps:
   </p>
-  <ul>
-    <li>
-      <strong>Type.</strong> A <em>confidential</em> client, such as a
-      server-side application, authenticates with a secret by
-      <code>client_secret_basic</code> or <code>client_secret_post</code>. A
-      <em>public</em> client holds no secret and must use PKCE.
-    </li>
-    <li>
-      <strong>Redirect URIs</strong> are matched exactly: HTTPS, or HTTP on
-      <code>127.0.0.1</code> or <code>[::1]</code>, with no fragment or
-      wildcard. Post-logout redirect URIs follow the same rules.
-    </li>
-    <li>
-      <strong>Scopes</strong> are those the client may ask for:
-      <code>openid</code> (required), <code>profile</code>,
-      <code>email</code>, <code>groups</code> and <code>roles</code>.
-    </li>
-    <li>
-      <strong>Require PKCE</strong> refuses a request without an S256
-      challenge. It is always on for a public client. Turn it on for a
-      confidential client that supports PKCE.
-    </li>
-    <li>
-      <strong>Require consent</strong> shows the human what the application
-      asks for, once per client revision. Leave it off only for the project's
-      own applications.
-    </li>
-    <li>
-      <strong>Lifetimes.</strong> Access tokens last 3600 seconds unless set,
-      up to the project's ceiling. ID tokens last 300 seconds, at most 3600.
-    </li>
-  </ul>
-  <p>
-    The server generates the client id (<code>oidc_…</code>) and, for a
-    confidential client, the secret (<code>oidcs_…</code>). The secret is
-    shown once, when it is created or rotated, and only its SHA-256 digest is
-    kept. Rotating it ends the old one at once. Every change to a client asks
-    every human for consent again and ends the access tokens issued before
-    it. Disabling a client refuses its requests and ends its tokens. A
-    project holds at most 100 clients.
-  </p>
-  <Code code={`curl -sS https://id.example.com/identity.v1.IdentityService/AdminCreateOIDCClient \\
-  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
-  -H "Content-Type: application/json" \\
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/CreateProjectOIDCClient \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
   -d '{
     "projectId": "acme",
     "type": "OIDC_CLIENT_TYPE_CONFIDENTIAL",
     "settings": {
-      "name": "Acme dashboards",
-      "redirectUris": ["https://grafana.example.com/login/generic_oauth"],
-      "postLogoutRedirectUris": ["https://grafana.example.com/login"],
-      "scopes": ["openid", "profile", "email", "groups", "roles"],
+      "name": "Dashboards",
+      "redirectUris": ["https://dashboards.example.com/login/generic_oauth"],
+      "postLogoutRedirectUris": ["https://dashboards.example.com/login"],
+      "scopes": ["openid", "profile", "email"],
       "requirePkce": true,
-      "requireConsent": false
+      "app": {
+        "kind": "APP_KIND_OIDC",
+        "launchUrl": "https://dashboards.example.com/",
+        "signOutUrl": "https://dashboards.example.com/logout/backchannel",
+        "access": [
+          { "leastRole": "admin", "appRole": "Editor" },
+          { "everyone": true, "appRole": "Viewer" }
+        ]
+      }
     }
-  }'`} lang="bash" />
-  <Code code={`{
-  "client": {
-    "clientId": "oidc_k3m2q7v9x4c6b8n5d2f7h3j6l4",
-    "type": "OIDC_CLIENT_TYPE_CONFIDENTIAL",
-    "settings": { "name": "Acme dashboards", "accessTokenSeconds": "3600", "idTokenSeconds": "300" },
-    "revision": "1"
-  },
-  "clientSecret": "oidcs_EXAMPLEONLYNOTAREALSECRET"
-}`} lang="json" />
+  }'
+# -> { "client": { "clientId": "oidc_...", "revision": "1", ... }, "clientSecret": "..." }`}
+  />
   <p>
-    <code>AdminUpdateOIDCClient</code> replaces a client's settings and names
-    the revision it read; <code>AdminRotateOIDCClientSecret</code> issues a new
-    secret. The console calls are <code>CreateProjectOIDCClient</code>,
-    <code>UpdateProjectOIDCClient</code> and
-    <code>RotateProjectOIDCClientSecret</code>. A change made there needs a
-    recent sign-in.
+    The secret is shown this once. <code>RotateProjectOIDCClientSecret</code> gives
+    another, and ends the old one at once. <code>UpdateProjectOIDCClient</code>{" "}
+    replaces the settings and names the <code>expected_revision</code> it read; it
+    ends the app's sessions, and each opens again by itself where it still may.{" "}
+    <code>ListProjectOIDCClients</code> lists the project's apps. The operator of
+    the server has the same calls with <code>Admin</code> in the name.
   </p>
-
-  <h2 id="endpoints">Endpoints</h2>
   <table>
-    <thead>
-      <tr><th scope="col">Endpoint</th><th scope="col">Path on the project's origin</th></tr>
-    </thead>
-    <tbody>
-      <tr><td>Discovery</td><td><code>/oidc/.well-known/openid-configuration</code>; the issuer is the origin and <code>/oidc</code></td></tr>
-      <tr><td>Authorization</td><td><code>/oidc/authorize</code> (GET or form POST)</td></tr>
-      <tr><td>Token</td><td><code>/oidc/token</code> (form POST)</td></tr>
-      <tr><td>Userinfo</td><td><code>/oidc/userinfo</code> (GET or POST, bearer token)</td></tr>
-      <tr><td>End session</td><td><code>/oidc/end-session</code></td></tr>
-      <tr><td>Keys</td><td><code>/.well-known/jwks.json</code>, the service's own signing keys</td></tr>
-    </tbody>
+    <tr><th>Field</th><th>What it is</th></tr>
+    <tr><td><code>type</code></td><td><code>OIDC_CLIENT_TYPE_CONFIDENTIAL</code> for an app with a server that can keep a secret. <code>OIDC_CLIENT_TYPE_PUBLIC</code> for one that cannot, such as a desktop app: it must use PKCE.</td></tr>
+    <tr><td><code>redirect_uris</code></td><td>Where people come back to, matched exactly: 1 to 16, HTTPS, or HTTP on <code>127.0.0.1</code> or <code>[::1]</code>.</td></tr>
+    <tr><td><code>scopes</code></td><td>What the app may ask to be told: <code>openid</code>, <code>profile</code>, <code>email</code>, <code>groups</code>, <code>roles</code>.</td></tr>
+    <tr><td><code>require_pkce</code></td><td>Refuses a request with no S256 challenge. Turn it off only for an app that cannot send one.</td></tr>
+    <tr><td><code>require_consent</code></td><td>Asks each person once whether the app may read these things. For apps that are not your own.</td></tr>
+    <tr><td><code>access_token_seconds</code>, <code>id_token_seconds</code></td><td>How long the app's tokens last.</td></tr>
+    <tr><td><code>launch_url</code>, <code>logo_url</code></td><td>Where the app starts, and its picture, for a page of apps. With no <code>launch_url</code> the app is not listed.</td></tr>
+    <tr><td><code>sign_out_url</code></td><td>Where the app is told that a session ended.</td></tr>
+    <tr><td><code>two_steps</code>, <code>fresh_seconds</code></td><td>Asks for a passkey or two steps, or for a proof no older than this, on top of what the door asks.</td></tr>
+    <tr><td><code>session_seconds</code></td><td>How long one opening lasts: 300 to 43200, and 3600 where it is not set.</td></tr>
+    <tr><td><code>acts_at</code></td><td>Lets the app act for people, not only sign them in: in which services (<code>resource</code>), and the most it may ask for in each (<code>scopes</code>). Beside <code>app</code>, not in it. An app of a tenant acts in that tenant alone. Empty: it only signs people in.</td></tr>
   </table>
+
+  <h2 id="who-opens-it">Who opens it</h2>
   <p>
-    The provider supports the authorization code flow only. It answers in
-    <code>query</code> mode, with an <code>iss</code> parameter on every
-    answer (RFC 9207). It accepts S256 PKCE, signs ID tokens with RS256, and
-    supports <code>prompt</code> values <code>none</code>,
-    <code>login</code>, <code>consent</code> and <code>select_account</code>.
-    It issues no refresh tokens and ignores <code>offline_access</code>.
-    Request objects are refused. <code>state</code> may be at most 1024
-    bytes, <code>nonce</code> 512, and <code>max_age</code> a year.
+    <strong>Nobody opens an app until a line of <code>access</code> says who.</strong>{" "}
+    A line names everyone, a group (<code>group_id</code>), a role or higher
+    (<code>least_role</code>) or one person (<code>user_id</code>), and may give
+    an <code>app_role</code>: the app's own word for what they are there. The first
+    line that fits decides, so put the strongest role first.
   </p>
   <p>
-    Applications that run only in the browser, single-page applications
-    calling the token and userinfo endpoints themselves, are not supported
-    in v6.1: the endpoints are not built for cross-origin calls. Use a
-    backend that holds the tokens, as Grafana and Gitea do.
+    Somebody whom no line fits sees a page that says they have no access, and whom
+    to ask. The app does not learn that they came. A role or group that is taken
+    from somebody closes the app for them at once.
   </p>
   <p>
-    ID tokens carry no age signal: no claim says how old the human is or
-    whether a guardian manages their account. An application for adults
-    must not rely on the provider for age gating.
+    An app that was registered before there were lines of access has one line for
+    everyone, so it opens for every account as it did. Once its lines are changed,
+    they alone say who.
   </p>
+  <p>
+    <code>ListMyApps</code> is for a page of apps: every app that the caller's login
+    opens, with its picture, its address and their role. Where{" "}
+    <code>steps</code> are set, the app asks for more than this session has proved,
+    and they say what would do. <code>/auth/apps</code> is such a page, ready to
+    use.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ListMyApps \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{}'
+# -> { "apps": [ { "name": "Dashboards", "launchUrl": "https://dashboards.example.com/", "appRole": "Viewer" },
+#      { "name": "Payroll", "tenantName": "Acme", "steps": [ ... ], ... } ] }`}
+  />
+
+  <h2 id="tenant-apps">An app of a tenant</h2>
+  <p>
+    A tenant adds apps of its own for its own people. Owners do, and admins with
+    the <code>security</code> duty, after a recent passkey or two steps.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetTenantApp \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "clientRequestId": "b0c4", "type": "OIDC_CLIENT_TYPE_CONFIDENTIAL",
+        "settings": { "name": "Payroll", "scopes": ["openid", "email"], "requirePkce": true,
+          "redirectUris": ["https://payroll.acme.example/callback"],
+          "app": { "kind": "APP_KIND_OIDC", "launchUrl": "https://payroll.acme.example/",
+                   "access": [ { "leastRole": "member" } ] } } }'
+# -> { "client": { "clientId": "oidc_...", "tenantId": "3f9c...", ... }, "clientSecret": "..." }`}
+  />
+  <ul>
+    <li>
+      It opens through the tenant's door, under the tenant's{" "}
+      <a href="/identity/docs/tenants/rule">rule</a>. The rule's networks, steps and
+      times hold for the app as they do for the tenant.
+    </li>
+    <li>
+      It is told the person's name, the one address they belong to the tenant by,
+      and their role. It learns of no other tenant, nor that there are any.
+    </li>
+    <li>A line of access names only the tenant's own groups and people.</li>
+    <li>
+      <code>ListTenantApps</code> lists them, and <code>RemoveTenantApp</code>{" "}
+      removes one and ends its sessions. The product's staff may remove one too,
+      with a reason. The staff of the project cannot change one.
+    </li>
+  </ul>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.tenant_apps</code></td><td>How many apps of its own a tenant may add for its people to open with their login here. <code>0</code>: none.</td><td>0 to 1000</td><td>10</td></tr>
+  </table>
 
   <h2 id="claims">Scopes and claims</h2>
   <table>
-    <thead>
-      <tr><th scope="col">Scope</th><th scope="col">Claims</th></tr>
-    </thead>
-    <tbody>
-      <tr><td><code>openid</code></td><td><code>sub</code>, the account's id</td></tr>
-      <tr><td><code>profile</code></td><td><code>name</code>, <code>preferred_username</code> (the username, when there is one), <code>picture</code>, <code>updated_at</code></td></tr>
-      <tr><td><code>email</code></td><td><code>email</code>, <code>email_verified</code>, when the account has an email</td></tr>
-      <tr><td><code>groups</code></td><td><code>groups</code>: the sorted names of the project groups the human belongs to</td></tr>
-      <tr><td><code>roles</code></td><td><code>role</code>: the human's project role. <code>tenants</code>: each tenant they may act in, with their role there</td></tr>
-    </tbody>
+    <tr><th>Scope</th><th>Claim</th><th>What it says</th></tr>
+    <tr><td><code>openid</code></td><td><code>sub</code></td><td>The id of the account. Know people by this, not by their address, which can change.</td></tr>
+    <tr><td></td><td><code>app_role</code></td><td>The role of the line of access that let them in, where it has one.</td></tr>
+    <tr><td><code>profile</code></td><td><code>name</code>, <code>preferred_username</code>, <code>picture</code>, <code>updated_at</code></td><td>Their name, username and picture, where they have one.</td></tr>
+    <tr><td><code>email</code></td><td><code>email</code>, <code>email_verified</code></td><td>The one address that the app's owner knows them by. It is always proved.</td></tr>
+    <tr><td><code>groups</code></td><td><code>groups</code></td><td>The names of their groups, of the app's owner alone. <code>[]</code> for none.</td></tr>
+    <tr><td><code>roles</code></td><td><code>role</code>, <code>tenant</code></td><td>Their role in the tenant whose app it is, and that tenant's id. In an app of the project, the role is told only where somebody is its admin.</td></tr>
+    <tr><td>Every ID token</td><td><code>iss</code>, <code>aud</code>, <code>azp</code>, <code>iat</code>, <code>exp</code>, <code>nonce</code>, <code>at_hash</code>, <code>auth_time</code>, <code>amr</code></td><td>As OpenID Connect has them. Let a clock be a minute off when you check the times.</td></tr>
+    <tr><td></td><td><code>sid</code></td><td>The id of this opening of the app. The word that it ended carries it too.</td></tr>
+    <tr><td></td><td><code>purpose</code></td><td>Keeps an ID token from being taken for one of this service's access tokens. Apps ignore it.</td></tr>
   </table>
-  <p>Userinfo for a human granted every scope:</p>
-  <Code code={`{
-  "sub": "u_2f9c1e7a",
-  "name": "Alex Doe",
-  "preferred_username": "alex",
-  "updated_at": 1796083200,
-  "email": "alex@example.com",
-  "email_verified": true,
-  "groups": ["dashboards-admins", "on-call"],
-  "role": "member",
-  "tenants": [
-    { "id": "t_acme_eu", "name": "Acme EU", "role": "admin" }
-  ]
-}`} lang="json" />
   <p>
-    Claims are read again on every userinfo call. A list with no entries is
-    <code>[]</code>. The ID token carries the same claims, plus
-    <code>iss</code>, <code>aud</code> and <code>azp</code> (both the client's
-    id), <code>iat</code>, <code>exp</code>, <code>auth_time</code>,
-    <code>nonce</code> when the request had one, <code>at_hash</code>,
-    <code>sid</code>, and <code>purpose</code>. Relying parties ignore
-    <code>purpose</code>; it stops an ID token from ever being accepted as one
-    of this service's access tokens.
+    Dashboards that read a role from a claim need one line of setting, such as this
+    for Grafana:
   </p>
-
-  <h2 id="grafana">Grafana</h2>
-  <p>
-    Register a confidential client with the redirect URI
-    <code>https://grafana.example.com/login/generic_oauth</code>, the
-    post-logout URI <code>https://grafana.example.com/login</code>, every
-    scope, and PKCE required. Then, in <code>grafana.ini</code>:
-  </p>
-  <Code code={`[auth.generic_oauth]
+  <Code
+    lang="ini"
+    code={`[auth.generic_oauth]
 enabled = true
-name = Acme
-client_id = oidc_k3m2q7v9x4c6b8n5d2f7h3j6l4
-client_secret = $__env{ACME_OIDC_CLIENT_SECRET}
-scopes = openid profile email groups roles
+client_id = oidc_...
+client_secret = $__env{DASHBOARDS_CLIENT_SECRET}
+scopes = openid profile email
 auth_url = https://id.example.com/oidc/authorize
 token_url = https://id.example.com/oidc/token
 api_url = https://id.example.com/oidc/userinfo
 validate_id_token = true
 jwk_set_url = https://id.example.com/.well-known/jwks.json
 use_pkce = true
-login_attribute_path = preferred_username || email
-email_attribute_path = email
-name_attribute_path = name
-groups_attribute_path = groups
-role_attribute_path = contains(groups[*], 'dashboards-admins') && 'Admin' || role == 'admin' && 'Editor' || 'Viewer'
-role_attribute_strict = true
-signout_redirect_url = https://id.example.com/oidc/end-session?client_id=oidc_k3m2q7v9x4c6b8n5d2f7h3j6l4&post_logout_redirect_uri=https%3A%2F%2Fgrafana.example.com%2Flogin`} lang="ini" />
-  <p>
-    <code>validate_id_token</code> and <code>jwk_set_url</code> make Grafana
-    verify the ID token's signature; without them it reads the claims
-    unverified. <code>jwk_set_url</code> is the <code>jwks_uri</code> the
-    discovery document advertises: the service's own key set, at the
-    origin followed by <code>/.well-known/jwks.json</code>. <code>scopes</code> may be separated
-    by spaces or commas, and <code>$__env{'{'}…{'}'}</code> reads the secret from
-    Grafana's environment.
-  </p>
-  <p>
-    A tenant role works too, for example
-    <code>contains(tenants[?role=='admin'].id, 't_acme_eu') &amp;&amp; 'Admin' || 'Viewer'</code>.
-  </p>
-  <p>
-    The provider issues no refresh token, so leave
-    <code>use_refresh_token</code> unset. Grafana's session then follows the
-    access token's lifetime: when the token expires, the human signs in
-    again. Set the client's <code>access_token_seconds</code> to how long a
-    Grafana session should last, up to the project's
-    <code>oidc_provider.max_access_token_seconds</code>. The token still
-    ends at once if the human's session or the client does.
-  </p>
-
-  <h2 id="gitea">Gitea</h2>
-  <p>
-    Register Gitea as a confidential client with PKCE not required, since
-    Gitea does not send a PKCE challenge. Its redirect URI is
-    <code>{'{'}ROOT_URL{'}'}/user/oauth2/{'{'}Authentication Name{'}'}/callback</code>,
-    for example
-    <code>https://git.example.com/user/oauth2/acme/callback</code>, with the
-    authentication name spelled exactly as you register the source below:
-    the provider matches redirect URIs exactly. Gitea needs the
-    <code>email</code> scope, and adds <code>openid</code> itself.
-  </p>
-  <p>
-    In <em>Site Administration → Identity &amp; Access → Authentication
-    Sources</em>, add an <em>OAuth2</em> source with the provider
-    <em>OpenID Connect</em>. Set the auto-discovery URL to
-    <code>https://id.example.com/oidc/.well-known/openid-configuration</code>, set
-    the client id and secret, and add the scopes <code>profile email
-    groups</code>. The claim name for groups is <code>groups</code>. Or, from
-    the command line, after confirming the <code>--provider</code> value for
-    OpenID Connect with <code>gitea admin auth add-oauth --help</code> on
-    your version:
-  </p>
-  <Code code={`gitea admin auth add-oauth \\
-  --name acme \\
-  --provider openidConnect \\
-  --auto-discover-url https://id.example.com/oidc/.well-known/openid-configuration \\
-  --key oidc_k3m2q7v9x4c6b8n5d2f7h3j6l4 \\
-  --secret "$ACME_OIDC_CLIENT_SECRET" \\
-  --scopes profile --scopes email --scopes groups \\
-  --group-claim-name groups \\
-  --admin-group git-admins`} lang="bash" />
+use_refresh_token = true
+role_attribute_path = app_role`}
+  />
 
   <h2 id="sign-in">How a sign-in goes</h2>
   <ol>
     <li>
-      The application sends the browser to <code>/oidc/authorize</code>. The
-      provider checks the client and its exact <code>redirect_uri</code>
-      first. Until both hold, it shows an error and redirects nowhere.
+      The app sends the browser to <code>/oidc/authorize</code>. Everything an app
+      needs is in <code>https://id.example.com/oidc/.well-known/openid-configuration</code>.
+      Where the client or the address to return to is unknown, the person is told
+      so and is sent nowhere.
     </li>
     <li>
-      It judges the rest of the request, stores it, and sends the browser to
-      the hosted page <code>/auth/oidc</code>.
+      The page <code>/auth/oidc</code> signs the person in. It asks{" "}
+      <code>GetOIDCAuthorization</code> which app it is, whose, whether the door of
+      its owner is open to this session, and what is missing. What is missing is
+      proved there, as at any{" "}
+      <a href="/identity/docs/concepts/multi-tenancy#choosing-a-tenant-for-a-token">door</a>.
     </li>
     <li>
-      The human signs in there: password with their second factor, or the
-      project's own social providers (not one it borrows from the hub). The
-      page belongs to the project of the host it is served on and ignores
-      any <code>project_key</code>. It keeps the session in memory only. The
-      provider admits a human whose session is still held, who signed in
-      at or after the request (a sign-in from before it, however recent,
-      does not count), recently enough, and whom the project's sign-in rules
-      admit, and only that human can approve or deny the request. A human the project
-      refuses is told so; the application gets no answer and the request
-      expires.
+      <code>DecideOIDCAuthorization</code> sends the browser back to the app with a
+      code that works once, for two minutes. Where the app asks for consent, the
+      person says yes first.
     </li>
     <li>
-      When the client requires consent, the page shows the application and
-      what it asks for. Consent is remembered for the client's current
-      revision and those scopes.
-    </li>
-    <li>
-      The provider builds the redirect: a code valid for one minute, with
-      <code>state</code> and <code>iss</code>. The application redeems it at
-      <code>/oidc/token</code> for an ID token and an access token.
+      The app trades the code at <code>/oidc/token</code> for an ID token and an
+      access token, and may read <code>/oidc/userinfo</code>.
     </li>
   </ol>
   <p>
-    v6.1 keeps no browser session at the identity origin, so the human signs
-    in on every authorization, and <code>prompt=none</code> always answers
-    <code>login_required</code>. A session cookie that signs a human in to
-    several applications at once is planned.
+    An app with no <code>sign_out_url</code> also gets a refresh token. Its access
+    tokens last five minutes at most, and each renewal asks whether the person may
+    still be inside. A refresh token works once.
+  </p>
+  <p>
+    Only the authorization code flow is served, with S256 PKCE and ID tokens signed
+    with RS256. <code>prompt=none</code> is always answered{" "}
+    <code>login_required</code>. An app that runs only in a browser needs a server
+    of its own to hold its tokens.
+  </p>
+  <p>
+    Anybody can found a tenant and add an app to it, so a link must not lead
+    somebody whom the service does not know yet to such an app. A request of a
+    tenant's app that is not right ends on a page of the service, which says what
+    is wrong, and <code>prompt=none</code> asks the person like any other request.
+    Inside a frame, where the browser shows the app already, both are answered to
+    the app.
   </p>
 
   <h2 id="logout">Logout</h2>
   <p>
-    Send the browser to <code>/oidc/end-session</code> with
-    <code>id_token_hint</code> (the ID token the application holds; it may
-    have expired), and optionally <code>client_id</code>,
-    <code>post_logout_redirect_uri</code> and <code>state</code>. When the ID
-    token was issued within the session's absolute limit, the provider ends
-    the session it names at once, so every access token from it stops
-    working. An older ID token could have been kept to sign someone out by a
-    link, so the provider asks the human first, on a page they confirm with
-    one button; nothing ends until they do. The confirmation counts only
-    from the browser that was shown the page, which the page marks with a
-    short-lived <code>__Host-oidc-logout</code> cookie, and only when that
-    browser says the form came from the identity origin. Either way it
-    returns to <code>post_logout_redirect_uri</code>, with
-    <code>state</code>, only when the URI is registered for the client,
-    matched exactly. Otherwise it shows a signed-out page. Without an
-    <code>id_token_hint</code> nothing is ended. A <code>state</code> longer
-    than 1024 bytes or a <code>post_logout_redirect_uri</code> longer than
-    2048 is refused.
+    To sign somebody out, an app sends the browser to{" "}
+    <code>/oidc/end-session</code> with the ID token as{" "}
+    <code>id_token_hint</code> and, to come back, a registered{" "}
+    <code>post_logout_redirect_uri</code>. From an app of the project it ends their
+    session with every app it opened; from an app of a tenant, that app alone. With
+    an old ID token the person is asked first. A tenant's app gets the browser back
+    only when somebody was signed in to it until then. Otherwise the browser ends on
+    the signed-out page.
+  </p>
+  <p>
+    The other way round, an app has to learn that a session ended here: the person
+    signed out, lost their place, or no longer meets the rule.{" "}
+    <code>closes_by</code> in the lists says how each app does, from what it did in
+    the last day:
+  </p>
+  <table>
+    <tr><th><code>closes_by</code></th><th>How the app learns it</th></tr>
+    <tr><td><code>told</code></td><td>It takes a signed word at its <code>sign_out_url</code>, within seconds. Word is sent again for a while when it does not answer, and <code>telling_fails_since_ms</code> says since when.</td></tr>
+    <tr><td><code>renews</code></td><td>It renews its token, and is refused: within five minutes.</td></tr>
+    <tr><td><code>asks</code></td><td>It or its gate asks <code>CheckAppAccess</code>: within a minute.</td></tr>
+    <tr><td>empty</td><td>It does none of these. Somebody who was removed may stay inside until the app's own session ends. Put such an app behind a gate.</td></tr>
+  </table>
+
+  <h2 id="gate">A gate in front of a tool</h2>
+  <p>
+    A tool with no sign-in of its own is registered with{" "}
+    <code>"kind": "APP_KIND_GATE"</code>, and stands behind{" "}
+    <code>identity-gate</code>. Your reverse proxy asks the gate about every
+    request. The gate signs people in, asks whether each may still be inside, and
+    tells the tool who it is in headers. The tool must be reachable in no other way
+    than through the proxy.
+  </p>
+  <Code
+    lang="json"
+    title="gate.json"
+    code={`{
+  "listen": "127.0.0.1:9180",
+  "issuer": "https://id.example.com/oidc",
+  "api": "https://id.example.com",
+  "key_file": "/run/secrets/gate-key",
+  "network_header": "X-Real-IP",
+  "tools": [ {
+    "name": "wiki",
+    "origin": "https://wiki.example.com",
+    "client_id": "oidc_...",
+    "secret_file": "/run/secrets/wiki-client",
+    "headers": { "user": "X-User", "address": "X-Email", "role": "X-Role" }
+  } ]
+}`}
+  />
+  <p>
+    Register <code>https://wiki.example.com/.gate/wiki/back</code> as the tool's
+    redirect URI. The proxy asks <code>/check/wiki</code> before each request, and
+    hands everything under <code>/.gate/</code> on the tool's address to the gate.{" "}
+    <a href="/identity/docs/deployment/gate">A gate for tools</a> has the whole file,
+    what each proxy needs, and what the gate answers.
+  </p>
+  <p>A gate, or an app that keeps no tokens, asks this:</p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://id.example.com/identity.v1.IdentityService/CheckAppAccess \\
+  -H 'Content-Type: application/json' \\
+  -u "$CLIENT_ID:$CLIENT_SECRET" \\
+  -d '{ "appSessionId": "...", "clientAddress": "203.0.113.7" }'
+# -> { "open": true, "userId": "0d3f...", "name": "Alice", "address": "alice@acme.example",
+#      "appRole": "Viewer", "expiresAtMs": "1898557200000", "askAgainSeconds": 60 }`}
+  />
+  <p>
+    <code>app_session_id</code> is the <code>sid</code> of the ID token. An answer
+    may be used for <code>ask_again_seconds</code>, and no longer. Only when the
+    service does not answer at all may a gate go on with its last answer, until{" "}
+    <code>expires_at_ms</code>.
   </p>
 
-  <h2 id="security">Security</h2>
-  <ul>
-    <li>
-      A code is single-use and bound to its client, redirect and PKCE
-      challenge. A verifier presented for a code issued without a challenge
-      is refused. A spent code presented again, by anyone, ends the access
-      token it issued.
-    </li>
-    <li>
-      Access tokens are opaque and stored as digests. Userinfo accepts one
-      only while it is unexpired, its client is enabled and unchanged, and
-      the human and their session still stand. Ending the session, editing or
-      disabling the client, or suspending the account ends it at once.
-      Userinfo never reads a token from the URL.
-    </li>
-    <li>
-      Every answer is uncacheable and cannot be framed. The hosted page runs
-      only nonced scripts and submits no form.
-    </li>
-    <li>
-      <code>GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP</code> (default 30) bounds the
-      token endpoint per address and rate-limit window.
-      <code>GATEWAY_OIDC_PROVIDER_PER_IP</code> (default 60) bounds the other
-      endpoints and the provider's calls. Neither can be turned off. An IPv6
-      caller is counted by its /64.
-    </li>
-    <li>
-      A client has at most 10000 requests awaiting a decision at once, and
-      at most 32 from one address (an IPv6 caller's /64), so requests anyone
-      can make cannot grow the store without end, and a few addresses cannot
-      use up the client's share. The address is the one the server resolves,
-      so set <code>GATEWAY_TRUSTED_PROXIES</code> to exactly the proxies in
-      front of the service: with one missing, everyone behind it is one
-      address. People behind one carrier-grade NAT or other shared address
-      share one budget.
-    </li>
-    <li>
-      Audit events: <code>oidc_client_created</code>,
-      <code>oidc_client_updated</code>, <code>oidc_client_secret_rotated</code>,
-      <code>oidc_authorization_decided</code>,
-      <code>oidc_authorization_refused</code>, <code>oidc_token_issued</code>,
-      <code>oidc_code_reused</code>,
-      <code>oidc_client_authentication_failed</code> and
-      <code>oidc_session_ended</code>.
-    </li>
-  </ul>
+  <h2 id="saml">SAML</h2>
+  <p>
+    An app that speaks only SAML 2.0 is registered with{" "}
+    <code>"kind": "APP_KIND_SAML"</code> and, in place of redirect URIs, with{" "}
+    <code>saml</code>:
+  </p>
+  <table>
+    <tr><th>Field</th><th>What it is</th></tr>
+    <tr><td><code>entity_id</code></td><td>The app's name for itself. No two apps of one owner share one: the project's own apps are one owner, and each tenant is one.</td></tr>
+    <tr><td><code>acs_urls</code></td><td>Where the answer may be sent, matched exactly.</td></tr>
+    <tr><td><code>name_id</code></td><td>What the app knows people by: <code>id</code>, or <code>address</code>.</td></tr>
+    <tr><td><code>certificate_pem</code></td><td>The certificate the app signs its requests with. With one, an unsigned request is refused.</td></tr>
+  </table>
+  <p>
+    Give the app the metadata at <code>https://id.example.com/saml/metadata</code>:
+    it holds the address to send people to and the certificate that answers are
+    signed with. The operator makes a new key with{" "}
+    <code>AdminRotateProjectSAMLKey</code>; the old certificate stays in the
+    metadata for the time the call names, so that every app can take the new one
+    first. Who opens a SAML app, its roles and its sessions are as on the rest of
+    this page. The role is the attribute <code>app_role</code>.
+  </p>
+  <p>
+    That address is for the project's own apps. A tenant's app has its own, with
+    its client id at the end:{" "}
+    <code>https://id.example.com/saml/metadata/&lt;client_id&gt;</code>. It is
+    also the issuer the app is answered by, and the addresses in it end in the
+    client id too. So an app that trusts one tenant's issuer takes no answer made
+    for another tenant, even where both call themselves by the same entity id.
+    Each tenant's SAML apps are signed with a certificate of the tenant's own, made
+    with its first SAML app, so an app that trusts one tenant's certificate takes no
+    answer made for another, whatever it does with the issuer. The operator renews
+    it with <code>AdminRotateProjectSAMLKey</code> and the <code>tenant_id</code>,
+    and the tenant's admins are told of it. A page where somebody
+    sets up an app shows the address from <code>saml_metadata_url</code>, which
+    every answer about a SAML app has.
+  </p>
 
   <h2 id="troubleshooting">Troubleshooting</h2>
   <table>
-    <thead>
-      <tr><th scope="col">What you see</th><th scope="col">Why</th></tr>
-    </thead>
-    <tbody>
-      <tr><td>404 on discovery or an endpoint</td><td>The server switch or the project's <code>oidc_provider.enabled</code> is off, or the project has no primary auth domain and is not the default project.</td></tr>
-      <tr><td>The server refuses to start</td><td>The provider is on with a driver other than Postgres, or without session revocation, an HTTPS issuer, or a required audience. The message names what to set.</td></tr>
-      <tr><td>An error page instead of a redirect from <code>/oidc/authorize</code></td><td>The client id is unknown or disabled, <code>redirect_uri</code> is not one it registered, character for character, or <code>state</code> is longer than 1024 bytes.</td></tr>
-      <tr><td><code>temporarily_unavailable</code></td><td>The client has 10000 requests awaiting a decision, or 32 from the browser's address. They expire after ten minutes.</td></tr>
-      <tr><td><code>invalid_scope</code></td><td>The request lacks <code>openid</code>, or asks for a scope the client is not registered for.</td></tr>
-      <tr><td><code>invalid_request</code> about <code>max_age</code></td><td><code>max_age</code> is not a whole number of seconds, or is more than a year.</td></tr>
-      <tr><td><code>invalid_request</code> about PKCE</td><td>The client requires PKCE and the request has no S256 challenge, or the method is not S256.</td></tr>
-      <tr><td><code>login_required</code></td><td>The request said <code>prompt=none</code>, which always needs a sign-in in v6.1.</td></tr>
-      <tr><td><code>access_denied</code></td><td>The human chose Deny.</td></tr>
-      <tr><td><code>invalid_client</code> (401)</td><td>The client is unknown or disabled, or its secret is wrong. A public client must send no secret.</td></tr>
-      <tr><td><code>invalid_grant</code></td><td>The code is unknown, expired or spent; or the client, <code>redirect_uri</code> or <code>code_verifier</code> does not match; or the human's session or standing ended.</td></tr>
-      <tr><td><code>unauthorized_client</code> for <code>refresh_token</code></td><td>No refresh tokens are issued.</td></tr>
-      <tr><td><code>invalid_token</code> (401) at userinfo</td><td>The access token expired, or was ended by a logout, a client change, a reused code or the human's account.</td></tr>
-      <tr><td>The page asks the human to sign in again</td><td>Their sign-in was made before the request, or is older than <code>oidc_provider.sign_in_max_age_seconds</code> or the request's <code>max_age</code>.</td></tr>
-      <tr><td><code>invalid_request</code> from <code>/oidc/end-session</code></td><td>The <code>id_token_hint</code> is not an ID token of this issuer, or names another client than <code>client_id</code>; or <code>state</code> or <code>post_logout_redirect_uri</code> is too long; or a sign-out confirmation came without the cookie its page set, from another browser, or after five minutes.</td></tr>
-      <tr><td>400 on confirming a sign-out in one tab after opening another sign-out page</td><td>Each confirmation page replaces the browser's <code>__Host-oidc-logout</code> cookie, so only the page opened last can confirm. Confirm on that page, or sign out again from the application.</td></tr>
-      <tr><td><code>temporarily_unavailable</code> for everyone behind one proxy</td><td><code>GATEWAY_TRUSTED_PROXIES</code> does not name the proxy, so every request through it counts as one address. Add the proxy's address or range.</td></tr>
-      <tr><td>403 on confirming a sign-out</td><td>The browser said the form came from another origin, or did not say where it came from at all.</td></tr>
-      <tr><td>429</td><td>The address went over its rate limit.</td></tr>
-    </tbody>
+    <tr><th>What you see</th><th>Why</th></tr>
+    <tr><td>404 on discovery</td><td>The server's switch or the project's <code>oidc_provider.enabled</code> is off, or the project has no primary auth domain.</td></tr>
+    <tr><td>An error page in place of the app's sign-in</td><td>The client is unknown or disabled, or <code>redirect_uri</code> is not one it registered, character for character.</td></tr>
+    <tr><td>"You have no access"</td><td>No line of the app's access fits the person.</td></tr>
+    <tr><td>The page asks for more though they are signed in</td><td>The app, its owner's rule or <code>oidc_provider.sign_in_max_age_seconds</code> asks for a newer or stronger proof.</td></tr>
+    <tr><td><code>invalid_scope</code></td><td>The request lacks <code>openid</code>, or asks for a scope the app is not registered for.</td></tr>
+    <tr><td><code>invalid_request</code> about PKCE</td><td>The client requires PKCE, and the request has no S256 challenge.</td></tr>
+    <tr><td><code>invalid_client</code></td><td>The client is unknown or disabled, or its secret is wrong. A public client sends none.</td></tr>
+    <tr><td><code>invalid_grant</code></td><td>The code or refresh token was used before, ran out, or its session ended; or <code>redirect_uri</code> or <code>code_verifier</code> does not match.</td></tr>
+    <tr><td><code>temporarily_unavailable</code></td><td>Too many requests wait for somebody to decide: from this address, or for this app. They run out after ten minutes. When it happens to everybody at once, <code>GATEWAY_TRUSTED_PROXIES</code> does not name your proxy.</td></tr>
+    <tr><td>429</td><td>Too many requests from one address: <code>GATEWAY_OIDC_PROVIDER_PER_IP</code>, and <code>GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP</code> at the token endpoint.</td></tr>
   </table>
 </DocsLayout>

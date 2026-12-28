@@ -1,0 +1,14 @@
+Subject: Your account in {product} is now yours alone
+
+Hello {name},
+
+{tenant} let go of your account in {product}. The account is yours alone now, and {address} opens it.
+
+Let go by: {who}
+When: {asked_at}
+
+You were signed out everywhere. Sign in again with {address}, and then add the other ways in that you want.
+
+If you did not ask for this, open {product} and look at the ways into your account.
+
+If you need help, ask {support}.

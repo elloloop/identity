@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -60,18 +61,29 @@ func repoRoot(t *testing.T) string {
 	return ""
 }
 
-// freePort asks the kernel for an unused TCP port on loopback.
+// portsTried counts the ports freePort looked at, so that it gives none twice.
+var portsTried atomic.Int64
+
+// freePort finds a TCP port that nobody listens on, for a server that starts in a moment. It looks below the ports a
+// system gives to the connections it opens itself, so none of those takes the port before the server does.
 func freePort(t *testing.T) int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen for free port: %v", err)
+	const first, many = 20000, 12000
+	var refused error
+	for range many {
+		port := first + (os.Getpid()+int(portsTried.Add(1)))%many
+		l, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+		if err != nil {
+			refused = err
+			continue
+		}
+		if err := l.Close(); err != nil {
+			t.Fatalf("close listener: %v", err)
+		}
+		return port
 	}
-	port := l.Addr().(*net.TCPAddr).Port
-	if err := l.Close(); err != nil {
-		t.Fatalf("close listener: %v", err)
-	}
-	return port
+	t.Fatalf("no port is free: %v", refused)
+	return 0
 }
 
 // captureBuf is a thread-safe sink for the binary's stdout/stderr so that we
@@ -136,34 +148,14 @@ func TestBootSmoke(t *testing.T) {
 		t.Fatalf("go build failed: %v\n%s", err, out)
 	}
 
-	// 2. Pick free ports for the connect HTTP server and the metrics server.
-	connectPort := freePort(t)
-	metricsPort := freePort(t)
-
-	// 3. Start the binary with dev-friendly env so it doesn't fatal on
-	//    missing config. Each variable below is required:
+	// 2. A database of its own, and free ports for the connect HTTP server and
+	//    the metrics server, so parallel runs don't collide and the test never
+	//    needs root for port 80 (the default).
 	//
-	//    GATEWAY_CONNECT_PORT  — main HTTP/Connect listener; randomised so
-	//                            parallel runs don't collide and so the test
-	//                            never needs root for port 80 (the default).
-	//    GATEWAY_METRICS_PORT  — Prometheus metrics listener; same reasoning.
-	//    GATEWAY_REPO_DRIVER=memory — boot against the in-process store so
-	//                            the smoke test needs no external datastore.
-	//    GATEWAY_DEFAULT_TENANT_ID — exercise the dev default explicitly.
-	//    GATEWAY_JWT_SIGNER + GATEWAY_JWT_KEYS_FILE unset — triggers the
-	//                            auto-generated dev RSA key path, which
-	//                            is what we want to assert works.
-	//    GATEWAY_TOTP_ENCRYPTION_KEY unset — falls back to the dev key.
-	env := append(
-		os.Environ(),
-		"GATEWAY_CONNECT_PORT="+strconv.Itoa(connectPort),
-		"GATEWAY_METRICS_PORT="+strconv.Itoa(metricsPort),
-		"GATEWAY_REPO_DRIVER=memory",
-		"GATEWAY_DEFAULT_TENANT_ID=smoke-test",
-	)
-	// Strip any pre-existing JWT/TOTP env so we genuinely exercise the
-	// dev fallbacks the smoke test is meant to certify.
-	env = append(env, "GATEWAY_JWT_SIGNER=", "GATEWAY_JWT_KEYS_FILE=", "GATEWAY_TOTP_ENCRYPTION_KEY=")
+	// 3. Start the binary with what a server needs and nothing more. No signer
+	//    or TOTP key is set, which makes it take the development keys it is
+	//    meant to fall back to.
+	env, connectPort := cfgEnv(t, map[string]string{"GATEWAY_DEFAULT_TENANT_ID": "smoke-test"})
 
 	cmd := exec.Command(binPath)
 	cmd.Env = env
@@ -253,19 +245,10 @@ func TestBootSmoke(t *testing.T) {
 		t.Fatalf("JWKS key is missing required fields: %+v", k)
 	}
 
-	// 5c. Connect-RPC PasswordSignup. Currently `cmd/identity/main.go` does
-	//     NOT register the generated Connect handler with its mux (the
-	//     registration is a TODO awaiting `buf generate` work). So the
-	//     route falls through to the empty mux and we expect a 404.
-	//
-	//     What this assertion *does* prove:
-	//       - the HTTP server is alive after handling /health and /jwks,
-	//       - it can route a real Connect-RPC URL without crashing,
-	//       - the binary is still running (we'll re-check below).
-	//
-	//     When the handler is wired up later, this assertion should be
-	//     tightened to expect a Connect error response with the stub-
-	//     persistence "service unavailable" message instead of 404.
+	// 5c. Connect-RPC PasswordSignup. A server that was told nothing admits
+	//     nobody to its default project, so the call is refused. What this
+	//     proves is that a real Connect-RPC URL is routed and answered without
+	//     the server failing (we re-check below that it still runs).
 	signupReq := bytes.NewBufferString(`{"email":"smoke@example.com","password":"unused-by-stub"}`)
 	httpReq, err := http.NewRequest(http.MethodPost,
 		baseURL+"/identity.v1.IdentityService/PasswordSignup", signupReq)
@@ -280,7 +263,7 @@ func TestBootSmoke(t *testing.T) {
 	body, _ = io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
-		t.Fatalf("PasswordSignup returned 200 unexpectedly (handler should not be wired yet); body=%s", body)
+		t.Fatalf("PasswordSignup returned 200 to somebody the project does not admit; body=%s", body)
 	}
 	if resp.StatusCode >= 500 && resp.StatusCode != http.StatusServiceUnavailable {
 		// 5xx other than "service unavailable" indicates the server crashed

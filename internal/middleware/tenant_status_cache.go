@@ -30,12 +30,6 @@ type TenantStatusMetrics struct {
 	otelLookupDuration metric.Float64Histogram
 }
 
-// NewTenantStatusMetrics registers the histogram with reg using the global
-// OpenTelemetry MeterProvider for OTLP push.
-func NewTenantStatusMetrics(reg prometheus.Registerer) (*TenantStatusMetrics, error) {
-	return NewTenantStatusMetricsWithMeter(reg, nil)
-}
-
 // NewTenantStatusMetricsWithMeter registers the Prometheus tenant lookup
 // histogram with reg and creates the matching OpenTelemetry histogram on mp.
 func NewTenantStatusMetricsWithMeter(reg prometheus.Registerer, mp metric.MeterProvider) (*TenantStatusMetrics, error) {
@@ -90,9 +84,10 @@ type tenantStatusEntry struct {
 	deadline time.Time
 }
 
-// NewTenantStatusCache wraps source. nil source returns nil; a caller assigns
-// the result to TokenTenants.Selectable only when it is non-nil.
-func NewTenantStatusCache(source TenantLookup, ttl time.Duration, metrics *TenantStatusMetrics) *TenantStatusCache {
+// NewTenantStatusCache wraps source. now is the clock a status is fresh by.
+// nil source returns nil; a caller assigns the result to
+// TokenTenants.Selectable only when it is non-nil.
+func NewTenantStatusCache(source TenantLookup, ttl time.Duration, now func() time.Time, metrics *TenantStatusMetrics) *TenantStatusCache {
 	if source == nil {
 		return nil
 	}
@@ -100,7 +95,7 @@ func NewTenantStatusCache(source TenantLookup, ttl time.Duration, metrics *Tenan
 		source:     source,
 		ttl:        ttl,
 		metrics:    metrics,
-		now:        time.Now,
+		now:        now,
 		maxEntries: maxTenantStatusEntries,
 		entries:    map[tenantStatusKey]tenantStatusEntry{},
 	}
@@ -109,10 +104,10 @@ func NewTenantStatusCache(source TenantLookup, ttl time.Duration, metrics *Tenan
 // GetTenantStatus answers TenantLookup: a fresh cached status without I/O,
 // otherwise source's answer, cached until the TTL passes when it succeeded.
 func (c *TenantStatusCache) GetTenantStatus(ctx context.Context, projectID, tenantID string) (string, error) {
-	start := c.now()
+	watch := observability.StartStopwatch()
 	if c.ttl <= 0 {
 		status, err := c.source.GetTenantStatus(ctx, projectID, tenantID)
-		c.observe(start, readOutcome(err))
+		c.observe(ctx, watch, readOutcome(err))
 		return status, err
 	}
 	key := tenantStatusKey{project: projectID, tenant: tenantID}
@@ -128,18 +123,18 @@ func (c *TenantStatusCache) GetTenantStatus(ctx context.Context, projectID, tena
 	c.mu.RLock()
 	entry, ok := c.entries[key]
 	c.mu.RUnlock()
-	if ok && start.Before(entry.deadline) {
+	if ok && c.now().Before(entry.deadline) {
 		hit = true
-		c.observe(start, "hit")
+		c.observe(ctx, watch, "hit")
 		return entry.status, nil
 	}
 	status, err := c.source.GetTenantStatus(ctx, projectID, tenantID)
 	if err != nil {
-		c.observe(start, "error")
+		c.observe(ctx, watch, "error")
 		return "", err
 	}
 	c.store(key, tenantStatusEntry{status: status, deadline: c.now().Add(c.ttl)})
-	c.observe(start, "miss")
+	c.observe(ctx, watch, "miss")
 	return status, nil
 }
 
@@ -176,13 +171,13 @@ func readOutcome(err error) string {
 	return "miss"
 }
 
-func (c *TenantStatusCache) observe(start time.Time, outcome string) {
+func (c *TenantStatusCache) observe(ctx context.Context, watch observability.Stopwatch, outcome string) {
 	if c.metrics == nil {
 		return
 	}
-	elapsed := c.now().Sub(start).Seconds()
+	elapsed := watch.Elapsed().Seconds()
 	c.metrics.lookupDuration.WithLabelValues(outcome).Observe(elapsed)
 	if c.metrics.otelLookupDuration != nil {
-		c.metrics.otelLookupDuration.Record(context.Background(), elapsed, metric.WithAttributes(attribute.String("outcome", outcome)))
+		c.metrics.otelLookupDuration.Record(ctx, elapsed, metric.WithAttributes(attribute.String("outcome", outcome)))
 	}
 }

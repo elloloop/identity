@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/pkg/email"
+	"github.com/elloloop/identity/internal/settings"
 	"github.com/elloloop/identity/pkg/sms"
 )
 
@@ -100,8 +100,12 @@ type ProjectSetting struct {
 	AllowedValues []string
 	Minimum       *int64
 	Maximum       *int64
-	MaxLength     int32
-	// DefaultJSON is the value in force when the key is absent, as JSON.
+	// MaxLength is the most a string may hold: characters in ways and look,
+	// where it bounds each element of a list too, and bytes elsewhere. 0 for
+	// no fixed bound.
+	MaxLength int32
+	// DefaultJSON is the value in force when the key is absent, as JSON. A
+	// secret has none.
 	DefaultJSON string
 	Format      SettingFormat
 	// Secret marks a write-only value the server stores encrypted; SetByRPC
@@ -115,11 +119,42 @@ type ProjectSetting struct {
 
 // AdminDescribeProjectSettings returns the catalog of a project's settings.
 // It is the same for every project.
-func (s *ControlPlaneAdminService) AdminDescribeProjectSettings(ctx context.Context, caller OperatorCredentials) (*ProjectSettingsCatalog, error) {
-	if _, err := s.authorize(ctx, caller, operatorRead); err != nil {
+func (s *ControlPlaneAdminService) AdminDescribeProjectSettings(ctx context.Context) (*ProjectSettingsCatalog, error) {
+	if _, err := s.authorize(ctx); err != nil {
 		return nil, err
 	}
-	return projectSettingsCatalog()
+	return DescribeProjectSettings()
+}
+
+// DescribeProjectSettings returns the catalog of a project's settings: the
+// one list the operator's call and the project owners' answer with. The
+// caller owns what it gets, so writing to it changes nobody else's answer.
+func DescribeProjectSettings() (*ProjectSettingsCatalog, error) {
+	shared, err := projectSettingsCatalog()
+	if err != nil {
+		return nil, err
+	}
+	catalog := &ProjectSettingsCatalog{
+		Sections: slices.Clone(shared.Sections),
+		Settings: slices.Clone(shared.Settings),
+	}
+	for i := range catalog.Settings {
+		setting := &catalog.Settings[i]
+		setting.AllowedValues = slices.Clone(setting.AllowedValues)
+		setting.Minimum, setting.Maximum = cloneBound(setting.Minimum), cloneBound(setting.Maximum)
+		setting.Keys = slices.Clone(setting.Keys)
+		for j := range setting.Keys {
+			setting.Keys[j].AllowedValues = slices.Clone(setting.Keys[j].AllowedValues)
+		}
+	}
+	return catalog, nil
+}
+
+func cloneBound(v *int64) *int64 {
+	if v == nil {
+		return nil
+	}
+	return bound(*v)
 }
 
 // projectSettingsCatalog builds the catalog once. Its structure (which paths
@@ -200,7 +235,7 @@ func describeSetting(leaf reflectedSetting, meta projectSettingMeta, keys map[st
 		SetByRPC:       meta.setByRPC,
 		MemberEditable: memberMayEdit(segments),
 	}
-	if setting.DefaultJSON == "" {
+	if setting.DefaultJSON == "" && !setting.Secret {
 		setting.DefaultJSON = zeroJSON[leaf.kind]
 	}
 	for i, segment := range segments {
@@ -292,7 +327,14 @@ var decodesAsDeclared = []reflect.Type{
 	reflect.TypeFor[ProjectOAuthHosts](),
 }
 
+// defaultRulePath is the one setting a config keeps as raw JSON. What it may
+// hold is settings.RuleShape, which its reader refuses anything else against.
+const defaultRulePath = "ways.default_rule"
+
 func (s *settingsShape) walk(t reflect.Type, path string) error {
+	if path == defaultRulePath && t == reflect.TypeFor[json.RawMessage]() {
+		return s.walk(reflect.TypeFor[settings.RuleShape](), path)
+	}
 	if reflect.PointerTo(t).Implements(jsonUnmarshaler) && !slices.Contains(decodesAsDeclared, t) {
 		return fmt.Errorf("project settings catalog: %s (at %q) decodes itself, so its type does not say what JSON it holds", t, path)
 	}
@@ -359,10 +401,11 @@ type projectSettingMeta struct {
 	// minimum and maximum bound an integer, inclusively; nil where the
 	// validators set no fixed bound.
 	minimum, maximum *int64
-	// maxLength bounds a string's bytes; 0 for no fixed bound.
+	// maxLength bounds a string, and in ways and look each element of a list;
+	// 0 for no fixed bound.
 	maxLength int32
 	// defaultJSON is the value in force when the key is absent; "" for the
-	// kind's empty value.
+	// kind's empty value, and for a secret, which has no default.
 	defaultJSON string
 	format      SettingFormat
 	// setByRPC names the RPC that sets a secret, and marks the setting one.
@@ -393,31 +436,31 @@ var projectSectionDescriptions = map[string]string{
 	"idv":            "Whether the project's people must pass identity verification before they get a session. No other project's setting, and not the server's unless the project takes it, decides it.",
 	"cors":           "The browser origins that may call the project's API. An origin one project allows is never allowed on another.",
 	"return_urls":    "The app URLs the project's hosted OAuth, magic links and emailed links may send a browser back to.",
-	"branding":       "How the project's emails are branded, and the base of the pages that redeem their links.",
-	"links":          "The addresses the project's emails and cross-device login QR code point at.",
 	"passkey":        "The WebAuthn relying party the project's passkeys are registered under. A project with none of its own, and not the server's, has no passkeys.",
-	"login":          "The sign-in methods open to users no tenant's login policy governs, who may sign up, the password rule and when an account is locked.",
+	"login":          "Who may sign up, the password rule and when an account is locked.",
 	"sessions":       "How long the project's access and refresh tokens last.",
 	"lifetimes":      "How long the links and codes the project sends last, and how many wrong guesses a code takes.",
 	"cooldowns":      "How long the project waits between messages to one address.",
 
 	"oauth":                "The OAuth sign-in providers the project offers: its own clients, or the server's where the operator assigned them (source host_default), and their clients on particular callback hosts.",
 	"access":               "Who may sign up and sign in. A project with no access mode admits no one.",
-	"products":             "Per-product age limits and email branding, for the products that share the project's accounts.",
+	"products":             "Per-product age limits, for the products that share the project's accounts.",
 	"assurance":            "The mobile apps whose hardware attestations the project accepts, its web CAPTCHA, and the endpoints that demand an assurance token.",
 	"anonymous":            "Whether the project gives out anonymous sessions.",
 	"jurisdictions":        "The ages at which an account counts as a child, a teen or an adult, per market.",
 	"accounts":             "Which kinds of account the project has, who creates them, and the domain their addresses are issued on.",
-	"tenants":              "Whether users may create tenants of their own, and how many one user may create. Never more than the host allows.",
+	"tenants":              "How many tenants one user may create. Never more than the host allows.",
 	"rate_limits":          "How many requests one client address may make to each sign-in and account surface of this project. Counted per project, and never more than the host allows.",
 	"invitations":          "How many tenant invitations the project sends, and how soon one address may be invited again. Never more than the host allows.",
 	"managed_help":         "How many help-request notices the project's managed accounts may cause. Never more than the host allows.",
 	"retention":            "How long the project keeps what it holds about its people, within the range the host allows.",
-	"recovery_emails":      "The extra email addresses an account may keep for recovery.",
 	"phone":                "How the project verifies phone numbers.",
 	"non_human_identities": "The project's non-human identities: who creates them, the keys they sign in with, their tokens, and when they are suspended.",
 	"oidc_provider":        "Whether the project is an OpenID Connect provider for the applications registered with it, and the bounds it holds their sign-ins and tokens to. The server's GATEWAY_OIDC_PROVIDER_ENABLED must be on as well.",
 	"saml_idp":             "Whether the project is a SAML 2.0 identity provider, and whose key signs for it. Its entityID and endpoints are derived from the project's primary auth domain, never set. The server's GATEWAY_SAML_IDP_ENABLED must be on as well. Operator only: owners cannot change it.",
+	"ways":                 "How people sign in to the project, what an account and a company may have, the rule a new company starts with, and every time that belongs to them.",
+	"look":                 "What the project's people see of it: its name, mark and colours on every mail, text and page, who a message comes from, and where its links lead.",
+	"address_keys":         "The keys the project's addresses are kept under where ways.addresses_kept is digest_of_work. The server makes them; nobody writes them here.",
 	"console":              "What the project console lets project owners do. Read from the developer project's config alone (GATEWAY_DEVELOPER_PROJECT_ID); in any other project's config it is validated and has no effect.",
 }
 
@@ -486,9 +529,6 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			allowedValues: smtpTLSModes,
 			defaultJSON:   `"` + SMTPTLSModeStartTLS + `"`,
 		},
-		"email_delivery.smtp.from": {
-			description: "The address the project's email is sent from, such as no-reply@example.com. Read with source project, which needs it.",
-		},
 		"idv.required": {
 			description: "Makes the project's people have an approved identity verification before they get a session. In force when idv.required_source is project or empty.",
 		},
@@ -540,13 +580,6 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		"passkey.origin": {
 			description: "The origin passkey ceremonies must come from, such as https://app.example.com: https, on rp_id or a subdomain of it, and on one of the project's verified auth domains or a subdomain of one. It goes with rp_id, and not with source host_default.",
 			format:      SettingFormatURL,
-		},
-
-		"login.allowed_methods": {
-			description: "A comma-separated list of the sign-in methods open to users no tenant's login policy governs, from " + strings.Join(loginMethods, ", ") + ". Empty allows every method; a name outside that list matches none.",
-		},
-		"login.require_2fa": {
-			description: "Makes those users pass a second factor after a password, an emailed code or an OAuth sign-in.",
 		},
 
 		"oauth.google.prompt": {
@@ -662,6 +695,17 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 		},
 		"oauth.oidc.scopes": {
 			description: "The scopes asked for, separated by spaces. Empty asks for openid email profile, and openid is always included.",
+		},
+
+		"oauth.x.client_id": {
+			description: "The X OAuth client id.",
+		},
+		"oauth.x.client_secret_enc": {
+			description: "The X client secret, encrypted by the server.",
+			setByRPC:    rpcSetProjectOAuthProvider,
+		},
+		"oauth.x.ask_address": {
+			description: "Asks X for the email address the person confirmed there. X gives it only to an app it approved for that and refuses the whole sign-in of any other, so it is off at first. It needs the project's own client.",
 		},
 
 		"oauth.hosts.*.*.client_id": {
@@ -811,10 +855,6 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			defaultJSON:   strconv.Quote(SignupOff),
 		},
 
-		"tenants.self_service": {
-			description: "Lets a signed-in user create a tenant they own.",
-		},
-
 		"rate_limits.login_per_ip": {
 			description: "The most requests one client address may make in the host's window for sign-in attempts, passkey and provider sign-in, second-factor checks, and merging accounts. Counted per project. 0 selects the host's limit; a value must not exceed it.",
 			minimum:     bound(0),
@@ -926,31 +966,6 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			maximum:     bound(config.MaxExportMaxAuditEvents),
 		},
 
-		"recovery_emails.enabled": {
-			description: "Lets a signed-in user add recovery email addresses to their account.",
-		},
-		"recovery_emails.max": {
-			description: "How many recovery emails one account may hold. 0 selects the default.",
-			minimum:     bound(0),
-			maximum:     bound(maxRecoveryEmailsMax),
-			defaultJSON: strconv.Itoa(defaultRecoveryEmailsMax),
-		},
-		"recovery_emails.reauth_max_age_seconds": {
-			description: "How recently, in seconds, a user must have signed in to add or remove a recovery email. 0 selects the default.",
-			minimum:     bound(0),
-			maximum:     bound(maxRecoveryEmailsReauthMaxAgeSeconds),
-			defaultJSON: strconv.Itoa(defaultRecoveryEmailsReauthMaxAgeSeconds),
-		},
-		"recovery_emails.sign_in": {
-			description: "Lets a code or link emailed to a recovery email sign in to the account that holds it.",
-		},
-		"recovery_emails.hold_seconds": {
-			description: "How long, in seconds, the recovery hold that such a sign-in starts lasts. Until it ends, that session changes nothing about the account's security. 0 selects the default.",
-			minimum:     bound(0),
-			maximum:     bound(maxRecoveryHoldSeconds),
-			defaultJSON: strconv.Itoa(defaultRecoveryHoldSeconds),
-		},
-
 		"non_human_identities.who_may_create": {
 			description:   "Who may create a non-human identity: members (any active human of the project, for itself) or admins (a project admin, or the operator). Empty is members.",
 			allowedValues: nonHumanIdentityCreators,
@@ -961,12 +976,6 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			minimum:     bound(0),
 			maximum:     bound(maxNonHumanIdentitiesMaxPerOwner),
 			defaultJSON: strconv.Itoa(defaultNonHumanIdentitiesMaxPerOwner),
-		},
-		"non_human_identities.key_max_lifetime_days": {
-			description: "The longest, in days, a non-human identity's key may live. 0 selects the default.",
-			minimum:     bound(0),
-			maximum:     bound(maxNonHumanIdentityKeyMaxLifetimeDays),
-			defaultJSON: strconv.Itoa(defaultNonHumanIdentityKeyMaxLifetimeDays),
 		},
 		"non_human_identities.self_rotation": {
 			description: "Lets a non-human identity add its next key, once a day, on the word of a key it holds. Absent is true.",
@@ -983,12 +992,6 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			minimum:     bound(0),
 			maximum:     bound(maxNonHumanIdentityEnrollmentReauthSeconds),
 			defaultJSON: strconv.Itoa(defaultNonHumanIdentityEnrollmentReauthSeconds),
-		},
-		"non_human_identities.delegation_reauth_max_age_seconds": {
-			description: "How recently, in seconds, a human must have signed in to grant, or to decide to grant, delegated access to a non-human identity. 0 selects the default; otherwise at least 60.",
-			minimum:     bound(0),
-			maximum:     bound(maxNonHumanIdentityDelegationReauthSeconds),
-			defaultJSON: strconv.Itoa(defaultNonHumanIdentityDelegationReauthSeconds),
 		},
 		"non_human_identities.access_token_seconds": {
 			description: "How long, in seconds, a non-human identity's access token lasts. It has no refresh token: it renews its session with a new signature. 0 selects the default; otherwise at least 60.",
@@ -1027,6 +1030,11 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			maximum:     bound(MaxOIDCAccessTokenSeconds),
 			defaultJSON: strconv.Itoa(DefaultOIDCAccessTokenSeconds),
 		},
+		"oidc_provider.sign_in_page": {
+			description: "The project's own page that asks a person to sign in and shows the app that wants them. It gets the app's request as " + oidcRequestParam + " in its query, which may have other parameters of its own. An https URL with no userinfo and no fragment. Empty uses this service's page.",
+			format:      SettingFormatHTTPSURL,
+			maxLength:   maxOIDCSignInPageLen,
+		},
 
 		"saml_idp.enabled": {
 			description: "Makes the project a SAML 2.0 identity provider: it serves its metadata on its primary auth domain, under an entityID derived from that domain. Off, the metadata answers not found. The project needs a verified primary auth domain; without one it serves nothing. The default project is not governed by this setting: it serves whenever the server's switch is on. Only the operator sets it.",
@@ -1035,18 +1043,6 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 			description:   "Whose key the project's SAML assertions are signed with. project: a key generated for this project by AdminRotateProjectSAMLKey, published in this project's metadata only; it must exist. host_default: the server's own signing key (GATEWAY_SAML_SIGNING_KEY), which every project on it shares; the operator assigns it. none: the project serves nothing. The default project, the host's own, is on host_default unless this says otherwise. Only the operator sets it.",
 			allowedValues: integrationSources,
 			defaultJSON:   `"` + IntegrationSourceNone + `"`,
-		},
-		"phone.enabled": {
-			description: "false turns phone verification off for the project where the server has it on. Absent follows the server. true changes nothing: a project cannot verify phones the server has no sender for.",
-			defaultJSON: jsonNull,
-		},
-		"phone.unique": {
-			description: "Keeps a verified number on one account of the project at a time.",
-		},
-		"phone.reassign_after_seconds": {
-			description: "How long, in seconds, after its holder verified a number another account that proves it may take it. 0 never moves a number its holder has not released. Only valid with unique.",
-			minimum:     bound(0),
-			maximum:     bound(maxPhoneReassignAfterSeconds),
 		},
 		"phone.allowed_calling_codes": {
 			description: "The country calling codes a number may have. Empty accepts every code.",
@@ -1113,51 +1109,59 @@ func projectSettingMetadata() map[string]projectSettingMeta {
 	addOAuthSourceSettings(meta)
 	addPolicySettings(meta)
 	addConsoleSettings(meta)
-	const (
-		emptyUnset        = "Empty leaves it unset."
-		emptyHostDefault  = "Empty leaves it unset, or takes the server's default when branding.source is host_default."
-		emptyProjectBrand = "Empty falls back to the project's branding."
-		sourceNotAProduct = "A project setting: a product's block refuses it."
-		sourceDescription = "Whether the server's branding defaults (the GATEWAY_EMAIL_BRAND_* values, GATEWAY_EMAIL_LIST_UNSUBSCRIBE and GATEWAY_TOTP_ISSUER) fill in the fields the project leaves empty. host_default: they do; the operator assigns it, and the project's owners can choose it only where the server sets " + config.EnvBrandingOwnersMayChooseHostDefault + ". none or project (the default): the project shows only the branding it wrote itself, and nothing of the server's."
-	)
-	addBrandingSettings(meta, "branding", emptyHostDefault, emptyUnset)
-	addBrandingSettings(meta, "products.*.branding", emptyProjectBrand, emptyProjectBrand)
-	meta["branding.source"] = projectSettingMeta{
-		description:   sourceDescription,
-		allowedValues: integrationSources,
-		defaultJSON:   `"` + IntegrationSourceNone + `"`,
-	}
-	meta["products.*.branding.source"] = projectSettingMeta{description: sourceNotAProduct}
-	addLinksSettings(meta)
+	addWaysAndLookSettings(meta)
+	addAddressKeySettings(meta)
 	return meta
 }
 
-// addLinksSettings describes the links section.
-func addLinksSettings(meta map[string]projectSettingMeta) {
-	const (
-		reauth = " Only an owner can change it in the console, with a recent sign-in from a session that proved a second factor. It is audited as project_link_base_changed, and is told to the project's owners and to whoever made it."
-		unset  = " Empty takes the server's default when links.source is host_default, else it is unset."
-	)
-	meta["links.source"] = projectSettingMeta{
-		description: "Whether the server's link defaults (GATEWAY_APP_BASE_URL, GATEWAY_EMAIL_LINK_BASE_URL, GATEWAY_TENANT_INVITATION_PAGE_URL and GATEWAY_TENANT_MEMBERS_PAGE_URL) fill in the addresses the project leaves empty. host_default: they do; the operator assigns it, and the project's owners can choose it only where the server sets " +
-			config.EnvLinksOwnersMayChooseHostDefault + ". none or project (the default): the project's links use only its own addresses and its primary auth domain, and a send that has none is refused rather than pointed at the server's app.",
-		allowedValues: integrationSources,
-		defaultJSON:   `"` + IntegrationSourceNone + `"`,
+// settingFormats are the formats of the ways and look rows as the catalog
+// names them.
+var settingFormats = map[settings.Format]SettingFormat{
+	settings.FormatNone:        SettingFormatNone,
+	settings.FormatEmail:       SettingFormatEmail,
+	settings.FormatHostname:    SettingFormatHostname,
+	settings.FormatHTTPSURL:    SettingFormatHTTPSURL,
+	settings.FormatCallingCode: SettingFormatCallingCode,
+}
+
+// addWaysAndLookSettings describes the sections ways and look from the list
+// their writers check against, so the two never say different things.
+func addWaysAndLookSettings(meta map[string]projectSettingMeta) {
+	for _, row := range settings.Rows() {
+		start, err := settings.Default(row.Path)
+		if err != nil {
+			panic(fmt.Sprintf("project settings catalog: the default of %s: %v", row.Path, err))
+		}
+		described := projectSettingMeta{
+			description:   row.Says,
+			allowedValues: row.Words,
+			maxLength:     int32(row.Longest), // #nosec G115 -- a row's length is a constant of a few thousand
+			defaultJSON:   string(start),
+			format:        settingFormats[row.Format],
+		}
+		if row.Bounds != nil {
+			described.minimum, described.maximum = bound(row.Bounds.Least), bound(row.Bounds.Most)
+		}
+		meta[row.Path] = described
 	}
-	meta["links.app_base_url"] = projectSettingMeta{
-		description: "The public address of the project's app. Emailed links to the app (magic link, email change, account setup, tenant invitation) and the cross-device login QR code are built on it. Empty uses the project's primary auth domain, then the server's default when links.source is host_default." + reauth,
-		format:      SettingFormatHTTPSURL,
-		maxLength:   maxLinkAddressLen,
+}
+
+// addAddressKeySettings describes the section address_keys.
+func addAddressKeySettings(meta map[string]projectSettingMeta) {
+	const byTheServer = " The server writes it; a config that is written here never changes it."
+	meta["address_keys.version"] = projectSettingMeta{
+		description: "The number of the key in use, one more with each new key. 0 while the project keeps no address as a digest." + byTheServer,
 	}
-	meta["links.tenant_invitation_page_url"] = projectSettingMeta{
-		description: "The page a tenant-invitation email links to, for an app that accepts invitations somewhere other than /auth/accept-invitation. Empty uses the app address." + unset + reauth,
-		format:      SettingFormatHTTPSURL,
-		maxLength:   maxLinkAddressLen,
+	meta["address_keys.key_enc"] = projectSettingMeta{
+		description: "The key the project's addresses are digested with now. It is made on the server and shown to nobody.",
+		setByRPC:    rpcSetProjectSecret,
 	}
-	meta["links.tenant_members_page_url"] = projectSettingMeta{
-		description: "The page where a tenant's owners and admins manage its members, for the Open Members button of a help notice. Without one the notice has no button." + unset + reauth,
-		format:      SettingFormatHTTPSURL,
-		maxLength:   maxLinkAddressLen,
+	meta["address_keys.made_at_ms"] = projectSettingMeta{
+		description: "When the key in use was made, in milliseconds since 1970. ways.times.digest_key_days is counted from it." + byTheServer,
+	}
+	meta["address_keys.before_key_enc"] = projectSettingMeta{
+		description: "The key from before, which still finds addresses for ways.times.digest_key_days. It is made on the server and shown to nobody.",
+		setByRPC:    rpcSetProjectSecret,
 	}
 }
 
@@ -1199,12 +1203,6 @@ func addConsoleSettings(meta map[string]projectSettingMeta) {
 		allowedValues: ownerEditableChoices(),
 		defaultJSON:   jsonList(defaultOwnerEditableSettings),
 	}
-	meta["console.reauthentication_max_age_seconds"] = projectSettingMeta{
-		description: "How recently, in seconds, an owner must have signed in to act on a project's users. Absent selects the default.",
-		minimum:     bound(minConsoleReauthMaxAgeSeconds),
-		maximum:     bound(maxConsoleReauthMaxAgeSeconds),
-		defaultJSON: strconv.Itoa(defaultConsoleReauthMaxAgeSeconds),
-	}
 }
 
 // jsonList is values as a JSON array.
@@ -1214,64 +1212,6 @@ func jsonList(values []string) string {
 		panic(fmt.Sprintf("project settings catalog: encode %v: %v", values, err))
 	}
 	return string(encoded)
-}
-
-// addBrandingSettings describes the fields a product's branding block and the
-// project's share under prefix. Both are held to the same rules
-// (ProjectBrandingConfig.validate) and differ only in what an empty field
-// falls back to: hostFallback says it for the fields the server has a default
-// for, and unsetFallback for the others.
-func addBrandingSettings(meta map[string]projectSettingMeta, prefix, hostFallback, unsetFallback string) {
-	fallsBack := " " + hostFallback
-	unset := " " + unsetFallback
-	fields := map[string]projectSettingMeta{
-		"product_name": {
-			description: "The product name shown in the bodies of the emails sent." + fallsBack,
-		},
-		"email_from": {
-			description: "The From address of the emails sent. It must be a bare address on a domain the project has verified (an auth domain, or a subdomain of one); a write naming any other domain is refused." + fallsBack,
-			format:      SettingFormatEmail,
-		},
-		"email_from_name": {
-			description: "The display name shown beside the From address." + fallsBack,
-		},
-		"logo_url": {
-			description: "The logo shown in HTML email." + fallsBack,
-			format:      SettingFormatHTTPSURL,
-		},
-		"primary_color": {
-			description: "A CSS colour, such as #1a73e8, that tints HTML email." + fallsBack,
-		},
-		"support_email": {
-			description: "The address people reply to: it is the Reply-To header and is shown in email footers." + fallsBack,
-			format:      SettingFormatEmail,
-		},
-		"list_unsubscribe": {
-			description: "The List-Unsubscribe header of the emails sent: up to three <mailto:address> or <https://...> entries, comma separated, in at most " + strconv.Itoa(email.MaxListUnsubscribeLen) + " bytes." + fallsBack,
-		},
-		"terms_url": {
-			description: "The terms of service the emails link to." + unset,
-			format:      SettingFormatHTTPSURL,
-			maxLength:   maxPageURLLen,
-		},
-		"privacy_url": {
-			description: "The privacy policy the emails link to." + unset,
-			format:      SettingFormatHTTPSURL,
-			maxLength:   maxPageURLLen,
-		},
-		"totp_issuer": {
-			description: "The issuer authenticator apps show beside the account, for the product a request names or else the project. Empty uses the product name, else Identity." + fallsBack,
-			maxLength:   config.MaxTOTPIssuerLen,
-		},
-		"email_link_base_url": {
-			description: "The base URL of the pages that redeem password-reset and email-verification links. http is taken for a loopback host only, and the URL carries no userinfo, query or fragment. Empty falls back to the project's own base, then to the server's (GATEWAY_EMAIL_LINK_BASE_URL) when links.source is host_default, then to the app address. For the developer project's accounts the project console, which redeems their links itself, comes before the app address. Only an owner can change it in the console, with a recent sign-in from a session that proved a second factor. A change is audited as project_link_base_changed and told to the project's owners and to whoever made it.",
-			format:      SettingFormatHTTPSURL,
-			maxLength:   maxLinkAddressLen,
-		},
-	}
-	for field, m := range fields {
-		meta[prefix+settingPathSeparator+field] = m
-	}
 }
 
 func bound(v int64) *int64 { return &v }

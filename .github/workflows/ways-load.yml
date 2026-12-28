@@ -1,0 +1,50 @@
+name: Journeys under load
+
+# Many people at once, through whole servers with one database. Somebody starts it by hand and reads the times in the
+# summary. No change waits for it: a machine that others share says little about time.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ways-load-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: '1.27.5'
+
+permissions:
+  contents: read
+
+jobs:
+  ways_load:
+    name: Journeys under load
+    runs-on: ubuntu-latest
+    # One of the tests keeps its pace for an hour.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go test -tags=load (tests/ways)
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -tags=load -count=1 -v -timeout=135m ./tests/ways/... 2>&1 | tee "$RUNNER_TEMP/ways-load.txt"
+
+      # Each test prints its numbers whether or not they are good. A summary holds one mebibyte at most.
+      - name: Write the times into the summary
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo '### Journeys under load'
+            echo
+            echo '```text'
+            grep -v '^=== ' "$RUNNER_TEMP/ways-load.txt" | tail -c 900000
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

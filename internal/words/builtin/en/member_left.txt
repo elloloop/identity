@@ -1,0 +1,10 @@
+Subject: Somebody left {tenant}
+
+Hello {name},
+
+Somebody left {tenant} in {product}. It was their own choice.
+
+Who left: {who}
+When: {asked_at}
+
+They cannot open {tenant} any more. You do not have to do anything.

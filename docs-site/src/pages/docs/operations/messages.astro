@@ -1,0 +1,219 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Messages">
+  <h1>Messages</h1>
+  <p>
+    Codes, invitations and news of an account go out as mail and as texts. The list
+    of them is fixed, so nobody gets a message that is not on it. A project decides
+    the words, the look and the address they come from.
+  </p>
+
+  <h2 id="every-message">Every message</h2>
+  <p>
+    <code>ListMessageKinds</code> returns every message a person can get, with what
+    sends it, whom it goes to, the words it has now, and whether the project may
+    stop it. A project's owner or admin calls it.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ListMessageKinds \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme" }'
+# -> { "kinds": [ { "id": "sign_in_code", "channel": "mail", "sentWith": "StartProof", "goesTo": "typed",
+#        "values": [ { "name": "code", "example": "482913", ... }, ... ], "required": [ "code" ],
+#        "builtIn": [ { "language": "en", "subject": "...", "body": "..." } ] }, ... ],
+#      "own": [ ... ], "stopped": [ ... ] }`}
+  />
+  <table>
+    <tr><th><code>goes_to</code></th><th>Which address gets it</th></tr>
+    <tr><td><code>typed</code></td><td>The one that was just typed or named, such as the address of an invitation.</td></tr>
+    <tr><td><code>that</code></td><td>The one the news is about, such as an address on a domain that a tenant verified.</td></tr>
+    <tr><td><code>place</code></td><td>The one the person is in that tenant by, and no other. News of one tenant never lands in a mailbox another tenant runs.</td></tr>
+    <tr><td><code>own</code></td><td>Every address of the person's own. Only where they have none, those a tenant gave.</td></tr>
+    <tr><td><code>all</code></td><td>Every address of the account.</td></tr>
+    <tr><td><code>admins</code></td><td>Each owner and admin of the tenant, at the address they are in it by.</td></tr>
+    <tr><td><code>user_or_admins</code></td><td>The owners and admins where the thing is a tenant's, or else the person whose it is.</td></tr>
+  </table>
+  <p>
+    A message is written in the same step as the change it tells of. So no news is
+    lost, and none is sent of a change that did not happen. It is sent again until
+    the mail relay takes it, for up to seven days. A code is sent at once: when that
+    fails, the call says so.
+  </p>
+  <p>
+    A project may stop news of places and of admins' work. A message with a code or
+    a link, or about the ways into an account, is never stopped.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>look.stopped</code></td><td>The kinds of message the product does not send. Only news about places and admin work may be stopped, and nothing that carries a code or tells of the ways in.</td><td>the kinds <code>ListMessageKinds</code> says may be stopped</td><td>empty</td></tr>
+    <tr><td><code>look.code_in_subject</code></td><td>Puts a code in the subject of its mail, where it can be read without opening the mail.</td><td>on, off</td><td>on</td></tr>
+  </table>
+
+  <h2 id="words">Changing the words</h2>
+  <p>
+    Words are plain text, with a name in braces where a value goes. The service
+    draws the mail around them, in the project's{" "}
+    <a href="/identity/docs/operations/looks">look</a>, with a part in plain text.
+  </p>
+  <Code
+    lang="bash"
+    code={`# See it first. This saves nothing and sends nothing.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/GetMessagePreview \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme", "kind": "sign_in_code", "language": "de",
+        "words": { "kind": "sign_in_code", "language": "de", "subject": "Dein Code",
+                   "body": "Dein Code ist {code}. Gib ihn niemandem." } }'
+# -> { "from": "Acme <hello@acme.example>", "subject": "Dein Code", "text": "...", "html": "...", "language": "de" }
+
+# Save it.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetMessageWords \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme",
+        "words": { "kind": "sign_in_code", "language": "de", "subject": "Dein Code",
+                   "body": "Dein Code ist {code}. Gib ihn niemandem.", "version": "0" } }'
+
+# Send one to a proved address of your own.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/SendTestMessage \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme", "kind": "sign_in_code", "language": "de", "identifierId": "7d10..." }'
+# -> { "shown": "a•••@acme.example" }`}
+  />
+  <p>
+    Saving and testing ask for a recent passkey or two steps. A test goes to nobody
+    but the caller, its code opens nothing, and a project sends at most 20 an hour.
+    Words are refused when they:
+  </p>
+  <ul>
+    <li>leave out a value in <code>required</code>, such as the code or who invites;</li>
+    <li>use a value that <code>values</code> does not have;</li>
+    <li>
+      hold the address of a page. The only links in a message are those the service
+      puts in;
+    </li>
+    <li>
+      are too long: 120 characters for a subject, 40 for a button, 2000 for a mail
+      and 300 for a text.
+    </li>
+  </ul>
+  <p>
+    <code>version</code> is the one you read, and 0 for the first words. When
+    somebody else saved since, the answer is <code>ABORTED</code>. An empty subject
+    and body take your words away, and the built-in ones serve again.
+  </p>
+
+  <h2 id="languages">Languages</h2>
+  <p>A message goes out in the first of these languages that has words for it:</p>
+  <ol>
+    <li>the one the person chose, with <code>UpdateProfile</code>;</li>
+    <li>the one of the app that asked, sent as <code>language</code> in <code>StartProof</code>, or else the one their app used last;</li>
+    <li>the one of the tenant, where it is about one;</li>
+    <li>the project's default, and at last English.</li>
+  </ol>
+  <p>
+    A regional language falls back to its base, such as <code>pt-BR</code> to{" "}
+    <code>pt</code>. The whole message is in one language, never a mixture.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/UpdateProfile \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "language": "pt-BR" }'`}
+  />
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>look.default_language</code></td><td>The language of a message for somebody whose own is not known or not there, as a tag such as de or pt-BR. Empty: English.</td><td>a text of at most 35 characters</td><td>empty</td></tr>
+  </table>
+
+  <h2 id="sender">The address mail comes from</h2>
+  <p>
+    Set <code>look.sender_address</code> to an address on a domain that the project
+    has verified. Mailboxes take mail from it only when the domain's records allow
+    your mail relay, so ask <code>CheckSender</code> what is missing:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/CheckSender \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme" }'
+# -> { "sender": { "address": "hello@acme.example", "state": "not_ready", "usedNow": "none",
+#        "findings": [ { "record": "spf", "ok": false, "found": "v=spf1 -all", "wanted": "..." }, ... ] } }`}
+  />
+  <table>
+    <tr><th>Record</th><th>What it shows</th></tr>
+    <tr><td><code>ownership</code></td><td>The project verified the domain.</td></tr>
+    <tr><td><code>spf</code></td><td>The domain lets the mail relay send for it.</td></tr>
+    <tr><td><code>dkim</code></td><td>The relay's signature is one of the domain's.</td></tr>
+    <tr><td><code>dmarc</code></td><td>The domain says what mailboxes do with mail that fails the other two.</td></tr>
+  </table>
+  <p>
+    <code>wanted</code> is the record to publish, ready to copy. With a mail relay
+    of the project's own, only <code>ownership</code> and <code>dmarc</code> are
+    looked at. The records are looked up again each day, and a listener is told with{" "}
+    <code>sender.not_ready</code> when they stop passing.
+  </p>
+  <p>
+    The address is used from the moment its state is <code>ready</code>, and only
+    while it stays so. Until then mail leaves as before: under the server's address
+    where <code>look.source</code> is <code>host_default</code>, and otherwise not
+    at all. <code>used_now</code> says which. Without an address, every call that
+    has to send a mail is refused, and says that no mail can be sent here.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>look.sender_address</code></td><td>The address mail comes from. It is on a domain the project verified, or on a name below one, and is used only while the records of that domain pass.</td><td>an email address of at most 254 characters</td><td>empty</td></tr>
+    <tr><td><code>look.sender_name</code></td><td>The name beside the sender's address.</td><td>a text of at most 80 characters</td><td>empty</td></tr>
+    <tr><td><code>look.reply_to</code></td><td>Where an answer to a mail goes. Empty: to the sender.</td><td>an email address of at most 254 characters</td><td>empty</td></tr>
+    <tr><td><code>look.text_name</code></td><td>The name a text comes under, in countries that allow one: letters, digits and spaces, with one letter at least.</td><td>a text of at most 11 characters</td><td>empty</td></tr>
+    <tr><td><code>look.text_domain</code></td><td>The website a code in a text is for, so that a phone offers the code there and nowhere else.</td><td>a host name of at most 253 characters</td><td>empty</td></tr>
+  </table>
+
+  <h2 id="bounces">Bounces and reports</h2>
+  <p>
+    Your mail relay says what became of a message. It needs a credential of the kind{" "}
+    <code>delivery_reporter</code>, which can do nothing else.{" "}
+    <code>message_id</code> is in the message's <code>X-Message-ID</code> header.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ReportDelivery \\
+  -H 'Content-Type: application/json' \\
+  -H "X-Delivery-Reporter-Key: $DELIVERY_REPORTER_KEY" \\
+  -d '{ "projectId": "acme", "messageId": "5b1e...", "outcome": "DELIVERY_OUTCOME_BOUNCED",
+        "detail": "550 5.1.1 no such user" }'`}
+  />
+  <table>
+    <tr><th>What came back</th><th>What it stops</th></tr>
+    <tr><td><code>DELIVERY_OUTCOME_BOUNCED</code></td><td>Every message to that address for a day, and for 30 days after the third. A sign-in by code there is refused with <code>FAILED_PRECONDITION</code> and a sentence that says so, so that the person is not left waiting.</td></tr>
+    <tr><td><code>DELIVERY_OUTCOME_COMPLAINED</code></td><td>The news a project may stop. Codes still go out, as somebody asks for each.</td></tr>
+  </table>
+  <p>
+    Every invitation has a link for somebody who did not expect it. Your page for it
+    calls <code>ReportInvitation</code> with the token from the link, and needs no
+    sign-in. The invitation ends, and that tenant cannot invite that address again
+    for 30 days. A tenant with too many reports sends no invitations until the
+    reports have grown old. Its owners and admins, and the project's staff, are
+    told.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ReportInvitation \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "token": "..." }'`}
+  />
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>look.reports_before_hold</code></td><td>From how many reports in <code>report_days</code> on a tenant's invitations may be held.</td><td>1 to 1000</td><td>3</td></tr>
+    <tr><td><code>look.reports_per_hundred</code></td><td>How many reports in a hundred invitations sent are too many. Both numbers must be passed for a hold.</td><td>0 to 100</td><td>2</td></tr>
+    <tr><td><code>look.report_days</code></td><td>Over how many days reports and invitations are counted. What was sent is kept for 30 days.</td><td>1 to 30</td><td>7</td></tr>
+  </table>
+</DocsLayout>

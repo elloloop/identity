@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/pkg/idv"
@@ -52,7 +53,7 @@ func newIDVProvidersFixture(t *testing.T, hostProvider idv.Provider) *idvProvide
 		}},
 	}
 	cfg := &config.Config{DefaultProjectID: hostProject}
-	f.svc = NewIdentityVerificationService(newFakeRepo(), hostProvider, hostProject, zap.NewNop()).
+	f.svc = NewIdentityVerificationService(hostProvider, hostProject, zap.NewNop()).
 		WithProjectProviders(cfg, f.projects, f.vault, func(provider, endpoint, key string) (idv.Provider, error) {
 			f.built = append(f.built, recordedProvider{provider: provider, endpoint: endpoint, key: key})
 			return idv.NewStubProvider(), nil
@@ -147,10 +148,89 @@ func TestIDVProvider_FailsClosedWithoutThePolicy(t *testing.T) {
 // environment, so the host's provider is its provider.
 func TestIDVProvider_NoControlPlaneUsesTheHostsProvider(t *testing.T) {
 	host := idv.NewStubProvider()
-	svc := NewIdentityVerificationService(newFakeRepo(), host, hostProject, zap.NewNop())
+	svc := NewIdentityVerificationService(host, hostProject, zap.NewNop())
 	got, err := svc.provider(idvCtx(hostProject))
 	require.NoError(t, err)
 	assert.Same(t, host, got)
+}
+
+// Who has no provider is told so without an error, and a project that cannot be
+// read or a key that cannot be opened is never taken for one without.
+func TestChecker(t *testing.T) {
+	host := idv.NewStubProvider()
+	own := func(f *idvProvidersFixture, sealedFor string) ProjectIDVConfig {
+		return ProjectIDVConfig{
+			Source: IntegrationSourceProject, Provider: IDVProviderAzure,
+			Azure: ProjectIDVAzureConfig{Endpoint: idvEndpoint, KeyEnc: sealIDVKey(t, f.vault, sealedFor, "acme-key")},
+		}
+	}
+
+	t.Run("the host's", func(t *testing.T) {
+		f := newIDVProvidersFixture(t, host)
+		f.set(idvPolicyProject, ProjectIDVConfig{Source: IntegrationSourceHostDefault})
+		got, err := f.svc.Checker(idvCtx(idvPolicyProject))
+		require.NoError(t, err)
+		assert.Same(t, host, got)
+	})
+	t.Run("the project's own", func(t *testing.T) {
+		f := newIDVProvidersFixture(t, host)
+		f.set(idvPolicyProject, own(f, idvPolicyProject))
+		got, err := f.svc.Checker(idvCtx(idvPolicyProject))
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assert.NotSame(t, host, got)
+		assert.Equal(t, []recordedProvider{{provider: IDVProviderAzure, endpoint: idvEndpoint, key: "acme-key"}}, f.built)
+	})
+
+	for name, tc := range map[string]struct {
+		host   idv.Provider
+		source string
+		reason string
+	}{
+		"none chosen":                         {host, IntegrationSourceNone, idvRefusedSourceNone},
+		"nothing chosen":                      {host, "", idvRefusedSourceNone},
+		"the host's, where the host has none": {nil, IntegrationSourceHostDefault, idvRefusedHostDefaultMissing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newIDVProvidersFixture(t, tc.host)
+			core, logs := observer.New(zap.InfoLevel)
+			f.svc.logger = zap.New(core)
+			f.set(idvPolicyProject, ProjectIDVConfig{Source: tc.source})
+			got, err := f.svc.Checker(idvCtx(idvPolicyProject))
+			require.NoError(t, err)
+			assert.Nil(t, got)
+			lines := logs.FilterMessage("idv_unavailable").All()
+			require.Len(t, lines, 1, "the log says why")
+			assert.Equal(t, tc.reason, lines[0].ContextMap()["reason"])
+		})
+	}
+
+	t.Run("a key that cannot be opened", func(t *testing.T) {
+		f := newIDVProvidersFixture(t, host)
+		f.set(idvPolicyProject, own(f, idvPolicyOtherProject))
+		got, err := f.svc.Checker(idvCtx(idvPolicyProject))
+		require.ErrorIs(t, err, ErrProjectSecretUnavailable)
+		assert.NotContains(t, err.Error(), "acme-key")
+		assert.Nil(t, got)
+		assert.Empty(t, f.built)
+	})
+	t.Run("a project that cannot be read", func(t *testing.T) {
+		f := newIDVProvidersFixture(t, host)
+		f.projects.err = errors.New("db down")
+		got, err := f.svc.Checker(idvCtx(idvPolicyProject))
+		require.ErrorIs(t, err, ErrUnavailable)
+		assert.Nil(t, got)
+	})
+	t.Run("no control plane", func(t *testing.T) {
+		svc := NewIdentityVerificationService(host, hostProject, zap.NewNop())
+		got, err := svc.Checker(idvCtx(hostProject))
+		require.NoError(t, err)
+		assert.Same(t, host, got)
+
+		none, err := NewIdentityVerificationService(nil, hostProject, zap.NewNop()).Checker(idvCtx(hostProject))
+		require.NoError(t, err)
+		assert.Nil(t, none)
+	})
 }
 
 func TestProjectIDVConfig_ValidateProvider(t *testing.T) {

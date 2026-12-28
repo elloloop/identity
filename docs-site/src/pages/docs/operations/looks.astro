@@ -1,0 +1,155 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Looks">
+  <h1>Looks</h1>
+  <p>
+    People see one product: on the sign-in page, in every mail and text, in an
+    authenticator app and at a passkey's prompt. Its name and mark come from the
+    section <code>look</code> of the project's settings. Nothing shows another
+    project's name, and the server's own only where you chose that.
+  </p>
+
+  <h2 id="what-a-page-shows">What a page shows</h2>
+  <p>
+    A sign-in page asks <code>GetLook</code> before it knows who is there. Anybody
+    may ask, and everybody gets the same answer.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/GetLook \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "tenantId": "3f9c..." }'
+# -> { "look": { "name": "Acme", "logoUrl": "https://static.acme.example/mark.png", "color": "#1a73e8",
+#        "support": "help@acme.example", "languages": [ "en", "de" ],
+#        "tenant": { "name": "Beta", "domain": "beta.example.com", "help": "IT desk, extension 200" } } }`}
+  />
+  <p>
+    <code>tenant_id</code> adds the look of one tenant, for that tenant's own
+    sign-in page. An id of no live tenant adds nothing, and the answer does not say
+    so.
+  </p>
+  <p>
+    A project's owner or admin sets these with <code>UpdateProjectSettings</code>,
+    in the section <code>look</code>:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/UpdateProjectSettings \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme", "expectedVersion": "4",
+        "settingsJson": "{\\"look\\":{\\"name\\":\\"Acme\\",\\"color\\":\\"#1a73e8\\",\\"support\\":\\"help@acme.example\\"}}" }'`}
+  />
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>look.name</code></td><td>The product's name, as it is on every mail, text and page.</td><td>a text of at most 80 characters</td><td>empty</td></tr>
+    <tr><td><code>look.logo_url</code></td><td>The address of the product's mark, on one of <code>logo_hosts</code>.</td><td>an https address of at most 2048 characters</td><td>empty</td></tr>
+    <tr><td><code>look.logo_hosts</code></td><td>The hosts a mark may be served from: the product's own, and its tenants'. A mark from another server would tell that server who opens each mail.</td><td>up to 20 host names, each of at most 253 characters</td><td>empty</td></tr>
+    <tr><td><code>look.color</code></td><td>The colour of buttons and lines, as a number sign and six hexadecimal digits, such as #1a73e8.</td><td>a text of at most 7 characters</td><td>empty</td></tr>
+    <tr><td><code>look.support</code></td><td>Where a person asks for help: an email address, or the https address of a page.</td><td>a text of at most 2048 characters</td><td>empty</td></tr>
+    <tr><td><code>look.terms_url</code></td><td>The page with the terms of service.</td><td>an https address of at most 2048 characters</td><td>empty</td></tr>
+    <tr><td><code>look.privacy_url</code></td><td>The page with the privacy policy.</td><td>an https address of at most 2048 characters</td><td>empty</td></tr>
+    <tr><td><code>look.link_base</code></td><td>The product's own page that mailed links open. The link's path and token are put behind it.</td><td>an https address of at most 2048 characters</td><td>empty</td></tr>
+    <tr><td><code>look.authenticator_name</code></td><td>What an authenticator app shows beside the account. It holds no colon.</td><td>a text of at most 64 characters</td><td>empty</td></tr>
+    <tr><td><code>look.source</code></td><td>What people see where a value below is empty. <code>project</code>: nothing, and what needs the value does not work until it is set. <code>host_default</code>: the server's value, which owners may choose only where the server lets them.</td><td><code>project</code>, <code>host_default</code></td><td><code>project</code></td></tr>
+  </table>
+  <p>
+    The sender, the languages and the words of messages are on{" "}
+    <a href="/identity/docs/operations/messages">Messages</a>.
+  </p>
+  <p>
+    Links in mail open <em>your</em> pages, under <code>look.link_base</code>. Each
+    carries a <code>token</code>, which your page hands to the call that needs it:
+  </p>
+  <table>
+    <tr><th>Page</th><th>What opens it</th></tr>
+    <tr><td><code>/sign-in</code></td><td>A code for signing in, where the app asked for a link beside it</td></tr>
+    <tr><td><code>/add-address</code></td><td>A new address on an account</td></tr>
+    <tr><td><code>/merge-accounts</code></td><td>Merging two accounts</td></tr>
+    <tr><td><code>/tenant-invitation</code></td><td>An invitation to a tenant, and an account a tenant set up</td></tr>
+    <tr><td><code>/report-invitation</code></td><td>An invitation nobody expected</td></tr>
+    <tr><td><code>/accept-invitation</code></td><td>An invitation to the product</td></tr>
+    <tr><td><code>/guardian-invitation</code></td><td>An invitation to look after a child, <a href="/identity/docs/users/managed-minors#two-guardians">beside their guardian</a></td></tr>
+    <tr><td><code>/reset-password</code></td><td>A new password</td></tr>
+  </table>
+
+  <h2 id="surfaces">Every place with a name</h2>
+  <p>
+    <code>ListSurfaces</code> lists each place where a person sees a name, what it
+    shows today, and which setting changes it:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ListSurfaces \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme" }'
+# -> { "surfaces": [
+#      { "id": "mail_from", "shows": "Acme <hello@acme.example>", "from": "project", "state": "ok", ... },
+#      { "id": "provider:google", "from": "host", "state": "host", "setting": "oauth.google.client_id" },
+#      { "id": "legal_links", "from": "none", "state": "missing", "setting": "look.terms_url" } ] }`}
+  />
+  <table>
+    <tr><th><code>state</code></th><th>What it means</th></tr>
+    <tr><td><code>ok</code></td><td>It shows the project's own value, or nobody gets to see it.</td></tr>
+    <tr><td><code>host</code></td><td>It shows the server's value. People see a name that is not your product's.</td></tr>
+    <tr><td><code>missing</code></td><td>Nothing is set, and what needs it does not work.</td></tr>
+  </table>
+  <table>
+    <tr><th>Place</th><th>What a person sees there</th></tr>
+    <tr><td><code>mail_from</code>, <code>mail_reply_to</code></td><td>Whom a mail is from, and where an answer goes</td></tr>
+    <tr><td><code>mail_links</code>, <code>invitation_page</code></td><td>The address that links open</td></tr>
+    <tr><td><code>text_from</code></td><td>The name a text comes under</td></tr>
+    <tr><td><code>authenticator</code></td><td>The name beside the codes in an authenticator app</td></tr>
+    <tr><td><code>passkey_prompt</code></td><td>The site a device names when it asks for a passkey</td></tr>
+    <tr><td><code>own_pages</code></td><td>The name on the pages this service draws itself</td></tr>
+    <tr><td><code>legal_links</code></td><td>Terms and privacy policy</td></tr>
+    <tr><td><code>languages</code></td><td>The languages that messages can go out in</td></tr>
+    <tr><td><code>provider:</code> and a name</td><td>The app that Google, Apple or another provider says is asking</td></tr>
+  </table>
+  <p>
+    <strong>Open a project to people when no row says <code>host</code> or{" "}
+    <code>missing</code>.</strong>
+  </p>
+
+  <h2 id="tenant-look">The look of a tenant</h2>
+  <p>
+    A tenant adds three things of its own: a mark, whom its people ask for help, and
+    a language for its invitations. They show at the tenant's own sign-in page, in
+    its invitations and in the list of tenants. Owners set them, and admins with the{" "}
+    <code>security</code> duty.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetTenantLook \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "look": { "logoUrl": "https://static.acme.example/tenants/beta.png",
+        "help": "IT desk, extension 200", "language": "de", "version": "0" } }'`}
+  />
+  <ul>
+    <li>
+      The mark must be on a host in <code>look.logo_hosts</code>. From any other
+      server it would tell that server who opens each page and mail.
+    </li>
+    <li>
+      <code>help</code> is at most 200 characters. It holds no <code>@</code>, no{" "}
+      <code>/</code> and nothing that reads as the address of a page, so that nobody
+      is sent somewhere by it. A tenant's name follows the same rule.
+    </li>
+    <li>
+      A page shows the tenant's verified <code>domain</code> beside its name. The
+      name is what somebody typed. The domain is what they proved.
+    </li>
+    <li>
+      A tenant sets no sender and no words of messages: those are the product's.
+    </li>
+    <li>
+      The product's staff may only clear a tenant's look, with a{" "}
+      <code>reason</code>. The tenant's owners and admins are told.
+    </li>
+  </ul>
+</DocsLayout>

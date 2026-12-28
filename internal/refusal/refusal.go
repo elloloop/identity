@@ -44,7 +44,6 @@ const (
 	fieldTenantID  = "tenant_id"
 	fieldUserID    = "user_id"
 	fieldSessionID = "session_id"
-	fieldGate      = "gate"
 	fieldProvider  = "provider"
 	fieldPath      = "path"
 
@@ -67,9 +66,6 @@ func UserID(id string) zap.Field { return zap.String(fieldUserID, id) }
 
 // SessionID is the session a refused call belonged to, when it is known.
 func SessionID(id string) zap.Field { return zap.String(fieldSessionID, id) }
-
-// Gate is the step a session was refused at (a sign-in, a refresh).
-func Gate(gate string) zap.Field { return zap.String(fieldGate, gate) }
 
 // The most bytes of a caller's text that a refusal line carries. The text is
 // the caller's, and an unauthenticated caller can make it as long as the
@@ -109,13 +105,14 @@ func Path(path string) zap.Field { return zap.String(fieldPath, bounded(path, pa
 // reason, the active trace id and fields. A reason an unauthenticated caller
 // can trigger at will (Sampled) is sampled per message and reason, so a flood
 // of one cannot fill the disk or crowd out a line of another; every other
-// reason is always written. A field with an empty string value
+// reason is always written, and so is each where the logger takes the level of
+// debugging. A field with an empty string value
 // is left out, so a caller passes what it has. It never carries a secret on
 // its own account: callers pass identifiers, never a token, code, password or
 // the text of a request. A nil logger records nothing.
 func Log(ctx context.Context, logger *zap.Logger, msg string, reason Reason, fields ...zap.Field) {
 	observability.MarkRefusalLogged(ctx, string(reason))
-	if logger == nil || !admit(msg, reason) {
+	if logger == nil || !logger.Core().Enabled(zapcore.DebugLevel) && !admit(msg, reason) {
 		return
 	}
 	inRequest := observability.OutcomeFromContext(ctx) != nil

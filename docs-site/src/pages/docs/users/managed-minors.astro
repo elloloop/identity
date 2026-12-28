@@ -6,379 +6,492 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Managed minor accounts">
   <h1>Managed minor accounts</h1>
   <p>
-    A product serving minors needs more than an age band and a consent record:
-    it needs to know <em>who a child belongs to</em>. Identity models that as a
-    <strong>guardian edge</strong> between two accounts, and builds three things
-    on it — a parent-creates-child signup, a guardian-authorized management
-    surface over the child's account, and consent artifacts that satisfy COPPA,
-    the UK Children's Code, and India's DPDP Rules 2025.
+    A child's account has a guardian: a grown-up with an account of their own in the
+    same project, who gave consent and looks after it. There are two ways to one:
   </p>
-  <p>
-    There are <strong>two routes to a consented child account</strong>, and
-    your deployment chooses which it exposes. Either the child signs up, lands
-    in <code>USER_STATUS_PENDING_PARENTAL_CONSENT</code>, and an adult later
-    calls <code>GrantParentalConsent</code>; or an adult calls
-    <code>CreateManagedChildAccount</code> and the account exists in one call.
-    A product that wants children created <em>only</em> by a parent gets that
-    by closing the project to self-signup — the server does not make that
-    choice for you.
-  </p>
-
-  <h2>Guardian edges</h2>
-  <p>
-    A guardian edge is a directed <code>guardian_user_id → child_user_id</code>
-    fact, stored in its own project-scoped table. A child may have more
-    than one guardian and an adult may guard many children;
-    <code>(guardian, child)</code> is unique, so re-adding an edge is
-    idempotent. Edges are project-scoped and carry the same row-level
-    isolation as every other data-plane row.
-  </p>
-  <p>
-    The edge is <em>live authorization state</em> and is deliberately distinct
-    from the <code>ConsentRecord</code>, which is an audit artifact: the record
-    survives deletion of either account, while the edge carries
-    <code>users</code> foreign keys with <code>ON DELETE CASCADE</code> and dies
-    with the accounts it references.
-  </p>
-  <p>Edges are created in three places:</p>
   <ul>
     <li>
-      <strong>Migration backfill</strong> — one edge per active consent whose
-      adult and child both still exist, so consent already granted needs no
-      re-collection.
+      A grown-up makes it with <code>CreateManagedChildAccount</code>. It works at once.
     </li>
     <li>
-      <strong><code>GrantParentalConsent</code></strong> — writes the edge in
-      the same sequence as the consent record, before the child is activated.
-    </li>
-    <li>
-      <strong><code>CreateManagedChildAccount</code></strong> — writes the edge
-      atomically with the account and the record.
+      A child signs up, and the account waits in{" "}
+      <code>USER_STATUS_PENDING_PARENTAL_CONSENT</code> until a grown-up calls{" "}
+      <code>GrantParentalConsent</code>.
     </li>
   </ul>
   <p>
-    <code>guardian_user_id</code> always comes from the authenticated session,
-    never from the request body. Two RPCs read the edge set:
-    <code>ListManagedChildren</code> (self-only — the request carries no user id
-    field at all) and <code>GetGuardians</code> (a guardian of that child, or a
-    project admin).
+    A product that wants only the first one closes itself to people who sign up by
+    themselves, with <code>access.mode</code> in the{" "}
+    <a href="/identity/docs/operations/configuration-api">settings of the project</a>.
+    A guardian makes a child's account all the same.
   </p>
 
-  <h2>Creating a child account</h2>
+  <h2 id="guardian-edges">Guardian edges</h2>
   <p>
-    <code>CreateManagedChildAccount</code> turns one authenticated call from an
-    adult into a working child account. The account is
-    <strong>born <code>USER_STATUS_ACTIVE</code></strong> under the caller's
-    guardianship — it never passes through
-    <code>USER_STATUS_PENDING_PARENTAL_CONSENT</code>, because that state exists
-    for a child who signed up with no consenting adult present, and here one is
-    present and authenticated.
+    That somebody is a child's guardian is one line in the project, between the two
+    accounts. A child can have more than one guardian, and a guardian more than one
+    child. The line comes with the consent and goes with it.
+  </p>
+  <ul>
+    <li>
+      <code>ListManagedChildren</code> has the caller's own children, and nobody
+      else's.
+    </li>
+    <li>
+      <code>GetGuardians</code> has the guardians of a child. A guardian of that child
+      may ask, and an admin of the project. For anybody else the answer is the same
+      whether there is such a child or not.
+    </li>
+    <li>
+      <code>RevokeParentalConsent</code> takes back the caller's own consent, and only
+      that. They are no guardian from then on. Where no other guardian is left, the
+      child's sessions end and the account waits for a consent again.
+    </li>
+    <li>
+      A guardian whose account is deleted leaves every child in the same way, whether
+      they deleted it themselves or an admin did.
+    </li>
+  </ul>
+  <p>
+    The consent itself is kept as evidence: who gave it, when, for which version of
+    your notice, and how they had shown who they are. It stays after either account
+    is deleted.
+  </p>
+
+  <h2 id="creating">Creating a child account</h2>
+  <p>
+    A child often has no address and no phone, so the account has a username that the
+    guardian chooses. Alice makes one for their child, and puts it into their family,
+    which is a tenant they own:
   </p>
   <Code
     lang="bash"
-    code={`curl -X POST https://identity.example.com/identity.v1.IdentityService/CreateManagedChildAccount \\
-  -H "Authorization: Bearer $PARENT_ACCESS_TOKEN" \\
-  -H "Content-Type: application/json" \\
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/CreateManagedChildAccount \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
   -d '{
     "username": "kid.one",
-    "display_name": "Kid One",
-    "date_of_birth_ms": 1420070400000,
-    "password": "the-parent-chosen-password",
-    "policy_version": "children-privacy-notice-v1",
-    "step_up_password": "the-parents-own-password"
+    "displayName": "Kid One",
+    "dateOfBirthUnixMs": "1420070400000",
+    "password": "the password Alice chose for the child",
+    "policyVersion": "children-notice-3",
+    "tenantId": "4e77",
+    "clientRequestId": "6f1d2b",
+    "stepUpPassword": "the password of Alice"
   }'`}
   />
-  <p>
-    The child is identified by a <strong>parent-chosen username</strong>
-    (lowercase letters, digits, <code>_</code>, <code>-</code>, <code>.</code>;
-    3–32 characters; no <code>-at-</code>, no <code>.</code> at either end,
-    no <code>..</code>, not a reserved role name such as <code>admin</code> or
-    <code>postmaster</code>; unique within the project) because children below the
-    ceiling frequently have no email address. That username is the login
-    identifier: <code>PasswordLogin</code> accepts it in the <code>email</code>
-    field whenever the value contains no <code>@</code>.
-  </p>
-  <p>
-    Instead of <code>password</code> a caller may set
-    <code>passkey_enrolment: true</code>. The response then carries an
-    <code>enrolment_token</code> — a 15-minute ticket the child's own device
-    presents to <code>BeginPasskeyRegistration</code> and
-    <code>CompletePasskeyRegistration</code> to enrol a passkey without a
-    session. The ticket authenticates nothing else; presenting both a session
-    and a ticket is <code>INVALID_ARGUMENT</code>.
-  </p>
-
-  <h3>What the call requires</h3>
-  <ul>
-    <li>
-      <strong>A strong verified factor</strong> on the adult's account —
-      verified phone, a registered passkey, or an approved identity
-      verification.
-    </li>
-    <li>
-      <strong>A step-up re-authentication</strong>: <code>step_up_password</code>
-      is checked against the adult's stored hash on the call itself.
-    </li>
-    <li>
-      <strong>A minor date of birth.</strong> A DOB that classifies as ADULT
-      under the thresholds the child's market resolves to is rejected — this is
-      not a route to creating adult accounts on someone else's behalf.
-    </li>
-  </ul>
-  <p>
-    The account, the guardian edge, and the <code>ConsentRecord</code> (carrying
-    <code>policy_version</code>, the verification factors, and
-    <code>stepped_up</code>) commit in a single transaction: no partial state is
-    reachable. The evidence is indistinguishable from a
-    <code>GrantParentalConsent</code> grant, which is the point — one format for
-    regulators, two ways of arriving at it.
-  </p>
-  <p>
-    This is <strong>not self-signup</strong>, so the project's access mode
-    (<code>open</code>, <code>allowlist</code>, <code>invite</code>,
-    <code>closed</code>) does not gate it. The guard is the calling adult's own
-    standing in the project, so parents can create children under
-    <code>invite</code> and <code>closed</code> too.
-  </p>
-
-  <h2>Project guardian policy</h2>
-  <p>
-    Set <code>age_gate.require_dob: true</code> for a project whose existing or
-    OAuth-authenticated parents must complete their age profile. It applies
-    at sign-in and refresh without changing sibling projects. Clients receive
-    <code>DOBRequiredDetails</code> and submit its completion token with
-    <code>date_of_birth_unix_ms</code> to <code>SubmitDateOfBirth</code>.
-    This optional field preserves dates before 1970 and distinguishes a
-    missing date from 1970-01-01. Age classification must be enabled.
-  </p>
-
-  <p>
-    The Postgres control plane supports two opt-in project settings. Set
-    <code>guardian.require_step_up: true</code> to require fresh password proof
-    even when the deployment permits passwordless guardians. A registered
-    passkey or signed-in session alone is not fresh proof. A passwordless parent
-    can use <code>RequestPasswordReset</code> and the verified reset link to
-    establish a password first. A failed proof returns <code>UNAUTHENTICATED</code>.
-  </p>
-  <p>
-    Set <code>guardian.require_adult_profile: true</code> to require an active
-    human with a date of birth on file and a known adult age band. This requires
-    <code>GATEWAY_AGEGATE_ENABLED=true</code>; otherwise every admission is denied.
-    The current date-of-birth validator accepts only positive epoch milliseconds,
-    so dates on or before 1970-01-01 cannot satisfy this policy yet.
-    Both project settings default to false and apply before child creation,
-    consent grants, and all seven guardian management calls, including the profile
-    read. They do not obstruct withdrawing consent. On Postgres, admission reads
-    the active project's policy and jurisdiction thresholds even on default HTTP
-    and native gRPC routes; unavailable policy denies admission.
-  </p>
-  <h2>Checking a child device's authorization</h2>
-  <h3>Issue a narrowly scoped key</h3>
-  <p>
-    Apply migration 0061 and use <code>AdminCreateProjectCredential</code> with
-    <code>kind="managed_child_reader"</code>. Its <code>ck_</code> raw key is shown
-    once: store it only on your backend and keep the credential ID for revocation.
-    It grants no account-profile, session-creation or write RPCs. The Postgres
-    credential store and project resolver are required; without them the endpoint
-    returns <code>UNIMPLEMENTED</code>.
-  </p>
-  <p>Every check also reads the active project and parses its policy afresh.
-    Include that database read, along with the credential, guardian edge, account
-    and audit operations, when sizing capacity; a cached authorization would
-    delay policy and revocation changes.</p>
-  <h3>Make a live check</h3>
-  <p>
-    Send <code>child_user_id</code> and <code>guardian_user_id</code> to
-    <code>GetManagedChildAuthorization</code>, with the private key in
-    <code>X-Managed-Child-Key</code> and the project's publishable routing key in
-    <code>X-Project-Key</code>. HTTP also supports the resolved auth hostname or
-    configured default project; native gRPC requires the explicit project key.
-    An invalid explicit key never falls back to a default project.
-  </p>
-  <p>
-    The only result is <code>authorized</code>: both accounts must be active people,
-    the child a known minor, the guardian a known adult, and their guardian edge
-    live in the credential's project. Age gating must be enabled and both accounts
-    need dates of birth; unknown bands or disabled age gating return false.
-    JSON omits <code>authorized</code> when false: only an explicit true permits
-    access, including for handwritten JSON clients. No profile or sign-in
-    credentials are returned. Recheck before issuing,
-    refreshing or using child access; false, errors and unavailability must deny
-    it. Never cache true or treat it as a token. Revoking the edge denies the next call.
-  </p>
-  <h3>Errors, limits and audit</h3>
-  <p>
-    Invalid, revoked or mismatched credentials return <code>UNAUTHENTICATED</code>;
-    blank or oversized IDs return <code>INVALID_ARGUMENT</code>. An unavailable
-    project lookup denies the call. The independent
-    <code>GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP</code> budget defaults to
-    1200 per <code>GATEWAY_RATE_LIMIT_WINDOW_SECONDS</code> (default 60 seconds),
-    per egress IP per replica, shared by HTTP and native gRPC. Throttling returns
-    HTTP 429 (Connect reports <code>UNAVAILABLE</code>) or native gRPC
-    <code>RESOURCE_EXHAUSTED</code>. Increasing this budget does not widen directory access.
-  </p>
-  <p>
-    Size the budget for all protected operations, refreshes and retries from each
-    backend egress IP. For example, 100 devices making one request every 30 seconds
-    need 200 checks per minute. Each decision writes a
-    <code>managed_child_authorization</code> audit event: that example can generate
-    288,000 rows per day, so size audit storage, queue capacity and retention too.
-  </p>
-
-  <h2>Managing the account</h2>
-  <p>
-    Seven RPCs cover what a parent actually does. None of them needs the child's
-    credentials, and none needs an admin credential.
-  </p>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Guardian management RPCs">
-  <table>
-    <thead>
-      <tr><th scope="col">RPC</th><th scope="col">Effect</th></tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><code>GetManagedChildProfile</code></td>
-        <td>Reads the stored child record — deliberately little, since minor data-minimization suppresses optional PII on the paths that collect it</td>
-      </tr>
-      <tr>
-        <td><code>SetManagedChildPassword</code></td>
-        <td>Sets the password directly (no email round-trip) and cuts the child's sessions</td>
-      </tr>
-      <tr>
-        <td><code>SetManagedChildUsername</code></td>
-        <td>Renames the handle, with the format and uniqueness rules creation enforces</td>
-      </tr>
-      <tr>
-        <td><code>RevokeManagedChildSessions</code></td>
-        <td>Invalidates every session and refresh token immediately — the lost-tablet case</td>
-      </tr>
-      <tr>
-        <td><code>DeactivateManagedChildAccount</code></td>
-        <td>Suspends the account and cuts access; reversible by the same guardian</td>
-      </tr>
-      <tr>
-        <td><code>ReactivateManagedChildAccount</code></td>
-        <td>Returns a deactivated account to active; refuses to move one out of <code>PENDING_PARENTAL_CONSENT</code></td>
-      </tr>
-      <tr>
-        <td><code>DeleteManagedChildAccount</code></td>
-        <td>Runs the same hard-delete erasure cascade as the admin <code>DeleteUser</code> RPC</td>
-      </tr>
-    </tbody>
-  </table>
-  </div>
-  <p>
-    Every one of them passes through <strong>one guard</strong>, so an operation
-    added later is gated by construction. It requires both an active guardian
-    edge from the session user to the child <em>and</em> a
-    <code>step_up_password</code> re-entry on the call — a stolen session token
-    must not be enough to take over a child's account.
-  </p>
-  <Code
-    lang="bash"
-    code={`curl -X POST https://identity.example.com/identity.v1.IdentityService/SetManagedChildPassword \\
-  -H "Authorization: Bearer $PARENT_ACCESS_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "child_user_id": "usr_...",
-    "new_password": "the-new-child-password",
-    "step_up_password": "the-parents-own-password"
-  }'`}
-  />
-  <p>
-    A caller holding no edge receives an account-agnostic
-    <code>PERMISSION_DENIED</code>, identical whether or not the child account
-    exists, so the surface cannot be used to enumerate children.
-  </p>
-
-  <h3>Rights end when they should</h3>
-  <ul>
-    <li>
-      <strong>Revoking consent ends management at once.</strong>
-      <code>RevokeParentalConsent</code> deletes the edge, and the next call
-      from that adult is refused. No grace period, no cached authorization.
-    </li>
-    <li>
-      <strong>Ageing out ends management too.</strong> A guardian edge to a user
-      who has passed the adult threshold that applies to them stops conferring
-      rights (<code>FAILED_PRECONDITION</code>) — an adult's account is their
-      own. The band is re-derived on every call, so it takes effect on the
-      birthday. The now-adult account's own live sessions are deliberately left
-      running; ageing out is not a security event for the account holder.
-    </li>
-    <li>
-      <strong>With age-gating off the default management policy is unchanged.</strong>
-      The edge alone authorizes unless the project opts into
-      <code>require_adult_profile</code>. The machine authorization check always
-      requires known bands and denies access when age gating is off.
-    </li>
-    <li>
-      <strong>Deletion is immediate.</strong> It is the admin erasure cascade,
-      not the 30-day self-service grace window. The <code>ConsentRecord</code>
-      and the audit trail survive, per the retention posture consent records
-      already carry. An exact project, initiating guardian and child
-      completion receipt is committed with the final erasure. The transaction
-      rechecks the live edge and participant status. Ordinary admin deletion
-      does not create this receipt.
-    </li>
-  </ul>
-
-  <p>
-    If an erasure acknowledgement is lost, the original guardian can retry
-    <code>DeleteManagedChildAccount</code> with a newly consumed
-    <code>guardian.delete_child</code> passkey assertion bound to the same
-    child ID. The actor must still be an active known adult. An exact receipt
-    acknowledges completed erasure after the edge is gone, without granting
-    new guardian rights. Missing receipts, wrong actor or project, replayed
-    proof and storage outages fail closed. A generic <code>NOT_FOUND</code>
-    or <code>PERMISSION_DENIED</code> is not proof of successful erasure.
-  </p>
-
-  <h3>Audit trail</h3>
-  <p>
-    Each operation emits its own event naming the acting guardian —
-    <code>guardian_child_profile_viewed</code>,
-    <code>guardian_child_password_set</code>,
-    <code>guardian_child_username_changed</code>,
-    <code>guardian_child_sessions_revoked</code>,
-    <code>guardian_child_deactivated</code>,
-    <code>guardian_child_reactivated</code>,
-    <code>guardian_child_deleted</code> — on success <strong>and</strong> on
-    refusal. A refusal carries <code>success=false</code> and a
-    <code>step</code> detail naming the check that failed, so probing a child
-    account is as visible in the trail as managing one. Account creation is
-    audited as <code>managed_child_account_created</code>; a guardian age-policy
-    refusal uses the <code>adult_profile</code> step. Live machine checks emit
-    <code>managed_child_authorization</code>, and edges are audited as
-    <code>guardian_edge_created</code> / <code>guardian_edge_removed</code>.
-  </p>
-
-  <h2>Age thresholds are per jurisdiction</h2>
-  <p>
-    The child ceiling is not a constant. A project's <code>config_json</code>
-    can carry a <code>jurisdictions</code> block, and an account's
-    <code>market</code> selects which threshold pair classifies it — resolved in
-    order: the account's stored market, the project's default jurisdiction, the
-    strictest configured ceiling, then the deployment-wide
-    <code>GATEWAY_AGEGATE_*</code> pair.
-  </p>
   <Code
     lang="json"
     code={`{
+  "child": {
+    "id": "b2c4",
+    "username": "kid.one",
+    "name": "Kid One",
+    "role": "member",
+    "status": "USER_STATUS_ACTIVE",
+    "isMinor": true,
+    "ageBand": "AGE_BAND_CHILD"
+  },
+  "consent": {
+    "id": "c-19",
+    "childUserId": "b2c4",
+    "consentingUserId": "7c10",
+    "policyVersion": "children-notice-3",
+    "grantedAt": "2026-12-01T10:00:00Z",
+    "verificationFactors": ["PARENTAL_CONSENT_VERIFICATION_FACTOR_VERIFIED_PHONE"],
+    "steppedUp": true
+  }
+}`}
+  />
+  <p>What the call asks of the grown-up:</p>
+  <ul>
+    <li>
+      A session of their own space. An admin of the tenant may put a child into it;
+      without <code>tenant_id</code> no tenant is asked.
+    </li>
+    <li>
+      Their password once more, in <code>step_up_password</code>, or a passkey in{" "}
+      <code>step_up_passkey</code>. The child may be the one holding the device.
+    </li>
+    <li>
+      Something that tells them from a child: a phone they proved, a passkey, or an
+      identity check. Without any the answer is <code>FAILED_PRECONDITION</code>.
+    </li>
+    <li>
+      The date of birth of a minor. An adult's account cannot be made this way.
+    </li>
+  </ul>
+  <p>
+    The username has 3 to 32 characters: small letters, digits, <code>_</code>,{" "}
+    <code>-</code> and <code>.</code>. One that is taken is{" "}
+    <code>ALREADY_EXISTS</code>. The same request again, with the same{" "}
+    <code>client_request_id</code>, answers with the child it made.
+  </p>
+
+  <h3 id="passkey">A passkey instead of a password</h3>
+  <p>
+    Send <code>passkeyEnrolment</code> in place of <code>password</code>, never both.
+    The answer has an <code>enrolmentToken</code>: a ticket that is good for 15
+    minutes and for one thing, which is to add a passkey to this child's account.
+    Carry it to the child's device, for example as a QR code. The device needs no
+    session:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/BeginPasskeyRegistration \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "enrolmentToken": "eyJ...", "deviceName": "Tablet" }'`}
+  />
+  <p>
+    It goes on with <code>CompletePasskeyRegistration</code>, which takes the same
+    ticket: see <a href="/identity/docs/auth/passkey">Passkeys</a>. A device that
+    sends a session as well as a ticket is refused.
+  </p>
+
+  <h2 id="how-a-child-signs-in">How a child signs in</h2>
+  <p>
+    As everybody does, with a name of the account. The child types the username where
+    others type an address. The app sends the family it belongs to, so that the
+    session opens it too:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "use": "PROOF_USE_SIGN_IN", "way": "WAY_PASSWORD",
+        "address": "kid.one", "tenantId": "4e77" }'`}
+  />
+  <Code
+    lang="json"
+    code={`{ "proofId": "8a21", "expiresAt": "2026-12-01T10:10:00Z" }`}
+  />
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "8a21", "password": "the password Alice chose for the child" }'`}
+  />
+  <Code
+    lang="json"
+    code={`{
+  "signedIn": {
+    "user": {
+      "id": "b2c4",
+      "username": "kid.one",
+      "name": "Kid One",
+      "status": "USER_STATUS_ACTIVE"
+    },
+    "accessToken": "eyJ...",
+    "refreshToken": "rt_...",
+    "expiresIn": "900",
+    "opens": "SESSION_OPENS_ACCOUNT",
+    "tenantId": "4e77"
+  }
+}`}
+  />
+  <p>
+    With a passkey it is <code>WAY_PASSKEY</code>, and nothing is typed. The access
+    token of a child in a guardian's care says <code>child</code>, so a product can
+    show less without asking for the age.
+  </p>
+
+  <h3 id="what-a-family-asks">What a family asks of a child</h3>
+  <p>
+    A tenant's <a href="/identity/docs/tenants/rule">rule</a> has a door for children.
+    Where <code>children</code> is set, it is asked of a child that a member manages,
+    in place of <code>members</code>. So a family asks the parents for two steps and
+    the children for a password:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetTenantRule \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{
+    "tenantId": "4e77",
+    "expectedVersion": "1",
+    "rule": {
+      "tenantId": "4e77",
+      "members": { "twoSteps": true },
+      "children": { "ways": ["WAY_PASSWORD", "WAY_PASSKEY"] }
+    }
+  }'`}
+  />
+  <p>
+    The call replaces the whole rule, so read it first with{" "}
+    <code>GetTenantRule</code> and send back what stays.
+  </p>
+
+  <h2 id="project-guardian-policy">Project guardian policy</h2>
+  <p>
+    Ages are told apart where the server has <code>GATEWAY_AGEGATE_ENABLED</code> on.
+    A project then says how careful it is:
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Settings about guardians">
+    <table>
+      <thead><tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr></thead>
+      <tbody>
+        <tr><td><code>guardian.require_step_up</code></td><td>A guardian without a password is refused too, until they set one or use a passkey. A server may let such a guardian act without a step.</td><td>on, off</td><td>off</td></tr>
+        <tr><td><code>guardian.require_adult_profile</code></td><td>A guardian's own date of birth has to be known, and an adult's.</td><td>on, off</td><td>off</td></tr>
+        <tr><td><code>age_gate.require_dob</code></td><td>Nobody gets a session before their date of birth is known. The refusal has <code>DOBRequiredDetails</code>, and <code>SubmitDateOfBirth</code> takes its ticket and goes on with the sign-in.</td><td>on, off</td><td>off</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Whatever they say, somebody who is known to be a minor acts for no child. None of
+    them is asked of a guardian who takes a consent back: whoever wants to stop
+    something is not stopped.
+  </p>
+
+  <h3 id="age-thresholds">Ages differ by country</h3>
+  <p>
+    Who is a child is not the same everywhere. A project can name the ages of its
+    markets, and the <code>market</code> of an account picks the line:
+  </p>
+  <Code
+    lang="json"
+    title="settings of a project"
+    code={`{
   "jurisdictions": {
-    "default": "IN",
+    "default": "GB",
     "thresholds": {
-      "IN": { "child_max_age": 17, "adult_age": 18 },
-      "US": { "child_max_age": 12, "adult_age": 18 },
-      "GB": { "child_max_age": 12, "adult_age": 18 }
+      "GB": { "child_max_age": 12, "adult_age": 18 },
+      "IN": { "child_max_age": 17, "adult_age": 18 }
     }
   }
 }`}
   />
   <p>
-    An unresolvable market falls back to the strictest configured ceiling — it
-    never drifts an account toward a more permissive regime. A granted
-    <code>ConsentRecord</code> snapshots the market it resolved under, so the
-    artifact says which jurisdiction's thresholds it proves consent against.
+    An account without a market takes the <code>default</code> one, and where there is
+    none, the strictest line of all. A project that names no markets has the ages of
+    the server, <code>GATEWAY_AGEGATE_CHILD_MAX_AGE</code> and{" "}
+    <code>GATEWAY_AGEGATE_ADULT_AGE</code>. A consent keeps the market it was given
+    under.
+  </p>
+  <p>
+    Somebody who moves sets their own market with <code>SetAccountMarket</code>. Where
+    the new one calls them a child, the account waits for a parent's consent. A child
+    in a guardian's care cannot set it.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetAccountMarket \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "market": "IN" }'`}
+  />
+
+  <h2 id="managing">Managing the account</h2>
+  <p>
+    A guardian does these for a child, each with their own password or passkey once
+    more:
+  </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="What a guardian may do">
+    <table>
+      <thead><tr><th>Call</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>GetManagedChildProfile</code></td><td>Reads the account in full.</td></tr>
+        <tr><td><code>SetManagedChildPassword</code></td><td>Sets a new password, signs the child out everywhere, and ends a lock after wrong tries. A passkey stays.</td></tr>
+        <tr><td><code>SetManagedChildUsername</code></td><td>Changes the name the child signs in with. The sessions go on, and so do its places.</td></tr>
+        <tr><td><code>RevokeManagedChildSessions</code></td><td>Signs the child out everywhere.</td></tr>
+        <tr><td><code>ResetManagedChildPasskeys</code></td><td>Takes every passkey away, signs the child out everywhere, and answers with a ticket for the next device. It is <a href="#lost-tablet">for a lost tablet</a>. A password stays.</td></tr>
+        <tr><td><code>DeactivateManagedChildAccount</code></td><td>Takes the account out of use, until the next one.</td></tr>
+        <tr><td><code>ReactivateManagedChildAccount</code></td><td>Brings it back. It opens none that waits for a consent.</td></tr>
+        <tr><td><code>DeleteManagedChildAccount</code></td><td>Deletes the account at once and for good. The consent and the audit log stay.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetManagedChildPassword \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{
+    "childUserId": "b2c4",
+    "newPassword": "a new password for the child",
+    "stepUpPassword": "the password of Alice"
+  }'`}
+  />
+  <p>
+    With a passkey the app calls <code>BeginReauthentication</code> first. It names the
+    act, here <code>guardian.set_child_password</code>, and the child, and the answer
+    serves for nothing else. A passkey alone is taken only from a guardian who is known
+    to be an adult.
+  </p>
+
+  <h3 id="lost-tablet">A lost tablet</h3>
+  <p>
+    Whoever finds a child's tablet can open it as the child, as long as its passkey
+    and its session are good. <code>ResetManagedChildPasskeys</code> ends both, on
+    every device, and answers with a new <code>enrolmentToken</code> for the next one.
+    A ticket that was given out before serves no more:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ResetManagedChildPasskeys \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "childUserId": "b2c4", "stepUpPassword": "the password of Alice" }'
+# -> { "enrolmentToken": "eyJ...", "passkeysRemoved": 1 }`}
+  />
+  <p>
+    A password is not on the tablet, so the child keeps it. Where somebody else may
+    know it, set a new one with <code>SetManagedChildPassword</code> as well.
+  </p>
+
+  <h2 id="two-guardians">Two parents</h2>
+  <p>
+    A guardian asks another adult to look after the child too. The other one needs an
+    account of their own in the project, with the invited address on it:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/InviteGuardian \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "childUserId": "b2c4", "email": "bob@example.com", "language": "en",
+        "stepUpPassword": "the password of Alice" }'
+# -> { "invitation": { "id": "91c0...", "email": "bob@example.com", "expiresAt": "..." },
+#      "emailSendStatus": "EMAIL_SEND_STATUS_SENT" }`}
+  />
+  <p>
+    The mail says who asks and for which child. Its link opens your page{" "}
+    <code>/guardian-invitation</code> under{" "}
+    <a href="/identity/docs/operations/looks"><code>look.link_base</code></a> with a{" "}
+    <code>token</code>, and works for 7 days. The page has the person sign in, shows
+    the invitation with <code>GetGuardianInvitation</code> and your notice about
+    children, and sends their yes:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/AcceptGuardianInvitation \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "token": "...", "policyVersion": "children-notice-3",
+        "stepUpPassword": "the password of Bob" }'
+# -> { "record": { "id": "c-27", "childUserId": "b2c4", ... }, "child": { "id": "b2c4", ... } }`}
+  />
+  <ul>
+    <li>
+      It asks of Bob what <a href="#creating">making a child's account</a> asks: their
+      password or passkey once more, and something that tells them from a child. It is
+      a consent of their own. From then on Bob may do what Alice may.
+    </li>
+    <li>
+      Only the holder of the invited address can read or accept an invitation. For
+      anybody else who has the link the answer is <code>NOT_FOUND</code>, as for one
+      that ran out, was used or was taken back.
+    </li>
+    <li>
+      A child has at most five guardians, and an open invitation counts as one.{" "}
+      <code>GetGuardians</code> shows the guardians what is open, and{" "}
+      <code>CancelGuardianInvitation</code> takes one back. Another invitation to the
+      same address replaces the one before. How often one can go out is what the
+      project says of <code>invitations</code>.
+    </li>
+    <li>
+      <code>RemoveGuardian</code> ends somebody's care of the child, and with it their
+      consent: the caller's own, or that of a guardian who came later. Nobody can put
+      out whoever was there before them. While another guardian is left, the child
+      notices nothing.
+    </li>
+    <li>
+      Whoever was put out comes back only by an invitation. Their{" "}
+      <code>GrantParentalConsent</code> is <code>PERMISSION_DENIED</code> with{" "}
+      <code>guardian_was_removed</code>, also while the child waits for a consent. A
+      guardian who left of their own accord may give it again.
+    </li>
+    <li>
+      The last guardian stays, and one whose account is off does not count beside
+      them. They end it with <code>RevokeParentalConsent</code>, and the child's
+      account then waits for a consent.
+    </li>
+    <li>
+      Each guardian gets a mail when somebody comes or goes, and so does the one who
+      went. A server hears <code>guardian.added</code> and{" "}
+      <code>guardian.removed</code>.
+    </li>
+    <li>
+      The other guardians get a mail when one of them sets the child's password or
+      username, takes the passkeys away, or switches off, switches on or deletes the
+      account. It says who did it. Nobody is told that a guardian looked at the account
+      or signed the child out.
+    </li>
+  </ul>
+
+  <h3 id="what-the-child-does">What the child does by themselves</h3>
+  <p>
+    A child in a guardian's care signs in and out, changes their password, and adds or
+    deletes a passkey. What decides who gets in is the guardian's: a child adds and
+    removes no address, phone or username, sets up no authenticator and no app
+    password, and neither merges nor deletes the account. Those calls are{" "}
+    <code>PERMISSION_DENIED</code>.
+  </p>
+
+  <h3 id="when-it-ends">When it ends</h3>
+  <ul>
+    <li>
+      On the day the child is an adult where they live, a guardian's calls are refused
+      with <code>FAILED_PRECONDITION</code>. The account is its holder's, the sessions
+      go on, and the holder now does all of the above.
+    </li>
+    <li>When a guardian takes their consent back, their next call is refused.</li>
+    <li>
+      A call about somebody else's child is <code>PERMISSION_DENIED</code>, and the same
+      for one that does not exist.
+    </li>
+  </ul>
+  <p>
+    Each act is in the audit log with the guardian who did it, and so is each one that
+    was refused, with the step it failed at: <code>guardian_child_password_set</code>,{" "}
+    <code>guardian_child_deactivated</code> and so on, <code>guardian_edge_created</code>{" "}
+    and <code>guardian_edge_removed</code>, <code>managed_child_account_created</code>. A
+    line <code>guardian_changed</code> says who was invited, came, or went.
+  </p>
+
+  <h2 id="checking-a-child-device">Checking a child device's authorization</h2>
+  <p>
+    A server of yours that acts for a child's device may have to know that the
+    guardian still decides. It asks <code>GetManagedChildAuthorization</code>, with a
+    key of its own that opens nothing else. The server's staff{" "}
+    <a href="/identity/docs/operations/platform-admins#programs">make the key</a>:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/AdminCreateProjectCredential \\
+  -H 'Content-Type: application/json' \\
+  -H "X-Project-Key: $STAFF_PROJECT_KEY" \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "p-1", "kind": "managed_child_reader" }'
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/GetManagedChildAuthorization \\
+  -H 'Content-Type: application/json' \\
+  -H "X-Managed-Child-Key: $MANAGED_CHILD_KEY" \\
+  -H "X-Project-Key: $PROJECT_KEY" \\
+  -d '{ "childUserId": "b2c4", "guardianUserId": "7c10" }'`}
+  />
+  <Code lang="json" code={`{ "authorized": true }`} />
+  <ul>
+    <li>
+      It is a yes only for two active accounts, of a known minor and a known adult who
+      is their guardian now. An age nobody knows is a no.
+    </li>
+    <li>
+      Only <code>true</code> is a yes. The field is missing for a no, and an error is a
+      no too.
+    </li>
+    <li>
+      Ask each time you act, and keep no answer: a consent may be taken back at any
+      moment.
+    </li>
+    <li>
+      Each answer is a line <code>managed_child_authorization</code> of the audit log.{" "}
+      <code>GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP</code> is how many one address
+      may ask for.
+    </li>
+  </ul>
+  <p>
+    The key is shown once. Keep it on your server, and take it back with{" "}
+    <code>AdminRevokeProjectCredential</code>.
   </p>
 </DocsLayout>

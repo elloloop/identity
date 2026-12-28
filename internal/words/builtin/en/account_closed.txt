@@ -1,0 +1,14 @@
+Subject: Your account in {product} is closed
+
+Hello {name},
+
+Your account in {product} is closed, and nobody can sign in to it any more.
+
+When: {asked_at}
+Device: {asked_from}
+
+If you asked for this, you do not have to do anything.
+
+If you did not, tell the people who run {product}.
+
+You reach them at {support}.

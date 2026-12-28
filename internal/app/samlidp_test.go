@@ -10,11 +10,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/pkg/samlidp"
 )
 
 func samlTestKeyCert(t *testing.T) (key, cert string) {
+	t.Helper()
+	return samlTestKeyCertUntil(t, time.Now().Add(time.Hour))
+}
+
+// samlTestKeyCertUntil makes a key and its certificate, which ends at notAfter.
+func samlTestKeyCertUntil(t *testing.T, notAfter time.Time) (key, cert string) {
 	t.Helper()
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -23,8 +33,8 @@ func samlTestKeyCert(t *testing.T) (key, cert string) {
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: "test"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
+		NotBefore:    notAfter.AddDate(-2, 0, 0),
+		NotAfter:     notAfter,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
 	if err != nil {
@@ -35,38 +45,44 @@ func samlTestKeyCert(t *testing.T) (key, cert string) {
 	return key, cert
 }
 
-func TestBuildSAMLIssuer_DisabledReturnsNoop(t *testing.T) {
-	iss, err := buildSAMLIssuer(&config.Config{SAMLIDPEnabled: false}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if iss.Enabled() || iss.Name() != samlidp.ProviderNoop {
-		t.Fatalf("expected no-op issuer, got %s enabled=%v", iss.Name(), iss.Enabled())
+func TestNoteSAMLCertificate(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2031, time.March, 1, 12, 0, 0, 0, time.UTC)
+	const day = 24 * time.Hour
+	for name, tc := range map[string]struct {
+		left time.Duration
+		want string
+	}{
+		"expired":         {-day, "saml_idp_certificate_expired"},
+		"ends now":        {0, "saml_idp_certificate_expired"},
+		"ends in 10 days": {10 * day, "saml_idp_certificate_expires"},
+		"ends in 30 days": {30 * day, ""},
+		"ends in a year":  {365 * day, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			key, cert := samlTestKeyCertUntil(t, now.Add(tc.left))
+			pair, err := hostSAMLPair(&config.Config{SAMLIDPEnabled: true, SAMLSigningKey: key, SAMLSigningCert: cert})
+			require.NoError(t, err, "no certificate stops the start for its age")
+			core, lines := observer.New(zap.DebugLevel)
+			require.NoError(t, noteSAMLCertificate(pair.CertDER, now, zap.New(core)))
+			if tc.want == "" {
+				assert.Empty(t, lines.All())
+				return
+			}
+			require.Len(t, lines.All(), 1)
+			said := lines.All()[0]
+			assert.Equal(t, tc.want, said.Message)
+			assert.Equal(t, zap.WarnLevel, said.Level)
+			notAfter, ok := said.ContextMap()["not_after"].(time.Time)
+			require.True(t, ok)
+			assert.True(t, notAfter.Equal(now.Add(tc.left)))
+		})
 	}
 }
 
-func TestBuildSAMLIssuer_EnabledReturnsRSA(t *testing.T) {
-	key, cert := samlTestKeyCert(t)
-	iss, err := buildSAMLIssuer(&config.Config{
-		SAMLIDPEnabled:  true,
-		SAMLSigningKey:  key,
-		SAMLSigningCert: cert,
-	}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !iss.Enabled() || iss.Name() != samlidp.ProviderRSA {
-		t.Fatalf("expected RSA issuer, got %s enabled=%v", iss.Name(), iss.Enabled())
-	}
-}
-
-func TestBuildSAMLIssuer_BadMaterialFailsClosed(t *testing.T) {
-	_, err := buildSAMLIssuer(&config.Config{
-		SAMLIDPEnabled:  true,
-		SAMLSigningKey:  "not pem",
-		SAMLSigningCert: "not pem",
-	}, nil)
-	if err == nil {
-		t.Fatal("expected error for invalid signing material")
-	}
+func TestNoteSAMLCertificate_RefusesWhatIsNone(t *testing.T) {
+	t.Parallel()
+	err := noteSAMLCertificate([]byte("not a certificate"), time.Now(), zap.NewNop())
+	require.ErrorContains(t, err, "GATEWAY_SAML_SIGNING_CERT")
 }

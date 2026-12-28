@@ -120,14 +120,14 @@ Return the list of ADRs written and what each supersedes.`,
 phase('Plan')
 const plan = await agent(
   `Write the EXHAUSTIVE PR-by-PR implementation plan to ${REPO}/docs/redesign/implementation-plan.md to take the
-redesign to done. Each step = one feature-bounded, shippable PR with: goal, files touched, the proto/migration/driver
-work (memory + postgres + conformance), tests (unit + e2e), and optional single-agent review-gate when requested. Order so
+redesign to done. Each step = one feature-bounded, shippable PR with: goal, files touched, the proto/migration/store
+work, tests (unit + e2e), and optional single-agent review-gate when requested. Order so
 each PR is shippable and the storage-model inversion (B1: RepositoryForTenant -> RepositoryForProject, project-then-
 tenant resolution, remove mode=multi) is staged with expand-backfill-contract migrations and a data-migration for
 existing single-mode data -> default project. Note what is already shipped (PR #195 the migrate subcommand) and what
 this workflow lands (the additive new-tables migration). Cover EVERY remaining slice: project resolution by key+Host,
 project auth-domains + per-project cookie/email/oauth/CORS/issuer, tenants/domains/login-policy/membership/invitations,
-the blocklist, dropping Organization/WorkingGroup, the project_id backfill on existing tables, conformance, and the
+the blocklist, dropping Organization/WorkingGroup, the project_id backfill on existing tables, and the
 control-plane admin APIs (mTLS + optional port). Ground in:
 ${SPEC}
 Return the ordered list of PRs (title + one-line goal each).`,

@@ -54,10 +54,12 @@ func TestMigrate_AppliesAndIdempotent(t *testing.T) {
 		t.Fatalf("New after migrate: %v", err)
 	}
 	defer r.Close()
-	if u, err := r.FindUserByEmail(ctx, "nobody@example.com"); err != nil {
-		t.Fatalf("FindUserByEmail on migrated schema: %v", err)
-	} else if u != nil {
-		t.Fatalf("want nil user on empty schema, got %#v", u)
+	var accounts int
+	if err := r.pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&accounts); err != nil {
+		t.Fatalf("reading the accounts of a migrated schema: %v", err)
+	}
+	if accounts != 0 {
+		t.Fatalf("a new schema has %d accounts, want none", accounts)
 	}
 }
 

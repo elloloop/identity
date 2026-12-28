@@ -1,6 +1,9 @@
 ---
 import DocsLayout from "../../../layouts/DocsLayout.astro";
+import servicesData from "../../../data/generated/services.json";
 import { DOCS_VERSION_LABEL } from "../../../version";
+
+const older = servicesData.services[0].rpcs.filter((rpc) => "runsAs" in rpc);
 
 // Both the OpenAPI spec and the pinned Scalar standalone bundle are copied
 // into public/ by the prebuild step (scripts/prepare-openapi.mjs): the spec
@@ -21,9 +24,11 @@ const scalarStandalone = `${base}/scalar/standalone.js`.replace(/\/{2,}/g, "/");
     <strong>{DOCS_VERSION_LABEL}</strong>.
   </p>
   <p>
-    For the conceptual overview of how the Connect/gRPC transport works
-    (method paths, JSON field naming, auth headers), see the
-    <a href="/identity/docs/api-reference/grpc">gRPC Reference</a>.
+    How a call is made, and who may make each, is in the{" "}
+    <a href="/identity/docs/api-reference/grpc">gRPC Reference</a>. {older.length} of
+    the calls are older: the text of each begins with that, and names what to use in
+    its place. <a href="/identity/docs/auth/signing-in#older-calls">Signing in</a>{" "}
+    has them in one table.
   </p>
 
   <div id="scalar-api-reference" class="not-prose"></div>

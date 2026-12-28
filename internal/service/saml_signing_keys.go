@@ -5,34 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
-	"github.com/elloloop/identity/pkg/audit"
-	"github.com/elloloop/identity/pkg/samlidp"
-)
+	"connectrpc.com/connect"
+	"go.uber.org/zap"
 
-// A project that serves SAML signs with a key of its own, generated for it,
-// stored sealed with GATEWAY_PROJECT_SECRETS_KEY like every other project
-// secret, and published in that project's metadata only. A key is replaced
-// by rotation: the new key signs from that moment, and the one it replaced
-// stays in the metadata, signing nothing, for an overlap window, so service
-// providers that have not refreshed the metadata yet keep trusting what they
-// were sent before.
-const (
-	// DefaultSAMLKeyOverlap is how long a replaced key's certificate stays in
-	// the metadata when the rotation names no window. Service providers
-	// refresh metadata on the order of days.
-	DefaultSAMLKeyOverlap = 14 * 24 * time.Hour
-	// MaxSAMLKeyOverlap bounds a rotation's overlap: a replaced key that stays
-	// published for long is a key that is still trusted for long.
-	MaxSAMLKeyOverlap = 90 * 24 * time.Hour
-	// samlKeyValidity is how long a generated certificate is valid. Rotation
-	// is the operator's decision, so the certificate outlives any plan.
-	samlKeyValidity = 10 * 365 * 24 * time.Hour
-	// samlKeySubjectSuffix follows the project id in a generated certificate's
-	// common name.
-	samlKeySubjectSuffix = " SAML signing key"
+	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/identity"
+	"github.com/elloloop/identity/internal/refusal"
+	"github.com/elloloop/identity/pkg/samlidp"
 )
 
 // samlSigningKeyPayload is what the signing-key secret holds: the key as
@@ -78,33 +59,12 @@ func openSAMLRetiringCertificate(vault *ProjectSecretVault, projectID, ciphertex
 	return payload.CertDER, time.UnixMilli(payload.UntilMs), nil
 }
 
-// ErrSAMLKeyOverlapRunning refuses a rotation while the key the last one
-// replaced is still published: a third key would push it out of the metadata
-// before its overlap ended. Mapped to CodeFailedPrecondition.
-var ErrSAMLKeyOverlapRunning = errors.New("the key the last rotation replaced is still published")
-
-// SAMLKeyRotationRequest asks for a project's signing key to be replaced.
-type SAMLKeyRotationRequest struct {
-	// Overlap is how long the replaced key's certificate stays published; 0
-	// is DefaultSAMLKeyOverlap. At most MaxSAMLKeyOverlap.
-	Overlap time.Duration
-	// DropPrevious takes the replaced key out of the metadata at once, for a
-	// key that must stop being trusted now. It ignores Overlap, and is the
-	// only way to rotate while an earlier rotation's overlap is running.
-	DropPrevious bool
-}
-
-// SAMLKeyRotation is what a rotation did, naming the new certificate by its
-// fingerprint so the operator can compare it with what a service provider
-// imported. It never carries key material.
-type SAMLKeyRotation struct {
-	// CertificateSHA256 is the new certificate's SHA-256 fingerprint in hex.
-	CertificateSHA256 string
-	// NotAfterMs is when the new certificate expires, in epoch milliseconds.
-	NotAfterMs int64
-	// PreviousPublishedUntilMs is when the replaced key stops being published,
-	// in epoch milliseconds; 0 when there was none, or it was dropped.
-	PreviousPublishedUntilMs int64
+// SAMLSigningKey is what a project signs its SAML answers with, and the
+// certificate of the key before it, which stays published until RetiringUntilMs.
+type SAMLSigningKey struct {
+	Pair            samlidp.KeyPair
+	RetiringCertDER []byte
+	RetiringUntilMs int64
 }
 
 // SAMLSigningKeys generates and rotates the signing keys of projects that
@@ -112,110 +72,119 @@ type SAMLKeyRotation struct {
 // secrets the keys are stored in.
 type SAMLSigningKeys struct {
 	secrets *ProjectSecrets
-	audit   *audit.Logger
-	nowFunc func() time.Time
+	// cfg says which projects are the host's own, and host is the key of the
+	// host's that they and the projects on host_default sign with, or nil.
+	cfg    *config.Config
+	host   *samlidp.KeyPair
+	logger *zap.Logger
 }
 
 // NewSAMLSigningKeys returns the key writer over secrets. A nil audit logger
 // records nothing.
-func NewSAMLSigningKeys(secrets *ProjectSecrets, auditLog *audit.Logger) *SAMLSigningKeys {
-	return &SAMLSigningKeys{secrets: secrets, audit: auditLog, nowFunc: time.Now}
+func NewSAMLSigningKeys(secrets *ProjectSecrets) *SAMLSigningKeys {
+	return &SAMLSigningKeys{secrets: secrets, cfg: &config.Config{}, logger: zap.NewNop()}
 }
 
-// Rotate gives the project a new signing key and certificate, and publishes
-// the key it replaced for the overlap the request names. The first rotation of
-// a project makes its first key. Rotating while an earlier rotation's overlap
-// is running is refused, since a third key would push the first
-// out of the metadata before its overlap ended (ErrSAMLKeyOverlapRunning);
-// DropPrevious is the way past it. ctx carries the actor to record. An unknown project is ErrNotFound.
-func (k *SAMLSigningKeys) Rotate(ctx context.Context, projectID string, req SAMLKeyRotationRequest) (SAMLKeyRotation, error) {
-	projectID = strings.TrimSpace(projectID)
-	if projectID == "" {
-		return SAMLKeyRotation{}, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
-	}
-	overlap, err := req.overlap()
-	if err != nil {
-		return SAMLKeyRotation{}, err
-	}
-	now := k.nowFunc()
-	// Generated before the config is read: it is the slow part, and a
-	// concurrent config write must not make it run again.
-	pair, err := samlidp.GenerateKeyPair(projectID+samlKeySubjectSuffix, now, samlKeyValidity)
-	if err != nil {
-		return SAMLKeyRotation{}, err
-	}
-	var rotation SAMLKeyRotation
-	_, err = k.secrets.write(ctx, projectID, func(current string) ([]secretChange, error) {
-		changes, built, err := k.rotationChanges(projectID, current, pair, overlap, req.DropPrevious, now)
-		rotation = built
-		return changes, err
-	})
-	if err != nil {
-		return SAMLKeyRotation{}, err
-	}
-	k.auditRotation(ctx, projectID, rotation, req.DropPrevious)
-	return rotation, nil
+// WithHostKey gives the keys the server's configuration and the host's own
+// pair, nil where it has none, and returns them for chaining.
+func (k *SAMLSigningKeys) WithHostKey(cfg *config.Config, host *samlidp.KeyPair, logger *zap.Logger) *SAMLSigningKeys {
+	k.cfg, k.host, k.logger = cfg, host, logger
+	return k
 }
 
-// overlap is the window the request asks for, or the default, refusing one
-// outside the bounds.
-func (r SAMLKeyRotationRequest) overlap() (time.Duration, error) {
-	switch {
-	case r.Overlap < 0 || r.Overlap > MaxSAMLKeyOverlap:
-		return 0, fmt.Errorf("%w: the overlap is between 0 and %s", ErrInvalidArgument, MaxSAMLKeyOverlap)
-	case r.Overlap == 0:
-		return DefaultSAMLKeyOverlap, nil
+// Open returns the key the request's project signs with, or nil where it has
+// none. The project's setting says whose it is, and no other key stands in for
+// one that cannot be used.
+func (k *SAMLSigningKeys) Open(ctx context.Context) (*SAMLSigningKey, error) {
+	projectID := ProjectIDFromContext(ctx, k.cfg.DefaultProjectID)
+	var section ProjectSAMLIDPConfig
+	if scope := ProjectScopeFromContext(ctx); scope != nil {
+		section = scope.SAMLIDP
+	}
+	switch source := sourceForProject(k.cfg, projectID, section.KeySource, true); {
+	case source == IntegrationSourceProject:
+		key, err := k.sealedKey(projectID, section)
+		if err != nil {
+			return nil, fmt.Errorf("opening the SAML key of a project: %w", err)
+		}
+		return key, nil
+	case source == IntegrationSourceHostDefault && k.host != nil:
+		return &SAMLSigningKey{Pair: *k.host}, nil
+	case section.KeySource == IntegrationSourceHostDefault:
+		return nil, errors.New("opening the SAML key of a project: it is on the host's, and the host has none")
 	default:
-		return r.Overlap, nil
+		return nil, nil //nolint:nilnil // a project without a key is an answer
 	}
 }
 
-// rotationChanges is the two secrets a rotation writes for the stored config
-// current: the new key, and the certificate of the key it replaces, or none.
-func (k *SAMLSigningKeys) rotationChanges(projectID, current string, pair samlidp.KeyPair, overlap time.Duration, dropPrevious bool, now time.Time) ([]secretChange, SAMLKeyRotation, error) {
-	stored, err := parseStoredConfig(current)
+// sealedKey opens the key a project's own section holds. The certificate before
+// it is left out where it cannot be read: it signs nothing, and the project goes
+// on with the key it has.
+func (k *SAMLSigningKeys) sealedKey(projectID string, section ProjectSAMLIDPConfig) (*SAMLSigningKey, error) {
+	pair, err := openSAMLSigningKey(k.secrets.vault, projectID, section.SigningKeyEnc)
 	if err != nil {
-		return nil, SAMLKeyRotation{}, err
+		return nil, err
 	}
-	vault := k.secrets.vault
-	_, until, retiringErr := openSAMLRetiringCertificate(vault, projectID, stored.SAMLIDP.RetiringCertificateEnc)
-	if retiringErr == nil && until.After(now) && !dropPrevious {
-		return nil, SAMLKeyRotation{}, fmt.Errorf("%w until %s; wait, or rotate with drop_previous",
-			ErrSAMLKeyOverlapRunning, until.UTC().Format(time.RFC3339))
+	key := &SAMLSigningKey{Pair: pair}
+	if section.RetiringCertificateEnc == "" {
+		return key, nil
 	}
-	notAfter, err := samlidp.CertificateNotAfter(pair.CertDER)
+	cert, until, err := openSAMLRetiringCertificate(k.secrets.vault, projectID, section.RetiringCertificateEnc)
 	if err != nil {
-		return nil, SAMLKeyRotation{}, err
+		k.logger.Warn("saml_retiring_certificate_unreadable", refusal.ProjectID(projectID), zap.Error(err))
+		return key, nil
 	}
-	newKey, err := json.Marshal(samlSigningKeyPayload{KeyDER: pair.KeyDER, CertDER: pair.CertDER})
-	if err != nil {
-		return nil, SAMLKeyRotation{}, fmt.Errorf("saml signing key: %w", err)
-	}
-	rotation := SAMLKeyRotation{CertificateSHA256: samlidp.CertificateFingerprint(pair.CertDER), NotAfterMs: notAfter.UnixMilli()}
-	changes := []secretChange{{def: signingKeyDef, value: string(newKey)}}
-
-	previous, readable := readableSAMLSigningKey(vault, projectID, stored.SAMLIDP.SigningKeyEnc)
-	if !readable || dropPrevious {
-		// Nothing to publish: there was no readable key (a first rotation, or
-		// one this server lost), or it is dropped.
-		return append(changes, secretChange{def: retiringCertificateDef}), rotation, nil
-	}
-	publishedUntil := now.Add(overlap)
-	retiring, err := json.Marshal(samlRetiringPayload{CertDER: previous.CertDER, UntilMs: publishedUntil.UnixMilli()})
-	if err != nil {
-		return nil, SAMLKeyRotation{}, fmt.Errorf("saml retiring certificate: %w", err)
-	}
-	rotation.PreviousPublishedUntilMs = publishedUntil.UnixMilli()
-	return append(changes, secretChange{def: retiringCertificateDef, value: string(retiring)}), rotation, nil
+	key.RetiringCertDER, key.RetiringUntilMs = cert, until.UnixMilli()
+	return key, nil
 }
 
-// readableSAMLSigningKey is the project's stored key, and whether this server
-// can read one. A rotation replaces a key it cannot read (none stored yet, or
-// sealed under a vault key it no longer has), so unreadable is not an error
-// there.
-func readableSAMLSigningKey(vault *ProjectSecretVault, projectID, sealed string) (samlidp.KeyPair, bool) {
-	key, err := openSAMLSigningKey(vault, projectID, sealed)
-	return key, err == nil
+// Replace seals and saves what next makes of the key of the request's project as
+// it stands, in one change of its settings. next gets nil where there is no key
+// or it cannot be opened, and runs again where another change of the settings
+// came first. An error of next saves nothing and comes back as it is.
+func (k *SAMLSigningKeys) Replace(ctx context.Context, next func(current *SAMLSigningKey) (SAMLSigningKey, error)) error {
+	if !k.secrets.vault.HasKey() {
+		return identity.Refuse(connect.CodeFailedPrecondition, refusal.ServerKeyMissing, "This server has no key to encrypt secrets with.")
+	}
+	projectID := ProjectIDFromContext(ctx, k.cfg.DefaultProjectID)
+	if projectID == "" {
+		return errors.New("replacing the SAML key of a project: the request has no project")
+	}
+	_, err := k.secrets.write(ctx, projectID, func(configJSON string) ([]secretChange, error) {
+		stored, err := parseStoredConfig(configJSON)
+		if err != nil {
+			return nil, err
+		}
+		var current *SAMLSigningKey
+		if key, err := k.sealedKey(projectID, stored.SAMLIDP); err == nil {
+			current = key
+		}
+		key, err := next(current)
+		if err != nil {
+			return nil, err
+		}
+		return samlKeyChanges(key)
+	})
+	return err
+}
+
+// samlKeyChanges is the two secrets key is stored in. One without a certificate
+// before it clears the one that was there.
+func samlKeyChanges(key SAMLSigningKey) ([]secretChange, error) {
+	pair, err := json.Marshal(samlSigningKeyPayload{KeyDER: key.Pair.KeyDER, CertDER: key.Pair.CertDER})
+	if err != nil {
+		return nil, fmt.Errorf("saml signing key: %w", err)
+	}
+	changes := []secretChange{{def: signingKeyDef, value: string(pair)}, {def: retiringCertificateDef}}
+	if len(key.RetiringCertDER) == 0 {
+		return changes, nil
+	}
+	retiring, err := json.Marshal(samlRetiringPayload{CertDER: key.RetiringCertDER, UntilMs: key.RetiringUntilMs})
+	if err != nil {
+		return nil, fmt.Errorf("saml retiring certificate: %w", err)
+	}
+	changes[1].value = string(retiring)
+	return changes, nil
 }
 
 // signingKeyDef and retiringCertificateDef are the declarations of the two
@@ -231,39 +200,4 @@ func mustProjectSecretDef(name string) ProjectSecretDef {
 		panic(err)
 	}
 	return def
-}
-
-func (k *SAMLSigningKeys) auditRotation(ctx context.Context, projectID string, rotation SAMLKeyRotation, dropped bool) {
-	if k.audit == nil {
-		return
-	}
-	k.audit.Log(ctx, audit.EventProjectSAMLKeyRotated, audit.WithSuccess(true), audit.WithDetails(map[string]any{
-		"project_id":                  projectID,
-		"certificate_sha256":          rotation.CertificateSHA256,
-		"previous_published_until_ms": rotation.PreviousPublishedUntilMs,
-		"dropped_previous":            dropped,
-	}))
-}
-
-// WithSAMLSigningKeys lets the operator rotate projects' SAML signing keys and
-// returns the service for chaining. Without it AdminRotateProjectSAMLKey is
-// ErrUnimplemented.
-func (s *ControlPlaneAdminService) WithSAMLSigningKeys(keys *SAMLSigningKeys) *ControlPlaneAdminService {
-	s.samlKeys = keys
-	return s
-}
-
-// AdminRotateProjectSAMLKey gives the project a new SAML signing key
-// (SAMLSigningKeys.Rotate). It is the operator's alone, the admin secret or a
-// platform admin, never a tenant_operator credential: the key decides who the
-// project's service providers trust.
-func (s *ControlPlaneAdminService) AdminRotateProjectSAMLKey(ctx context.Context, call OperatorCall, req SAMLKeyRotationRequest) (SAMLKeyRotation, error) {
-	ctx, err := s.operatorSecretsCall(ctx, call, operatorWrite)
-	if err != nil {
-		return SAMLKeyRotation{}, err
-	}
-	if s.samlKeys == nil {
-		return SAMLKeyRotation{}, ErrUnimplemented
-	}
-	return s.samlKeys.Rotate(ctx, call.ProjectID, req)
 }

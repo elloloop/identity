@@ -30,7 +30,7 @@ func TestAdoptHostDefaults_SAMLSigningKey(t *testing.T) {
 		"a project that turned it off":           {`{"saml_idp":{"enabled":false}}`, host, false},
 		"a project that already chose a source":  {`{"saml_idp":{"enabled":true,"key_source":"none"}}`, host, false},
 		"a host that serves no SAML":             {`{"saml_idp":{"enabled":true}}`, HostDefaults{}, false},
-		"another section survives":               {`{"branding":{"product_name":"Acme"},"saml_idp":{"enabled":true}}`, host, true},
+		"another section survives":               {`{"look":{"name":"Acme"},"saml_idp":{"enabled":true}}`, host, true},
 		"a project that already has its own key": {`{"saml_idp":{"enabled":true,"key_source":"project","signing_key_enc":"x"}}`, host, false},
 	}
 	for name, tc := range cases {
@@ -79,7 +79,7 @@ func TestHostDefaultAdoption_EachAreaHasItsOwnStep(t *testing.T) {
 	)
 	f.projects.listed = []*ProjectSummary{{ID: f.projectID, CreatedAtMs: createdAt}}
 	steps := &fakeUpgradeSteps{done: map[string]int64{adoptionStepName: firstAreaBegan, adoptionCutoffStep(adoptionStepName): firstAreaBegan}}
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true, SAMLIDP: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true, SAMLIDP: true}, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 	adoption.nowFunc = func() time.Time { return time.UnixMilli(areaBegan) }
 
 	adopted, err := adoption.Run(ctx)

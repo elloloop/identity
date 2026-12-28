@@ -18,7 +18,7 @@ func AssertLogoutProfile(t *testing.T, signer interface {
 ) {
 	t.Helper()
 	const issuer = "https://accounts.example.test/oidc"
-	now := time.Now()
+	now := timeOf(signer)
 	ticket := jwt.OIDCLogoutTicket{Endpoint: issuer + "/end-session", ClientID: "oidc_example", UserID: "user", SessionID: "session", Browser: "browser-digest", IssuedAt: now, ExpiresAt: now.Add(time.Minute)}
 	value, err := signer.SignOIDCLogoutTicket(t.Context(), ticket)
 	require.NoError(t, err)
@@ -49,4 +49,13 @@ func AssertLogoutProfile(t *testing.T, signer interface {
 	require.NoError(t, err)
 	_, _, err = jwt.VerifyOIDCLogoutTicket(value, signer, ticket.Endpoint, ticket.ClientID, ticket.Browser)
 	require.Error(t, err)
+}
+
+// timeOf is the time on the clock of a signer, or the machine's where the
+// signer has none: the one its tokens are checked on.
+func timeOf(signer any) time.Time {
+	if clock, ok := signer.(interface{ Now() time.Time }); ok {
+		return clock.Now()
+	}
+	return time.Now()
 }

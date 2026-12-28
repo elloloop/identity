@@ -21,20 +21,22 @@ import (
 )
 
 // buildSigner constructs the configured jwt.Signer and returns a stop
-// func that detaches the file watcher (file backend) on shutdown.
-func buildSigner(ctx context.Context, cfg *config.Config, logger *zap.Logger) (jwtpkg.Signer, func(), error) {
+// func that detaches the file watcher (file backend) on shutdown. now is the
+// clock its keys are valid by, and the one its tokens are checked by.
+func buildSigner(ctx context.Context, cfg *config.Config, now func() time.Time, logger *zap.Logger) (jwtpkg.Signer, func(), error) {
 	switch cfg.JWTSigner {
 	case "", "file":
-		return buildFileSigner(cfg, logger)
+		return buildFileSigner(cfg, now, logger)
 	case "kms_aws":
-		return buildKMSAWSSigner(ctx, cfg, logger)
+		return buildKMSAWSSigner(ctx, cfg, now, logger)
 	default:
 		return nil, func() {}, fmt.Errorf("unknown GATEWAY_JWT_SIGNER %q (want file or kms_aws)", cfg.JWTSigner)
 	}
 }
 
-func buildFileSigner(cfg *config.Config, logger *zap.Logger) (jwtpkg.Signer, func(), error) {
-	logOpt := jwtfile.Options{
+func buildFileSigner(cfg *config.Config, now func() time.Time, logger *zap.Logger) (jwtpkg.Signer, func(), error) {
+	opts := jwtfile.Options{
+		Now: now,
 		Logf: func(format string, args ...any) {
 			logger.Info(fmt.Sprintf(format, args...))
 		},
@@ -47,7 +49,7 @@ func buildFileSigner(cfg *config.Config, logger *zap.Logger) (jwtpkg.Signer, fun
 		// container image has no writable temp dir, so we deliberately
 		// avoid touching the filesystem here. NEVER use this in
 		// production — the warning log is loud on purpose.
-		s, err := jwtfile.GenerateInMemory("dev", 365*24*time.Hour, logOpt)
+		s, err := jwtfile.GenerateInMemory("dev", 365*24*time.Hour, opts)
 		if err != nil {
 			return nil, func() {}, fmt.Errorf("generating dev signing key: %w", err)
 		}
@@ -59,7 +61,7 @@ func buildFileSigner(cfg *config.Config, logger *zap.Logger) (jwtpkg.Signer, fun
 		return s, func() {}, nil
 	}
 
-	s, err := jwtfile.New(path, logOpt)
+	s, err := jwtfile.New(path, opts)
 	if err != nil {
 		return nil, func() {}, err
 	}
@@ -72,7 +74,7 @@ func buildFileSigner(cfg *config.Config, logger *zap.Logger) (jwtpkg.Signer, fun
 	return s, stopWatch, nil
 }
 
-func buildKMSAWSSigner(ctx context.Context, cfg *config.Config, logger *zap.Logger) (jwtpkg.Signer, func(), error) {
+func buildKMSAWSSigner(ctx context.Context, cfg *config.Config, now func() time.Time, logger *zap.Logger) (jwtpkg.Signer, func(), error) {
 	if cfg.JWTKMSKeys == "" {
 		return nil, func() {}, errors.New("GATEWAY_JWT_KMS_KEYS is required when GATEWAY_JWT_SIGNER=kms_aws")
 	}
@@ -94,6 +96,7 @@ func buildKMSAWSSigner(ctx context.Context, cfg *config.Config, logger *zap.Logg
 	s, err := jwtkmsaws.New(ctx, jwtkmsaws.Config{
 		API:  client,
 		Keys: refs,
+		Now:  now,
 	})
 	if err != nil {
 		return nil, func() {}, err
@@ -137,10 +140,8 @@ func decodeTOTPKey(cfg *config.Config, logger *zap.Logger) ([]byte, error) {
 // decodeProjectSecretsKey returns the 32-byte AES key that decrypts
 // per-project secrets at rest (hosted-flow OAuth provider secrets), or nil when
 // GATEWAY_PROJECT_SECRETS_KEY is unset. Unlike the TOTP key there is NO dev
-// fallback: config.Validate requires the key whenever the postgres control
-// plane is enabled, and drivers without a control plane legitimately need no
-// key (they pin to the default project's env providers). A set-but-malformed
-// value fails boot.
+// fallback: config.Validate requires the key. A set-but-malformed value fails
+// boot.
 func decodeProjectSecretsKey(cfg *config.Config) ([]byte, error) {
 	if cfg.ProjectSecretsKey == "" {
 		return nil, nil

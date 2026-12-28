@@ -3,113 +3,182 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 import { Code } from "astro-expressive-code/components";
 ---
 
-<DocsLayout title="TOTP (2FA)">
-  <h1>TOTP (2FA)</h1>
+<DocsLayout title="Authenticator App (TOTP)">
+  <h1>Authenticator App (TOTP)</h1>
   <p>
-    TOTP is a second factor on top of password (or OAuth) login. Identity
-    follows RFC 6238: 30-second window, SHA-1, 6 digits, ±1 step skew.
-    Secrets are encrypted at rest with AES-GCM using
-    <code>GATEWAY_TOTP_ENCRYPTION_KEY</code>.
+    An authenticator app shows six digits that change every half minute. It is a
+    second step beside another way, and never the first. The codes follow RFC 6238
+    with SHA-1, and the one just before and just after are taken too, for a clock
+    that is a little off.
+  </p>
+  <p>
+    Whoever sets one up is asked for a second step at every sign-in. A project may
+    ask two steps of everybody (<code>ways.two_steps</code>), and a tenant of its
+    members.
   </p>
 
-  <h2>Configuration</h2>
+  <h2 id="configuration">Configuration</h2>
   <ul>
     <li>
-      <code>GATEWAY_TOTP_ENCRYPTION_KEY</code> — base64-encoded 32-byte key.
-      <strong>Required in production.</strong> Without it the container
-      uses a fixed dev key and logs <code>using_dev_totp_encryption_key</code>.
+      <code>GATEWAY_TOTP_ENCRYPTION_KEY</code>: 32 bytes in base64. Secrets are kept
+      encrypted with it (AES-GCM). <strong>Required in production.</strong> Without
+      it the server uses a fixed development key, and logs{" "}
+      <code>using_dev_totp_encryption_key</code>.
     </li>
     <li>
-      <code>GATEWAY_TOTP_RECOVERY_PEPPER</code> — base64-encoded value that
-      must decode to <strong>at least 32 bytes</strong>; used as the
-      HMAC-SHA-256 key for hashing and verifying recovery codes.
-      <strong>Required whenever <code>GATEWAY_TOTP_ENCRYPTION_KEY</code> is
-      set</strong> — the server hard-fails on boot if the encryption key is
-      present but the pepper is missing or too short. Without it, recovery
-      codes cannot be hashed or verified.
+      <code>GATEWAY_TOTP_RECOVERY_PEPPER</code>: at least 32 bytes in base64. The
+      recovery codes are kept as digests made with it. The server does not start
+      with the first and without this one.
     </li>
     <li>
-      <code>GATEWAY_TOTP_ISSUER</code> — the host default for the string
-      shown next to the account in authenticator apps. A project uses it only
-      if it chose <code>branding.source: host_default</code>, and then it
-      comes after the project's own <code>branding.totp_issuer</code> and
-      before its product name. Otherwise a project shows its own
-      <code>branding.totp_issuer</code>, then its product name (when that is a
-      valid issuer: no colon, at most 64 characters), then
-      <code>Identity</code>.
-    </li>
-    <li>
-      <code>GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS</code> (default 300) —
-      how long after a successful password check the user has to complete
-      the TOTP step.
+      <code>look.authenticator_name</code>, in the project's{" "}
+      <a href="/identity/docs/operations/looks">look</a>: the name of the product
+      that the app shows beside the account. Where it is empty the product's name is
+      used. Nobody can set an authenticator up in a project that has neither: the
+      call is refused with <code>FAILED_PRECONDITION</code>.
     </li>
   </ul>
-  <Code code={`# Generate a fresh 32-byte key
-openssl rand -base64 32`} lang="bash" />
-
-  <h2>Enrollment</h2>
-  <p>The user must be authenticated. Two-step ceremony:</p>
-
-  <h3>1. Begin setup</h3>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/BeginTotpSetup \\
-  -H "Authorization: Bearer $TOKEN" \\
-  -H 'Content-Type: application/json' -d '{}'`} lang="bash" />
-  <Code code={`{
-  "secret":         "JBSWY3DPEHPK3PXP",
-  "qrCodeUri":      "otpauth://totp/Acme:alice@example.com?secret=...&issuer=Acme",
-  "recoveryCodes":  ["MFRGGZDFMZ", "NBSWY3DPEB", ...]
-}`} lang="json" />
+  <Code
+    code={`# Make a key of 32 bytes
+openssl rand -base64 32`}
+    lang="bash"
+  />
   <p>
-    The client encodes <code>qr_code_uri</code> as a QR code for the user
-    to scan. <strong>The recovery codes are shown once.</strong> Save them
-    — there is no read-back endpoint.
+    Keep both for as long as the database lives. With another key no authenticator
+    works, and with another pepper no recovery code does.
   </p>
 
-  <h3>2. Verify and enable</h3>
+  <h2 id="enrollment">Enrollment</h2>
   <p>
-    Enrollment is not active until the user proves they scanned the secret
-    correctly:
+    Each call here changes how the account is opened. It asks for a sign-in within
+    the last few minutes (<code>ways.times.recent_seconds</code>) by a way of the
+    person's own, and is refused with <code>MoreProofNeededDetails</code> otherwise.
+    The person then proves one of the ways it names, with{" "}
+    <code>PROOF_USE_SESSION</code>, and the app sends the call again.
   </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/VerifyTotpSetup \\
-  -H "Authorization: Bearer $TOKEN" \\
+
+  <h3>1. Begin</h3>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/BeginTotpSetup \\
   -H 'Content-Type: application/json' \\
-  -d '{"code":"123456"}'`} lang="bash" />
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{}'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "secret": "JBSWY3DPEHPK3PXP",
+  "qrCodeUri": "otpauth://totp/Acme:alice@acme.example?secret=JBSWY3DPEHPK3PXP&issuer=Acme",
+  "recoveryCodes": ["MFRGGZDFMZ", "NBSWY3DPEB"]
+}`}
+    lang="json"
+  />
   <p>
-    On success, the user's <code>totp_required</code> flag flips to
-    <code>true</code>, and subsequent <code>PasswordLogin</code> calls
-    return a <code>login_challenge_id</code>.
+    Draw <code>qr_code_uri</code> as a QR code, and show <code>secret</code> to
+    whoever cannot scan it. There are ten recovery codes, and the example shows two.{" "}
+    <strong>They are shown once</strong>, so ask the person to write them down.
   </p>
 
-  <h2>Login with TOTP</h2>
-  <Code code={`# 1. Password check returns a challenge instead of tokens.
-LOGIN=$(curl -sX POST http://localhost/identity.v1.IdentityService/PasswordLogin \\
+  <h3>2. Finish</h3>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/VerifyTotpSetup \\
   -H 'Content-Type: application/json' \\
-  -d '{"email":"alice@example.com","password":"Correct-Horse-Battery-7"}')
-
-CHALLENGE=$(echo "$LOGIN" | jq -r .loginChallengeId)
-
-# 2. Submit the 6-digit TOTP (or a recovery code).
-curl -sX POST http://localhost/identity.v1.IdentityService/VerifyTotp \\
-  -H 'Content-Type: application/json' \\
-  -d "{\\"loginChallengeId\\":\\"$CHALLENGE\\",\\"code\\":\\"123456\\"}"`} lang="bash" />
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "code": "482913" }'`}
+    lang="bash"
+  />
   <p>
-    The challenge is single-use and expires after
-    <code>GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS</code>. Submitting a
-    recovery code consumes it (it cannot be reused).
+    The authenticator works from this answer on. The code just typed signs nobody
+    in: the next sign-in takes the next one. An authenticator that was there
+    before, and its recovery codes, work until then, so a person who gives up half
+    way keeps what they had.
   </p>
 
-  <h2>Recovery codes</h2>
-  <ul>
-    <li>10 codes are issued on enrollment.</li>
-    <li>Each is a one-time use; consumed codes are crossed off in the DB.</li>
-    <li><code>RegenerateRecoveryCodes</code> issues a fresh batch of 10 (requires password confirmation) and invalidates the old ones.</li>
-  </ul>
-
-  <h2>Disabling TOTP</h2>
+  <h2 id="login">Login with TOTP</h2>
   <p>
-    <code>DisableTotp</code> requires the user's password as
-    confirmation. On success, the encrypted secret is deleted, all
-    recovery codes are voided, and the user's <code>totp_required</code>
-    flag flips back to <code>false</code>.
+    The first proof is answered with <code>next</code> in place of a session. The
+    ways in <code>any_of</code> are those the account has, and any one will do.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "start": { "use": "PROOF_USE_SIGN_IN", "way": "WAY_PASSWORD", "address": "alice@acme.example" },
+    "password": "Horse-Battery-Staple-7"
+  }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "next": { "anyOf": [ { "way": "WAY_AUTHENTICATOR" }, { "way": "WAY_RECOVERY_CODE" } ] },
+  "proofId": "b1f4c2d8"
+}`}
+    lang="json"
+  />
+  <p>
+    The second proof names the first in <code>after_proof_id</code>:
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "use": "PROOF_USE_SIGN_IN", "way": "WAY_AUTHENTICATOR", "afterProofId": "b1f4c2d8" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{ "proofId": "e90a77c1", "expiresAt": "2026-03-02T09:12:00Z" }`}
+    lang="json"
+  />
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "e90a77c1", "code": "482913" }'`}
+    lang="bash"
+  />
+  <p>
+    The answer is <code>signed_in</code>. <strong>A code works once for the
+    account.</strong> The same six digits are refused a second time within their
+    half minute, so whoever looks over a shoulder has nothing.
+  </p>
+  <p>
+    A passkey counts as two steps by itself where it was unlocked: the device checked
+    who holds it, by a finger, a face or its code. Nothing more is asked after it. One
+    that was only touched counts as one step.
+  </p>
+
+  <h2 id="recovery-codes">Recovery codes</h2>
+  <p>
+    A recovery code stands in for the authenticator that is lost. It is sent the
+    same way, with <code>WAY_RECOVERY_CODE</code>, and each works once.
+  </p>
+  <p>
+    <code>RegenerateRecoveryCodes</code> gives ten new ones, and none of the old
+    works after it. It takes the password again where the account has one.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/RegenerateRecoveryCodes \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "password": "Horse-Battery-Staple-7" }'`}
+    lang="bash"
+  />
+
+  <h2 id="disabling">Disabling TOTP</h2>
+  <p>
+    <code>DisableTotp</code> takes the password again where the account has one. The
+    secret and the recovery codes are deleted, and one step opens the account from
+    then on. A tenant that asks for two steps shuts for sessions that counted this
+    one.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/DisableTotp \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "password": "Horse-Battery-Staple-7" }'`}
+    lang="bash"
+  />
+  <p>
+    The person is told by mail when an authenticator is added, when it goes, and
+    when recovery codes are made. A person who lost both the app and the codes asks
+    with <code>RequestAdminHelp</code>.
   </p>
 </DocsLayout>

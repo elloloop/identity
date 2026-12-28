@@ -6,129 +6,153 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Invitations">
   <h1>Invitations</h1>
   <p>
-    Admins create users in two modes: <em>invite</em> (the user finishes
-    signup themselves) or <em>create immediately</em> (the admin gets a
-    temporary password to hand off). Both flows are admin-only and audit
-    logged.
+    An admin of a project makes an account for somebody else: by an invitation that
+    the person accepts, or at once, for somebody who has no address. This page is
+    about a place in the <strong>project</strong>. Inviting somebody to a{" "}
+    <strong>tenant</strong> is another call, on{" "}
+    <a href="/identity/docs/tenants/members">Members</a>.
+  </p>
+  <p>
+    Every call here asks for a project's admin who proved themselves a short while
+    ago. No admin is ever given a way into somebody else's account: a link goes to
+    the person's own mailbox, and the answer to the admin does not have it.
   </p>
 
-  <h2>Invite mode</h2>
+  <h2 id="invite-mode">Invite mode</h2>
   <p>
-    <code>InviteUser</code> with <code>create_immediately: false</code>
-    creates a <em>pending</em> user (status <code>USER_STATUS_INVITED</code>)
-    and returns an <code>invitation_token</code> that must be delivered to
-    the user — typically as an email link of the form
-    <code>https://app.example.com/auth/accept-invitation?token=&lt;invitation_token&gt;</code>.
+    <code>InviteUser</code> makes an account that waits for its holder
+    (<code>USER_STATUS_INVITED</code>) and mails them a link that sets it up.
   </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/InviteUser \\
-  -H "Authorization: Bearer $ADMIN_TOKEN" \\
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/InviteUser \\
   -H 'Content-Type: application/json' \\
-  -d '{
-    "email": "bob@example.com",
-    "name": "Bob",
+  -H "Authorization: Bearer $ADMIN_TOKEN" \\
+  -d '{ "email": "alice@acme.example", "name": "Alice", "role": "member" }'`} />
+  <Code lang="json" code={`{
+  "user": {
+    "id": "u-41b7",
+    "email": "alice@acme.example",
+    "name": "Alice",
     "role": "member",
-    "createImmediately": false
-  }'`} lang="bash" />
-  <Code code={`{
-  "user":            { "id": "user_...", "status": "USER_STATUS_INVITED", ... },
-  "invitationToken": "9f3c...e2a1",
-  "setupUrl":        "https://app.example.com/auth/accept-invitation?token=9f3c...e2a1"
-}`} lang="json" />
+    "status": "USER_STATUS_INVITED"
+  }
+}`} />
+  <ul>
+    <li>
+      The role is <code>member</code>, <code>guest</code> or <code>admin</code>, and
+      never above your own.
+    </li>
+    <li>
+      Call it again for somebody who has not answered, and a new link goes out. The
+      one before stops working.
+    </li>
+    <li>
+      An address somebody has already is <code>ALREADY_EXISTS</code>. A project that
+      sends no mail is <code>FAILED_PRECONDITION</code>, as nobody could open the
+      account.
+    </li>
+  </ul>
   <p>
-    The user opens the link, picks a password, and calls
-    <code>AcceptInvitation</code>. Identity hashes the password, marks the
-    user <code>USER_STATUS_ACTIVE</code>, retires the invitation token,
-    and returns a fresh access + refresh pair.
+    The mail is one of the project's own messages, in its words and with its name:
+    see <a href="/identity/docs/operations/messages">Messages</a>. Its link opens
+    your page <code>/accept-invitation</code> under <code>look.link_base</code>, with
+    the token. The page asks for a password and hands both over:
   </p>
-  <p>
-    The invitation token is shown to the inviting admin as well as mailed,
-    so redeeming it does not prove the invitee owns the address. With
-    <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code> on (the default), an
-    invitee whose address is not yet verified gets the user back with
-    <strong>empty</strong> tokens and is sent a verification email; route
-    them to "check your email", then to a normal sign-in.
-  </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/AcceptInvitation \\
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/AcceptInvitation \\
   -H 'Content-Type: application/json' \\
-  -d '{
-    "invitationToken": "9f3c...e2a1",
-    "password": "their chosen pass phrase",
-    "name": "Bob Robertson"
-  }'`} lang="bash" />
-
-  <h2>Create-immediately mode</h2>
+  -d '{ "invitationToken": "9f3ce2a1", "password": "a long pass phrase", "name": "Alice" }'`} />
+  <Code lang="json" code={`{
+  "user": { "id": "u-41b7", "email": "alice@acme.example", "status": "USER_STATUS_ACTIVE" },
+  "accessToken": "eyJhbGciOi...",
+  "refreshToken": "rt_71fa...",
+  "expiresIn": 3600
+}`} />
   <p>
-    <code>InviteUser</code> with <code>create_immediately: true</code>
-    creates a fully-active user with a randomly-generated temporary
-    password, returned to the admin in the response. The admin hands the
-    password off out of band; the user replaces it at
-    <a href="#first-sign-in">first sign-in with a temporary password</a>.
+    The link proves no address, as mail gets forwarded. So a project that wants
+    proved addresses (<code>login.require_verified_email</code>) gives{" "}
+    <strong>empty tokens</strong> here and mails the person a code. Send them to
+    sign in with it, as{" "}
+    <a href="/identity/docs/auth/signing-in">Signing in</a> shows.
   </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/InviteUser \\
+
+  <h2 id="create-immediately-mode">Create-immediately mode</h2>
+  <p>
+    Somebody without an address is known by a username. <code>CreateUser</code> makes
+    such an account at once and answers with a password, one time only. Hand it over
+    yourself. It opens nothing but the step where the person chooses their own.
+  </p>
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/CreateUser \\
+  -H 'Content-Type: application/json' \\
   -H "Authorization: Bearer $ADMIN_TOKEN" \\
-  -H 'Content-Type: application/json' \\
-  -d '{
-    "email": "carol@example.com",
-    "name": "Carol",
-    "role": "guest",
-    "createImmediately": true
-  }'`} lang="bash" />
-  <Code code={`{
-  "user":              { "id": "user_...", "status": "USER_STATUS_ACTIVE", ... },
-  "temporaryPassword": "Tn7-pass-..."
-}`} lang="json" />
-
-  <h2>Reset password (admin)</h2>
+  -d '{ "username": "alice", "name": "Alice", "role": "member" }'`} />
+  <Code lang="json" code={`{
+  "user": { "id": "u-58c0", "username": "alice", "status": "USER_STATUS_ACTIVE", "passwordChangeRequired": true },
+  "temporaryPassword": "Tn7-qkVw2Lr9"
+}`} />
   <p>
-    <code>ResetUserPassword</code> is the post-bootstrap version of the
-    create-immediately path. With <code>generate_temp_password: true</code>
-    the admin gets a temporary password; with <code>false</code> the admin
-    gets a one-time reset token they can deliver themselves.
+    The project has to allow accounts by username
+    (<code>accounts.username_signup</code>). With an <code>email</code> in place of
+    the username, <code>CreateUser</code> invites the person like{" "}
+    <code>InviteUser</code>, and there is no password in the answer.
+  </p>
+
+  <h2 id="reset-password">Reset password</h2>
+  <p>
+    <code>ResetUserPassword</code> mails somebody the link that sets a new password.
+    The mail says that an admin asked for it. The admin sees neither the link nor a
+    password, and the old password works until the link is used.
+  </p>
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ResetUserPassword \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ADMIN_TOKEN" \\
+  -d '{ "userId": "u-41b7" }'`} />
+  <p>
+    The link goes to an address of the person's own: never to a recovery address, and
+    never to an address on a tenant's domain, whose admins could read it. An account
+    without such an address is refused with <code>FAILED_PRECONDITION</code>. An
+    account that a tenant made is that tenant's to reset, with{" "}
+    <code>ResetManagedAccount</code>: see{" "}
+    <a href="/identity/docs/tenants/members">Members</a>.
   </p>
 
   <h2 id="first-sign-in">First sign-in with a temporary password</h2>
   <p>
-    A password an admin issued — <code>InviteUser</code> with
-    <code>create_immediately</code>, <code>CreateUser</code> in username mode,
-    <code>ResetUserPassword</code> with <code>generate_temp_password</code> —
-    opens no session. The account carries
-    <code>User.password_change_required</code>, and <code>PasswordLogin</code>
-    with the right password answers <code>FAILED_PRECONDITION</code>. The
-    message starts with <code>password_change_required</code> and a
-    <code>PasswordChangeRequiredDetails</code> error detail carries a
-    10-minute <code>completion_token</code>. A wrong password gets the
-    ordinary sign-in refusal, so the step tells nothing to someone without
-    the issued password.
+    A password that was handed over opens no session. When it is right,{" "}
+    <code>FinishProof</code> answers <code>FAILED_PRECONDITION</code> with{" "}
+    <code>PasswordChangeRequiredDetails</code>. A wrong one is refused like any wrong
+    password, so a stranger learns nothing from it. The details have:
   </p>
-  <p>
-    Ask the user for a new password and call
-    <code>CompleteRequiredPasswordChange</code> with the token. It needs no
-    session. When the detail's <code>second_factor_required</code> is set
-    (the account has two-step verification, or the login policy requires a
-    second factor), also ask for their code and send it as
-    <code>second_factor_code</code>: a two-step or recovery code. It is
-    checked before anything changes, so the issued password alone can
-    neither set a password nor end a session. The new password must meet the
-    account's password policy and differ from the issued one. Then every
-    existing session of the account ends and the response carries a new
-    one. Issuing another temporary password spends any token minted for the
-    previous one.
-  </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/CompleteRequiredPasswordChange \\
+  <ul>
+    <li>
+      <code>completion_token</code>: good for ten minutes, and only for the call
+      below.
+    </li>
+    <li>
+      <code>second_factor_required</code>: ask for the code of the person's
+      authenticator as well, or for one of their recovery codes.
+    </li>
+  </ul>
+  <p>Ask for a new password, and send it with the token:</p>
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/CompleteRequiredPasswordChange \\
   -H 'Content-Type: application/json' \\
-  -d '{ "completionToken": "eyJ...", "newPassword": "a-password-of-their-own", "secondFactorCode": "123456" }'`} lang="bash" />
+  -d '{ "completionToken": "eyJhbGciOi...", "newPassword": "a pass phrase of my own" }'`} />
+  <Code lang="json" code={`{
+  "user": { "id": "u-58c0", "username": "alice" },
+  "accessToken": "eyJhbGciOi...",
+  "refreshToken": "rt_c2d9...",
+  "expiresIn": 3600
+}`} />
   <p>
-    The flag clears whenever the user sets a password themselves: this step,
-    <code>ChangePassword</code>, a reset link, or accepting an invitation. A
-    reset link the admin sends (<code>generate_temp_password: false</code>)
-    lets the user choose from the start, so it sets no flag. An account
-    still holding an issued password cannot be merged into another.
+    With <code>second_factor_required</code> the code goes along as{" "}
+    <code>second_factor_code</code>. The new password has to differ from the one that
+    was handed over. Until it is set, the account cannot be merged into another.
   </p>
 
-  <h2>Audit trail</h2>
+  <h2 id="audit">Audit events</h2>
   <p>
-    Every admin action above writes an <code>AuditEvent</code> with the
-    actor's user ID, the target user ID, and the IP / user-agent of the
-    request. See <a href="/identity/docs/operations/audit-logging">Audit Logging</a>.
+    The project's audit list has <code>user_invited</code> for an account that was
+    made, <code>admin_reset_password</code> for a link an admin asked for, and{" "}
+    <code>password_changed</code> when a person has chosen their own. Each says who
+    did it and to whom. See{" "}
+    <a href="/identity/docs/operations/audit-logging">Audit Logging</a>.
   </p>
 </DocsLayout>

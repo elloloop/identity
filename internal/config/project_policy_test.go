@@ -194,9 +194,7 @@ func TestValidateProjectPolicyBounds_BootsOnEveryValueTheServerAlreadyRanOn(t *t
 		}
 		t.Run(v.Path, func(t *testing.T) {
 			for _, n := range []int64{v.Floor - 1, v.Ceiling + 1} {
-				// A managed account's token is capped by the server's own
-				// setting, which refuses more at boot, so no server runs above it.
-				if n < 1 || (v.Path == PolicyManagedAccessTokenSeconds && n > v.Ceiling) {
+				if n < 1 {
 					continue
 				}
 				c := &Config{}
@@ -226,18 +224,8 @@ func setHostValue(t *testing.T, c *Config, path string, n int64) {
 		c.JWTExpirySeconds = int(n)
 	case PolicyRefreshTokenSeconds:
 		c.RefreshExpirySeconds = int(n)
-	case PolicyManagedAccessTokenSeconds:
-		c.ManagedAccessTokenExpirySeconds = int(n)
-	case PolicyEmailTokenSeconds:
-		c.EmailTokenExpirySeconds = int(n)
 	case PolicyPasswordResetSeconds:
 		c.PasswordResetExpirySeconds = int(n)
-	case PolicyMagicLinkSeconds:
-		c.PasswordlessMagicLinkTTLSeconds = int(n)
-	case PolicyEmailCodeSeconds:
-		c.PasswordlessCodeTTLSeconds = int(n)
-	case PolicyPhoneCodeSeconds:
-		c.PhoneCodeTTLSeconds = int(n)
 	case PolicyQRLoginSeconds:
 		c.QRLoginExpirySeconds = int(n)
 	case PolicyTenantInvitationSeconds:
@@ -303,11 +291,7 @@ func TestPolicyAccessors_UnsetIsTheDefault(t *testing.T) {
 		get  func(*Config) time.Duration
 		want time.Duration
 	}{
-		"email token":       {(*Config).EmailTokenExpiry, seconds(DefaultEmailTokenExpirySeconds)},
 		"tenant invitation": {(*Config).TenantInvitationExpiry, seconds(DefaultTenantInvitationExpirySeconds)},
-		"email code":        {(*Config).EmailCodeTTL, seconds(DefaultEmailCodeTTLSeconds)},
-		"magic link":        {(*Config).MagicLinkTTL, seconds(DefaultMagicLinkTTLSeconds)},
-		"phone code":        {(*Config).PhoneCodeTTL, seconds(DefaultPhoneCodeTTLSeconds)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := tc.get(&Config{}); got != tc.want {

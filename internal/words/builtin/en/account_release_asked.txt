@@ -1,0 +1,16 @@
+Subject: Somebody asked {tenant} to let go of your account in {product}
+
+Hello {name},
+
+Somebody who is signed in to your account in {product} asked {tenant} to let go of it, so that {address} opens it and nothing of {tenant} does.
+
+When: {asked_at}
+Device: {asked_from}
+
+Nothing changes until an admin of {tenant} says yes.
+
+If this was you, you do not have to do anything.
+
+If it was not you, somebody else is in your account. Open {product} now and sign out everywhere. If {address} is not yours, remove it from your account. Then tell an admin of {tenant} to say no.
+
+If you need help, ask {support}.

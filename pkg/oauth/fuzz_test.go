@@ -74,8 +74,9 @@ func FuzzVerifyIDToken(f *testing.F) {
 	f.Fuzz(func(t *testing.T, token string) {
 		ctx := context.Background()
 		_, _ = apple.(*appleExchanger).verifyIDToken(ctx, token)
-		_, _ = google.(*googleExchanger).verifyIDToken(ctx, token)
-		_, _, _ = microsoft.(*microsoftExchanger).verifyIDToken(ctx, token)
+		g := google.(*googleExchanger)
+		_, _ = g.verifyIDToken(ctx, g.jwks, token)
+		_, _ = microsoft.(*microsoftExchanger).verifyIDToken(ctx, token)
 	})
 }
 

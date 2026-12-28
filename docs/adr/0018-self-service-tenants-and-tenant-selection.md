@@ -7,6 +7,16 @@ on with `tenants.self_service` in its `config_json`, and the default project
 with `GATEWAY_SELF_SERVICE_TENANTS_ENABLED`; a server turns tenant selection
 on with `GATEWAY_TENANT_SELECTION_ENABLED`.
 
+**Superseded in part** (2026-12-25) by
+[ADR-0028](0028-one-account-many-ways-in.md): there are no login policies any
+more. A tenant has a rule, which is asked when somebody enters it and not when
+they sign in, and which says more: for members, for guests, for the tenant's
+own addresses and for non-human identities. Whatever this decision says of a
+login policy, of its place in the choice of a tenant and of what it does in a
+suspended tenant is history. Who may make a tenant is the project setting
+`ways.companies` in place of `tenants.self_service`. Choosing a tenant for a
+token, ownership, joining by domain and suspension stay as decided here.
+
 **Amends** ADR-0001, ADR-0002, ADR-0004 and ADR-0016, as listed under
 [What this amends](#what-this-amends). It supersedes none of them.
 

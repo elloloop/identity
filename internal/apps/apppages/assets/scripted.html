@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>{{.Data.Title}}</title>
+<style>{{.Style}}</style>
+</head>
+<body>
+<div id="brand" class="brand" hidden></div>
+<main id="page" data-captcha-provider="{{.Data.Captcha.Provider}}" data-captcha-key="{{.Data.Captcha.SiteKey}}" data-captcha-script="{{.Data.Captcha.Script}}">
+<h1>{{.Data.Title}}</h1>
+<p>One moment.</p>
+<noscript><p class="wrong">This page needs JavaScript. Turn it on in your browser, then load the page again.</p></noscript>
+</main>
+<p id="status" class="unseen" role="status" aria-live="polite"></p>
+<footer id="foot" class="foot" hidden></footer>
+<script nonce="{{.Nonce}}">{{.Script}}</script>
+</body>
+</html>

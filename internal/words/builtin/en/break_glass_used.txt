@@ -1,0 +1,12 @@
+Subject: Somebody used the emergency way into {tenant}
+
+Hello {name},
+
+Somebody came in to {tenant} in {product} by the way that is kept for emergencies.
+
+Who it was: {who}
+When: {asked_at}
+
+If you know why, you do not have to do anything.
+
+If you do not, ask the person who came in, and look in {product} at what was done in {tenant} since then.

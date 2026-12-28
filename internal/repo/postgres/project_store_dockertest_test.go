@@ -103,27 +103,6 @@ func TestProjectStore_ListProjects_Container(t *testing.T) {
 	runListProjectsSmoke(t, dsn)
 }
 
-// TestTenantDomainStore_Container runs the tenant + domain store body
-// against a throwaway Postgres container.
-func TestTenantDomainStore_Container(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-
-	dsn := startPostgresContainer(ctx, t)
-	runTenantDomainSmoke(t, dsn)
-	runContestedDomainClaims(t, dsn)
-}
-
-// TestLoginPolicyStore_Container runs the login-policy store body against a
-// throwaway Postgres container.
-func TestLoginPolicyStore_Container(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-
-	dsn := startPostgresContainer(ctx, t)
-	runLoginPolicySmoke(t, dsn)
-}
-
 // TestProjectConfig_Container runs the project config_json round-trip body
 // against a throwaway Postgres container.
 func TestProjectConfig_Container(t *testing.T) {
@@ -143,27 +122,6 @@ func TestProjectConfigCAS_Container(t *testing.T) {
 
 	dsn := startPostgresContainer(ctx, t)
 	runProjectConfigCASConcurrency(t, dsn)
-}
-
-// TestMembershipStore_Container runs the membership + invitation store body
-// against a throwaway Postgres container.
-func TestMembershipStore_Container(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-
-	dsn := startPostgresContainer(ctx, t)
-	runMembershipSmoke(t, dsn)
-	runInvitationLimits(t, dsn)
-}
-
-// TestSelfServiceTenants_Container runs the self-service tenant store body
-// against a throwaway Postgres container.
-func TestSelfServiceTenants_Container(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-
-	dsn := startPostgresContainer(ctx, t)
-	runSelfServiceTenants(t, dsn)
 }
 
 // TestProjectStore_EnsureAuthDomain_Container runs the idempotent
@@ -186,17 +144,6 @@ func TestControlPlaneAdminStore_Container(t *testing.T) {
 	runControlPlaneAdminSmoke(t, dsn)
 }
 
-// TestPlatformAdminStore_Container runs the zero-config first-admin bootstrap
-// body (incl. the concurrent exactly-one race) against a throwaway Postgres
-// container.
-func TestPlatformAdminStore_Container(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-
-	dsn := startPostgresContainer(ctx, t)
-	runPlatformAdminSmoke(t, dsn)
-}
-
 // TestCustomAuthDomainStore_Container runs the customer custom-domain store
 // body (add unverified → resolver rejects → verify → resolves) against a
 // throwaway Postgres container.
@@ -217,15 +164,4 @@ func TestSetPrimaryAuthDomainStore_Container(t *testing.T) {
 
 	dsn := startPostgresContainer(ctx, t)
 	runSetPrimaryAuthDomainSmoke(t, dsn)
-}
-
-// TestAutoFormStore_Container runs the tenant auto-formation body (incl.
-// the concurrent-race convergence) against a throwaway Postgres container.
-func TestAutoFormStore_Container(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-
-	dsn := startPostgresContainer(ctx, t)
-	runAutoFormSmoke(t, dsn)
-	runAutoFormIgnoresUnprovenClaims(t, dsn)
 }

@@ -34,7 +34,7 @@ func projectLimitHandler(ceiling int) http.Handler {
 		PathPrefix: projectLimitPath, Tag: projectLimitTag, Surface: service.RateLimitSurfaceLogin,
 		Limiter: NewFixedWindowLimiter(time.Minute, ceiling, 0),
 	}}
-	return RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	return RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 }
@@ -90,7 +90,7 @@ func TestRateLimitMiddleware_APathWithoutASurfaceIgnoresProjectChoices(t *testin
 		PathPrefix: projectLimitPath, Tag: projectLimitTag,
 		Limiter: NewFixedWindowLimiter(time.Minute, 3, 0),
 	}}
-	handler := RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	scope := &service.ProjectScope{ProjectID: "acme", RateLimits: service.ProjectRateLimitsConfig{LoginPerIP: 1}}
@@ -130,7 +130,7 @@ func TestRateLimitMiddleware_HostWideCeilingHoldsAnAddressAcrossProjects(t *test
 		Limiter:  NewFixedWindowLimiter(time.Minute, ceiling, 0),
 		HostWide: NewFixedWindowLimiter(time.Minute, hostWide, 0),
 	}}
-	handler := RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 

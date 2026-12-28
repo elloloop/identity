@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -54,13 +53,13 @@ func TestLog_AFloodOfOneReasonDropsNoOtherReasonsLine(t *testing.T) {
 	for range 5 * sampleInitial {
 		Log(ctx, logger, MsgAuth, TokenProjectMismatch)
 		Log(ctx, logger, MsgRPC, RefreshTokenReplay)
-		Log(ctx, logger, MsgRPC, OAuthCSRFMismatch)
+		Log(ctx, logger, MsgRPC, OAuthProviderMismatch)
 	}
 
 	assert.Equal(t, sampleInitial+(10*sampleInitial-sampleInitial)/sampleThereafter, count(logs, MissingBearer), "the flood is sampled")
 	assert.Equal(t, 1, count(logs, TokenInvalid), "another reason's first line is written")
 	assert.Equal(t, 1, count(logs, TokenExpired))
-	for _, security := range []Reason{TokenProjectMismatch, RefreshTokenReplay, OAuthCSRFMismatch} {
+	for _, security := range []Reason{TokenProjectMismatch, RefreshTokenReplay, OAuthProviderMismatch} {
 		assert.Equal(t, 5*sampleInitial, count(logs, security), "every %s line is written", security)
 	}
 }
@@ -68,7 +67,7 @@ func TestLog_AFloodOfOneReasonDropsNoOtherReasonsLine(t *testing.T) {
 // A flood of a guarded reason is capped at its own, larger budget, and
 // neither spends nor is spent by any other reason, guarded or not.
 func TestLog_AFloodOfAGuardedReasonIsCappedAndIsolated(t *testing.T) {
-	for _, flooded := range []Reason{OAuthCSRFMismatch, OAuthProviderMismatch, TokenProjectMismatch, SessionRevoked} {
+	for _, flooded := range []Reason{OAuthProviderMismatch, TokenProjectMismatch, SessionRevoked} {
 		t.Run(string(flooded), func(t *testing.T) {
 			useSampler(t)
 			core, logs := observer.New(zapcore.InfoLevel)
@@ -79,7 +78,7 @@ func TestLog_AFloodOfAGuardedReasonIsCappedAndIsolated(t *testing.T) {
 			for range flood {
 				Log(ctx, logger, MsgAuth, flooded)
 			}
-			for _, other := range []Reason{OAuthCSRFMismatch, OAuthProviderMismatch, TokenProjectMismatch, SessionRevoked, MissingBearer, RefreshTokenReplay} {
+			for _, other := range []Reason{OAuthProviderMismatch, TokenProjectMismatch, SessionRevoked, MissingBearer, RefreshTokenReplay} {
 				if other == flooded {
 					continue
 				}
@@ -147,10 +146,20 @@ func TestSampled_NamesOnlyCatalogedReasonsAndNoCredentialedOne(t *testing.T) {
 		assert.True(t, cataloged[reason], "guarded reason %q is not in the catalog", reason)
 	}
 	for _, reason := range []Reason{
-		RefreshTokenReplay, OAuthProjectMismatch,
-		TokenTenantRejected, CallNotAllowed, CallerUnverified, Replayed,
+		RefreshTokenReplay, TokenTenantRejected, CallerUnverified, Replayed, AppRenewalReused,
 	} {
 		assert.False(t, Sampled(reason), "%s must always be written", reason)
+	}
+}
+
+// What the gate refuses on any call there is before it knows who asks is sampled, or a stranger could fill the disk with
+// it: no limit by network stands before most of those calls.
+func TestSampled_WhatAStrangerCausesOnAnyCall(t *testing.T) {
+	for _, reason := range []Reason{
+		MissingBearer, TokenInvalid, TokenExpired, TokenAudience, TokenPurpose, TokenOfAProgram, TokenProjectMismatch,
+		SessionRevoked, CredentialRefused, NamedTwo,
+	} {
+		assert.True(t, Sampled(reason), "%s is written without a bound", reason)
 	}
 }
 
@@ -182,9 +191,8 @@ func TestPath_IsBounded(t *testing.T) {
 // The observability page names every sampled reason in its sampling
 // paragraph, so an operator knows which lines a flood can thin.
 func TestSampled_AreNamedOnTheObservabilityPage(t *testing.T) {
-	_, thisFile, _, ok := runtime.Caller(0)
-	require.True(t, ok)
-	page, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "..", "..", "docs-site", "src", "pages", "docs", "operations", "observability.astro"))
+	// A test runs in the folder of its package.
+	page, err := os.ReadFile(filepath.Join("..", "..", "docs-site", "src", "pages", "docs", "operations", "observability.astro"))
 	require.NoError(t, err)
 	text := string(page)
 	start := strings.Index(text, "Sampling. The process samples")
@@ -195,5 +203,21 @@ func TestSampled_AreNamedOnTheObservabilityPage(t *testing.T) {
 	}
 	for reason := range guarded {
 		assert.Contains(t, paragraph, "<code>"+string(reason)+"</code>", "guarded reason %q is not named", reason)
+	}
+}
+
+// What the gate refuses only once it knows that an owner, an admin or one of the host's staff asks is always written:
+// each such line says what somebody who holds a role tried.
+func TestSampled_NeverForStaffAndOwners(t *testing.T) {
+	cataloged := map[Reason]bool{}
+	for _, e := range Catalog() {
+		cataloged[e.Reason] = true
+	}
+	for _, reason := range []Reason{
+		NamedAboveCaller, GrantAboveCaller, NamedIdentityAbove, NamedIdentityHeldAbove, CallReasonInvalid,
+		PlatformAdminUnknown, PlatformAdminUnsuited, PlatformAdminLast,
+	} {
+		assert.True(t, cataloged[reason], "%q is not in the catalog", reason)
+		assert.False(t, Sampled(reason), "%s must always be written", reason)
 	}
 }

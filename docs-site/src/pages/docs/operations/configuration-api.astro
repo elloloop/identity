@@ -6,248 +6,227 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Configuration API">
   <h1>Configuration API</h1>
   <p>
-    Everything the server can be configured with is described by the API
-    itself, so a host can build its own admin screens without copying a list
-    of settings out of the documentation. Three read-only RPCs describe the
-    configuration, and two more read and write a project's.
-  </p>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Configuration RPCs">
-  <table>
-    <thead>
-      <tr><th scope="col">RPC</th><th scope="col">What it returns</th></tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><code>AdminListProjects</code></td>
-        <td>The server's projects, a page at a time.</td>
-      </tr>
-      <tr>
-        <td><code>AdminDescribeProjectSettings</code></td>
-        <td>Every setting a project's config can hold, and what each value must look like.</td>
-      </tr>
-      <tr>
-        <td><code>GetProjectConfig</code> and <code>UpsertProjectConfig</code></td>
-        <td>One project's config, with the version that guards a write.</td>
-      </tr>
-      <tr>
-        <td><code>AdminGetServerSettings</code></td>
-        <td>Every <code>GATEWAY_*</code> setting of the running server, with secrets withheld.</td>
-      </tr>
-    </tbody>
-  </table>
-  </div>
-  <p>
-    All of them are operator RPCs, and take either credential an operator RPC
-    takes:
-  </p>
-  <ul>
-    <li>
-      the admin secret in the <code>X-Admin-Secret</code> header, for scripts
-      and deployment tooling;
-    </li>
-    <li>
-      a <a href="/identity/docs/operations/platform-admins">platform admin's</a>
-      access token in <code>Authorization: Bearer</code>, with the staff
-      project's publishable key in <code>X-Project-Key</code>. This is what a
-      host's own admin UI uses: each human signs in to the staff project as
-      themselves, with a second factor, and the admin secret never reaches a
-      browser. A write also needs a recent sign-in.
-    </li>
-  </ul>
-  <p>
-    Anything else is <code>PERMISSION_DENIED</code>. A server that accepts
-    neither credential, or runs without the postgres driver, answers
-    <code>UNIMPLEMENTED</code>.
-  </p>
-  <Code lang="bash" code={`# The same call from a host's admin UI, as a signed-in platform admin.
-curl -s https://auth.example.com/identity.v1.IdentityService/AdminListProjects \\
-  -H "Authorization: Bearer $ACCESS_TOKEN" -H "X-Project-Key: $STAFF_PROJECT_KEY" \\
-  -H 'Content-Type: application/json' -d '{"limit":50}'`} />
-
-  <h2 id="projects">Listing projects</h2>
-  <p>
-    <code>AdminListProjects</code> returns projects of every status in
-    <code>project_id</code> order: each one's name, status, storage scope,
-    creation and update times, config version and primary auth domain. It
-    never returns a project's config, credentials or people. A page holds 50
-    projects unless <code>limit</code> asks for another size, up to 200. Pass
-    <code>next_cursor</code> back as <code>cursor</code> until it comes back
-    empty.
-  </p>
-  <Code lang="bash" code={`curl -s https://auth.example.com/identity.v1.IdentityService/AdminListProjects \\
-  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
-  -d '{"limit":50}'`} />
-
-  <h2 id="project-settings">Describing project settings</h2>
-  <p>
-    <code>AdminDescribeProjectSettings</code> returns a catalog: the sections
-    of a project's <code>config_json</code> and one descriptor for each value
-    it can hold. The catalog is the same for every project and changes only
-    with the server's version, so fetch it once per version.
-  </p>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Setting descriptor fields">
-  <table>
-    <thead>
-      <tr><th scope="col">Field</th><th scope="col">Meaning</th></tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><code>path</code></td>
-        <td>
-          Where the value sits: its keys joined by a dot, with
-          <code>*</code> for a key the project chooses.
-          <code>access.mode</code> is the <code>mode</code> key of the
-          <code>access</code> object, and
-          <code>products.*.minimum_age_band</code> is set once per product
-          slug. <code>keys</code> describes each <code>*</code>.
-        </td>
-      </tr>
-      <tr>
-        <td><code>kind</code></td>
-        <td>A boolean, an integer, a string or a list of strings.</td>
-      </tr>
-      <tr>
-        <td><code>allowed_values</code></td>
-        <td>The closed set the value, or each element of a list, must come from.</td>
-      </tr>
-      <tr>
-        <td><code>minimum</code>, <code>maximum</code>, <code>max_length</code></td>
-        <td>The bounds of an integer, and the most bytes a string may hold.</td>
-      </tr>
-      <tr>
-        <td><code>format</code></td>
-        <td>The shape a string must have: an email address, a domain, a host name, an origin, a URL, a calling code or a UUID.</td>
-      </tr>
-      <tr>
-        <td><code>default_json</code></td>
-        <td>The value in force when the key is absent, as JSON.</td>
-      </tr>
-      <tr>
-        <td><code>secret</code>, <code>set_by_rpc</code></td>
-        <td>
-          A write-only value the server stores encrypted, and the RPC that
-          takes its plaintext. Do not offer a field for it.
-        </td>
-      </tr>
-      <tr>
-        <td><code>member_editable</code></td>
-        <td>Whether the project's own members may change it in the <a href="/identity/docs/operations/project-console">project console</a>.</td>
-      </tr>
-      <tr>
-        <td><code>description</code></td>
-        <td>What the setting does.</td>
-      </tr>
-    </tbody>
-  </table>
-  </div>
-  <p>
-    The catalog is built from the same types and the same lists of values
-    that the server validates a config against, so a value it allows is one
-    the server accepts, and a key it does not list is one the server does not
-    read. One descriptor looks like this:
-  </p>
-  <Code lang="json" code={`{
-  "path": "access.mode",
-  "section": "access",
-  "kind": "SETTING_KIND_STRING",
-  "description": "Who may sign up and sign in: ...",
-  "allowedValues": ["open", "allowlist", "invite", "closed"],
-  "defaultJson": "\\"\\"",
-  "memberEditable": true
-}`} />
-  <p>
-    The catalog describes each value on its own. A rule that ties two
-    settings together is not in the fields: <code>access.allowed_emails</code>
-    is only valid in mode <code>allowlist</code>, for example, and an OAuth
-    provider needs its client id and secret together. The descriptions
-    mention the common ones. A write that breaks any of them is refused with
-    <code>INVALID_ARGUMENT</code> and a message that names the setting.
+    One server serves many products. Each is a project with settings of its own,
+    and the API itself says what they are, so a page of settings needs no copy of
+    this documentation. A change governs new sign-ins within seconds, and nothing
+    is restarted.
   </p>
 
-  <h2 id="project-config">Reading and writing a project's config</h2>
+  <h2 id="reading">Reading what can be set</h2>
   <p>
-    <code>GetProjectConfig</code> returns the project's
-    <code>config_json</code> and its <code>version</code>, which goes up by
-    one on every write of the config. Send that version back as
-    <code>expected_version</code> and <code>UpsertProjectConfig</code> writes
-    only if nothing else has written since. Otherwise it answers
-    <code>ABORTED</code> and writes nothing: read the config again and
-    reapply the change. This is how two people editing one project avoid
-    overwriting each other.
+    <code>DescribeProjectSettings</code> returns every setting a project can hold.
+    A project's owner or admin calls it.{" "}
+    <code>AdminDescribeProjectSettings</code> is the same list for the operator of
+    the server. The list changes only with the server's version.
   </p>
-  <Code lang="bash" code={`# Read the config and its version.
-curl -s https://auth.example.com/identity.v1.IdentityService/GetProjectConfig \\
-  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
-  -d '{"projectId":"acme"}'
-# {"configJson":"{\\"access\\":{\\"mode\\":\\"invite\\"}}","version":"4"}
-
-# Write it back, changed, only if it is still at version 4.
-curl -s https://auth.example.com/identity.v1.IdentityService/UpsertProjectConfig \\
-  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
-  -d '{"projectId":"acme","configJson":"{\\"access\\":{\\"mode\\":\\"open\\"}}","expectedVersion":"4"}'`} />
-  <p>
-    Without <code>expected_version</code> a write replaces whatever is
-    stored. A config never written is at version 0, which is a version like
-    any other: send <code>"expectedVersion":"0"</code> to guard a first write.
-  </p>
-  <p>
-    <code>UpsertProjectConfig</code> replaces the whole config, so write back
-    what <code>GetProjectConfig</code> returned with only the intended
-    change. Secrets are write-only: neither RPC ever returns one, and a
-    stored secret the written config leaves out is kept wherever the object
-    it sits in is still there. To set or rotate a secret, call the RPC its
-    descriptor names, such as <code>AdminSetProjectOAuthProvider</code>.
-  </p>
-
-  <h2 id="server-settings">Reading the server's settings</h2>
-  <p>
-    <code>AdminGetServerSettings</code> returns every <code>GATEWAY_*</code>
-    setting: its type, default, description and category, as in the
-    <a href="/identity/docs/installation/configuration">configuration reference</a>, and
-    the value the running server is using. The values come from the
-    configuration the server loaded, not from its environment, so they are
-    right for a server embedded in another program too. Server settings are
-    fixed when the server starts; there is no RPC to change one.
-  </p>
-  <p>
-    A value that could be a secret is never returned. Every boolean and
-    integer is shown. A string or a fractional number is shown only when it
-    is on a reviewed list of settings that hold nothing secret, such as a
-    provider name, a public URL or the default project's access mode. Every
-    other setting is marked <code>redacted</code>, and so is any value with
-    credentials inside a URL. A redacted setting still says whether it
-    <code>is_set</code> and whether it <code>differs_from_default</code>.
-  </p>
-  <Code lang="json" code={`{
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/DescribeProjectSettings \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme" }'`}
+  />
+  <Code
+    lang="json"
+    code={`{
   "settings": [
     {
-      "name": "GATEWAY_JWT_EXPIRY_SECONDS",
+      "path": "ways.max_emails",
+      "section": "ways",
       "kind": "SETTING_KIND_INTEGER",
-      "defaultValue": "900",
-      "category": "JWT & tokens",
-      "value": "600",
-      "isSet": true,
-      "differsFromDefault": true
-    },
-    {
-      "name": "GATEWAY_POSTGRES_DSN",
-      "kind": "SETTING_KIND_STRING",
-      "required": true,
-      "category": "Datastore",
-      "redacted": true,
-      "isSet": true,
-      "differsFromDefault": true
+      "minimum": "1",
+      "maximum": "20",
+      "defaultJson": "5",
+      "memberEditable": true
     }
   ]
-}`} />
-
-  <h2 id="older-servers">Older servers</h2>
+}`}
+  />
+  <table>
+    <tr><th>Field</th><th>What it says</th></tr>
+    <tr><td><code>path</code></td><td>Where the value sits: its keys, joined by dots. <code>*</code> is a key the project chooses, and <code>keys</code> describes each.</td></tr>
+    <tr><td><code>kind</code>, <code>format</code></td><td>The type, and the shape a text must have, such as an email address.</td></tr>
+    <tr><td><code>allowed_values</code>, <code>minimum</code>, <code>maximum</code>, <code>max_length</code></td><td>What it may be.</td></tr>
+    <tr><td><code>default_json</code></td><td>What holds while the setting is absent.</td></tr>
+    <tr><td><code>member_editable</code></td><td>Whether the project's own people may change it.</td></tr>
+    <tr><td><code>secret</code>, <code>set_by_rpc</code></td><td>A secret is never returned. The second names the call that sets it.</td></tr>
+    <tr><td><code>description</code></td><td>What it does, in a sentence.</td></tr>
+  </table>
   <p>
-    A server that predates these RPCs answers <code>UNAUTHENTICATED</code>
-    over HTTP and <code>UNIMPLEMENTED</code> through an embedder's gRPC
-    server. It also ignores <code>expected_version</code>, so a write meant
-    to be guarded is not: during a rollout, check that
-    <code>GetProjectConfig</code> returns a <code>version</code> before
-    relying on the guard.
+    A setting that is not in the list does not exist, and a value the list does not
+    allow is refused. Where two settings depend on each other, the refusal names
+    them. The same answer lists every kind of{" "}
+    <a href="/identity/docs/operations/audit-logging">audit event</a> and of event a
+    webhook may be told of.
   </p>
+  <p>The list has these groups:</p>
+  <table>
+    <tr><th>Group</th><th>Sections</th><th>More</th></tr>
+    <tr><td>Ways in</td><td><code>ways</code>, <code>login</code>, <code>passkey</code>, <code>oauth</code>, <code>phone</code></td><td>The table below</td></tr>
+    <tr><td>Sign-up</td><td><code>access</code>, <code>accounts</code>, <code>anonymous</code>, <code>age_gate</code>, <code>assurance</code></td><td><code>access.mode</code>: <code>open</code>, <code>allowlist</code>, <code>invite</code> or <code>closed</code>. A project without one lets nobody in. <a href="/identity/docs/auth/invitations">Invitations</a></td></tr>
+    <tr><td>Tenants, and what they may change</td><td><code>tenants</code>, <code>invitations</code>, and in <code>ways</code> the rule a new tenant starts with</td><td><a href="/identity/docs/concepts/multi-tenancy">Multi-Tenancy</a>, <a href="/identity/docs/tenants/rule">Rule</a></td></tr>
+    <tr><td>Messages</td><td><code>look</code>, <code>email_delivery</code></td><td><a href="/identity/docs/operations/messages">Messages</a>, <a href="/identity/docs/operations/looks">Looks</a></td></tr>
+    <tr><td>Apps</td><td><code>oidc_provider</code>, <code>saml_idp</code></td><td><a href="/identity/docs/auth/single-sign-on">Single Sign-On</a></td></tr>
+  </table>
+  <p>What a project says of its people and the ways they come in:</p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.allowed</code></td><td>The ways people may sign in here. A tenant may take fewer, never more. At least one of them must open an account by itself: a code, a password, a passkey, a provider or a tenant's own sign-in. A way that is left out is offered nowhere from then on, and a change that would leave a tenant nobody could enter is refused. <code>company</code> is in the list exactly when <code>company_sign_in</code> is on.</td><td><code>email_code</code>, <code>phone_code</code>, <code>password</code>, <code>passkey</code>, <code>provider</code>, <code>company</code>, <code>authenticator</code>, <code>recovery_code</code></td><td>all of them</td></tr>
+    <tr><td><code>ways.two_steps</code></td><td>Asks everybody for two steps at every sign-in, whatever their tenant asks. It needs a passkey, a tenant's own sign-in or an authenticator among the ways allowed.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>ways.max_emails</code></td><td>How many email addresses of their own a person may have on one account. Addresses a tenant gave do not count.</td><td>1 to 20</td><td>5</td></tr>
+    <tr><td><code>ways.max_phones</code></td><td>How many phone numbers of their own a person may have on one account. <code>0</code>: none.</td><td>0 to 10</td><td>2</td></tr>
+    <tr><td><code>ways.max_providers</code></td><td>How many accounts at providers, such as Google or Apple, a person may have on one account. <code>0</code>: none.</td><td>0 to 20</td><td>5</td></tr>
+    <tr><td><code>ways.app_passwords</code></td><td>Lets people make passwords for programs that can show no sign-in page, such as a mail program. A tenant may turn it off for its own people.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>ways.basic_auth</code></td><td>What a program may sign in with where it knows only an address and a password. <code>app_passwords</code>: only a password made for that program. <code>tenant_password_too</code>: also the password of an account a tenant made, where that tenant asks for one step. A person's own password never serves.</td><td><code>app_passwords</code>, <code>tenant_password_too</code></td><td><code>app_passwords</code></td></tr>
+    <tr><td><code>ways.merge_accounts</code></td><td>Lets a person merge two accounts of their own here. Turn it on once the product acts on the event user.merged: until then it loses what it kept under the account that went.</td><td>on, off</td><td>off</td></tr>
+    <tr><td><code>ways.non_human_key_max_age_seconds</code></td><td>The longest a key of a tenant's own non-human identity may live, in seconds. A tenant may ask for less.</td><td>3600 to 31622400 (366 days)</td><td>7776000</td></tr>
+    <tr><td><code>ways.times.recent_seconds</code></td><td>How new one of a person's own ways must be for a change to the ways in, in seconds.</td><td>60 to 3600 (one hour)</td><td>900</td></tr>
+    <tr><td><code>ways.times.proof_seconds</code></td><td>How long a proof that was begun, such as a code that was sent, may be answered, in seconds.</td><td>60 to 3600 (one hour)</td><td>600</td></tr>
+    <tr><td><code>ways.times.one_call_seconds</code></td><td>How long a finished proof serves the one call it was made for, in seconds.</td><td>60 to 3600 (one hour)</td><td>900</td></tr>
+    <tr><td><code>ways.times.replay_seconds</code></td><td>How long the same right answer gets the same session again, for an app that lost the first reply, in seconds.</td><td>0 to 600</td><td>60</td></tr>
+    <tr><td><code>ways.times.proof_kept_seconds</code></td><td>How long an ended proof is kept, in seconds. At least <code>proof_seconds</code> and <code>one_call_seconds</code> together.</td><td>3600 to 2592000 (30 days)</td><td>86400</td></tr>
+    <tr><td><code>ways.times.request_kept_seconds</code></td><td>How long the <code>client_request_id</code> of a call is remembered, so that a repeat does nothing twice, in seconds.</td><td>3600 to 2592000 (30 days)</td><td>86400</td></tr>
+    <tr><td><code>ways.times.phone_quiet_days</code></td><td>After how many days without use a phone number needs a second way beside it, as it may be somebody else's by then.</td><td>1 to 3650</td><td>90</td></tr>
+    <tr><td><code>ways.times.recovery_hold_days</code></td><td>For how many days a session that got an account back changes nothing about its ways in.</td><td>0 to 30</td><td>7</td></tr>
+  </table>
+
+  <h2 id="changing">Changing a setting</h2>
+  <p>
+    <code>GetProjectSettings</code> returns what is set, with a{" "}
+    <code>version</code>. <code>UpdateProjectSettings</code> sends sections back
+    with that version, after a recent passkey or two steps. A section that is sent
+    replaces the stored one, <code>null</code> puts it back to its defaults, and one
+    that is not sent stays.
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/GetProjectSettings \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme" }'
+# -> { "settingsJson": "{\\"access\\":{\\"mode\\":\\"open\\"}}", "version": "4",
+#      "editableSections": [ "access", "ways", ... ] }
+
+# See first what it would do.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/UpdateProjectSettings \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "projectId": "acme", "expectedVersion": "4", "tryOnly": true,
+        "settingsJson": "{\\"ways\\":{\\"allowed\\":[\\"email_code\\",\\"passkey\\"],\\"company_sign_in\\":false}}" }'
+# -> { "tenantsLeftWithoutAWay": 2 }`}
+  />
+  <ul>
+    <li>
+      When somebody else changed the settings since, the answer is{" "}
+      <code>ABORTED</code>. Read them again.
+    </li>
+    <li>
+      A value that is not allowed, or is over what the server allows, is refused
+      with <code>INVALID_ARGUMENT</code> and a sentence that names the setting.
+    </li>
+    <li>
+      A change to the ways in that would leave a tenant nobody could enter is
+      refused with <code>FAILED_PRECONDITION</code>. <code>try_only</code> changes
+      nothing, and counts those tenants.
+    </li>
+    <li>
+      Secrets are set one at a time with <code>SetProjectSecret</code>. Saving a
+      section never clears one.
+    </li>
+  </ul>
+
+  <h2 id="who">Who may change what</h2>
+  <p>
+    <code>member_editable</code> says it of each setting, and{" "}
+    <code>editable_sections</code> of each section for the project in hand.
+  </p>
+  <table>
+    <tr><th>Who</th><th>What they change</th></tr>
+    <tr>
+      <td>The project's owners and admins</td>
+      <td>
+        The sections that <code>console.owner_editable_settings</code> of the{" "}
+        <a href="/identity/docs/operations/project-console">developer project</a>{" "}
+        lists. The operator decides that list.
+      </td>
+    </tr>
+    <tr>
+      <td>The operator only</td>
+      <td>
+        <code>console</code>, <code>oauth</code> and <code>saml_idp</code>, which no
+        list can hand on; and, unless the list has them, what the server vouches or
+        pays for, such as <code>email_delivery</code>, <code>phone</code>,{" "}
+        <code>passkey</code> and <code>products</code>.
+      </td>
+    </tr>
+    <tr>
+      <td>Nobody</td>
+      <td><code>address_keys</code>: the server makes these itself, and never shows them.</td>
+    </tr>
+  </table>
+  <p>
+    The operator reads and writes the whole of a project's settings with{" "}
+    <code>GetProjectConfig</code> and <code>UpsertProjectConfig</code>, which are
+    held to the same checks and take an <code>expected_version</code> too. They need
+    a <a href="/identity/docs/operations/platform-admins">platform admin</a>.{" "}
+    <code>AdminListProjects</code> lists the projects, and{" "}
+    <code>AdminGetServerSettings</code> the settings of the server itself, which
+    are fixed when it starts and are in the{" "}
+    <a href="/identity/docs/installation/configuration">configuration reference</a>.
+  </p>
+
+  <h2 id="three-products">Three products</h2>
+  <p>
+    What to set depends most on whom the product is for. These are whole examples
+    of the sections that differ. Everything they leave out stays at its default.
+  </p>
+  <p>
+    <strong>For people only.</strong> Anybody signs up, and there are no tenants:
+  </p>
+  <Code
+    lang="json"
+    title="people.json"
+    code={`{
+  "access": { "mode": "open" },
+  "ways": {
+    "allowed": ["email_code", "passkey", "provider"],
+    "company_sign_in": false,
+    "companies": "none"
+  }
+}`}
+  />
+  <p>
+    <strong>For companies.</strong> Your staff make each tenant, people come by
+    invitation, and a new tenant starts with two steps for its members:
+  </p>
+  <Code
+    lang="json"
+    title="companies.json"
+    code={`{
+  "access": { "mode": "invite" },
+  "ways": {
+    "companies": "staff",
+    "address_in_tokens": false,
+    "default_rule": {
+      "members": { "two_steps": true, "idle_seconds": 604800 }
+    }
+  }
+}`}
+  />
+  <p>
+    <strong>For both.</strong> Somebody uses the product by themselves and makes a
+    tenant when they need one. A personal address is on the account, and a work
+    address belongs to the place in the tenant:
+  </p>
+  <Code
+    lang="json"
+    title="both.json"
+    code={`{
+  "access": { "mode": "open" },
+  "ways": {
+    "companies": "people",
+    "own_addresses": "public_mail"
+  }
+}`}
+  />
 </DocsLayout>

@@ -46,8 +46,8 @@ type ProjectPage struct {
 // is ErrInvalidArgument. Each page starts strictly after the last id of the
 // one before, so paging never repeats or skips a project that existed when it
 // began.
-func (s *ControlPlaneAdminService) AdminListProjects(ctx context.Context, caller OperatorCredentials, limit int32, cursor string) (*ProjectPage, error) {
-	if _, err := s.authorize(ctx, caller, operatorRead); err != nil {
+func (s *ControlPlaneAdminService) AdminListProjects(ctx context.Context, limit int32, cursor string) (*ProjectPage, error) {
+	if _, err := s.authorize(ctx); err != nil {
 		return nil, err
 	}
 	afterID := ""

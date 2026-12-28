@@ -28,12 +28,7 @@ const (
 	PolicyLockoutSeconds             = "login.lockout_seconds"
 	PolicyAccessTokenSeconds         = "sessions.access_token_seconds"
 	PolicyRefreshTokenSeconds        = "sessions.refresh_token_seconds"
-	PolicyManagedAccessTokenSeconds  = "sessions.managed_access_token_seconds"
-	PolicyEmailTokenSeconds          = "lifetimes.email_token_seconds"
 	PolicyPasswordResetSeconds       = "lifetimes.password_reset_seconds"
-	PolicyMagicLinkSeconds           = "lifetimes.magic_link_seconds"
-	PolicyEmailCodeSeconds           = "lifetimes.email_code_seconds"
-	PolicyPhoneCodeSeconds           = "lifetimes.phone_code_seconds"
 	PolicyQRLoginSeconds             = "lifetimes.qr_login_seconds"
 	PolicyTenantInvitationSeconds    = "lifetimes.tenant_invitation_seconds"
 	PolicyEmailCodeMaxAttempts       = "lifetimes.email_code_max_attempts"
@@ -60,11 +55,7 @@ const (
 // variable for, and of those whose variables used to name their default in
 // the service. A project that has not chosen otherwise gets these.
 const (
-	DefaultEmailTokenExpirySeconds       = 86400
 	DefaultTenantInvitationExpirySeconds = 604800
-	DefaultEmailCodeTTLSeconds           = 300
-	DefaultPhoneCodeTTLSeconds           = 300
-	DefaultMagicLinkTTLSeconds           = 900
 	DefaultCodeMaxAttempts               = 5
 	DefaultCodeGuessBudget               = 20
 	DefaultPasswordMinLength             = 8
@@ -81,14 +72,12 @@ const (
 	policyMaxAccessTokenSeconds = 86400
 	policyMinRefreshSeconds     = 3600
 	policyMaxRefreshSeconds     = 31536000
-	policyMinManagedSeconds     = 10
 	policyMinLockoutAttempts    = 3
 	policyMaxLockoutAttempts    = 20
 	policyMinLockoutSeconds     = 60
 	policyMaxLockoutSeconds     = 604800
 	policyMinLinkSeconds        = 300
 	policyMaxLinkSeconds        = 604800
-	policyMinCodeSeconds        = 60
 	policyMaxCodeSeconds        = 3600
 	policyMinQRLoginSeconds     = 30
 	policyMinInvitationSeconds  = 3600
@@ -170,12 +159,7 @@ func buildPolicyValues() []PolicyValue {
 		secondsValue(PolicyLockoutSeconds, DefaultLoginLockoutSeconds, policyMinLockoutSeconds, policyMaxLockoutSeconds, (*Config).LoginLockout),
 		access,
 		secondsValue(PolicyRefreshTokenSeconds, DefaultRefreshExpirySeconds, policyMinRefreshSeconds, policyMaxRefreshSeconds, (*Config).RefreshExpiry),
-		secondsValue(PolicyManagedAccessTokenSeconds, DefaultManagedAccessTokenExpirySeconds, policyMinManagedSeconds, MaxManagedAccessTokenExpirySeconds, (*Config).ManagedAccessTokenExpiry),
-		secondsValue(PolicyEmailTokenSeconds, DefaultEmailTokenExpirySeconds, policyMinLinkSeconds, policyMaxLinkSeconds, (*Config).EmailTokenExpiry),
 		secondsValue(PolicyPasswordResetSeconds, DefaultPasswordResetExpirySeconds, policyMinLinkSeconds, policyMaxLinkSeconds, (*Config).PasswordResetExpiry),
-		secondsValue(PolicyMagicLinkSeconds, DefaultMagicLinkTTLSeconds, policyMinCodeSeconds, policyMaxLinkSeconds, (*Config).MagicLinkTTL),
-		secondsValue(PolicyEmailCodeSeconds, DefaultEmailCodeTTLSeconds, policyMinCodeSeconds, policyMaxCodeSeconds, (*Config).EmailCodeTTL),
-		secondsValue(PolicyPhoneCodeSeconds, DefaultPhoneCodeTTLSeconds, policyMinCodeSeconds, policyMaxCodeSeconds, (*Config).PhoneCodeTTL),
 		secondsValue(PolicyQRLoginSeconds, DefaultQRLoginExpirySeconds, policyMinQRLoginSeconds, policyMaxCodeSeconds, (*Config).QRLoginExpiry),
 		secondsValue(PolicyTenantInvitationSeconds, DefaultTenantInvitationExpirySeconds, policyMinInvitationSeconds, policyMaxInvitationSeconds, (*Config).TenantInvitationExpiry),
 		countValue(PolicyEmailCodeMaxAttempts, DefaultCodeMaxAttempts, policyMinCodeAttempts, policyMaxCodeAttempts, (*Config).MaxEmailCodeAttempts),
@@ -371,34 +355,10 @@ func (c *Config) PasswordMinLen() int {
 	return c.PasswordMinLength
 }
 
-// EmailTokenExpiry is how long an email-verification or password-reset token
-// lasts: the configured value, or the default when unset.
-func (c *Config) EmailTokenExpiry() time.Duration {
-	return secondsOrDefault(c.EmailTokenExpirySeconds, DefaultEmailTokenExpirySeconds)
-}
-
 // TenantInvitationExpiry is how long a tenant invitation stays valid: the
 // configured value, or the default when unset.
 func (c *Config) TenantInvitationExpiry() time.Duration {
 	return secondsOrDefault(c.TenantInvitationExpirySeconds, DefaultTenantInvitationExpirySeconds)
-}
-
-// EmailCodeTTL is how long an emailed sign-in code lasts: the configured
-// value, or the default when unset.
-func (c *Config) EmailCodeTTL() time.Duration {
-	return secondsOrDefault(c.PasswordlessCodeTTLSeconds, DefaultEmailCodeTTLSeconds)
-}
-
-// MagicLinkTTL is how long an emailed sign-in link lasts: the configured
-// value, or the default when unset.
-func (c *Config) MagicLinkTTL() time.Duration {
-	return secondsOrDefault(c.PasswordlessMagicLinkTTLSeconds, DefaultMagicLinkTTLSeconds)
-}
-
-// PhoneCodeTTL is how long a phone-verification code lasts: the configured
-// value, or the default when unset.
-func (c *Config) PhoneCodeTTL() time.Duration {
-	return secondsOrDefault(c.PhoneCodeTTLSeconds, DefaultPhoneCodeTTLSeconds)
 }
 
 // MaxEmailCodeAttempts is how many wrong guesses an emailed sign-in code

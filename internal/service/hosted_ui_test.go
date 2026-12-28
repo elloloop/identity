@@ -5,7 +5,14 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/elloloop/identity/internal/identity"
 )
+
+// offering is ctx in a project whose ways allow those named.
+func offering(ctx context.Context, ways ...string) context.Context {
+	return identity.WithProject(ctx, identity.Project{ID: "proj-1", Ways: identity.ProjectWays{Allowed: ways}})
+}
 
 // providerKeys projects the option entries down to their keys for
 // order-sensitive assertions.
@@ -22,7 +29,7 @@ func providerKeys(providers []HostedUIProvider) []string {
 func TestHostedUIOptions_Defaults(t *testing.T) {
 	svc := newTestAuthService(t, newFakeRepo())
 
-	opts := svc.HostedUIOptions(withProject("proj-1"), "")
+	opts := svc.HostedUIOptions(offering(withProject("proj-1"), identity.WayPassword, identity.WayProvider), "")
 
 	assert.True(t, opts.PasswordLoginEnabled)
 	assert.True(t, opts.PasswordSignupEnabled)
@@ -38,7 +45,7 @@ func TestHostedUIOptions_SignupDisabled(t *testing.T) {
 	svc := newTestAuthService(t, newFakeRepo())
 	svc.cfg.PasswordSignupEnabled = false
 
-	opts := svc.HostedUIOptions(withProject("proj-1"), "")
+	opts := svc.HostedUIOptions(offering(withProject("proj-1"), identity.WayPassword, identity.WayProvider), "")
 
 	assert.True(t, opts.PasswordLoginEnabled)
 	assert.False(t, opts.PasswordSignupEnabled)
@@ -50,25 +57,24 @@ func TestHostedUIOptions_LocalAuthDisabled(t *testing.T) {
 	svc := newTestAuthService(t, newFakeRepo())
 	svc.cfg.AuthAllowLocal = false
 
-	opts := svc.HostedUIOptions(withProject("proj-1"), "")
+	opts := svc.HostedUIOptions(offering(withProject("proj-1"), identity.WayPassword, identity.WayProvider), "")
 
 	assert.False(t, opts.PasswordLoginEnabled)
 	assert.False(t, opts.PasswordSignupEnabled)
 	assert.NotEmpty(t, opts.OAuthProviders, "oauth is unaffected by the local-auth switch")
 }
 
-// Project-wide AllowedMethods gate what the page may offer: an oauth-only
-// project hides the password form; a password-only project lists no
-// providers.
+// The project's ways gate what the page may offer: a project with providers
+// alone hides the password form, one with passwords alone lists no provider.
 func TestHostedUIOptions_AllowedMethodsGate(t *testing.T) {
 	svc := newTestAuthService(t, newFakeRepo())
 
 	oauthOnly := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "proj-1",
-		LoginDefaults: ProjectLoginConfig{AllowedMethods: "oauth"},
+		LoginDefaults: ProjectLoginConfig{},
 	}))
-	opts := svc.HostedUIOptions(oauthOnly, "")
+	opts := svc.HostedUIOptions(offering(oauthOnly, identity.WayProvider), "")
 	assert.False(t, opts.PasswordLoginEnabled)
 	assert.False(t, opts.PasswordSignupEnabled)
 	assert.NotEmpty(t, opts.OAuthProviders)
@@ -76,9 +82,9 @@ func TestHostedUIOptions_AllowedMethodsGate(t *testing.T) {
 	passwordOnly := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
 		EmailDelivery: testHostMail,
 		ProjectID:     "proj-1",
-		LoginDefaults: ProjectLoginConfig{AllowedMethods: "password, email_otp"},
+		LoginDefaults: ProjectLoginConfig{},
 	}))
-	opts = svc.HostedUIOptions(passwordOnly, "")
+	opts = svc.HostedUIOptions(offering(passwordOnly, identity.WayPassword), "")
 	assert.True(t, opts.PasswordLoginEnabled)
 	assert.Empty(t, opts.OAuthProviders)
 }
@@ -89,12 +95,12 @@ func TestHostedUIOptions_AllowedMethodsGate(t *testing.T) {
 // flagged to need a project_key and routed to the hub's origin.
 func TestHostedUIOptions_ProviderIsolationAndHostDefault(t *testing.T) {
 	svc := hubService(t, newFakeRepo())
-	opts := svc.HostedUIOptions(withProject("proj-hub"), "")
+	opts := svc.HostedUIOptions(offering(withProject("proj-hub"), identity.WayPassword, identity.WayProvider), "")
 	assert.Empty(t, opts.OAuthProviders,
 		"a project with no opt-in must not be advertised the host's providers")
 
 	svc.cfg.DefaultProjectAuthDomains = "auth.hub.test, alt.hub.test"
-	opts = svc.HostedUIOptions(withHostProviders("proj-hub", oauthProviderGitHub, oauthProviderGoogle, oauthProviderMicrosoft), "")
+	opts = svc.HostedUIOptions(offering(withHostProviders("proj-hub", oauthProviderGitHub, oauthProviderGoogle, oauthProviderMicrosoft), identity.WayPassword, identity.WayProvider), "")
 	assert.Equal(t, []string{"github", "google", "microsoft"}, providerKeys(opts.OAuthProviders))
 	for _, p := range opts.OAuthProviders {
 		assert.True(t, p.NeedsProjectKey, "%s: borrowed providers need the key to re-scope the hub callback", p.Key)
@@ -117,7 +123,7 @@ func TestHostedUIOptions_ProjectOwnProviderAndBorrowed(t *testing.T) {
 		PrimaryAuthDomain: "auth.own.test",
 		OAuth:             oauthCfg,
 	})
-	opts := svc.HostedUIOptions(WithProjectScope(context.Background(), scope), "")
+	opts := svc.HostedUIOptions(offering(WithProjectScope(context.Background(), scope), identity.WayPassword, identity.WayProvider), "")
 
 	assert.Equal(t, []string{"google", "github", "microsoft"}, providerKeys(opts.OAuthProviders))
 	byKey := map[string]HostedUIProvider{}
@@ -132,7 +138,7 @@ func TestHostedUIOptions_ProjectOwnProviderAndBorrowed(t *testing.T) {
 
 	ownOnly := *scope
 	ownOnly.OAuth = ProjectOAuthConfig{Google: &ProjectOAuthGoogle{ClientID: "own-google"}}
-	opts = svc.HostedUIOptions(WithProjectScope(context.Background(), &ownOnly), "")
+	opts = svc.HostedUIOptions(offering(WithProjectScope(context.Background(), &ownOnly), identity.WayPassword, identity.WayProvider), "")
 	assert.Equal(t, []string{"google"}, providerKeys(opts.OAuthProviders),
 		"a project that chose no host provider lists only its own")
 }
@@ -162,7 +168,7 @@ func TestHostedUIOptions_AccountSettings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			opts := svc.HostedUIOptions(hostedScope(t, tc.config), "")
+			opts := svc.HostedUIOptions(offering(hostedScope(t, tc.config), identity.WayPassword, identity.WayProvider), "")
 			assert.Equal(t, tc.email, opts.PasswordSignupEnabled, "email sign-up")
 			assert.Equal(t, tc.username, opts.UsernameSignupEnabled, "username sign-up")
 			assert.Equal(t, tc.userLogin, opts.UsernameLoginEnabled, "username sign-in")

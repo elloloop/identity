@@ -26,19 +26,12 @@ const (
 	// identities are always listed whole.
 	maxNonHumanIdentitiesMaxPerOwner = MaxUserListLimit
 
-	defaultNonHumanIdentityKeyMaxLifetimeDays = 90
-	maxNonHumanIdentityKeyMaxLifetimeDays     = 365
-
 	defaultNonHumanIdentityRotationOverlapHours = 24
 	maxNonHumanIdentityRotationOverlapHours     = 168
 
 	defaultNonHumanIdentityEnrollmentReauthSeconds = 300
 	minNonHumanIdentityEnrollmentReauthSeconds     = 60
 	maxNonHumanIdentityEnrollmentReauthSeconds     = 900
-
-	defaultNonHumanIdentityDelegationReauthSeconds = 300
-	minNonHumanIdentityDelegationReauthSeconds     = 60
-	maxNonHumanIdentityDelegationReauthSeconds     = 900
 
 	defaultNonHumanIdentityAccessTokenSeconds = 300
 	minNonHumanIdentityAccessTokenSeconds     = 60
@@ -67,9 +60,6 @@ type ProjectNonHumanIdentitiesConfig struct {
 	// MaxPerOwner caps the identities one human owns. 0 selects 25; at most
 	// 500.
 	MaxPerOwner int `json:"max_per_owner"`
-	// KeyMaxLifetimeDays is the longest a key may live. 0 selects 90; at
-	// most 365.
-	KeyMaxLifetimeDays int `json:"key_max_lifetime_days"`
 	// SelfRotation lets an identity add its next key on the word of its
 	// current one. Absent is true.
 	SelfRotation *bool `json:"self_rotation"`
@@ -79,10 +69,6 @@ type ProjectNonHumanIdentitiesConfig struct {
 	// EnrollmentReauthMaxAgeSeconds is how recently a human must have signed
 	// in to add a key. 0 selects 300; else 60 to 900.
 	EnrollmentReauthMaxAgeSeconds int `json:"enrollment_reauth_max_age_seconds"`
-	// DelegationReauthMaxAgeSeconds is how recently a human must have signed
-	// in to grant, or to decide to grant, delegated access to an identity
-	// (ADR-0016). 0 selects 300; else 60 to 900.
-	DelegationReauthMaxAgeSeconds int `json:"delegation_reauth_max_age_seconds"`
 	// AccessTokenSeconds is how long an identity's access token lasts. 0
 	// selects 300; else 60 to 900.
 	AccessTokenSeconds int `json:"access_token_seconds"`
@@ -110,17 +96,11 @@ func (c ProjectNonHumanIdentitiesConfig) validate() error {
 	if c.MaxPerOwner < 0 || c.MaxPerOwner > maxNonHumanIdentitiesMaxPerOwner {
 		return outOfRange("max_per_owner", 0, maxNonHumanIdentitiesMaxPerOwner, c.MaxPerOwner)
 	}
-	if c.KeyMaxLifetimeDays < 0 || c.KeyMaxLifetimeDays > maxNonHumanIdentityKeyMaxLifetimeDays {
-		return outOfRange("key_max_lifetime_days", 0, maxNonHumanIdentityKeyMaxLifetimeDays, c.KeyMaxLifetimeDays)
-	}
 	if c.RotationOverlapHours < 0 || c.RotationOverlapHours > maxNonHumanIdentityRotationOverlapHours {
 		return outOfRange("rotation_overlap_hours", 0, maxNonHumanIdentityRotationOverlapHours, c.RotationOverlapHours)
 	}
 	if v := c.EnrollmentReauthMaxAgeSeconds; v != 0 && (v < minNonHumanIdentityEnrollmentReauthSeconds || v > maxNonHumanIdentityEnrollmentReauthSeconds) {
 		return outOfRange("enrollment_reauth_max_age_seconds", minNonHumanIdentityEnrollmentReauthSeconds, maxNonHumanIdentityEnrollmentReauthSeconds, v)
-	}
-	if v := c.DelegationReauthMaxAgeSeconds; v != 0 && (v < minNonHumanIdentityDelegationReauthSeconds || v > maxNonHumanIdentityDelegationReauthSeconds) {
-		return outOfRange("delegation_reauth_max_age_seconds", minNonHumanIdentityDelegationReauthSeconds, maxNonHumanIdentityDelegationReauthSeconds, v)
 	}
 	if v := c.AccessTokenSeconds; v != 0 && (v < minNonHumanIdentityAccessTokenSeconds || v > maxNonHumanIdentityAccessTokenSeconds) {
 		return outOfRange("access_token_seconds", minNonHumanIdentityAccessTokenSeconds, maxNonHumanIdentityAccessTokenSeconds, v)
@@ -154,10 +134,6 @@ func (c ProjectNonHumanIdentitiesConfig) maxPerOwner() int {
 	return positiveOr(c.MaxPerOwner, defaultNonHumanIdentitiesMaxPerOwner)
 }
 
-func (c ProjectNonHumanIdentitiesConfig) keyMaxLifetime() time.Duration {
-	return time.Duration(positiveOr(c.KeyMaxLifetimeDays, defaultNonHumanIdentityKeyMaxLifetimeDays)) * hoursPerDay * time.Hour
-}
-
 func (c ProjectNonHumanIdentitiesConfig) selfRotation() bool {
 	return c.SelfRotation == nil || *c.SelfRotation
 }
@@ -168,10 +144,6 @@ func (c ProjectNonHumanIdentitiesConfig) rotationOverlap() time.Duration {
 
 func (c ProjectNonHumanIdentitiesConfig) enrollmentReauthMaxAge() time.Duration {
 	return time.Duration(positiveOr(c.EnrollmentReauthMaxAgeSeconds, defaultNonHumanIdentityEnrollmentReauthSeconds)) * time.Second
-}
-
-func (c ProjectNonHumanIdentitiesConfig) delegationReauthMaxAge() time.Duration {
-	return time.Duration(positiveOr(c.DelegationReauthMaxAgeSeconds, defaultNonHumanIdentityDelegationReauthSeconds)) * time.Second
 }
 
 func (c ProjectNonHumanIdentitiesConfig) accessTokenLifetime() time.Duration {
@@ -198,4 +170,44 @@ func nonHumanIdentitiesConfig(scope *ProjectScope) ProjectNonHumanIdentitiesConf
 		return ProjectNonHumanIdentitiesConfig{}
 	}
 	return scope.NonHumanIdentities
+}
+
+// NonHumanPolicy is a project's policy for its non-human identities with every
+// default applied.
+type NonHumanPolicy struct {
+	// WhoMayCreate is NonHumanIdentityCreatorsMembers or
+	// NonHumanIdentityCreatorsAdmins.
+	WhoMayCreate string
+	MaxPerOwner  int
+	SelfRotation bool
+	// RotationOverlapMs is how long a key keeps working after it signed a
+	// rotation.
+	RotationOverlapMs int64
+	// EnrolWithinMs is how recent a person's sign-in has to be to add a key.
+	EnrolWithinMs     int64
+	TokenLastsSeconds int64
+	// DormantMs is how long an identity may be idle before it is suspended;
+	// 0 is for ever. OrphanGraceMs is how long one without an owner keeps
+	// working; 0 is not at all.
+	DormantMs     int64
+	OrphanGraceMs int64
+	AdminRoles    bool
+}
+
+// NonHumanPolicyOf is the policy of scope's project for its non-human
+// identities; the defaults when there is no scope.
+func NonHumanPolicyOf(scope *ProjectScope) NonHumanPolicy {
+	c := nonHumanIdentitiesConfig(scope)
+	sweep := c.sweepPolicy()
+	return NonHumanPolicy{
+		WhoMayCreate:      c.whoMayCreate(),
+		MaxPerOwner:       c.maxPerOwner(),
+		SelfRotation:      c.selfRotation(),
+		RotationOverlapMs: c.rotationOverlap().Milliseconds(),
+		EnrolWithinMs:     c.enrollmentReauthMaxAge().Milliseconds(),
+		TokenLastsSeconds: int64(c.accessTokenLifetime() / time.Second),
+		DormantMs:         sweep.Dormant.Milliseconds(),
+		OrphanGraceMs:     sweep.OrphanGrace.Milliseconds(),
+		AdminRoles:        c.AllowAdminRoles,
+	}
 }

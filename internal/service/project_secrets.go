@@ -308,11 +308,6 @@ func (d ProjectSecretDef) checkValue(value string) error {
 // stored value.
 var ErrProjectSecretUnavailable = errors.New("the project's secret is not set or cannot be read")
 
-// ErrProjectSecretSecondFactorRequired refuses a console change to a project's
-// secrets, or to where its emailed links point, from a session that was
-// opened without a second factor. Mapped to CodeFailedPrecondition.
-var ErrProjectSecretSecondFactorRequired = errors.New("second_factor_required: sign in with a second factor to make this change")
-
 // sealedProjectSecret is what a secret's ciphertext holds. The project and
 // name bind it to the place it was written for; SetAtMs is the "last set"
 // time, which a config write cannot forge because it is inside the seal.
@@ -726,9 +721,13 @@ func lookupConfigPath(root map[string]json.RawMessage, dotted string) (raw json.
 // lookupAcross is lookupConfigPath over every object the path's earlier
 // segments reached.
 func lookupAcross(objects []map[string]json.RawMessage, path []string) (raw json.RawMessage, found bool, err error) {
-	if len(path) == 1 {
+	if len(path) == 0 {
+		return nil, false, nil
+	}
+	segment, rest := path[0], path[1:]
+	if len(rest) == 0 {
 		for _, object := range objects {
-			for _, spelled := range foldedKeys(object, path[0]) {
+			for _, spelled := range foldedKeys(object, segment) {
 				raw, found = object[spelled], true
 			}
 		}
@@ -736,7 +735,7 @@ func lookupAcross(objects []map[string]json.RawMessage, path []string) (raw json
 	}
 	var children []map[string]json.RawMessage
 	for _, object := range objects {
-		for _, spelled := range foldedKeys(object, path[0]) {
+		for _, spelled := range foldedKeys(object, segment) {
 			child, ok, err := childObject(object[spelled])
 			if err != nil {
 				return nil, false, fmt.Errorf("project config: %w", err)
@@ -749,7 +748,7 @@ func lookupAcross(objects []map[string]json.RawMessage, path []string) (raw json
 	if len(children) == 0 {
 		return nil, false, nil
 	}
-	return lookupAcross(children, path[1:])
+	return lookupAcross(children, rest)
 }
 
 // configSecretCiphertext reads the ciphertext of def from a decoded stored
@@ -909,7 +908,9 @@ func bindingDigest(values []string) string {
 // integration off, move the destination, and set the secret. Open enforces the
 // same at send time; this is the early, plain answer. Writes cannot carry a
 // secret of their own (refuseProjectSecretsIn), so this is the only way they
-// can change a destination.
+// can change a destination. The client secrets of sign-in providers are held to
+// the same rule (refuseMovedProviderSecrets), and a caller that gives one with
+// the new destination passes.
 func refuseBoundSecretChanges(current, next string) error {
 	before, err := decodeJSONObject(current)
 	if err != nil {
@@ -917,6 +918,9 @@ func refuseBoundSecretChanges(current, next string) error {
 	}
 	after, err := decodeJSONObject(next)
 	if err != nil {
+		return err
+	}
+	if err := refuseMovedProviderSecrets(configChange{current: before, next: after}); err != nil {
 		return err
 	}
 	var parsed *ProjectConfig
@@ -954,9 +958,8 @@ func refuseBoundSecretChanges(current, next string) error {
 				continue
 			}
 		}
-		return fmt.Errorf("%w: %s is stored for the destination %s name, so they cannot change while it is in use: "+
-			"clear the secret (or switch the integration off), change them, and enter the secret again",
-			ErrInvalidArgument, def.Name, boundPaths(def))
+		return secretNeeded(def.Name + " is stored for the destination that " + boundPaths(def) + " name, so they cannot change while it is in use: " +
+			"clear the secret (or switch the integration off), change them, and enter the secret again.")
 	}
 	return nil
 }

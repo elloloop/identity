@@ -6,143 +6,101 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Docker">
   <h1>Running with Docker</h1>
   <p>
-    The official image is <code>ghcr.io/elloloop/identity</code>. It is a
-    multi-arch (linux/amd64, linux/arm64) scratch-based static image with the
-    statically-linked <code>/bin/identity</code> binary as ENTRYPOINT.
+    The image is <code>ghcr.io/elloloop/identity</code>, for{" "}
+    <code>linux/amd64</code> and <code>linux/arm64</code>. It holds the server and
+    the root certificates, and no shell. It runs as the user 65532 and writes nothing
+    to disk: everything it keeps is in Postgres. To try it on your own machine, take
+    the <a href="/identity/docs/quickstart">Quick Start</a> and its compose file.
   </p>
 
-  <h2>Pull a release</h2>
-  <Code code={`docker pull ghcr.io/elloloop/identity:1.2.0
-# Or always-latest (not recommended for prod):
-docker pull ghcr.io/elloloop/identity:latest`} lang="bash" />
-  <p>Tag formats produced by the release workflow:</p>
+  <h2 id="releases">Pull a release</h2>
+  <Code code={`docker pull ghcr.io/elloloop/identity:8.0.0`} lang="bash" />
+  <table>
+    <tr><th>Tag</th><th>What it names</th></tr>
+    <tr><td><code>8.0.0</code></td><td>One release. Use this for a server people depend on.</td></tr>
+    <tr><td><code>7.0</code>, <code>7</code></td><td>The newest release of that line</td></tr>
+    <tr><td><code>latest</code></td><td>The newest release. It moves to a new major version without asking you.</td></tr>
+    <tr><td><code>sha-&lt;commit&gt;</code></td><td>The release made from that commit</td></tr>
+  </table>
+
+  <h2 id="production">Run it</h2>
+  <p>
+    Keep what the server is told in a file that only you can read. These are the ones
+    a server people use needs, and{" "}
+    <a href="/identity/docs/installation/configuration">Configuration</a> has the
+    rest:
+  </p>
+  <Code code={`GATEWAY_POSTGRES_DSN=postgres://identity:...@db.example.com:5432/identity?sslmode=verify-full
+GATEWAY_PROJECT_SECRETS_KEY=...
+GATEWAY_TOTP_ENCRYPTION_KEY=...
+GATEWAY_JWT_KEYS_FILE=/etc/identity/keys.json
+GATEWAY_JWT_ISSUER=https://auth.example.com
+GATEWAY_JWT_AUDIENCE=acme-api
+GATEWAY_PASSKEY_RP_ID=example.com
+GATEWAY_PASSKEY_ORIGIN=https://app.example.com
+GATEWAY_ALLOWED_ORIGINS=https://app.example.com`} lang="ini" title="identity.env" />
   <ul>
-    <li><code>1.2.0</code> — exact version</li>
-    <li><code>1.2</code>, <code>1</code> — major/minor floats</li>
-    <li><code>latest</code> — non-prerelease tags only</li>
-    <li><code>sha-&lt;commit&gt;</code> — commit SHA pin</li>
+    <li>
+      The two keys are 32 random bytes each, from{" "}
+      <code>openssl rand -base64 32</code>. Make them once and keep them: what was
+      encrypted with one can be read with nothing else.
+    </li>
+    <li>
+      <a href="/identity/docs/installation/jwt-keys">JWT Keys</a> says how to make{" "}
+      <code>keys.json</code>. The user 65532 has to be able to read it.
+    </li>
+    <li>
+      The role in the database is an ordinary one, no superuser, or{" "}
+      <a href="https://github.com/elloloop/identity/blob/main/docs/postgres-rls.md">what keeps projects apart there</a>{" "}
+      does not hold for it.
+    </li>
   </ul>
+  <p>Bring the database to the release, then start the server:</p>
+  <Code code={`docker run --rm --env-file identity.env ghcr.io/elloloop/identity:8.0.0 migrate
 
-  <h2>Minimal run</h2>
-  <Code code={`docker run --rm -p 80:80 -p 9090:9090 \\
-  -e GATEWAY_REPO_DRIVER=sqlite \\
-  -e GATEWAY_SQLITE_PATH=:memory: \\
-  -e GATEWAY_DEFAULT_PROJECT_ID=proj_local \\
-  ghcr.io/elloloop/identity:1.2.0`} lang="bash" title="dev (embedded sqlite, auto-generated JWT key)" />
-  <p>
-    With no <code>GATEWAY_JWT_KEYS_FILE</code> set, the container generates an
-    ephemeral RSA key and logs <code>jwt_signer_dev_key_generated</code>.
-    Restarting the container produces a new key — every existing access
-    token becomes unverifiable. Use this for local dev only.
-  </p>
-
-  <h2>Production run</h2>
-  <Code code={`docker run -d --restart=always \\
-  --name identity \\
-  -p 80:80 -p 9090:9090 \\
-  -e GATEWAY_REPO_DRIVER=postgres \\
-  -e GATEWAY_POSTGRES_DSN=postgres://identity:secret@postgres.svc:5432/identity \\
-  -e GATEWAY_DEFAULT_PROJECT_ID=proj_acme \\
-  -e GATEWAY_PASSKEY_RP_ID=acme.example.com \\
-  -e GATEWAY_PASSKEY_ORIGIN=https://acme.example.com \\
-  -e GATEWAY_TOTP_ISSUER="Acme" \\
-  -e GATEWAY_TOTP_ENCRYPTION_KEY="$(openssl rand -base64 32)" \\
-  -e GATEWAY_PROJECT_SECRETS_KEY="$(openssl rand -base64 32)" \\
+docker run -d --name identity --restart=always --env-file identity.env \\
   -v /etc/identity/keys.json:/etc/identity/keys.json:ro \\
-  -e GATEWAY_JWT_SIGNER=file \\
-  -e GATEWAY_JWT_KEYS_FILE=/etc/identity/keys.json \\
-  -e GATEWAY_ALLOWED_ORIGINS="https://acme.example.com" \\
-  -e GATEWAY_OAUTH_GOOGLE_CLIENT_ID=... \\
-  -e GATEWAY_OAUTH_GOOGLE_CLIENT_SECRET=... \\
-  -e GATEWAY_AUTH_ALLOW_LOCAL=true \\
-  ghcr.io/elloloop/identity:1.2.0`} lang="bash" title="production" />
-
-  <h2>The first platform admin</h2>
+  -p 80:80 -p 127.0.0.1:9090:9090 \\
+  ghcr.io/elloloop/identity:8.0.0`} lang="bash" />
   <p>
-    A platform admin is an account of the staff project
-    (<code>GATEWAY_STAFF_PROJECT_ID</code>) whose own sign-in the operator RPCs
-    accept in place of the admin secret.
-    <code>CreateFirstPlatformAdmin</code> makes the first one. It always
-    requires the admin secret, makes only the first, and needs
-    <code>GATEWAY_REVOCATION_MODE=session</code> on the server:
-  </p>
-  <Code code={`curl -sX POST http://localhost/identity.v1.IdentityService/CreateFirstPlatformAdmin \\
-  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
-  -H 'Content-Type: application/json' \\
-  -d '{"email":"ops@acme.example.com"}'
-# → { "adminId": "...", "email": "ops@acme.example.com", "generatedPassword": "..." }`} lang="bash" title="the first platform admin" />
-  <p>
-    The account then signs in, enrolls TOTP or a passkey, and signs in again
-    with it before its token acts as the operator. See
-    <a href="/identity/docs/operations/platform-admins">Platform admins</a>.
-    <code>GATEWAY_DISABLE_FIRST_ADMIN_BOOTSTRAP=true</code> closes the RPC for a
-    deployment that grants its first platform admin another way.
+    Port 80 takes the calls. Put a proxy with your certificate in front of it. Port
+    9090 has the <a href="/identity/docs/operations/observability">metrics</a>, which
+    are nobody else's to read.{" "}
+    <a href="/identity/docs/installation/database-migrations#running-migrations">Database Migrations</a>{" "}
+    says what to do at the next release, and when a migration fails.
   </p>
 
-  <h2>Building from source</h2>
-  <p>The repo's <code>Dockerfile</code> is a two-stage multi-arch build:</p>
-  <Code code={`FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.23 AS builder
+  <h2 id="health">Health check</h2>
+  <Code code={`curl -sf http://localhost/readyz`} lang="bash" />
+  <p>
+    <code>/readyz</code> answers 200 when the server can reach its database, and{" "}
+    <code>/livez</code> when it runs at all. The image has nothing to ask them with,
+    so ask from outside the container.
+  </p>
 
-ARG TARGETOS
-ARG TARGETARCH
-ARG VERSION=dev
-ARG COMMIT=unknown
+  <h2 id="first-admin">The first platform admin</h2>
+  <p>
+    The people who run the server have a project of their own. Name it, let the server
+    read a session at every call, and give it a secret that makes the first of them:
+  </p>
+  <Code code={`GATEWAY_STAFF_PROJECT_ID=staff
+GATEWAY_REVOCATION_MODE=session
+GATEWAY_ADMIN_API_SECRET=...`} lang="ini" title="identity.env" />
+  <Code code={`curl -s https://auth.example.com/identity.v1.IdentityService/CreateFirstPlatformAdmin \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{ "email": "alice@acme.example" }'
+# -> { "adminId": "8c1d...", "email": "alice@acme.example", "generatedPassword": "..." }`} lang="bash" />
+  <p>
+    <a href="/identity/docs/operations/platform-admins#the-first">Platform admins</a>{" "}
+    has the rest: what they do next, how a script does it with a key of its own, and
+    when the secret goes.
+  </p>
 
-WORKDIR /app
-COPY go.mod go.sum ./
-RUN go mod download
-COPY cmd/    ./cmd/
-COPY identityserver/ ./identityserver/
-COPY internal/ ./internal/
-COPY pkg/    ./pkg/
-COPY gen/    ./gen/
-
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \\
-    go build \\
-      -ldflags="-s -w -X main.version=$VERSION -X main.commit=$COMMIT" \\
-      -o /bin/identity \\
-      ./cmd/identity
-
-FROM scratch AS server
-COPY --from=builder /bin/identity /bin/identity
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-EXPOSE 80 9090
-USER 65532:65532
-ENTRYPOINT ["/bin/identity"]`} lang="dockerfile" title="Dockerfile" />
-  <Code code={`docker build -t identity:dev .
-docker run --rm -p 80:80 identity:dev`} lang="bash" />
-
-  <h2>docker-compose</h2>
-  <Code code={`version: "3.8"
-
-services:
-  postgres:
-    image: postgres:16.4
-    environment:
-      POSTGRES_USER: identity
-      POSTGRES_PASSWORD: secret
-      POSTGRES_DB: identity
-    ports: ["5432:5432"]
-
-  identity:
-    image: ghcr.io/elloloop/identity:1.2.0
-    depends_on: [postgres]
-    ports:
-      - "80:80"
-      - "9090:9090"
-    environment:
-      GATEWAY_REPO_DRIVER: postgres
-      GATEWAY_POSTGRES_DSN: postgres://identity:secret@postgres:5432/identity?sslmode=disable
-      GATEWAY_POSTGRES_AUTO_MIGRATE: "true"
-      GATEWAY_DEFAULT_PROJECT_ID: proj_local
-      # Required with postgres — encrypts per-project secrets (OAuth clients, WhatsApp tokens) at rest.
-      # Dev-only all-zero key; generate a real one: openssl rand -base64 32
-      GATEWAY_PROJECT_SECRETS_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      GATEWAY_AUTH_ALLOW_LOCAL: "true"
-      GATEWAY_PASSKEY_RP_ID: localhost
-      GATEWAY_PASSKEY_ORIGIN: http://localhost`} lang="yaml" title="docker-compose.yml" />
-
-  <h2>Health check</h2>
-  <Code code={`curl -sf http://localhost/health
-# 200 OK`} lang="bash" />
+  <h2 id="building">Building from source</h2>
+  <Code code={`docker build -t identity:dev --build-arg VERSION=dev .`} lang="bash" />
+  <p>
+    The same <code>Dockerfile</code> builds the{" "}
+    <a href="/identity/docs/deployment/gate">gate for tools</a> with{" "}
+    <code>--target gate</code>.
+  </p>
 </DocsLayout>

@@ -1,0 +1,16 @@
+Subject: Two accounts in {product} are now one
+
+Hello {name},
+
+Two accounts in {product} were made into one, and {account} belongs to it.
+
+When: {asked_at}
+Device: {asked_from}
+
+This cannot be undone.
+
+If this was you, you do not have to do anything.
+
+If it was not you, open {product} now and look at the ways into your account.
+
+If you need help, ask {support}.

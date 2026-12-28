@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
@@ -16,6 +15,8 @@ import (
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/elloloop/identity/internal/observability"
 )
 
 func collectMetrics(t *testing.T, reader *sdkmetric.ManualReader) map[string]metricdata.Metrics {
@@ -51,10 +52,10 @@ func TestOTelMetricsPushMirrorPrometheusNames(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), req)
 
 	sc := &SessionCache{metrics: sessMetrics}
-	sc.observe(time.Now(), SessionStateActive, nil)
+	sc.observe(t.Context(), observability.StartStopwatch(), SessionStateActive, nil)
 
-	tc := &TenantStatusCache{metrics: tenantMetrics, now: time.Now}
-	tc.observe(time.Now(), "miss")
+	tc := &TenantStatusCache{metrics: tenantMetrics}
+	tc.observe(t.Context(), observability.StartStopwatch(), "miss")
 
 	collected := collectMetrics(t, reader)
 	for _, name := range []string{
@@ -76,8 +77,8 @@ func TestOTelMetricsPushMirrorPrometheusNames(t *testing.T) {
 	assert.Equal(t, "ok", c.AsString())
 
 	// Ensure cache nil-metrics guards and OTel meter registration errors behave cleanly.
-	(&SessionCache{}).observe(time.Now(), SessionStateActive, nil)
-	(&TenantStatusCache{}).observe(time.Now(), "miss")
+	(&SessionCache{}).observe(t.Context(), observability.StartStopwatch(), SessionStateActive, nil)
+	(&TenantStatusCache{}).observe(t.Context(), observability.StartStopwatch(), "miss")
 
 	_, err = NewRPCMetricsWithMeter(prometheus.NewRegistry(), errMeterProvider{failCounter: true})
 	require.Error(t, err)

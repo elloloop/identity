@@ -3,8 +3,7 @@ name: Browser E2E
 # Drives the server-rendered auth UI (internal/app/ui, served at /auth/)
 # through a real headless Chrome via chromedp. The suite is gated behind the
 # `browsere2e` build tag so the default unit pass never runs it, and it boots
-# the real server against a throwaway postgres testcontainer (Docker is
-# available on ubuntu-latest runners).
+# the real server against the job's Postgres, a database for each test.
 #
 # This workflow is intentionally NON-REQUIRED: it is not pinned by branch
 # protection. It runs on PRs that touch the auth UI / serving wiring and on a
@@ -36,6 +35,20 @@ jobs:
     name: Browser E2E (chromedp)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16.13-alpine3.23
+        env:
+          POSTGRES_USER: identity
+          POSTGRES_PASSWORD: identity
+          POSTGRES_DB: identity
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U identity"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -53,6 +66,8 @@ jobs:
           chrome-version: stable
 
       - name: Run browser e2e suite
+        env:
+          GATEWAY_TEST_POSTGRES_DSN: postgres://identity:identity@localhost:5432/identity?sslmode=disable
         run: |
           set -euo pipefail
           go test -tags=browsere2e -count=1 -timeout=600s -v ./tests/browsere2e/...

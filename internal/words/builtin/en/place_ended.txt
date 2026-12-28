@@ -1,0 +1,11 @@
+Subject: You are no longer in {tenant}
+
+Hello {name},
+
+You are no longer in {tenant}, and you cannot open it in {product} any more.
+
+When: {asked_at}
+
+Your account stays, and so do the other companies you are in.
+
+If you think this is a mistake, ask an admin of {tenant}.

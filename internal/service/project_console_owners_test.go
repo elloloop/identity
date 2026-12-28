@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elloloop/identity/internal/graph"
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/pkg/audit"
 )
 
@@ -22,7 +22,6 @@ const (
 // access mode admits accounts that exist.
 func developerCtx() context.Context {
 	return WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{
-		Links:         hostLinksChoice,
 		EmailDelivery: testHostMail,
 		ProjectID:     testConsoleProject, Access: ProjectAccessConfig{Mode: AccessModeInvite},
 	}))
@@ -49,16 +48,6 @@ func (f *consoleFixture) auditOf(event audit.EventType) []int {
 	return at
 }
 
-// developerUser reads the developer-project account stored under email.
-func (f *consoleFixture) developerUser(t *testing.T, email string) *User {
-	t.Helper()
-	nodes, err := f.dbs.of(testConsoleProject).QueryNodes(context.Background(), "", "", typeUser, map[string]any{ufEmail: email})
-	if err != nil || len(nodes) != 1 {
-		t.Fatalf("developer account %s: %d found, err %v", email, len(nodes), err)
-	}
-	return userFromNode(nodes[0])
-}
-
 func TestAppointOwner_MethodMustBeEnabled(t *testing.T) {
 	for _, method := range ownerAdmissionMethods {
 		f := newOwnersFixture(t)
@@ -68,7 +57,7 @@ func TestAppointOwner_MethodMustBeEnabled(t *testing.T) {
 		if !errors.Is(err, ErrOwnerAdmissionDisabled) {
 			t.Errorf("%s while off: err = %v, want ErrOwnerAdmissionDisabled", method, err)
 		}
-		if len(f.members.admissions) != 0 || len(f.mail.sent) != 0 || len(f.members.byProject[testAppointedProject]) != 0 {
+		if len(f.members.admissions) != 0 || len(f.owners.mailed) != 0 || len(f.members.byProject[testAppointedProject]) != 0 {
 			t.Errorf("%s while off left something behind", method)
 		}
 	}
@@ -112,10 +101,10 @@ func TestAppointOwner_RefusesWhatItCannotAppoint(t *testing.T) {
 
 func TestAppointOwner_ExistingAccount(t *testing.T) {
 	f := newOwnersFixture(t)
-	f.users.set(testConsoleProject, &User{ID: "user-unverified", Email: "unverified@example.com", Status: StatusActive})
-	f.users.set(testConsoleProject, &User{ID: "user-deactivated", Email: "gone@example.com", Status: StatusDeactivated, EmailVerified: true})
-	f.users.set(testConsoleProject, &User{ID: "user-managed", Email: "managed@example.com", Status: StatusActive, EmailVerified: true, ManagedByTenantID: "tenant-1"})
-	f.users.set(testConsoleProject, &User{ID: "user-agent", Kind: UserKindNonHuman, Status: StatusActive, EmailVerified: true})
+	f.users.set(testConsoleProject, &User{ID: "user-unverified", Email: "unverified@example.com", Status: identity.StatusActive})
+	f.users.set(testConsoleProject, &User{ID: "user-deactivated", Email: "gone@example.com", Status: identity.StatusDeactivated, EmailVerified: true})
+	f.users.set(testConsoleProject, &User{ID: "user-managed", Email: "managed@example.com", Status: identity.StatusActive, EmailVerified: true, ManagedByTenantID: "tenant-1"})
+	f.users.set(testConsoleProject, &User{ID: "user-agent", Kind: identity.UserKindNonHuman, Status: identity.StatusActive, EmailVerified: true})
 	// An account of the appointed project itself is not a developer account.
 	f.users.put(testAppointedProject, "user-of-project", "member@example.com")
 
@@ -157,55 +146,68 @@ func TestAppointOwner_ExistingAccount(t *testing.T) {
 	}
 }
 
-// An invitation creates the developer account waiting for it, mails the link
-// to the console and records the appointment. The token is in the email and
-// nowhere else.
+// Somebody appointed twice is answered with the time of the first.
+func TestAppointOwner_AgainIsAnsweredWithTheFirstTime(t *testing.T) {
+	f := newOwnersFixture(t)
+	req := OwnerAppointment{ProjectID: testAppointedProject, Method: OwnerAdmissionExistingAccount, UserID: testConsoleOwner}
+	first, err := f.svc.appointOwner(context.Background(), req)
+	if err != nil {
+		t.Fatalf("appointOwner: %v", err)
+	}
+	if first.Member.CreatedAtMs == 0 || first.Member.CreatedAtMs != f.members.since[[2]string{testAppointedProject, testConsoleOwner}] {
+		t.Errorf("since = %d, want the time of the appointment", first.Member.CreatedAtMs)
+	}
+
+	const long = int64(1_000) // long before this call
+	f.members.since[[2]string{testAppointedProject, testConsoleOwner}] = long
+	again, err := f.svc.appointOwner(context.Background(), req)
+	if err != nil {
+		t.Fatalf("appointOwner again: %v", err)
+	}
+	if again.Member.CreatedAtMs != long {
+		t.Errorf("since = %d, want %d, the time of the first", again.Member.CreatedAtMs, long)
+	}
+
+	broken := errors.New("the members cannot be read")
+	f.members.listErr = broken
+	if _, err := f.svc.appointOwner(context.Background(), req); !errors.Is(err, broken) {
+		t.Errorf("err = %v, want %v", err, broken)
+	}
+}
+
+// An invitation is recorded as an appointment that waits for whoever reads
+// the address, and then mailed. The token is in the mail and nowhere else.
 func TestAppointOwner_Invitation(t *testing.T) {
 	f := newOwnersFixture(t)
 	result, err := f.svc.appointOwner(context.Background(), OwnerAppointment{ProjectID: testAppointedProject, Method: OwnerAdmissionInvitation, Email: "  Invitee@Example.com "})
 	if err != nil {
 		t.Fatalf("appointOwner: %v", err)
 	}
-	account := f.developerUser(t, testInvitee)
-	if account.Status != StatusInvited || account.Role != "member" {
-		t.Errorf("account = %+v, want one waiting for its invitation", account)
+	if len(f.owners.mailed) != 1 {
+		t.Fatalf("%d invitations were mailed, want one", len(f.owners.mailed))
 	}
+	mailed := f.owners.mailed[0]
+	if mailed.invitation.Address != testInvitee || mailed.project != "Project "+testAppointedProject {
+		t.Errorf("mailed = %+v, want the invited address and the project's name", mailed)
+	}
+	if mailed.pending != 1 {
+		t.Errorf("%d appointments stood when the mail went out, want the one its link redeems", mailed.pending)
+	}
+
 	pending := result.Pending
 	if pending == nil || result.Member != nil || !result.EmailSent {
 		t.Fatalf("result = %+v, want a pending appointment whose email was sent", result)
 	}
-	if pending.Method != OwnerAdmissionInvitation || pending.Email != testInvitee || pending.UserID != account.ID || pending.InvitationID == "" ||
-		pending.ExpiresAtMs <= f.now.UnixMilli() {
-		t.Errorf("pending = %+v, want an unexpired invitation for the account", pending)
+	if pending.Method != OwnerAdmissionInvitation || pending.Email != testInvitee || pending.UserID != mailed.invitation.UserID ||
+		pending.InvitationID != mailed.invitation.ID || pending.ExpiresAtMs != mailed.invitation.ExpiresAtMs {
+		t.Errorf("pending = %+v, want the invitation that was mailed, %+v", pending, mailed.invitation)
 	}
 	if len(f.members.byProject[testAppointedProject]) != 0 {
 		t.Error("an invitation made someone a member before it was accepted")
 	}
 
-	if len(f.mail.sent) != 1 || f.mail.sent[0].To != testInvitee {
-		t.Fatalf("mail = %+v, want one message to the invited address", f.mail.sent)
-	}
-	body := f.mail.sent[0].Text
-	if !strings.Contains(body, ConsolePagePath+"?token=") || !strings.Contains(body, "&"+ProjectKeyParam+"=pk_"+testConsoleProject) {
-		t.Errorf("mail does not link to the console with the developer project's key:\n%s", body)
-	}
-	if !strings.Contains(body, "Project "+testAppointedProject) {
-		t.Errorf("mail does not name the project:\n%s", body)
-	}
-
-	// The stored invitation carries the marker AcceptInvitation reads.
-	var invitation *graph.Node
-	for _, node := range f.dbs.of(testConsoleProject).nodes {
-		if node.TypeID == typeUserInvitation {
-			invitation = node
-		}
-	}
-	if invitation == nil || invitation.NodeID != pending.InvitationID || pstr(invitation.Payload, invInvitedBy) != ownerAdmissionInviter {
-		t.Fatalf("invitation = %+v, want the one the appointment names, sent by %s", invitation, ownerAdmissionInviter)
-	}
-
 	events := f.auditOf(audit.EventProjectOwnerAdmissionPending)
-	if len(events) != 1 || f.auditDetails(t, events[0])["method"] != OwnerAdmissionInvitation || strings.Contains(f.audit.details[events[0]], "token") {
+	if len(events) != 1 || f.auditDetails(t, events[0])["method"] != OwnerAdmissionInvitation || strings.Contains(f.audit.details[events[0]], mailed.invitation.Token) {
 		t.Errorf("audit = %v %v, want one pending invitation and no token", f.audit.events, f.audit.details)
 	}
 
@@ -215,20 +217,19 @@ func TestAppointOwner_Invitation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("appointOwner again: %v", err)
 	}
-	if len(f.members.admissions) != 1 || again.Pending.InvitationID == pending.InvitationID || len(f.mail.sent) != 2 {
-		t.Errorf("a second invitation: %d admissions, %d mails, invitation %q then %q", len(f.members.admissions), len(f.mail.sent), pending.InvitationID, again.Pending.InvitationID)
+	if len(f.members.admissions) != 1 || again.Pending.InvitationID == pending.InvitationID || again.Pending.UserID != pending.UserID || len(f.owners.mailed) != 2 {
+		t.Errorf("a second invitation: %d admissions, %d mails, %+v then %+v", len(f.members.admissions), len(f.owners.mailed), pending, again.Pending)
 	}
 }
 
 func TestAppointOwner_InvitationRefusals(t *testing.T) {
 	t.Run("an address whose account is set up", func(t *testing.T) {
 		f := newOwnersFixture(t)
-		f.dbs.of(testConsoleProject).addUser(testConsoleOwner, "owner@example.com", "Owner", "member", StatusActive)
 		_, err := f.svc.appointOwner(context.Background(), OwnerAppointment{ProjectID: testAppointedProject, Method: OwnerAdmissionInvitation, Email: "owner@example.com"})
 		if !errors.Is(err, ErrOwnerHasAccount) {
 			t.Fatalf("err = %v, want ErrOwnerHasAccount", err)
 		}
-		if len(f.mail.sent) != 0 || len(f.members.admissions) != 0 {
+		if len(f.owners.mailed) != 0 || len(f.members.admissions) != 0 {
 			t.Error("a refused invitation was mailed or recorded")
 		}
 	})
@@ -250,15 +251,18 @@ func TestAppointOwner_InvitationRefusals(t *testing.T) {
 	})
 	t.Run("an address the developer project would not let sign in", func(t *testing.T) {
 		f := newOwnersFixture(t)
-		f.projects.byID[testConsoleProject].Access = ProjectAccessConfig{Mode: AccessModeClosed}
+		f.owners.refuse = ErrAccessNotAllowed
 		_, err := f.svc.appointOwner(context.Background(), OwnerAppointment{ProjectID: testAppointedProject, Method: OwnerAdmissionInvitation, Email: testInvitee})
 		if !errors.Is(err, ErrAccessNotAllowed) {
 			t.Fatalf("err = %v, want ErrAccessNotAllowed", err)
 		}
+		if len(f.owners.mailed) != 0 || len(f.members.admissions) != 0 {
+			t.Error("a refused invitation was mailed or recorded")
+		}
 	})
 	t.Run("an email that fails to send", func(t *testing.T) {
 		f := newOwnersFixture(t)
-		f.mail.sendErr = errors.New("smtp down")
+		f.owners.unsent = true
 		result, err := f.svc.appointOwner(context.Background(), OwnerAppointment{ProjectID: testAppointedProject, Method: OwnerAdmissionInvitation, Email: testInvitee})
 		if err != nil || result.EmailSent || result.Pending == nil {
 			t.Fatalf("result = %+v err = %v, want a pending appointment reported unsent", result, err)
@@ -266,235 +270,123 @@ func TestAppointOwner_InvitationRefusals(t *testing.T) {
 	})
 }
 
-// ownerInvitation appoints testInvitee by invitation and seeds, in the
-// developer project's account store, what AcceptInvitation reads: the account
-// waiting for the invitation and the invitation itself, under rawToken.
-func ownerInvitation(t *testing.T, f *consoleFixture, repo *fakeRepo, projectID, rawToken string) (*User, *OwnerAdmission) {
+// ownerInvitation appoints testInvitee by invitation, and returns the account
+// that waits for it, the invitation as whoever accepts it reads it, and the
+// appointment it redeems.
+func ownerInvitation(t *testing.T, f *consoleFixture, projectID string) (*User, *InvitationRecord, *OwnerAdmission) {
 	t.Helper()
 	result, err := f.svc.appointOwner(context.Background(), OwnerAppointment{ProjectID: projectID, Method: OwnerAdmissionInvitation, Email: testInvitee})
 	if err != nil {
 		t.Fatalf("appointOwner: %v", err)
 	}
 	pending := result.Pending
-	repo.mu.Lock()
-	account := repo.users[pending.UserID]
-	if account == nil {
-		account = &User{ID: pending.UserID, Email: testInvitee, Name: "invitee", Role: "member", Status: StatusInvited}
-		repo.users[account.ID] = account
-	}
-	repo.mu.Unlock()
-	seedInvitation(repo, &InvitationRecord{
-		NodeID: pending.InvitationID, TokenHash: hashInvitationToken(rawToken), Email: testInvitee,
-		UserID: account.ID, InvitedBy: ownerAdmissionInviter, ExpiresAt: pending.ExpiresAtMs,
-	})
-	return account, pending
+	return &User{ID: pending.UserID, Email: testInvitee, Role: identity.RoleMember, Status: identity.StatusInvited}, &InvitationRecord{
+		NodeID: pending.InvitationID, Email: testInvitee, InvitedBy: OwnerAdmissionInviter,
+	}, pending
 }
 
-// Accepting an owner invitation sets the account up, proves its address and
-// makes it an owner; the link then works for nobody.
-func TestAcceptInvitation_OwnerInvitation(t *testing.T) {
-	f := newOwnersFixture(t)
-	repo := newFakeRepo()
-	auth := newTestAuthService(t, repo).WithOwnerInvitations(f.svc)
-	auth.nowFunc = func() time.Time { return f.now }
-	account, _ := ownerInvitation(t, f, repo, testAppointedProject, "owner-token")
-
-	result, err := auth.AcceptInvitation(developerCtx(), "owner-token", strongPW, "Ina Vitee", "203.0.113.9", "test-non-human-identity")
-	if err != nil {
-		t.Fatalf("AcceptInvitation: %v", err)
-	}
-	if result.AccessToken == "" || result.RefreshToken == "" {
-		t.Error("an invitation that proves the address opened no session")
-	}
-	stored, _ := repo.GetUser(context.Background(), account.ID)
-	if stored.Status != StatusActive || !stored.EmailVerified || stored.PasswordHash == "" {
-		t.Errorf("account = status %q verified %v, want active, verified and with a password", stored.Status, stored.EmailVerified)
-	}
-	if got := f.members.role(testAppointedProject, account.ID); got != ProjectRoleOwner {
-		t.Fatalf("role = %q, want owner", got)
-	}
-	if len(f.members.admissions) != 0 {
-		t.Errorf("the appointment was not spent: %v", f.members.admissions)
-	}
-	appointed := f.auditOf(audit.EventProjectOwnerAppointed)
-	if len(appointed) != 1 || f.audit.actors[appointed[0]] != account.ID || f.auditDetails(t, appointed[0])["method"] != OwnerAdmissionInvitation {
-		t.Errorf("audit = %v, want one project_owner_appointed by the account", f.audit.events)
-	}
-
-	// Single use.
-	if _, err := auth.AcceptInvitation(developerCtx(), "owner-token", strongPW, "", "", ""); !errors.Is(err, ErrInvitationUsed) {
-		t.Errorf("a second accept: err = %v, want ErrInvitationUsed", err)
-	}
-}
-
-func TestAcceptInvitation_OwnerInvitationRefusals(t *testing.T) {
-	type setup struct {
+// An invitation makes somebody an owner only while the appointment it was
+// made for stands, and only the account and the address it went to.
+func TestCheckOwnerInvitation(t *testing.T) {
+	type waiting struct {
 		f       *consoleFixture
-		repo    *fakeRepo
-		auth    *AuthService
 		account *User
 		pending *OwnerAdmission
 	}
-	prepare := func(t *testing.T) *setup {
-		t.Helper()
-		s := &setup{f: newOwnersFixture(t), repo: newFakeRepo()}
-		s.auth = newTestAuthService(t, s.repo).WithOwnerInvitations(s.f.svc)
-		s.auth.nowFunc = func() time.Time { return s.f.now }
-		s.account, s.pending = ownerInvitation(t, s.f, s.repo, testAppointedProject, "owner-token")
-		return s
+	developers := developerCtx()
+	for name, tc := range map[string]struct {
+		change func(t *testing.T, w waiting)
+		at     context.Context
+		want   error
+	}{
+		"as it was made": {at: developers},
+		"its time is over": {
+			change: func(_ *testing.T, w waiting) { w.f.now = time.UnixMilli(w.pending.ExpiresAtMs) },
+			at:     developers, want: ErrInvitationExpired,
+		},
+		"its account has another address by now": {
+			change: func(_ *testing.T, w waiting) { w.account.Email = "other@example.com" },
+			at:     developers, want: ErrPermissionDenied,
+		},
+		"another account waits for it": {
+			change: func(_ *testing.T, w waiting) { w.f.members.admissions[0].UserID = "user-someone-else" },
+			at:     developers, want: ErrPermissionDenied,
+		},
+		"the appointment was taken back": {
+			change: func(t *testing.T, w waiting) {
+				t.Helper()
+				if err := w.f.svc.removeMember(context.Background(), testAppointedProject, "", w.pending.ID); err != nil {
+					t.Fatalf("removeMember: %v", err)
+				}
+			},
+			at: developers, want: ErrInvitationUsed,
+		},
+		"a newer one took its place": {
+			change: func(t *testing.T, w waiting) {
+				t.Helper()
+				ownerInvitation(t, w.f, testAppointedProject)
+			},
+			at: developers, want: ErrInvitationUsed,
+		},
+		"owners are not invited any more": {
+			change: func(_ *testing.T, w waiting) { w.f.setConsole(`{"owner_admission": ["existing_account"]}`) },
+			at:     developers, want: ErrOwnerAdmissionDisabled,
+		},
+		"at another project": {
+			at: WithProjectScope(context.Background(), &ProjectScope{ProjectID: testAppointedProject}), want: ErrPermissionDenied,
+		},
+		"at no project": {at: context.Background(), want: ErrPermissionDenied},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newOwnersFixture(t)
+			account, invitation, pending := ownerInvitation(t, f, testAppointedProject)
+			if tc.change != nil {
+				tc.change(t, waiting{f: f, account: account, pending: pending})
+			}
+			if err := f.svc.CheckOwnerInvitation(tc.at, invitation, account); !errors.Is(err, tc.want) {
+				t.Errorf("err = %v, want %v", err, tc.want)
+			}
+		})
 	}
-	accept := func(s *setup, ctx context.Context) error {
-		_, err := s.auth.AcceptInvitation(ctx, "owner-token", strongPW, "", "", "")
-		return err
-	}
-	refused := func(t *testing.T, s *setup, err, want error) {
-		t.Helper()
-		if !errors.Is(err, want) {
-			t.Fatalf("err = %v, want %v", err, want)
-		}
-		if got := s.f.members.role(testAppointedProject, s.account.ID); got != "" {
-			t.Errorf("a refused invitation made the account %q", got)
-		}
-		if stored, _ := s.repo.GetUser(context.Background(), s.account.ID); stored.Status != StatusInvited || stored.PasswordHash != "" {
-			t.Errorf("a refused invitation set the account up: %+v", stored)
-		}
-	}
-
-	t.Run("expired", func(t *testing.T) {
-		s := prepare(t)
-		s.f.now = time.UnixMilli(s.pending.ExpiresAtMs)
-		err := accept(s, developerCtx())
-		if !errors.Is(err, ErrInvitationExpired) {
-			t.Fatalf("err = %v, want ErrInvitationExpired", err)
-		}
-		refused(t, s, err, ErrInvitationExpired)
-	})
-	t.Run("the account's address is no longer the invited one", func(t *testing.T) {
-		s := prepare(t)
-		s.repo.mu.Lock()
-		s.repo.users[s.account.ID].Email = "someone-else@example.com"
-		s.repo.mu.Unlock()
-		refused(t, s, accept(s, developerCtx()), ErrPermissionDenied)
-	})
-	t.Run("an appointment made for another account", func(t *testing.T) {
-		s := prepare(t)
-		s.f.members.admissions[0].UserID = "user-someone-else"
-		refused(t, s, accept(s, developerCtx()), ErrPermissionDenied)
-	})
-	t.Run("withdrawn by the operator", func(t *testing.T) {
-		s := prepare(t)
-		if err := s.f.svc.removeMember(context.Background(), testAppointedProject, "", s.pending.ID); err != nil {
-			t.Fatalf("removeMember: %v", err)
-		}
-		refused(t, s, accept(s, developerCtx()), ErrInvitationUsed)
-	})
-	t.Run("replaced by a newer invitation", func(t *testing.T) {
-		s := prepare(t)
-		if _, err := s.f.svc.appointOwner(context.Background(), OwnerAppointment{ProjectID: testAppointedProject, Method: OwnerAdmissionInvitation, Email: testInvitee}); err != nil {
-			t.Fatalf("appointOwner again: %v", err)
-		}
-		refused(t, s, accept(s, developerCtx()), ErrInvitationUsed)
-	})
-	t.Run("the method turned off since", func(t *testing.T) {
-		s := prepare(t)
-		s.f.setConsole(`{"owner_admission": ["existing_account"]}`)
-		refused(t, s, accept(s, developerCtx()), ErrOwnerAdmissionDisabled)
-	})
-	t.Run("presented to another project", func(t *testing.T) {
-		s := prepare(t)
-		other := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{Links: hostLinksChoice, EmailDelivery: testHostMail, ProjectID: testAppointedProject, Access: ProjectAccessConfig{Mode: AccessModeOpen}}))
-		refused(t, s, accept(s, other), ErrPermissionDenied)
-	})
-	t.Run("a server that does not serve the console", func(t *testing.T) {
-		s := prepare(t)
-		s.auth.ownerInvitations = nil
-		refused(t, s, accept(s, developerCtx()), ErrPermissionDenied)
-	})
-	t.Run("a developer project nobody may sign in to", func(t *testing.T) {
-		s := prepare(t)
-		closed := WithProjectScope(context.Background(), hostPolicyScope(&ProjectScope{Links: hostLinksChoice, EmailDelivery: testHostMail, ProjectID: testConsoleProject}))
-		if err := accept(s, closed); err == nil {
-			t.Fatal("an invitation was accepted in a project with no access mode")
-		}
-		if got := s.f.members.role(testAppointedProject, s.account.ID); got != "" {
-			t.Errorf("the account became %q", got)
-		}
-	})
 }
 
-// One accept redeems every invitation waiting on the account, so no other
-// link is left that could choose its password again. An account already set
-// up keeps its password and gets no session from the link.
-func TestAcceptInvitation_OwnerInvitationNeverReplacesACredential(t *testing.T) {
+// Accepting one invitation makes its account an owner of every project that
+// waits on it, and no link works a second time.
+func TestRedeemOwnerInvitations(t *testing.T) {
+	const another = "acme-notes"
 	f := newOwnersFixture(t)
-	f.addProject("acme-notes", ProjectAccessConfig{})
-	repo := newFakeRepo()
-	auth := newTestAuthService(t, repo).WithOwnerInvitations(f.svc)
-	auth.nowFunc = func() time.Time { return f.now }
-	account, _ := ownerInvitation(t, f, repo, testAppointedProject, "files-token")
-	ownerInvitation(t, f, repo, "acme-notes", "notes-token")
+	f.addProject(another, ProjectAccessConfig{Mode: AccessModeOpen})
+	account, invitation, _ := ownerInvitation(t, f, testAppointedProject)
+	ownerInvitation(t, f, another)
 
-	if _, err := auth.AcceptInvitation(developerCtx(), "files-token", strongPW, "", "", ""); err != nil {
-		t.Fatalf("AcceptInvitation: %v", err)
+	if err := f.svc.RedeemOwnerInvitations(developerCtx(), account, "203.0.113.9", "a browser"); err != nil {
+		t.Fatalf("RedeemOwnerInvitations: %v", err)
 	}
-	for _, projectID := range []string{testAppointedProject, "acme-notes"} {
+	for _, projectID := range []string{testAppointedProject, another} {
 		if got := f.members.role(projectID, account.ID); got != ProjectRoleOwner {
-			t.Errorf("%s: role = %q, want owner", projectID, got)
+			t.Errorf("role in %s = %q, want owner", projectID, got)
 		}
 	}
-	stored, _ := repo.GetUser(context.Background(), account.ID)
-	chosen := stored.PasswordHash
-	if _, err := auth.AcceptInvitation(developerCtx(), "notes-token", strongPW+"-other", "", "", ""); !errors.Is(err, ErrInvitationUsed) {
-		t.Fatalf("the other link: err = %v, want ErrInvitationUsed", err)
+	if len(f.members.admissions) != 0 {
+		t.Errorf("%d appointments still wait, want none", len(f.members.admissions))
 	}
-	if stored, _ = repo.GetUser(context.Background(), account.ID); stored.PasswordHash != chosen {
-		t.Error("the other link replaced the account's password")
+	appointed := f.auditOf(audit.EventProjectOwnerAppointed)
+	if len(appointed) != 2 {
+		t.Fatalf("audit = %v, want one project_owner_appointed for each project", f.audit.events)
+	}
+	for _, at := range appointed {
+		if f.audit.actors[at] != account.ID || f.audit.ips[at] != "203.0.113.9" || f.audit.uas[at] != "a browser" ||
+			f.auditDetails(t, at)["method"] != OwnerAdmissionInvitation {
+			t.Errorf("event %d by %q from %q %q: %s, want the account's own acceptance",
+				at, f.audit.actors[at], f.audit.ips[at], f.audit.uas[at], f.audit.details[at])
+		}
 	}
 
-	// An appointment that reaches an account already set up, as one that
-	// raced its acceptance would, grants the ownership and nothing else.
-	f.addProject("acme-mail", ProjectAccessConfig{})
-	f.members.admissions = append(f.members.admissions, &OwnerAdmission{
-		ID: "admission-late", ProjectID: "acme-mail", Method: OwnerAdmissionInvitation, Email: testInvitee,
-		UserID: account.ID, InvitationID: "invitation-late", ExpiresAtMs: f.now.Add(time.Hour).UnixMilli(),
-	})
-	seedInvitation(repo, &InvitationRecord{
-		NodeID: "invitation-late", TokenHash: hashInvitationToken("late-token"), Email: testInvitee,
-		UserID: account.ID, InvitedBy: ownerAdmissionInviter, ExpiresAt: f.now.Add(time.Hour).UnixMilli(),
-	})
-	result, err := auth.AcceptInvitation(developerCtx(), "late-token", strongPW+"-other", "", "", "")
-	if err != nil {
-		t.Fatalf("AcceptInvitation on a set-up account: %v", err)
+	if err := f.svc.CheckOwnerInvitation(developerCtx(), invitation, account); !errors.Is(err, ErrInvitationUsed) {
+		t.Errorf("its link again: err = %v, want ErrInvitationUsed", err)
 	}
-	if result.AccessToken != "" || result.RefreshToken != "" {
-		t.Error("the link opened a session for an account that was already set up")
-	}
-	if stored, _ = repo.GetUser(context.Background(), account.ID); stored.PasswordHash != chosen {
-		t.Error("the link replaced the password of an account that was already set up")
-	}
-	if got := f.members.role("acme-mail", account.ID); got != ProjectRoleOwner {
-		t.Errorf("role = %q, want owner", got)
-	}
-}
-
-// An ordinary invitation is untouched by the console: it neither proves the
-// address nor consults the redeemer.
-func TestAcceptInvitation_OrdinaryInvitationIgnoresTheConsole(t *testing.T) {
-	f := newOwnersFixture(t)
-	repo := newFakeRepo()
-	auth := newTestAuthService(t, repo).WithOwnerInvitations(f.svc)
-	u := seedUser(repo, "member@example.com", "", StatusInvited)
-	inviter := seedUser(repo, "admin@example.com", "", StatusActive)
-	inviter.Role = RoleAdmin
-	seedInvitation(repo, &InvitationRecord{
-		TokenHash: hashInvitationToken("member-token"), Email: u.Email, UserID: u.ID, InvitedBy: inviter.ID,
-		ExpiresAt: time.Now().Add(time.Hour).UnixMilli(),
-	})
-	if _, err := auth.AcceptInvitation(context.Background(), "member-token", strongPW, "", "", ""); err != nil {
-		t.Fatalf("AcceptInvitation: %v", err)
-	}
-	if stored, _ := repo.GetUser(context.Background(), u.ID); stored.EmailVerified {
-		t.Error("an ordinary invitation, whose token its inviter also holds, verified the address")
+	if err := f.svc.RedeemOwnerInvitations(developerCtx(), account, "", ""); !errors.Is(err, ErrInvitationUsed) {
+		t.Errorf("a second time: err = %v, want ErrInvitationUsed", err)
 	}
 }
 
@@ -506,8 +398,8 @@ func TestOwnerClaim(t *testing.T) {
 	if err != nil {
 		t.Fatalf("appointOwner: %v", err)
 	}
-	if result.Pending == nil || result.Pending.Email != "owner@example.com" || result.Pending.UserID != "" || result.Pending.ExpiresAtMs != 0 || len(f.mail.sent) != 0 {
-		t.Fatalf("result = %+v (%d mails), want a claim that names no account, does not expire and sends nothing", result.Pending, len(f.mail.sent))
+	if result.Pending == nil || result.Pending.Email != "owner@example.com" || result.Pending.UserID != "" || result.Pending.ExpiresAtMs != 0 || len(f.owners.mailed) != 0 {
+		t.Fatalf("result = %+v (%d mails), want a claim that names no account, does not expire and sends nothing", result.Pending, len(f.owners.mailed))
 	}
 
 	// An account with another address, and one whose address is not
@@ -516,7 +408,7 @@ func TestOwnerClaim(t *testing.T) {
 	if _, _, err := f.svc.ListMyProjects(consoleCtx(), "user-other"); err != nil {
 		t.Fatalf("ListMyProjects: %v", err)
 	}
-	f.users.set(testConsoleProject, &User{ID: "user-unverified", Email: "owner@example.com", Status: StatusActive})
+	f.users.set(testConsoleProject, &User{ID: "user-unverified", Email: "owner@example.com", Status: identity.StatusActive})
 	if _, _, err := f.svc.ListMyProjects(consoleCtx(), "user-unverified"); !errors.Is(err, ErrEmailVerificationRequired) {
 		t.Fatalf("an unverified account: err = %v, want ErrEmailVerificationRequired", err)
 	}
@@ -542,6 +434,21 @@ func TestOwnerClaim(t *testing.T) {
 	appointed := f.auditOf(audit.EventProjectOwnerAppointed)
 	if len(appointed) != 1 || f.audit.actors[appointed[0]] != testConsoleOwner || f.auditDetails(t, appointed[0])["method"] != OwnerAdmissionVerifiedEmail {
 		t.Errorf("audit = %v, want one project_owner_appointed by the claimant", f.audit.events)
+	}
+}
+
+// A claim and the account it is for may spell the one mailbox with different tags.
+func TestOwnerClaimOfATaggedAddress(t *testing.T) {
+	f := newOwnersFixture(t)
+	if _, err := f.svc.appointOwner(context.Background(), OwnerAppointment{
+		ProjectID: testAppointedProject, Method: OwnerAdmissionVerifiedEmail, Email: "Tara+projects@Example.com",
+	}); err != nil {
+		t.Fatalf("appointOwner: %v", err)
+	}
+	f.users.put(testConsoleProject, "user-tagged", "tara+console@example.com")
+	projects, _, err := f.svc.ListMyProjects(consoleCtx(), "user-tagged")
+	if err != nil || len(projects) != 1 || projects[0].ID != testAppointedProject {
+		t.Fatalf("projects = %+v err = %v, want the project that waits for the mailbox", projects, err)
 	}
 }
 
@@ -601,132 +508,69 @@ func TestListAndRemoveMembers(t *testing.T) {
 }
 
 // projectMemberCalls are the three operator RPCs on a project's console
-// members, each as a call made with the given credentials.
-func projectMemberCalls(admin *ControlPlaneAdminService) map[string]func(context.Context, OperatorCredentials) error {
+// members.
+func projectMemberCalls(admin *ControlPlaneAdminService) map[string]func(context.Context) error {
 	req := OwnerAppointment{ProjectID: testAppointedProject, Method: OwnerAdmissionExistingAccount, UserID: testConsoleOwner}
-	return map[string]func(context.Context, OperatorCredentials) error{
-		"AdminAppointProjectOwner": func(ctx context.Context, c OperatorCredentials) error {
-			_, err := admin.AdminAppointProjectOwner(ctx, c, req)
+	return map[string]func(context.Context) error{
+		"AdminAppointProjectOwner": func(ctx context.Context) error {
+			_, err := admin.AdminAppointProjectOwner(ctx, req)
 			return err
 		},
-		"AdminListProjectMembers": func(ctx context.Context, c OperatorCredentials) error {
-			_, _, err := admin.AdminListProjectMembers(ctx, c, testAppointedProject)
+		"AdminListProjectMembers": func(ctx context.Context) error {
+			_, _, err := admin.AdminListProjectMembers(ctx, testAppointedProject)
 			return err
 		},
-		"AdminRemoveProjectMember": func(ctx context.Context, c OperatorCredentials) error {
-			return admin.AdminRemoveProjectMember(ctx, c, testAppointedProject, testConsoleOwner, "")
+		"AdminRemoveProjectMember": func(ctx context.Context) error {
+			return admin.AdminRemoveProjectMember(ctx, testAppointedProject, testConsoleOwner, "")
 		},
 	}
 }
 
-// The operator's RPCs take the admin secret, and need the console.
-func TestAdminProjectMembers_AdminSecret(t *testing.T) {
+// The operator acts on a project's members where there is a console, and is
+// recorded as the one who did. Nobody else changes anything.
+func TestAdminProjectMembers_PlatformAdmin(t *testing.T) {
 	f := newOwnersFixture(t)
-	admin := newAdminFixture("operator-secret").svc
+	admin := newAdminFixture().svc
 	ctx := context.Background()
 	for name, call := range projectMemberCalls(admin) {
-		if err := call(ctx, OperatorCredentials{AdminSecret: "operator-secret"}); !errors.Is(err, ErrUnimplemented) {
+		if err := call(asOperator(ctx)); !errors.Is(err, ErrUnimplemented) {
 			t.Errorf("%s without the console: err = %v, want ErrUnimplemented", name, err)
 		}
 	}
-	admin.WithProjectConsole(f.svc)
-	for name, call := range projectMemberCalls(admin) {
-		for _, wrong := range []OperatorCredentials{{}, {AdminSecret: "guess"}, {TenantOperatorKey: "ok_public.secret"}} {
-			if err := call(ctx, wrong); !errors.Is(err, ErrPermissionDenied) {
-				t.Errorf("%s with %+v: err = %v, want ErrPermissionDenied", name, wrong, err)
+
+	calls := projectMemberCalls(admin.WithProjectConsole(f.svc))
+	refused := func(when string) {
+		t.Helper()
+		for name, call := range calls {
+			for who, attempt := range map[string]context.Context{
+				"somebody who is no operator":    gateAdmitted(ctx, name, "bob", false),
+				"a call no gate was asked about": ctx,
+			} {
+				if err := call(attempt); !errors.Is(err, ErrPermissionDenied) {
+					t.Errorf("%s by %s, %s: err = %v, want ErrPermissionDenied", name, who, when, err)
+				}
 			}
 		}
 	}
+	refused("before there is an owner")
 	if len(f.members.byProject[testAppointedProject]) != 0 {
-		t.Fatal("an unauthorized call appointed an owner")
+		t.Fatal("a refused call appointed an owner")
 	}
-	calls := projectMemberCalls(admin)
-	for _, name := range []string{"AdminAppointProjectOwner", "AdminListProjectMembers", "AdminRemoveProjectMember"} {
-		if err := calls[name](ctx, OperatorCredentials{AdminSecret: "operator-secret"}); err != nil {
-			t.Errorf("%s with the secret: %v", name, err)
-		}
-	}
-	// An appointment the admin secret makes names nobody as its actor.
-	appointed := f.auditOf(audit.EventProjectOwnerAppointed)
-	if len(appointed) != 1 || f.audit.actors[appointed[0]] != "" {
-		t.Errorf("project_owner_appointed actors = %v, want none for the admin secret", f.audit.actors)
-	}
-
-	unset := newAdminFixture("").svc.WithProjectConsole(f.svc)
-	for name, call := range projectMemberCalls(unset) {
-		if err := call(ctx, OperatorCredentials{}); !errors.Is(err, ErrUnimplemented) {
-			t.Errorf("%s with no admin secret configured: err = %v, want ErrUnimplemented", name, err)
-		}
-	}
-}
-
-// A platform admin acts as the operator on a project's members, under the
-// checks every operator call of theirs passes: a grant read on each call, the
-// staff project's own token, and a recent sign-in for a change.
-func TestAdminProjectMembers_PlatformAdmin(t *testing.T) {
-	f := newOwnersFixture(t)
-	staff := newStaffFixture(t, "")
-	staff.svc.WithProjectConsole(f.svc)
-	calls := projectMemberCalls(staff.svc)
-	admin := asStaff(staff.adminID, testStaffSession)
-
 	for _, name := range []string{"AdminAppointProjectOwner", "AdminListProjectMembers"} {
-		if err := calls[name](staffCtx(), admin); err != nil {
-			t.Fatalf("%s by a platform admin: %v", name, err)
+		if err := calls[name](asOperator(ctx)); err != nil {
+			t.Fatalf("%s by the operator: %v", name, err)
 		}
 	}
-	if got := f.members.role(testAppointedProject, testConsoleOwner); got != ProjectRoleOwner {
-		t.Fatalf("role = %q, want owner", got)
-	}
-	// The appointment is recorded with the platform admin as its actor.
 	appointed := f.auditOf(audit.EventProjectOwnerAppointed)
-	if len(appointed) != 1 || f.audit.actors[appointed[0]] != staff.adminID || f.audit.targets[appointed[0]] != testConsoleOwner {
-		t.Errorf("project_owner_appointed = actors %v targets %v, want the platform admin appointing the account", f.audit.actors, f.audit.targets)
+	if len(appointed) != 1 || f.audit.actors[appointed[0]] != "the-operator" || f.audit.targets[appointed[0]] != testConsoleOwner {
+		t.Errorf("project_owner_appointed = actors %v targets %v, want the operator appointing the account", f.audit.actors, f.audit.targets)
 	}
-
-	// A change needs a recent sign-in; a read does not.
-	stale := admin
-	stale.Staff.SignIn.AuthTimeSec = testStaffNow.Add(-testReauthMaxAge - time.Minute).Unix()
-	if err := calls["AdminRemoveProjectMember"](staffCtx(), stale); !errors.Is(err, ErrOperatorSignInTooOld) {
-		t.Errorf("a removal with a stale sign-in: err = %v, want ErrOperatorSignInTooOld", err)
-	}
-	if err := calls["AdminAppointProjectOwner"](staffCtx(), stale); !errors.Is(err, ErrOperatorSignInTooOld) {
-		t.Errorf("an appointment with a stale sign-in: err = %v, want ErrOperatorSignInTooOld", err)
-	}
-	if err := calls["AdminListProjectMembers"](staffCtx(), stale); err != nil {
-		t.Errorf("a listing with a stale sign-in: %v", err)
-	}
-
-	// A token of another project, an account with no grant and no credential
-	// at all are refused, and change nothing.
-	other := staff.addStaffAccount(t, "colleague@example.com", "session-colleague", true)
-	for name, call := range calls {
-		for label, attempt := range map[string]struct {
-			ctx    context.Context
-			caller OperatorCredentials
-		}{
-			"a token of another project":  {consoleCtx(), admin},
-			"an account with no grant":    {staffCtx(), asStaff(other, "session-colleague")},
-			"an account that is not here": {staffCtx(), asStaff("user-nobody", testStaffSession)},
-			"no credential":               {staffCtx(), OperatorCredentials{}},
-		} {
-			if err := call(attempt.ctx, attempt.caller); !errors.Is(err, ErrPermissionDenied) {
-				t.Errorf("%s by %s: err = %v, want ErrPermissionDenied", name, label, err)
-			}
-		}
-	}
-	if got := f.members.role(testAppointedProject, testConsoleOwner); got != ProjectRoleOwner {
+	refused("with an owner there")
+	if got := f.members.role(testAppointedProject, testConsoleOwner); got != "owner" {
 		t.Fatalf("a refused removal took the membership: role = %q", got)
 	}
-
-	// A revoked grant refuses the very next call.
-	if _, err := staff.admins.RevokePlatformAdmin(t.Context(), testStaffProject, staff.adminID, true); err != nil {
-		t.Fatalf("revoke: %v", err)
-	}
-	for name, call := range calls {
-		if err := call(staffCtx(), admin); !errors.Is(err, ErrPermissionDenied) {
-			t.Errorf("%s after the grant was revoked: err = %v, want ErrPermissionDenied", name, err)
-		}
+	if err := calls["AdminRemoveProjectMember"](asOperator(ctx)); err != nil {
+		t.Fatalf("the removal by the operator: %v", err)
 	}
 }
 
@@ -744,9 +588,6 @@ func TestHostProjectsHaveNoMembers(t *testing.T) {
 		f.members.add(projectID, testConsoleOwner, ProjectRoleOwner)
 		if _, _, _, err := f.svc.GetProjectSettings(consoleCtx(), testConsoleOwner, projectID); !errors.Is(err, ErrPermissionDenied) {
 			t.Errorf("a stored membership of %s reading its settings: err = %v, want ErrPermissionDenied", projectID, err)
-		}
-		if _, err := f.svc.ListProjectUsers(consoleCtx(), testConsoleOwner, projectID, "", "", 0); !errors.Is(err, ErrPermissionDenied) {
-			t.Errorf("a stored membership of %s listing its users: err = %v, want ErrPermissionDenied", projectID, err)
 		}
 	}
 }

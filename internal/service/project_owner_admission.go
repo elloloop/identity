@@ -9,16 +9,14 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/pkg/audit"
+	"github.com/elloloop/identity/pkg/emailaddr"
 )
 
-// ownerAdmissionInviter is recorded as the sender of an account invitation an
-// operator issued to appoint a project's owner. It is what tells
-// AcceptInvitation that the invitation also grants an ownership, and that
-// its token went only into its email.
-const ownerAdmissionInviter = "system:owner_admission"
-
-// ownerInvitationRole is the role an owner invitation's email names.
-const ownerInvitationRole = "owner"
+// OwnerAdmissionInviter is recorded as the sender of an account invitation an
+// operator issued to appoint a project's owner. It is what tells whoever
+// accepts it that the invitation also grants an ownership, and that its token
+// went only into its email.
+const OwnerAdmissionInviter = "system:owner_admission"
 
 var (
 	// ErrOwnerAdmissionDisabled refuses a way of appointing a project's owner
@@ -69,24 +67,12 @@ type OwnerAppointmentResult struct {
 	EmailSent bool
 }
 
-// OwnerInvitationRedeemer is what AcceptInvitation asks about an account
-// invitation an operator sent to appoint a project's owner.
-// *ProjectConsoleService satisfies it.
-type OwnerInvitationRedeemer interface {
-	// CheckOwnerInvitation refuses inv unless an appointment still waits on
-	// it, unexpired, for user at the address it was sent to.
-	CheckOwnerInvitation(ctx context.Context, inv *InvitationRecord, user *User) error
-	// RedeemOwnerInvitations makes user an owner of every project whose
-	// invitation waits on that account, and spends those invitations.
-	RedeemOwnerInvitations(ctx context.Context, user *User, ip, userAgent string) error
-}
-
 // projectContext returns ctx scoped to projectID as a request that named the
 // project would be, so what runs under it reads that project's accounts and
 // policy and audits into its log. ErrNotFound when there is no such active
 // project.
 func (s *ProjectConsoleService) projectContext(ctx context.Context, projectID string) (context.Context, error) {
-	resolved, err := s.scopes.ResolveByID(ctx, projectID)
+	resolved, err := activeProject(ctx, s.scopes, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -169,11 +155,29 @@ func (s *ProjectConsoleService) appointExistingAccount(devCtx context.Context, p
 	if appointed {
 		s.auditOwnerAppointed(devCtx, "", account.ID, project.ID, OwnerAdmissionExistingAccount, "", "")
 	}
+	since, err := s.memberSince(devCtx, project.ID, account.ID, now)
+	if err != nil {
+		return nil, err
+	}
 	return &OwnerAppointmentResult{Member: &ProjectMemberAccount{
-		ProjectMember: ProjectMember{ProjectID: project.ID, UserID: account.ID, Role: ProjectRoleOwner, CreatedAtMs: now},
+		ProjectMember: ProjectMember{ProjectID: project.ID, UserID: account.ID, Role: ProjectRoleOwner, CreatedAtMs: since},
 		Email:         account.Email,
 		Name:          account.Name,
 	}}, nil
+}
+
+// memberSince is when an account came to a project that it is a member of now: at now, unless it was one before.
+func (s *ProjectConsoleService) memberSince(devCtx context.Context, projectID, userID string, now int64) (int64, error) {
+	members, err := s.members.ListProjectMembers(devCtx, projectID)
+	if err != nil {
+		return 0, err
+	}
+	for _, m := range members {
+		if m.UserID == userID && m.CreatedAtMs != 0 {
+			return m.CreatedAtMs, nil
+		}
+	}
+	return now, nil
 }
 
 // developerAccount finds the developer account an appointment names, by id
@@ -191,7 +195,7 @@ func (s *ProjectConsoleService) developerAccount(devCtx context.Context, req Own
 		if emailAddr, err = normalizeInvitationEmail(emailAddr); err != nil {
 			return nil, err
 		}
-		account, err = s.repo.WithProject(s.developerProjectID).FindUserByEmail(devCtx, emailAddr)
+		account, err = s.owners.AccountByAddress(devCtx, emailAddr)
 	}
 	if err != nil {
 		return nil, err
@@ -215,34 +219,25 @@ func (s *ProjectConsoleService) inviteOwner(devCtx context.Context, project *Adm
 	if !s.mailDelivers || devScope.EmailDelivery.resolvedFor(s.serverConfig, devScope.ProjectID).off() {
 		return nil, ErrEmailDeliveryDisabled
 	}
-	account, invitation, _, err := s.accounts.prepareInvitation(devCtx,
-		accountActor{id: ownerAdmissionInviter, graph: tenantAdminActor},
-		accountInvite{Email: req.Email, Reissue: true})
-	if errors.Is(err, errInviteeHasAccount) {
-		return nil, ErrOwnerHasAccount
-	}
+	invitation, err := s.owners.InviteOwner(devCtx, req.Email)
 	if err != nil {
 		return nil, err
 	}
 	admission := &OwnerAdmission{
-		ProjectID: project.ID, Method: OwnerAdmissionInvitation, Email: account.Email,
-		UserID: account.ID, InvitationID: invitation.ID,
+		ProjectID: project.ID, Method: OwnerAdmissionInvitation, Email: invitation.Address,
+		UserID: invitation.UserID, InvitationID: invitation.ID,
 		ExpiresAtMs: invitation.ExpiresAtMs, CreatedAtMs: s.nowFunc().UnixMilli(),
 	}
 	// Recorded before the email goes out, so the link works when it arrives.
 	if err := s.members.SaveOwnerAdmission(devCtx, admission); err != nil {
 		return nil, err
 	}
-	link, err := s.consoleInvitationLink(devCtx, invitation.RawToken)
+	sent, err := s.owners.MailOwner(devCtx, invitation, project.Name)
 	if err != nil {
 		return nil, err
 	}
-	mailErr := s.accounts.sendInvitationEmail(devCtx, invitationMail{
-		To: account.Email, Name: account.Name, Role: ownerInvitationRole, Link: link,
-		Org: fmt.Sprintf("the project %q as its owner", project.Name),
-	})
 	s.auditOwnerPending(devCtx, admission)
-	return &OwnerAppointmentResult{Pending: admission, EmailSent: mailErr == nil}, nil
+	return &OwnerAppointmentResult{Pending: admission, EmailSent: sent}, nil
 }
 
 // recordOwnerClaim records that the first developer account to prove the
@@ -274,7 +269,7 @@ func (s *ProjectConsoleService) claimOwnerships(ctx context.Context, caller cons
 	if !caller.settings.admits(OwnerAdmissionVerifiedEmail) || caller.user.Email == "" {
 		return nil
 	}
-	claimed, err := s.members.ClaimOwnerships(ctx, caller.user.ID, caller.user.Email, s.nowFunc().UnixMilli())
+	claimed, err := s.members.ClaimOwnerships(ctx, caller.user.ID, string(canonicalize(caller.user.Email)), s.nowFunc().UnixMilli())
 	if err != nil {
 		return err
 	}
@@ -309,7 +304,8 @@ func (s *ProjectConsoleService) CheckOwnerInvitation(ctx context.Context, inv *I
 	if admission.ExpiresAtMs <= s.nowFunc().UnixMilli() {
 		return ErrInvitationExpired
 	}
-	if admission.UserID != user.ID || admission.Email != user.Email || inv.Email != user.Email {
+	address := string(canonicalize(user.Email))
+	if admission.UserID != user.ID || admission.Email != address || inv.Email != address {
 		s.logger.Info("project_owner_invitation_refused",
 			zap.String("project_id", admission.ProjectID), zap.String("user_id", user.ID), zap.String("reason", "address_changed"))
 		return fmt.Errorf("%w: this invitation was sent to another address", ErrPermissionDenied)
@@ -322,7 +318,7 @@ func (s *ProjectConsoleService) CheckOwnerInvitation(ctx context.Context, inv *I
 // invitations, so none of their links works again. ErrInvitationUsed when
 // none was left to redeem.
 func (s *ProjectConsoleService) RedeemOwnerInvitations(ctx context.Context, user *User, ip, userAgent string) error {
-	redeemed, err := s.members.RedeemOwnerInvitations(ctx, user.ID, user.Email, s.nowFunc().UnixMilli())
+	redeemed, err := s.members.RedeemOwnerInvitations(ctx, user.ID, string(canonicalize(user.Email)), s.nowFunc().UnixMilli())
 	if err != nil {
 		return err
 	}
@@ -385,10 +381,7 @@ func (s *ProjectConsoleService) removeMember(ctx context.Context, projectID, use
 		return err
 	}
 	if userID != "" {
-		if err := s.endCreationReceipts(ctx, project.ID, userID); err != nil {
-			return err
-		}
-		removed, err := s.members.RemoveProjectMember(devCtx, project.ID, userID)
+		removed, err := s.endMembership(ctx, devCtx, project.ID, userID)
 		if err != nil {
 			return err
 		}
@@ -413,21 +406,30 @@ func (s *ProjectConsoleService) removeMember(ctx context.Context, projectID, use
 	return nil
 }
 
-// endCreationReceipts ends the replay of the creations accountID made in
-// projectID as a console member (NonHumanIdentityCreation.WithoutAccount):
-// nothing in the project's own store changes when the membership ends, so
-// nothing there would end them. It runs before the membership ends, so a
-// failure leaves the member in place and the call can be repeated; the
-// receipts of a member who stays only stop replaying.
-func (s *ProjectConsoleService) endCreationReceipts(ctx context.Context, projectID, accountID string) error {
-	if s.nonHumanIdentities == nil {
-		return nil
+// endMembership removes userID from projectID's members and ends what that
+// account made there. It returns the membership it ended, nil where there was
+// none. With leavers both are one transaction of the project: an error of
+// either leaves the member in place with everything it made, so the call can
+// be repeated.
+func (s *ProjectConsoleService) endMembership(ctx, devCtx context.Context, projectID, userID string) (*ProjectMember, error) {
+	if s.leavers == nil {
+		return s.members.RemoveProjectMember(devCtx, projectID, userID)
 	}
-	projectCtx, err := s.projectContext(ctx, projectID)
+	if s.inProject == nil {
+		return nil, errors.New("the console cannot end a membership and what it made together: it was given no transaction to do so in")
+	}
+	var removed *ProjectMember
+	err := s.inProject(ctx, projectID, func(ctx context.Context) error {
+		var err error
+		if removed, err = s.members.RemoveProjectMember(ctx, projectID, userID); err != nil || removed == nil {
+			return err
+		}
+		return s.leavers.ConsoleLeft(ctx, userID)
+	})
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("ending a membership of a project: %w", err)
 	}
-	return s.nonHumanIdentities.EndConsoleCreations(projectCtx, accountID)
+	return removed, nil
 }
 
 // auditOwnerPending records an appointment that waits on the human. The
@@ -449,4 +451,17 @@ func (s *ProjectConsoleService) auditOwnerAppointed(ctx context.Context, actorID
 		audit.WithIP(ip), audit.WithUserAgent(userAgent),
 		audit.WithSuccess(true),
 		audit.WithDetails(map[string]any{"project_id": projectID, "method": method}))
+}
+
+// normalizeInvitationEmail is the canonical form of the address an owner is
+// invited at. A blank one, and one that no mailbox can have, is refused.
+func normalizeInvitationEmail(emailAddr string) (string, error) {
+	e, usable := emailaddr.Mailbox(emailAddr)
+	if e == "" {
+		return "", fmt.Errorf("%w: missing email", ErrInvalidArgument)
+	}
+	if !usable {
+		return "", fmt.Errorf("%w: invalid email %q", ErrInvalidArgument, emailAddr)
+	}
+	return e, nil
 }

@@ -1,0 +1,15 @@
+Subject: An invitation to join {tenant} in {product}
+Button: Open the invitation
+
+{inviter_address} invites you to join {tenant} in {product}.
+
+Their name: {inviter}
+You would join as: {role}
+
+{link}
+
+The invitation works for {expires_in}.
+
+If you do not want to join, you do not have to do anything.
+
+{report_link}

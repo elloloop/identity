@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"time"
 )
 
 // How a human becomes the owner of a project they did not create
@@ -49,8 +48,8 @@ const (
 	NonHumanIdentityActionSetAllowedNetwork = "set_allowed_networks"
 	NonHumanIdentityActionSuspendAll        = "suspend_all"
 	// NonHumanIdentityActionManageResourceServers registers, deletes and
-	// re-keys the resource servers a project's non-human identities are
-	// delegated tokens for (RegisterProjectResourceServer and the rest).
+	// re-keys the services that a project's programs act at
+	// (RegisterProjectResourceServer and the rest).
 	NonHumanIdentityActionManageResourceServers = "manage_resource_servers"
 )
 
@@ -64,14 +63,10 @@ const (
 // The console section's numeric settings: the value an unset one takes and
 // the range a set one must be in. A project is an isolation shard an
 // operator may have to clean up, and ListMyProjects is not paged, which is
-// what the project ceiling bounds. The reauthentication floor leaves time to
-// act after signing in; its ceiling keeps "recent" under the hour.
+// what the project ceiling bounds.
 const (
 	defaultConsoleMaxProjectsPerAccount = 10
 	maxConsoleMaxProjectsPerAccount     = 100
-	defaultConsoleReauthMaxAgeSeconds   = 900
-	minConsoleReauthMaxAgeSeconds       = 60
-	maxConsoleReauthMaxAgeSeconds       = 3600
 )
 
 var (
@@ -129,20 +124,21 @@ var (
 	//     its web captcha and the endpoints that demand a token
 	//     (memberRestrictedFields): the app identities and the Play
 	//     service-account key stay the operator's.
-	//   - oauth, console and saml_idp are above the ceiling
+	//   - oauth, console, saml_idp and address_keys are above the ceiling
 	//     (ownerSettingsCeiling).
 	defaultOwnerEditableSettings = []string{
-		"access", "accounts", "age_gate", "anonymous", "branding", "cooldowns", "cors", "guardian",
-		"invitations", "jurisdictions", "lifetimes", "links", "login", "managed_help", "rate_limits",
-		"recovery_emails", "retention", "return_urls", "sessions", "tenants",
+		"access", "accounts", "age_gate", "anonymous", "cooldowns", "cors", "guardian", "invitations",
+		"jurisdictions", "lifetimes", "login", "look", "managed_help", "rate_limits", "retention",
+		"return_urls", "sessions", "tenants", "ways",
 	}
 
 	// ownerSettingsCeiling are the sections no owner_editable_settings may
 	// name, each with the reason it stays the host's.
 	ownerSettingsCeiling = map[string]string{
-		"console":  "it decides what owners may do",
-		"oauth":    "it carries provider secrets and lends the deployment's own OAuth clients",
-		"saml_idp": "it presents the project to service providers and holds the key it signs with",
+		"address_keys": "it holds the keys people's addresses are kept under, which only the server makes",
+		"console":      "it decides what owners may do",
+		"oauth":        "it carries provider secrets and lends the deployment's own OAuth clients",
+		"saml_idp":     "it presents the project to service providers and holds the key it signs with",
 	}
 
 	// projectConfigSections are the top-level keys of a project's config.
@@ -216,19 +212,12 @@ type ProjectConsoleConfig struct {
 	// and assurance, when named, stay restricted to their member fields
 	// (memberRestrictedFields).
 	OwnerEditableSettings []string `json:"owner_editable_settings"`
-	// ReauthenticationMaxAgeSeconds is how recent an owner's sign-in must be
-	// for an action on a project's users, 60 to 3600. Unset selects 900.
-	ReauthenticationMaxAgeSeconds int `json:"reauthentication_max_age_seconds"`
 }
 
 func (c ProjectConsoleConfig) validate() error {
 	if c.MaxProjectsPerAccount < 0 || c.MaxProjectsPerAccount > maxConsoleMaxProjectsPerAccount {
 		return fmt.Errorf("%w: console.max_projects_per_account must be between 1 and %d (unset selects %d)",
 			ErrInvalidArgument, maxConsoleMaxProjectsPerAccount, defaultConsoleMaxProjectsPerAccount)
-	}
-	if age := c.ReauthenticationMaxAgeSeconds; age != 0 && (age < minConsoleReauthMaxAgeSeconds || age > maxConsoleReauthMaxAgeSeconds) {
-		return fmt.Errorf("%w: console.reauthentication_max_age_seconds must be between %d and %d (unset selects %d)",
-			ErrInvalidArgument, minConsoleReauthMaxAgeSeconds, maxConsoleReauthMaxAgeSeconds, defaultConsoleReauthMaxAgeSeconds)
 	}
 	if err := validateChoices("console.owner_admission", c.OwnerAdmission, ownerAdmissionMethods); err != nil {
 		return err
@@ -276,15 +265,6 @@ func (c ProjectConsoleConfig) maxProjectsPerAccount() int {
 		return c.MaxProjectsPerAccount
 	}
 	return defaultConsoleMaxProjectsPerAccount
-}
-
-// reauthenticationMaxAge is how recent an owner's sign-in must be for an
-// action on a project's users.
-func (c ProjectConsoleConfig) reauthenticationMaxAge() time.Duration {
-	if c.ReauthenticationMaxAgeSeconds > 0 {
-		return time.Duration(c.ReauthenticationMaxAgeSeconds) * time.Second
-	}
-	return defaultConsoleReauthMaxAgeSeconds * time.Second
 }
 
 // admits reports whether method is a way an owner may be appointed.

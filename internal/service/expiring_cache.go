@@ -85,13 +85,6 @@ func (c *expiringCache[V]) drop(key string) {
 	c.removeKey(key)
 }
 
-// size is the number of entries held, expired ones not yet dropped included.
-func (c *expiringCache[V]) size() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.order.Len()
-}
-
 // dropExpired removes every expired entry. The caller holds c.mu.
 func (c *expiringCache[V]) dropExpired() {
 	now := c.now()

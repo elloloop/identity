@@ -1,0 +1,20 @@
+Subject: A program can now act for you in {product}
+Button: See what can act for you
+
+Hello {name},
+
+A program can now act for you in {service}. If that was not you, end it in {product} now, and change how you sign in.
+
+{link}
+
+It is the program that calls itself {program}, from {host}. The name is its own word: a program can call itself anything.
+
+It acts as: {as}
+Company: {tenant}
+Until: {until}
+When: {asked_at}
+Device: {asked_from}
+
+If this was you, you do not have to do anything. You can end it at any time in {product}, where you see what can act for you.
+
+If you need help, ask {support}.

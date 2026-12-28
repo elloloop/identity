@@ -30,7 +30,7 @@ func TestRevocationModeEnv_SetSession(t *testing.T) {
 func TestRevocationModeEnv_RejectsUnknownMode(t *testing.T) {
 	cfg := Load()
 	cfg.RevocationMode = "garbage"
-	if err := cfg.Validate(); err == nil {
+	if err := validated(cfg); err == nil {
 		t.Fatal("Validate must reject garbage mode")
 	}
 }
@@ -42,7 +42,7 @@ func TestRevocationModeEnv_TTLCap(t *testing.T) {
 	t.Setenv("GATEWAY_REVOCATION_MODE", "ttl")
 	t.Setenv("GATEWAY_JWT_EXPIRY_SECONDS", "1800")
 	cfg := Load()
-	if err := cfg.Validate(); err == nil {
+	if err := validated(cfg); err == nil {
 		t.Fatal("Validate must reject 1800s access TTL in mode=ttl")
 	}
 }
@@ -51,7 +51,7 @@ func TestRevocationModeEnv_SessionAllowsLongerTTL(t *testing.T) {
 	t.Setenv("GATEWAY_REVOCATION_MODE", "session")
 	t.Setenv("GATEWAY_JWT_EXPIRY_SECONDS", "3600")
 	cfg := Load()
-	if err := cfg.Validate(); err != nil {
+	if err := validated(cfg); err != nil {
 		t.Fatalf("session mode must allow 3600s TTL: %v", err)
 	}
 }
@@ -60,7 +60,7 @@ func TestRevocationModeEnv_NegativeCacheTTL(t *testing.T) {
 	cfg := Load()
 	cfg.RevocationMode = RevocationModeSession
 	cfg.SessionCacheTTLSeconds = -1
-	if err := cfg.Validate(); err == nil {
+	if err := validated(cfg); err == nil {
 		t.Fatal("Validate must reject negative SessionCacheTTLSeconds")
 	}
 }
@@ -85,7 +85,7 @@ func TestValidate_EmptyModeDefaultsToTTL(t *testing.T) {
 	cfg := &Config{
 		JWTExpirySeconds: 900,
 	}
-	if err := cfg.Validate(); err != nil {
+	if err := validated(cfg); err != nil {
 		t.Fatalf("Validate empty mode: %v", err)
 	}
 	if cfg.RevocationMode != RevocationModeTTL {

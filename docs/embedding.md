@@ -3,108 +3,110 @@
 identity ships two ways:
 
 - as the **container** (`cmd/identity`), the default for most deployers; and
-- as an **embeddable Go library** (`github.com/elloloop/identity/identityserver`),
-  for a host that already runs a Go gRPC/HTTP server and wants identity
-  mounted into it rather than running a second process.
+- as a **Go library** (`github.com/elloloop/identity/identityserver`), for a
+  program that already runs a Go gRPC or HTTP server and wants identity mounted
+  into it.
 
-Both run the exact same wiring. The container is a thin shim over the
-library — see decision log §11 in [IDENTITY.md](./IDENTITY.md).
+Both run the same wiring: the container is a thin shim over the library. Both
+need a **Postgres** database. What keeps two requests from taking one name, and
+one project from reading another's rows, is the database itself, so no other
+store can be passed.
 
-## API
+## The server
 
 ```go
 import "github.com/elloloop/identity/identityserver"
 
-srv, err := identityserver.New(ctx, opts)   // construct; no goroutines, no listeners
+opts := identityserver.OptionsFromEnv()     // every GATEWAY_* variable
+opts.Logger = logger
+
+if err := identityserver.Migrate(opts); err != nil { /* ... */ }
+
+srv, err := identityserver.New(ctx, opts)   // no goroutines, no listeners
 if err != nil { /* ... */ }
 
-mux.Handle("/", srv.Handler())              // mount surface 1: HTTP (Connect/gRPC/gRPC-Web)
-srv.RegisterGRPC(grpcServer)                // mount surface 2: native *grpc.Server
+mux.Handle("/", srv.Handler())              // HTTP: Connect, gRPC and gRPC-Web
+srv.RegisterGRPC(grpcServer)                // a native *grpc.Server
 
-if err := srv.Start(ctx); err != nil { /* ... */ }   // launch background workers
-defer srv.Shutdown(ctx)                               // drain workers, release resources
+if err := srv.Start(ctx); err != nil { /* ... */ }
+defer srv.Shutdown(ctx)
 ```
 
-- **`New(ctx, Options) (*Server, error)`** assembles the persistence,
-  signer, WebAuthn, IDV and OpenTelemetry adapters that are not injected,
-  validates the config, and wires the service layer. It performs
-  construction-time I/O (builds the configured repo driver from
-  `Config.RepoDriver` — memory, sqlite or postgres — plus AWS config load
-  and OTel exporter init)
-  but starts no goroutines and binds no listener. `ctx` scopes that setup;
-  it is not retained.
-- **`Handler() http.Handler`** is the full middleware chain (logging,
-  recover, CORS, health, client-IP, rate-limit, JWKS, JWT auth, metrics)
-  wrapping the Connect mux. It serves the Connect, gRPC and gRPC-Web
-  protocols plus `/health`, `/readyz` and `/.well-known/jwks.json`. Mount
-  it on any HTTP/2 (or h2c) server.
-- **`RegisterGRPC(grpc.ServiceRegistrar)`** registers identity onto a host
-  `*grpc.Server`. It delegates to the same service implementation
-  `Handler` serves (see _Native gRPC_ below).
-- **`Start(ctx) error`** launches the background workers: the async audit
-  flusher, the expired-row sweeper, and (for the file signer) SIGHUP-driven
-  key reload. Idempotent.
-- **`Shutdown(ctx) error`** drains the workers and releases everything
-  `New` acquired (signer watcher, repo driver, OTel exporter), in reverse
-  order. Safe without a preceding `Start`, and safe to call more than once.
+- **`Migrate(opts) error`** brings the schema up to this release and returns.
+  Run it as a step of your deployment, before `New`. A failed migration is a
+  `*identityserver.DirtyMigrationError`, which says what to give
+  `identityserver.ForceMigrationVersion`; the page on
+  [migrations](https://elloloop.github.io/identity/docs/installation/database-migrations#failed-migration)
+  has the steps. `New` does it by itself with
+  `GATEWAY_POSTGRES_AUTO_MIGRATE=true`.
+- **`New(ctx, opts) (*Server, error)`** checks the configuration, opens the
+  database and puts the service together. It fails on a database that is not
+  migrated, and on one whose accounts were not carried over. It starts no
+  goroutine and binds no listener; `ctx` is for the setup alone.
+- **`Handler() http.Handler`** is everything the container serves: the calls,
+  the hosted pages, `/health`, `/readyz` and `/.well-known/jwks.json`, behind
+  the whole [middleware chain](https://elloloop.github.io/identity/docs/concepts/architecture#middleware-chain).
+- **`RegisterGRPC(grpc.ServiceRegistrar)`** puts the same calls on a
+  `*grpc.Server` of yours.
+- **`Start(ctx) error`** starts what the server does by the clock: messages and
+  events that wait, what has run out, and with keys in a file their renewal.
+- **`Shutdown(ctx) error`** ends in this order: no new work, the calls in hand,
+  the clockwork, the database. It may be called twice, and without a `Start`.
 
 ## Options
 
-`Options.Config` is the full configuration — the same struct the container
-loads from the environment. Build it field-by-field, or take the
-environment defaults:
+`Config` is the whole configuration, the struct the container fills from its
+[variables](https://elloloop.github.io/identity/docs/installation/configuration).
+Take it with `OptionsFromEnv` and change what you need, or fill it in code.
+Everything else may be left out:
+
+| Field | When it is left out |
+| --- | --- |
+| `Config` | needed; `Config.PostgresDSN` names the database |
+| `DatabasePool` | the pool as `GATEWAY_POSTGRES_MAX_CONNS` has it. A function that changes its settings before it is opened |
+| `Outside` | public addresses, the machine's certificates and names, and the providers' own addresses. See below |
+| `Signer` | made from `Config.JWTSigner`: keys in a file, or in a key service |
+| `EmailTransport` | made from the mail settings. One of yours is taken to deliver: an error of its `Send` is a mail that did not leave, and `email.ErrNoMailbox` a mailbox that is not there |
+| `SMSSender` | made from `GATEWAY_SMS_*` |
+| `TemplateMessageSender` | made from `GATEWAY_TEMPLATEMSG_*`; without a provider there are no codes by messenger |
+| `OAuthRegistry` | made from the provider clients in `Config`. One of yours cannot be made again with a project's own client |
+| `IDVProvider` | made from `Config.IDVProvider`, which may be none |
+| `AssuranceWebVerifier` | made from `Config.AssuranceWebProvider`. Without one, a browser cannot show that it is no program |
+| `DNSResolver` | `net.DefaultResolver`, for the records that show whose a domain is |
+| `Logger`, `LocalLogger` | nothing is logged; `LocalLogger` is for errors of sending telemetry, and is `Logger` when left out |
+| `TracerProvider`, `MeterProvider` | made from the standard `OTEL_*` variables |
+| `MetricsRegistry` | `prometheus.DefaultRegisterer` |
+| `Clock` | the machine's. What the server reads the time from: how old a session is, and when a record was made |
+| `ByHand` | `false`. With `true` no timer runs, and `srv.Work(ctx)` does what is due by `Clock` and says how much that was |
+
+### What the server may reach
+
+The server calls sign-in providers, webhook listeners and a tenant's own
+sign-in, and never a private address. `Outside` says what else is true of your
+network. What a project or a tenant types into its settings changes none of it.
 
 ```go
-opts, err := identityserver.OptionsFromEnv()   // reads every GATEWAY_* var
-opts.Logger = myLogger                          // then tweak as needed
+opts.Outside = identityserver.Outside{
+    Networks: []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}, // may be called all the same
+    Roots:    companyRoots,                                          // signs the certificates it trusts
+}
 ```
 
-Every adapter field is optional. Left nil, `New` builds it from `Config`
-exactly as the container does. Set one to inject your own:
+`Outside.Resolver` answers names in place of the machine, and `Outside.Providers`
+says where Google and the others are, for a mirror of one.
 
-| Field                              | nil behavior                                            |
-| ---------------------------------- | ------------------------------------------------------- |
-| `Signer`                           | built from `Config.JWTSigner` (file or `kms_aws`)       |
-| `Repo` + `DB`                      | built from `Config.RepoDriver` (must be set together)   |
-| `EmailTransport`                   | built from SMTP settings (falls back to log-only); a supplied one is taken to deliver, so its `Send` result is reported as a tenant invitation's `email_send_status` |
-| `SMSSender`                        | built from `GATEWAY_SMS_*` (log-only when SMS disabled)  |
-| `TemplateMessageSender`            | built from `GATEWAY_TEMPLATEMSG_*` (none, and the message channel unavailable, when no provider is named) |
-| `OAuthRegistry`                    | built from the OAuth client credentials in `Config`; a supplied one cannot be rebuilt with a host's own client (ADR-0019), so such an override is unavailable |
-| `IDVProvider`                      | built from `Config.IDVProvider` (may be disabled)       |
-| `AssuranceWebVerifier`             | built from `Config.AssuranceWebProvider`; nil (and no configured provider) means NO web verifier, so browser clients cannot obtain an assurance token |
-| `DNSResolver`                      | `net.DefaultResolver` (used by `VerifyDomain` on the postgres control plane) |
-| `Logger`                           | no-op logger                                             |
-| `MetricsRegistry`                  | `prometheus.DefaultRegisterer`                           |
+## HTTP
 
-Injecting `Repo`+`DB` is how a host that already owns a database — or a
-test — mounts identity without standing up a real repo driver. The per-request,
-per-project repository is resolved internally from the project scope (see
-[ADR-0002](./adr/0002-project-is-the-isolation-shard.md)); there is no
-per-tenant repository factory to supply.
-
-## Mount surface 1 — HTTP
-
-`Handler()` is an ordinary `http.Handler`. Mount it on your own mux
-alongside your routes, then serve over HTTP/2 (TLS) or h2c:
+`Handler()` is an ordinary `http.Handler`. Mount it on your own mux beside your
+routes, and serve it over HTTP/2 or h2c:
 
 ```go
 mux := http.NewServeMux()
 mux.Handle("/", srv.Handler())
 mux.HandleFunc("/healthz", myHealth)
-
-httpSrv := &http.Server{Addr: ":8080", Handler: h2c.NewHandler(mux, &http2.Server{})}
 ```
 
-This path runs the full middleware chain, including the JWT auth
-middleware that verifies the bearer token and populates
-`X-Authenticated-User-Id` for the handlers.
-
-## Mount surface 2 — native gRPC
-
-Passkey ceremonies are refused on this surface once
-`GATEWAY_PASSKEY_RELYING_PARTIES` is set, because a call here carries no host.
-
-`RegisterGRPC` registers identity on an existing `*grpc.Server`:
+## Native gRPC
 
 ```go
 grpcSrv := grpc.NewServer( /* your interceptors */ )
@@ -112,214 +114,52 @@ srv.RegisterGRPC(grpcSrv)
 myservicepb.RegisterMyServiceServer(grpcSrv, myImpl)
 ```
 
-Connect and grpc-go are different RPC stacks. The bridge
-(`identityserver/grpc_bridge.go`) implements the grpc-go
-`IdentityServiceServer` interface — generated by the pinned
-`buf.build/grpc/go` plugin in `buf.gen.yaml` — by delegating every RPC to
-the same `connect.Handler` the HTTP surface serves. No handler logic is
-duplicated; both surfaces share one service-layer wiring.
+Every call goes to the same handler as over HTTP.
 
-**Authentication is the host's responsibility on this path.** The HTTP
-middleware chain (CORS, rate-limit, JWKS, and the JWT auth middleware) is
-HTTP-only and does not run over native gRPC. Identity's handlers read the
-authenticated user id from the `x-authenticated-user-id` metadata key (the
-bridge copies incoming gRPC metadata into the Connect request headers).
-Supply a server interceptor that verifies the bearer token and sets that
-metadata. Two rules it must follow, both of them load-bearing:
+**The server verifies the token itself.** Send it as the metadata
+`authorization: Bearer <token>`, and the project's key as `x-project-key`.
+What is asked of a caller before a call runs is the same on both surfaces, and
+a refusal has the same code and the same details. Metadata named
+`x-authenticated-…` is not read, whoever set it: an interceptor of yours vouches
+for nobody. A call without a project's key is for the server's own project
+(`GATEWAY_DEFAULT_PROJECT_ID`), and a token of another project is refused.
 
-1. **Verify with `jwt.VerifyAccessToken`.** It refuses tokens carrying a
-   `purpose` claim — the short-lived tickets identity hands to
-   *unauthenticated* callers to complete an interrupted flow (a required-DOB
-   submission, a managed child's passkey enrolment). Those are signed with
-   the same key and the same audience as a session token; only that claim
-   separates them. A verifier that ignores it turns a ticket into a full
-   session for every RPC on this surface.
-2. **Strip the identity metadata a client sent.** The bridge copies incoming
-   metadata verbatim, and `AppendToIncomingContext` puts your value *after*
-   any the client supplied — so a client-set `x-authenticated-user-id` would
-   win. Delete every `x-authenticated-` key before appending your own,
-   including any a later identity release starts reading.
+**Limits by network address are yours to set.** The HTTP chain has one in front
+of every call anybody may make, such as `StartProof`, `FinishProof` and
+`PasswordSignup`. It does not run here. What is counted by address mailed, by
+account and by project is counted on both surfaces, and so are these, by the
+network address the connection comes from:
 
-The bridge holds every call that carries `x-authenticated-user-id` to the
-project it runs in, as the HTTP chain does. Forward the token's `project`
-claim as `x-authenticated-project` (it is not read from the client, so
-delete any value the client sent): a token issued for a project other than
-the one the call resolves to is refused `PERMISSION_DENIED`. The call
-resolves to the project its `x-project-key` metadata names, else to the
-default project. A caller whose account does not exist in that project is
-refused `UNAUTHENTICATED`; it is never treated as a human. A token without a
-`project` claim carries nothing to check, so forward the claim whenever the
-token has one.
+- the calls that say something of many people: `LookupUsers`,
+  `MatchTenantMemberPhones` and `GetManagedChildAuthorization`;
+- `BeginReauthentication`, `VerifyReauthentication`, `RequestAdminHelp`,
+  `SignUpWithTenantInvitation` and `GetProjectEmailDelivery`;
+- the calls about tenants that a staff program makes with
+  `x-tenant-operator-key`, one budget for all of them.
 
-`MergeAccounts` and the recovery-email changes also read
-`x-authenticated-auth-time`, the token's `auth_time` claim (epoch seconds,
-the session's sign-in; a refresh keeps it, a QR hand-off or anonymous session
-has none). Forward it from the verified token, after deleting any value the
-client sent, **and** set `Options.GRPCTrustAuthTime`: until you do, the
-bridge drops the key, so an interceptor written before it existed cannot let
-a client vouch for its own recent sign-in, and every merge and
-recovery-email change over native gRPC is refused
-`reauthentication_required`.
-
-Every call that limits a session by how it was opened reads
-`x-authenticated-amr`, the token's `amr` claim with its values separated by
-spaces (absent on most tokens): each call a recovery hold refuses (the
-[recovery emails](https://elloloop.github.io/identity/docs/auth/recovery-emails#the-hold)
-page lists them), `MergeAccounts`, `ApproveQrLogin` and `ListMyTenants`. The
-calls a hold refuses, and `MergeAccounts`, also read
-`x-authenticated-recovery-email-id`, the token's `recovery_email_id` claim
-(present only beside `amr: ["recovery_email"]`): the recovery email that
-opened the session, which they refuse once the account no longer holds it.
-Forward both the same way, **and** set `Options.GRPCTrustAMR`, a separate
-opt-in that covers both keys: until you do, the bridge replaces the `amr` with
-`unvouched` and drops the id, whatever the client sent, and treats every
-session as one a recovery email may have opened that cannot name its
-address. In a project whose recovery emails sign in
-(`recovery_emails.sign_in`) such a session makes none of the calls a hold
-refuses (the account security changes, and the calls that hand out access
-that outlasts the session, such as `CreateTenantInvitation`, `InviteUser` or
-`DecideNonHumanIdentityAuthorization`) and approves no QR sign-in
-(`FAILED_PRECONDITION`, `recovery_session`), and
-`ListMyTenants` lists only its explicit memberships, hold or not, leaving out
-every tenant it belongs to through its email's domain (`RefreshToken` still
-selects one, since its refresh token records how the session was opened).
-Elsewhere it makes none of them and approves no QR sign-in while a recovery
-hold is in force on its account, which happens only once a
-recovery email has signed in. `RegisterGRPC` logs `grpc_amr_not_trusted` when
-you trust `auth_time` or the session id but not the `amr`. A host that
-forwards `auth_time` but no `amr` must not set `GRPCTrustAMR`: an absent key
-reads as a session no recovery email opened. One that forwards the `amr` but
-not the id leaves every recovery session refused those calls, with
-`recovery_session`.
-
-Whether to pin the `tenant` claim depends on tenant selection. With
-`GATEWAY_TENANT_SELECTION_ENABLED` off, the default, every token carries the
-deployment default (`GATEWAY_DEFAULT_TENANT_ID`): pass it as the expected
-tenant and keep the stricter check. With selection on, a valid token may
-instead carry a tenant its subject is an active member of, chosen on
-`RefreshToken`, so pass `""` as the expected tenant before clients select one.
-The sample below takes the expected tenant as `tenant`.
-Identity's HTTP chain also refuses a chosen tenant once it is suspended;
-nothing does that on this path, and identity exports no helper for it yet.
-So when a token carries a tenant other than the deployment default, check
-that tenant yourself before handing the call on: accept it only while
-
-```sql
-SELECT status FROM tenants WHERE project_id = $1 AND id = $2
-```
-
-returns `claimed`, for the token's project and `tenant` claim. Cache the
-answer briefly, as identity's HTTP chain does
-(`GATEWAY_TENANT_STATUS_CACHE_TTL_SECONDS`, default 30), and refuse the call
-when the status cannot be read. A host that skips the check leaves a
-suspended tenant's tokens usable here until they expire (at most
-`GATEWAY_JWT_EXPIRY_SECONDS`), so it should keep that lifetime short.
-
-```go
-// tenant is the expected tenant claim: GATEWAY_DEFAULT_TENANT_ID while tenant
-// selection is off, "" once clients may choose a tenant.
-func authInterceptor(kp jwt.KeyProvider, tenant, audience string, requireAud bool) grpc.UnaryServerInterceptor {
-    return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-        md, _ := metadata.FromIncomingContext(ctx)
-        md = md.Copy()
-        // Never trust these from the wire — identity's handlers read every
-        // x-authenticated-* key as the verified caller.
-        for k := range md {
-            if strings.HasPrefix(k, "x-authenticated-") {
-                delete(md, k)
-            }
-        }
-        if toks := md.Get("authorization"); len(toks) > 0 {
-            // VerifyAccessToken rejects a purpose-bearing ticket for us.
-            claims, err := jwt.VerifyAccessToken(
-                strings.TrimPrefix(toks[0], "Bearer "), kp, tenant, audience, requireAud)
-            if err == nil {
-                md.Set("x-authenticated-user-id", claims.Sub)
-                if claims.Project != "" {
-                    md.Set("x-authenticated-project", claims.Project)
-                }
-                if claims.AuthTime > 0 {
-                    md.Set("x-authenticated-auth-time", strconv.FormatInt(claims.AuthTime, 10))
-                }
-                if len(claims.AMR) > 0 {
-                    md.Set("x-authenticated-amr", strings.Join(claims.AMR, " "))
-                }
-                if claims.RecoveryEmailID != "" {
-                    md.Set("x-authenticated-recovery-email-id", claims.RecoveryEmailID)
-                }
-            }
-        }
-        return handler(metadata.NewIncomingContext(ctx, md), req)
-    }
-}
-```
-
-This interceptor owns every sign-in key, so a host that installs it sets
-`opts.GRPCTrustAuthTime = true` and `opts.GRPCTrustAMR = true` before
-`identityserver.New`.
-
-**Rate limits are the host's responsibility too, with three exceptions.**
-The per-IP limits on the sign-up, sign-in and other abuse-prone RPCs live in
-the HTTP chain; apply your own in an interceptor. Among them are the
-recovery-email and phone calls, each of which mails or texts someone or
-checks a code: `RequestRecoveryEmail`, `VerifyRecoveryEmail`,
-`RemoveRecoveryEmail`, `RequestPhoneVerification` and `RemovePhone`. The
-bridge enforces these
-itself, from the same per-IP budgets the HTTP surface uses:
-
-- `GetManagedChildAuthorization`, using its independent
-  `GATEWAY_RATE_LIMIT_MANAGED_CHILD_AUTH_PER_IP` budget. Native calls require
-  `x-project-key` metadata for the project publishable key and
-  `x-managed-child-key` for its private managed_child_reader credential. The
-  bridge resolves that explicit project through the same resolver as HTTP; an
-  invalid or unavailable key never falls back to the default project.
-- `LookupUsers` and `MatchTenantMemberPhones`, a budget each, whose limit
-  cannot be switched off (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`).
-  `MatchTenantMemberPhones` is also held to its per-credential, per-tenant
-  budget (`GATEWAY_RATE_LIMIT_PHONE_MATCH_PER_TENANT`), which the service
-  counts whichever surface the call arrives on.
-- The tenant operations (`AdminGetTenant`, `AdminListTenants`,
-  `AdminSuspendTenant`, `AdminRestoreTenant`, `AdminRecoverTenantOwnership`,
-  `AdminCreateTenant`, `AdminAddTenantAdmin`, `AdminAddTenantMember` and
-  `GetLoginPolicy`) when the call presents `X-Tenant-Operator-Key`, one
-  budget across them all (`GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP`). A call made
-  with the admin secret alone is not counted.
-
-A throttled call fails with `RESOURCE_EXHAUSTED` and a `retry-after` response
-metadata value in seconds. The caller is the connection's peer address, or the
-first untrusted `x-forwarded-for` hop when the peer is in
+A call over its limit is `RESOURCE_EXHAUSTED`, with the seconds to wait as the
+metadata `retry-after`. The network address is the connection's, or the first
+hop of `x-forwarded-for` that is not trusted when the connection is from one of
 `GATEWAY_TRUSTED_PROXIES`.
 
-Unauthenticated RPCs (`PasswordSignup`, `PasswordLogin`, `BeginOAuthLogin`,
-…) work without any of this. JWKS verification keys are still served over
-the HTTP surface at `/.well-known/jwks.json`; a native-gRPC-only host
-either mounts `Handler()` on a side port for JWKS or distributes the keys
-out of band.
+Two things are only on the HTTP surface. The public keys are at
+`/.well-known/jwks.json`, so mount `Handler()` on a port of its own or hand them
+out yourself. And with `GATEWAY_PASSKEY_RELYING_PARTIES` set, passkeys work over
+HTTP alone, as a call here names no host.
 
-## Lifecycle
+## Start and stop
 
-```go
-srv, _ := identityserver.New(ctx, opts)
-// ... register on your servers ...
-srv.Start(ctx)          // workers begin
-// ... serve ...
-srv.Shutdown(ctx)       // workers drain, resources released
-```
-
-Start your own listeners after `Start`, and stop accepting connections
-before `Shutdown` so in-flight requests drain cleanly. Until `Start` runs,
-audit writes happen synchronously on the calling goroutine, so a
-never-started server is still correct, just slower.
+Open your listeners after `Start`. Before `Shutdown`, stop taking connections
+and let the calls in hand end.
 
 ## Example
 
-A runnable example mounting identity onto both a host `*grpc.Server` and an
-HTTP mux, backed by the in-memory repository (no external dependencies),
-is in [`examples/embedded`](../examples/embedded):
+[`examples/embedded`](../examples/embedded) mounts identity on a `*grpc.Server`
+and on an HTTP mux. It needs a Postgres database, named by
+`GATEWAY_POSTGRES_DSN`:
 
 ```sh
 go run ./examples/embedded
 ```
 
-It serves the HTTP surface on `:8080` (h2c) and the native gRPC surface on
-`:8090`.
+HTTP is on `:8080`, and native gRPC on `:8090`.

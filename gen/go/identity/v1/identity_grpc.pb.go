@@ -19,14 +19,6 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IdentityService_GetNonHumanIdentityAuthorization_FullMethodName          = "/identity.v1.IdentityService/GetNonHumanIdentityAuthorization"
-	IdentityService_DecideNonHumanIdentityAuthorization_FullMethodName       = "/identity.v1.IdentityService/DecideNonHumanIdentityAuthorization"
-	IdentityService_ListNonHumanIdentityDelegations_FullMethodName           = "/identity.v1.IdentityService/ListNonHumanIdentityDelegations"
-	IdentityService_RevokeNonHumanIdentityDelegation_FullMethodName          = "/identity.v1.IdentityService/RevokeNonHumanIdentityDelegation"
-	IdentityService_CreateOAuthClient_FullMethodName                         = "/identity.v1.IdentityService/CreateOAuthClient"
-	IdentityService_GetOAuthClient_FullMethodName                            = "/identity.v1.IdentityService/GetOAuthClient"
-	IdentityService_UpdateOAuthClient_FullMethodName                         = "/identity.v1.IdentityService/UpdateOAuthClient"
-	IdentityService_ListOAuthClients_FullMethodName                          = "/identity.v1.IdentityService/ListOAuthClients"
 	IdentityService_BeginOAuthLogin_FullMethodName                           = "/identity.v1.IdentityService/BeginOAuthLogin"
 	IdentityService_OAuthLogin_FullMethodName                                = "/identity.v1.IdentityService/OAuthLogin"
 	IdentityService_NativeOAuthLogin_FullMethodName                          = "/identity.v1.IdentityService/NativeOAuthLogin"
@@ -39,8 +31,6 @@ const (
 	IdentityService_CompleteRequiredPasswordChange_FullMethodName            = "/identity.v1.IdentityService/CompleteRequiredPasswordChange"
 	IdentityService_RequestEmailLoginCode_FullMethodName                     = "/identity.v1.IdentityService/RequestEmailLoginCode"
 	IdentityService_VerifyEmailLoginCode_FullMethodName                      = "/identity.v1.IdentityService/VerifyEmailLoginCode"
-	IdentityService_RequestMagicLink_FullMethodName                          = "/identity.v1.IdentityService/RequestMagicLink"
-	IdentityService_RedeemMagicLink_FullMethodName                           = "/identity.v1.IdentityService/RedeemMagicLink"
 	IdentityService_CreateAssuranceChallenge_FullMethodName                  = "/identity.v1.IdentityService/CreateAssuranceChallenge"
 	IdentityService_IssueAssuranceToken_FullMethodName                       = "/identity.v1.IdentityService/IssueAssuranceToken"
 	IdentityService_RefreshAssuranceToken_FullMethodName                     = "/identity.v1.IdentityService/RefreshAssuranceToken"
@@ -80,6 +70,12 @@ const (
 	IdentityService_DeactivateManagedChildAccount_FullMethodName             = "/identity.v1.IdentityService/DeactivateManagedChildAccount"
 	IdentityService_ReactivateManagedChildAccount_FullMethodName             = "/identity.v1.IdentityService/ReactivateManagedChildAccount"
 	IdentityService_DeleteManagedChildAccount_FullMethodName                 = "/identity.v1.IdentityService/DeleteManagedChildAccount"
+	IdentityService_ResetManagedChildPasskeys_FullMethodName                 = "/identity.v1.IdentityService/ResetManagedChildPasskeys"
+	IdentityService_InviteGuardian_FullMethodName                            = "/identity.v1.IdentityService/InviteGuardian"
+	IdentityService_CancelGuardianInvitation_FullMethodName                  = "/identity.v1.IdentityService/CancelGuardianInvitation"
+	IdentityService_GetGuardianInvitation_FullMethodName                     = "/identity.v1.IdentityService/GetGuardianInvitation"
+	IdentityService_AcceptGuardianInvitation_FullMethodName                  = "/identity.v1.IdentityService/AcceptGuardianInvitation"
+	IdentityService_RemoveGuardian_FullMethodName                            = "/identity.v1.IdentityService/RemoveGuardian"
 	IdentityService_CreateNonHumanIdentity_FullMethodName                    = "/identity.v1.IdentityService/CreateNonHumanIdentity"
 	IdentityService_ListNonHumanIdentities_FullMethodName                    = "/identity.v1.IdentityService/ListNonHumanIdentities"
 	IdentityService_UpdateNonHumanIdentity_FullMethodName                    = "/identity.v1.IdentityService/UpdateNonHumanIdentity"
@@ -162,6 +158,7 @@ const (
 	IdentityService_ListTenantDomains_FullMethodName                         = "/identity.v1.IdentityService/ListTenantDomains"
 	IdentityService_SetDomainJoin_FullMethodName                             = "/identity.v1.IdentityService/SetDomainJoin"
 	IdentityService_CreateTenantInvitation_FullMethodName                    = "/identity.v1.IdentityService/CreateTenantInvitation"
+	IdentityService_CreateTenantInvitations_FullMethodName                   = "/identity.v1.IdentityService/CreateTenantInvitations"
 	IdentityService_GetTenantInvitation_FullMethodName                       = "/identity.v1.IdentityService/GetTenantInvitation"
 	IdentityService_SignUpWithTenantInvitation_FullMethodName                = "/identity.v1.IdentityService/SignUpWithTenantInvitation"
 	IdentityService_AcceptTenantInvitation_FullMethodName                    = "/identity.v1.IdentityService/AcceptTenantInvitation"
@@ -180,7 +177,6 @@ const (
 	IdentityService_ListJoinableTenants_FullMethodName                       = "/identity.v1.IdentityService/ListJoinableTenants"
 	IdentityService_JoinTenantByDomain_FullMethodName                        = "/identity.v1.IdentityService/JoinTenantByDomain"
 	IdentityService_InviteUser_FullMethodName                                = "/identity.v1.IdentityService/InviteUser"
-	IdentityService_MergeUsers_FullMethodName                                = "/identity.v1.IdentityService/MergeUsers"
 	IdentityService_AcceptInvitation_FullMethodName                          = "/identity.v1.IdentityService/AcceptInvitation"
 	IdentityService_DeactivateUser_FullMethodName                            = "/identity.v1.IdentityService/DeactivateUser"
 	IdentityService_ReactivateUser_FullMethodName                            = "/identity.v1.IdentityService/ReactivateUser"
@@ -213,9 +209,6 @@ const (
 	IdentityService_ListLinkedIdentities_FullMethodName                      = "/identity.v1.IdentityService/ListLinkedIdentities"
 	IdentityService_LinkIdentity_FullMethodName                              = "/identity.v1.IdentityService/LinkIdentity"
 	IdentityService_UnlinkIdentity_FullMethodName                            = "/identity.v1.IdentityService/UnlinkIdentity"
-	IdentityService_UpsertLoginPolicy_FullMethodName                         = "/identity.v1.IdentityService/UpsertLoginPolicy"
-	IdentityService_GetLoginPolicy_FullMethodName                            = "/identity.v1.IdentityService/GetLoginPolicy"
-	IdentityService_DeleteLoginPolicy_FullMethodName                         = "/identity.v1.IdentityService/DeleteLoginPolicy"
 	IdentityService_UpsertProjectConfig_FullMethodName                       = "/identity.v1.IdentityService/UpsertProjectConfig"
 	IdentityService_GetProjectConfig_FullMethodName                          = "/identity.v1.IdentityService/GetProjectConfig"
 	IdentityService_AdminDescribeProjectSettings_FullMethodName              = "/identity.v1.IdentityService/AdminDescribeProjectSettings"
@@ -308,35 +301,103 @@ const (
 	IdentityService_ListProjectResourceServers_FullMethodName                = "/identity.v1.IdentityService/ListProjectResourceServers"
 	IdentityService_DeleteProjectResourceServer_FullMethodName               = "/identity.v1.IdentityService/DeleteProjectResourceServer"
 	IdentityService_RotateProjectResourceServerSecret_FullMethodName         = "/identity.v1.IdentityService/RotateProjectResourceServerSecret"
+	IdentityService_FindWays_FullMethodName                                  = "/identity.v1.IdentityService/FindWays"
+	IdentityService_StartProof_FullMethodName                                = "/identity.v1.IdentityService/StartProof"
+	IdentityService_FinishProof_FullMethodName                               = "/identity.v1.IdentityService/FinishProof"
+	IdentityService_ListIdentifiers_FullMethodName                           = "/identity.v1.IdentityService/ListIdentifiers"
+	IdentityService_AddIdentifier_FullMethodName                             = "/identity.v1.IdentityService/AddIdentifier"
+	IdentityService_UpdateIdentifier_FullMethodName                          = "/identity.v1.IdentityService/UpdateIdentifier"
+	IdentityService_RemoveIdentifier_FullMethodName                          = "/identity.v1.IdentityService/RemoveIdentifier"
+	IdentityService_GetTenantRule_FullMethodName                             = "/identity.v1.IdentityService/GetTenantRule"
+	IdentityService_SetTenantRule_FullMethodName                             = "/identity.v1.IdentityService/SetTenantRule"
+	IdentityService_ListTenantAddresses_FullMethodName                       = "/identity.v1.IdentityService/ListTenantAddresses"
+	IdentityService_TakeBackAddress_FullMethodName                           = "/identity.v1.IdentityService/TakeBackAddress"
+	IdentityService_RemoveAttachedLogin_FullMethodName                       = "/identity.v1.IdentityService/RemoveAttachedLogin"
+	IdentityService_SetDomainAlias_FullMethodName                            = "/identity.v1.IdentityService/SetDomainAlias"
+	IdentityService_SetDomainMailboxes_FullMethodName                        = "/identity.v1.IdentityService/SetDomainMailboxes"
+	IdentityService_RemoveDomain_FullMethodName                              = "/identity.v1.IdentityService/RemoveDomain"
+	IdentityService_GiveAddress_FullMethodName                               = "/identity.v1.IdentityService/GiveAddress"
+	IdentityService_KeepAddress_FullMethodName                               = "/identity.v1.IdentityService/KeepAddress"
+	IdentityService_FreeAddress_FullMethodName                               = "/identity.v1.IdentityService/FreeAddress"
+	IdentityService_ReleaseAccount_FullMethodName                            = "/identity.v1.IdentityService/ReleaseAccount"
+	IdentityService_SetMembershipAddress_FullMethodName                      = "/identity.v1.IdentityService/SetMembershipAddress"
+	IdentityService_SetSignInConnection_FullMethodName                       = "/identity.v1.IdentityService/SetSignInConnection"
+	IdentityService_ListSignInConnections_FullMethodName                     = "/identity.v1.IdentityService/ListSignInConnections"
+	IdentityService_RemoveSignInConnection_FullMethodName                    = "/identity.v1.IdentityService/RemoveSignInConnection"
+	IdentityService_RotateDirectoryToken_FullMethodName                      = "/identity.v1.IdentityService/RotateDirectoryToken"
+	IdentityService_RevokeDirectoryToken_FullMethodName                      = "/identity.v1.IdentityService/RevokeDirectoryToken"
+	IdentityService_GetDirectory_FullMethodName                              = "/identity.v1.IdentityService/GetDirectory"
+	IdentityService_SetDirectory_FullMethodName                              = "/identity.v1.IdentityService/SetDirectory"
+	IdentityService_EndTenantVisits_FullMethodName                           = "/identity.v1.IdentityService/EndTenantVisits"
+	IdentityService_SetMembershipEnd_FullMethodName                          = "/identity.v1.IdentityService/SetMembershipEnd"
+	IdentityService_ListTenantAuditEvents_FullMethodName                     = "/identity.v1.IdentityService/ListTenantAuditEvents"
+	IdentityService_DescribeProjectSettings_FullMethodName                   = "/identity.v1.IdentityService/DescribeProjectSettings"
+	IdentityService_CreateAppPassword_FullMethodName                         = "/identity.v1.IdentityService/CreateAppPassword"
+	IdentityService_ListAppPasswords_FullMethodName                          = "/identity.v1.IdentityService/ListAppPasswords"
+	IdentityService_RevokeAppPassword_FullMethodName                         = "/identity.v1.IdentityService/RevokeAppPassword"
+	IdentityService_CheckAppPassword_FullMethodName                          = "/identity.v1.IdentityService/CheckAppPassword"
+	IdentityService_GetLook_FullMethodName                                   = "/identity.v1.IdentityService/GetLook"
+	IdentityService_SetTenantLook_FullMethodName                             = "/identity.v1.IdentityService/SetTenantLook"
+	IdentityService_ListMessageKinds_FullMethodName                          = "/identity.v1.IdentityService/ListMessageKinds"
+	IdentityService_SetMessageWords_FullMethodName                           = "/identity.v1.IdentityService/SetMessageWords"
+	IdentityService_GetMessagePreview_FullMethodName                         = "/identity.v1.IdentityService/GetMessagePreview"
+	IdentityService_SendTestMessage_FullMethodName                           = "/identity.v1.IdentityService/SendTestMessage"
+	IdentityService_CheckSender_FullMethodName                               = "/identity.v1.IdentityService/CheckSender"
+	IdentityService_ListSurfaces_FullMethodName                              = "/identity.v1.IdentityService/ListSurfaces"
+	IdentityService_ReportDelivery_FullMethodName                            = "/identity.v1.IdentityService/ReportDelivery"
+	IdentityService_ReportInvitation_FullMethodName                          = "/identity.v1.IdentityService/ReportInvitation"
+	IdentityService_ListMyApps_FullMethodName                                = "/identity.v1.IdentityService/ListMyApps"
+	IdentityService_SetTenantApp_FullMethodName                              = "/identity.v1.IdentityService/SetTenantApp"
+	IdentityService_ListTenantApps_FullMethodName                            = "/identity.v1.IdentityService/ListTenantApps"
+	IdentityService_RemoveTenantApp_FullMethodName                           = "/identity.v1.IdentityService/RemoveTenantApp"
+	IdentityService_CheckAppAccess_FullMethodName                            = "/identity.v1.IdentityService/CheckAppAccess"
+	IdentityService_GetAskingProgram_FullMethodName                          = "/identity.v1.IdentityService/GetAskingProgram"
+	IdentityService_AnswerProgram_FullMethodName                             = "/identity.v1.IdentityService/AnswerProgram"
+	IdentityService_AskTenantForProgram_FullMethodName                       = "/identity.v1.IdentityService/AskTenantForProgram"
+	IdentityService_ListMyPrograms_FullMethodName                            = "/identity.v1.IdentityService/ListMyPrograms"
+	IdentityService_EndMyPrograms_FullMethodName                             = "/identity.v1.IdentityService/EndMyPrograms"
+	IdentityService_ListProgramServices_FullMethodName                       = "/identity.v1.IdentityService/ListProgramServices"
+	IdentityService_CreateProgramToken_FullMethodName                        = "/identity.v1.IdentityService/CreateProgramToken"
+	IdentityService_SetTenantProgram_FullMethodName                          = "/identity.v1.IdentityService/SetTenantProgram"
+	IdentityService_ListTenantPrograms_FullMethodName                        = "/identity.v1.IdentityService/ListTenantPrograms"
+	IdentityService_ListTenantProgramGrants_FullMethodName                   = "/identity.v1.IdentityService/ListTenantProgramGrants"
+	IdentityService_EndTenantPrograms_FullMethodName                         = "/identity.v1.IdentityService/EndTenantPrograms"
+	IdentityService_SetProjectProgram_FullMethodName                         = "/identity.v1.IdentityService/SetProjectProgram"
+	IdentityService_ListProjectPrograms_FullMethodName                       = "/identity.v1.IdentityService/ListProjectPrograms"
+	IdentityService_EndProjectPrograms_FullMethodName                        = "/identity.v1.IdentityService/EndProjectPrograms"
+	IdentityService_UpdateProjectResourceServer_FullMethodName               = "/identity.v1.IdentityService/UpdateProjectResourceServer"
+	IdentityService_AdminUpdateResourceServer_FullMethodName                 = "/identity.v1.IdentityService/AdminUpdateResourceServer"
+	IdentityService_SetTenantGroup_FullMethodName                            = "/identity.v1.IdentityService/SetTenantGroup"
+	IdentityService_RemoveTenantGroup_FullMethodName                         = "/identity.v1.IdentityService/RemoveTenantGroup"
+	IdentityService_ListTenantGroups_FullMethodName                          = "/identity.v1.IdentityService/ListTenantGroups"
+	IdentityService_ChangeTenantGroupMembers_FullMethodName                  = "/identity.v1.IdentityService/ChangeTenantGroupMembers"
+	IdentityService_ListTenantGroupMembers_FullMethodName                    = "/identity.v1.IdentityService/ListTenantGroupMembers"
 )
 
 // IdentityServiceClient is the client API for IdentityService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type IdentityServiceClient interface {
-	// OAuth-only human consent requires a live durable human SID and recent sign-in.
-	// Callers cannot supply actor, client, resource, scopes or an arbitrary proof.
-	GetNonHumanIdentityAuthorization(ctx context.Context, in *GetNonHumanIdentityAuthorizationRequest, opts ...grpc.CallOption) (*GetNonHumanIdentityAuthorizationResponse, error)
-	DecideNonHumanIdentityAuthorization(ctx context.Context, in *DecideNonHumanIdentityAuthorizationRequest, opts ...grpc.CallOption) (*DecideNonHumanIdentityAuthorizationResponse, error)
-	ListNonHumanIdentityDelegations(ctx context.Context, in *ListNonHumanIdentityDelegationsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityDelegationsResponse, error)
-	RevokeNonHumanIdentityDelegation(ctx context.Context, in *RevokeNonHumanIdentityDelegationRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityDelegationResponse, error)
-	// Same-project active human administrator required. No dynamic registration.
-	CreateOAuthClient(ctx context.Context, in *CreateOAuthClientRequest, opts ...grpc.CallOption) (*CreateOAuthClientResponse, error)
-	GetOAuthClient(ctx context.Context, in *GetOAuthClientRequest, opts ...grpc.CallOption) (*GetOAuthClientResponse, error)
-	UpdateOAuthClient(ctx context.Context, in *UpdateOAuthClientRequest, opts ...grpc.CallOption) (*UpdateOAuthClientResponse, error)
-	ListOAuthClients(ctx context.Context, in *ListOAuthClientsRequest, opts ...grpc.CallOption) (*ListOAuthClientsResponse, error)
 	// Authentication
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	BeginOAuthLogin(ctx context.Context, in *BeginOAuthLoginRequest, opts ...grpc.CallOption) (*BeginOAuthLoginResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	OAuthLogin(ctx context.Context, in *OAuthLoginRequest, opts ...grpc.CallOption) (*OAuthLoginResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	NativeOAuthLogin(ctx context.Context, in *NativeOAuthLoginRequest, opts ...grpc.CallOption) (*NativeOAuthLoginResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	RedeemOAuthCode(ctx context.Context, in *RedeemOAuthCodeRequest, opts ...grpc.CallOption) (*RedeemOAuthCodeResponse, error)
+	// The address is an identifier that is not proved yet. Whoever proves it later gets it: it leaves this account,
+	// which keeps its own password and gets nothing of theirs.
 	PasswordSignup(ctx context.Context, in *PasswordSignupRequest, opts ...grpc.CallOption) (*PasswordSignupResponse, error)
 	// UsernameSignup creates an account identified by a username and a
-	// password (accounts.username_signup "self"). Sign in with PasswordLogin.
+	// password (accounts.username_signup "self"). The username is an identifier
+	// of kind username, and signs in with FinishProof and WAY_PASSWORD.
 	UsernameSignup(ctx context.Context, in *UsernameSignupRequest, opts ...grpc.CallOption) (*UsernameSignupResponse, error)
 	// MergeAccounts merges another of the caller's accounts into the caller's
 	// (see MergeAccountsRequest). Authenticated.
 	MergeAccounts(ctx context.Context, in *MergeAccountsRequest, opts ...grpc.CallOption) (*MergeAccountsResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	PasswordLogin(ctx context.Context, in *PasswordLoginRequest, opts ...grpc.CallOption) (*PasswordLoginResponse, error)
 	// Required-DOB completion step (GATEWAY_AGEGATE_REQUIRE_DOB): the only
 	// RPC that accepts the completion ticket carried by the dob_required
@@ -347,11 +408,11 @@ type IdentityServiceClient interface {
 	// ticket carried by the password_change_required error detail.
 	// Unauthenticated — the caller holds a ticket, not a session.
 	CompleteRequiredPasswordChange(ctx context.Context, in *CompleteRequiredPasswordChangeRequest, opts ...grpc.CallOption) (*CompleteRequiredPasswordChangeResponse, error)
-	// Passwordless email login (OTP code + magic link)
+	// Signing in with a mailed code, from before StartProof and FinishProof
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	RequestEmailLoginCode(ctx context.Context, in *RequestEmailLoginCodeRequest, opts ...grpc.CallOption) (*RequestEmailLoginCodeResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	VerifyEmailLoginCode(ctx context.Context, in *VerifyEmailLoginCodeRequest, opts ...grpc.CallOption) (*VerifyEmailLoginCodeResponse, error)
-	RequestMagicLink(ctx context.Context, in *RequestMagicLinkRequest, opts ...grpc.CallOption) (*RequestMagicLinkResponse, error)
-	RedeemMagicLink(ctx context.Context, in *RedeemMagicLinkRequest, opts ...grpc.CallOption) (*RedeemMagicLinkResponse, error)
 	// Client assurance — App Check-style attestation, independent of user
 	// identity. A client proves it is a genuine build on genuine hardware
 	// (iOS App Attest / Android Play Integrity) or a human-passed web
@@ -361,33 +422,44 @@ type IdentityServiceClient interface {
 	IssueAssuranceToken(ctx context.Context, in *IssueAssuranceTokenRequest, opts ...grpc.CallOption) (*IssueAssuranceTokenResponse, error)
 	RefreshAssuranceToken(ctx context.Context, in *RefreshAssuranceTokenRequest, opts ...grpc.CallOption) (*RefreshAssuranceTokenResponse, error)
 	// Phone verification (one-time code) — proves the authenticated caller owns a phone number
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	RequestPhoneVerification(ctx context.Context, in *RequestPhoneVerificationRequest, opts ...grpc.CallOption) (*RequestPhoneVerificationResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use AddIdentifier.
 	VerifyPhoneCode(ctx context.Context, in *VerifyPhoneCodeRequest, opts ...grpc.CallOption) (*VerifyPhoneCodeResponse, error)
 	// RemovePhone clears the caller's phone number and its verified state,
-	// freeing the number for another account where the project keeps numbers
-	// unique. A caller with no number gets their user back unchanged. A tenant
+	// freeing the number for another account. A caller with no number gets their user back unchanged. A tenant
 	// that requires a verified phone can no longer be selected afterwards.
 	// Like RequestPhoneVerification and VerifyPhoneCode, it is refused to a
 	// session a recovery hold binds (RecoveryHoldDetails).
+	// A call from before the new ones, which goes once no app uses it: use RemoveIdentifier.
 	RemovePhone(ctx context.Context, in *RemovePhoneRequest, opts ...grpc.CallOption) (*RemovePhoneResponse, error)
 	// Recovery emails — additional addresses the authenticated caller has
 	// proved they control. VerifyRecoveryEmail answers ALREADY_EXISTS for an
 	// address another account of the project holds and RESOURCE_EXHAUSTED past
 	// the project's cap; RequestRecoveryEmail answers them for the caller's own
 	// addresses and its own full list, and INVALID_ARGUMENT for an address a
-	// sign-up would refuse. A project that has not turned the feature on
-	// refuses RequestRecoveryEmail and VerifyRecoveryEmail with
-	// FAILED_PRECONDITION, while addresses already kept can still be listed and
-	// removed. Adding or removing an address mails a notice to the account's
+	// sign-up would refuse. Adding or removing an address mails a notice to the account's
 	// other addresses, and a removal to the removed address too. During a
 	// recovery hold a session a recovery email opened can do neither
 	// (RecoveryHoldDetails).
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	RequestRecoveryEmail(ctx context.Context, in *RequestRecoveryEmailRequest, opts ...grpc.CallOption) (*RequestRecoveryEmailResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use AddIdentifier.
 	VerifyRecoveryEmail(ctx context.Context, in *VerifyRecoveryEmailRequest, opts ...grpc.CallOption) (*VerifyRecoveryEmailResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use ListIdentifiers.
 	ListRecoveryEmails(ctx context.Context, in *ListRecoveryEmailsRequest, opts ...grpc.CallOption) (*ListRecoveryEmailsResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use RemoveIdentifier.
 	RemoveRecoveryEmail(ctx context.Context, in *RemoveRecoveryEmailRequest, opts ...grpc.CallOption) (*RemoveRecoveryEmailResponse, error)
 	// Session / Token Auth
 	GetCurrentUser(ctx context.Context, in *GetCurrentUserRequest, opts ...grpc.CallOption) (*GetCurrentUserResponse, error)
+	// RefreshToken renews a session. Each renewal gives a new refresh token. One that is sent again with a token used
+	// no longer ago than the project's ways.times.replay_seconds is answered too, with a refresh token of its own, and
+	// both go on working: so two tabs, programs that share one token, and an answer that was lost cost nothing. After
+	// that time the token is a copy in the wrong hands: it is refused, and the session it belongs to ends.
+	//
+	// A session from before this service kept how it was opened goes on where the account's ways are all the person's own,
+	// or all one tenant's. Where they are of both, or of two tenants, nothing says which of them opened it: it ends at its
+	// first renewal, with the same answer as any session that is over, and the person signs in again.
 	RefreshToken(ctx context.Context, in *RefreshTokenRequest, opts ...grpc.CallOption) (*RefreshTokenResponse, error)
 	Logout(ctx context.Context, in *LogoutRequest, opts ...grpc.CallOption) (*LogoutResponse, error)
 	// Self-service profile
@@ -399,6 +471,12 @@ type IdentityServiceClient interface {
 	// Self-service account deletion (GDPR Art 17). The caller schedules
 	// deletion of their OWN account (grace-period soft delete); a login during
 	// the window, or an explicit cancel, restores it.
+	// The only owner of a tenant is refused: another owner first, or the tenant goes. An owner whose own account waits
+	// to be deleted is no other owner. So is the last person who is a platform admin.
+	// Every address of the account is told at once that it waits, and until when (the words account_closing), and once
+	// more when it is gone (account_closed).
+	// A child the caller looks after waits for a consent again once the account is gone, unless another guardian's
+	// holds, as after RevokeParentalConsent.
 	DeleteMyAccount(ctx context.Context, in *DeleteMyAccountRequest, opts ...grpc.CallOption) (*DeleteMyAccountResponse, error)
 	CancelAccountDeletion(ctx context.Context, in *CancelAccountDeletionRequest, opts ...grpc.CallOption) (*CancelAccountDeletionResponse, error)
 	// Self-service data export (GDPR Art 15 access + Art 20 portability). The
@@ -406,11 +484,19 @@ type IdentityServiceClient interface {
 	// the identity service holds about them. Secret material is never included.
 	ExportMyData(ctx context.Context, in *ExportMyDataRequest, opts ...grpc.CallOption) (*ExportMyDataResponse, error)
 	// Password Management
+	// A password, a passkey, an authenticator and recovery codes are added or changed only with the caller's own space
+	// open. In an account whose every way is one tenant's they count as that tenant's way, until they are added again
+	// from a way of the person's own (credentials_under_tenant).
 	ChangePassword(ctx context.Context, in *ChangePasswordRequest, opts ...grpc.CallOption) (*ChangePasswordResponse, error)
+	// The mail goes only to an address that can open the account's own space: one no tenant controls, or the address of
+	// an account whose every way is one tenant's. Any other address is answered the same, and sent nothing.
 	RequestPasswordReset(ctx context.Context, in *RequestPasswordResetRequest, opts ...grpc.CallOption) (*RequestPasswordResetResponse, error)
+	// A password set through an address a tenant controls counts as that tenant's way.
 	ConfirmPasswordReset(ctx context.Context, in *ConfirmPasswordResetRequest, opts ...grpc.CallOption) (*ConfirmPasswordResetResponse, error)
 	// Email Verification
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	SendEmailVerification(ctx context.Context, in *SendEmailVerificationRequest, opts ...grpc.CallOption) (*SendEmailVerificationResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	VerifyEmail(ctx context.Context, in *VerifyEmailRequest, opts ...grpc.CallOption) (*VerifyEmailResponse, error)
 	// Email Change (primary-email rotation, double-opt-in)
 	//
@@ -418,12 +504,14 @@ type IdentityServiceClient interface {
 	// PERMISSION_DENIED when the project refuses it — otherwise the flow would be
 	// a way around every access rule the project has. Login semantics, so an
 	// invite-only project still permits an existing member to rotate.
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	RequestEmailChange(ctx context.Context, in *RequestEmailChangeRequest, opts ...grpc.CallOption) (*RequestEmailChangeResponse, error)
 	// Re-checks the project's access policy against the new address before
 	// applying the change, returning PERMISSION_DENIED if the project now refuses
 	// it: a change token outlives the request that created it, so a policy
 	// tightened in between would otherwise leave every outstanding token as a
 	// hole. A refusal does not consume the token.
+	// A call from before the new ones, which goes once no app uses it: use UpdateIdentifier.
 	ConfirmEmailChange(ctx context.Context, in *ConfirmEmailChangeRequest, opts ...grpc.CallOption) (*ConfirmEmailChangeResponse, error)
 	// Identity Verification (document + selfie via pluggable provider)
 	BeginIdentityVerification(ctx context.Context, in *BeginIdentityVerificationRequest, opts ...grpc.CallOption) (*BeginIdentityVerificationResponse, error)
@@ -434,7 +522,12 @@ type IdentityServiceClient interface {
 	// GrantParentalConsent (a strong verified factor on the consenting adult's
 	// account AND a step-up re-authentication at the moment of consent) are
 	// mandatory; a client cannot bypass them.
+	// Whoever another guardian took off the child with RemoveGuardian is PERMISSION_DENIED (guardian_was_removed): only
+	// an invitation makes them its guardian again, by AcceptGuardianInvitation.
 	GrantParentalConsent(ctx context.Context, in *GrantParentalConsentRequest, opts ...grpc.CallOption) (*GrantParentalConsentResponse, error)
+	// The child's account waits for consent again, unless the consent of another guardian holds. Someone who is of age by
+	// now keeps the status they have. The other guardians are told.
+	// When a guardian's account is deleted, whoever deletes it, each child they looked after is left in the same way.
 	RevokeParentalConsent(ctx context.Context, in *RevokeParentalConsentRequest, opts ...grpc.CallOption) (*RevokeParentalConsentResponse, error)
 	// Guardian edges — the account-graph facts recording which adult accounts
 	// manage which child accounts. ListManagedChildren is self-only (the
@@ -450,6 +543,7 @@ type IdentityServiceClient interface {
 	// password or a passkey-enrolment ticket as the child's credential. The
 	// calling adult is the session user; the project access mode does not gate
 	// this (it is not self-signup).
+	// The username is an identifier of kind username, and signs in with StartProof and FinishProof.
 	CreateManagedChildAccount(ctx context.Context, in *CreateManagedChildAccountRequest, opts ...grpc.CallOption) (*CreateManagedChildAccountResponse, error)
 	// Parental account management — the guardian-authorized surface over a
 	// child account (view, credentials, sessions, lifecycle). Every RPC is
@@ -458,13 +552,38 @@ type IdentityServiceClient interface {
 	// re-entry. A caller without an edge gets the same PERMISSION_DENIED
 	// whether or not the child exists; a target that has aged past the adult
 	// threshold is refused (an adult's account is their own).
+	// The child's other guardians are mailed who set a password or a username, took the passkeys away, switched the
+	// account off or on, or deleted it. A look at the account and a sign-out are not told, and neither is a call that
+	// changed nothing.
 	GetManagedChildProfile(ctx context.Context, in *GetManagedChildProfileRequest, opts ...grpc.CallOption) (*GetManagedChildProfileResponse, error)
 	SetManagedChildPassword(ctx context.Context, in *SetManagedChildPasswordRequest, opts ...grpc.CallOption) (*SetManagedChildPasswordResponse, error)
+	// The username is an identifier of kind username, and signs in with StartProof and FinishProof.
 	SetManagedChildUsername(ctx context.Context, in *SetManagedChildUsernameRequest, opts ...grpc.CallOption) (*SetManagedChildUsernameResponse, error)
 	RevokeManagedChildSessions(ctx context.Context, in *RevokeManagedChildSessionsRequest, opts ...grpc.CallOption) (*RevokeManagedChildSessionsResponse, error)
 	DeactivateManagedChildAccount(ctx context.Context, in *DeactivateManagedChildAccountRequest, opts ...grpc.CallOption) (*DeactivateManagedChildAccountResponse, error)
 	ReactivateManagedChildAccount(ctx context.Context, in *ReactivateManagedChildAccountRequest, opts ...grpc.CallOption) (*ReactivateManagedChildAccountResponse, error)
+	// It may be deleted whoever switched it off: the guardian, an admin or the project's directory.
 	DeleteManagedChildAccount(ctx context.Context, in *DeleteManagedChildAccountRequest, opts ...grpc.CallOption) (*DeleteManagedChildAccountResponse, error)
+	// ResetManagedChildPasskeys takes away every passkey of the child, as after a tablet was lost, signs the child out
+	// everywhere, and answers with a new enrolment ticket, as CreateManagedChildAccount does. A password stays.
+	ResetManagedChildPasskeys(ctx context.Context, in *ResetManagedChildPasskeysRequest, opts ...grpc.CallOption) (*ResetManagedChildPasskeysResponse, error)
+	// More than one guardian. InviteGuardian asks another adult by mail to look after the child too, with a link that
+	// lives 7 days. The mail says who asks, and names the child as it is shown. A child has at most 5 guardians, open
+	// invitations counted (guardian_too_many). Sent again for the same address, it replaces the one before.
+	InviteGuardian(ctx context.Context, in *InviteGuardianRequest, opts ...grpc.CallOption) (*InviteGuardianResponse, error)
+	// CancelGuardianInvitation takes back an invitation that is open. One that is gone answers the same.
+	CancelGuardianInvitation(ctx context.Context, in *CancelGuardianInvitationRequest, opts ...grpc.CallOption) (*CancelGuardianInvitationResponse, error)
+	// GetGuardianInvitation says who asks, and for which child, to whoever is signed in and has the invited address,
+	// proved. Anybody else reads NOT_FOUND, as for a link that ran out, was used or was taken back.
+	GetGuardianInvitation(ctx context.Context, in *GetGuardianInvitationRequest, opts ...grpc.CallOption) (*GetGuardianInvitationResponse, error)
+	// AcceptGuardianInvitation makes the caller a guardian of the child. It asks of them what GrantParentalConsent asks,
+	// and writes their own consent. From then on they may do what the others may. The others are told.
+	AcceptGuardianInvitation(ctx context.Context, in *AcceptGuardianInvitationRequest, opts ...grpc.CallOption) (*AcceptGuardianInvitationResponse, error)
+	// RemoveGuardian ends somebody's care of a child, and withdraws their consent: the caller's own, or that of a
+	// guardian who came after them. For one who came before it is PERMISSION_DENIED (guardian_came_before), and the last
+	// one stays: FAILED_PRECONDITION (guardian_last). While the consent of another holds, the child notices nothing.
+	// Every guardian is told.
+	RemoveGuardian(ctx context.Context, in *RemoveGuardianRequest, opts ...grpc.CallOption) (*RemoveGuardianResponse, error)
 	// Non-human identities — non-human accounts a human owns. Each RPC is
 	// authorized for the non-human identity's owner or a project admin, and
 	// answering a transfer for its recipient alone; any other caller gets the
@@ -477,6 +596,7 @@ type IdentityServiceClient interface {
 	CreateNonHumanIdentity(ctx context.Context, in *CreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*CreateNonHumanIdentityResponse, error)
 	ListNonHumanIdentities(ctx context.Context, in *ListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*ListNonHumanIdentitiesResponse, error)
 	UpdateNonHumanIdentity(ctx context.Context, in *UpdateNonHumanIdentityRequest, opts ...grpc.CallOption) (*UpdateNonHumanIdentityResponse, error)
+	// A tenant's own is not transferred: it stays the tenant's.
 	TransferNonHumanIdentity(ctx context.Context, in *TransferNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferNonHumanIdentityResponse, error)
 	AcceptNonHumanIdentityTransfer(ctx context.Context, in *AcceptNonHumanIdentityTransferRequest, opts ...grpc.CallOption) (*AcceptNonHumanIdentityTransferResponse, error)
 	DeclineNonHumanIdentityTransfer(ctx context.Context, in *DeclineNonHumanIdentityTransferRequest, opts ...grpc.CallOption) (*DeclineNonHumanIdentityTransferResponse, error)
@@ -487,16 +607,18 @@ type IdentityServiceClient interface {
 	DeleteNonHumanIdentity(ctx context.Context, in *DeleteNonHumanIdentityRequest, opts ...grpc.CallOption) (*DeleteNonHumanIdentityResponse, error)
 	// Adds a key the identity will sign in with: the one approval a human
 	// gives. For someone with authority over the identity. A human caller
-	// needs what registering any lasting authority needs, and more: a sign-in
-	// within the project's enrollment_reauth_max_age_seconds, a session the
-	// server still holds, a second factor proved on that session, and no
-	// recovery hold. FAILED_PRECONDITION (`reauthentication_required`,
-	// `second_factor_required`, `recovery_hold`): one of those is missing.
+	// needs what registering any lasting authority needs: a passkey or two
+	// steps proved within the project's
+	// non_human_identities.enrollment_reauth_max_age_seconds, and a session in
+	// no recovery hold. FAILED_PRECONDITION with MoreProofNeededDetails or
+	// RecoveryHoldDetails: one of those is missing. The same working key sent
+	// again is answered with the key that is there.
 	// INVALID_ARGUMENT: a blank name, a key that is not a DER
 	// SubjectPublicKeyInfo of its algorithm, or an expires_at outside the
 	// project's limits. FAILED_PRECONDITION: the identity already has two
 	// keys that work, or is not active. ALREADY_EXISTS: the project already
 	// holds that public key. The owner is emailed when someone else adds it.
+	// The same public key sent again for the same identity answers with the key it added.
 	AddNonHumanIdentityKey(ctx context.Context, in *AddNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityKeyResponse, error)
 	// Lists an identity's keys, for someone with authority over it.
 	ListNonHumanIdentityKeys(ctx context.Context, in *ListNonHumanIdentityKeysRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityKeysResponse, error)
@@ -512,6 +634,8 @@ type IdentityServiceClient interface {
 	// emailed. UNAUTHENTICATED, with one message for every cause, as for
 	// SignInNonHumanIdentity. FAILED_PRECONDITION: self-rotation is off, the
 	// identity rotated in the last 24 hours, or it already has two keys.
+	// The new key keeps the first_added_by and the first_added_at of the one it replaces, so rotating neither outlives
+	// the person nor restarts the key's age.
 	RotateNonHumanIdentityKey(ctx context.Context, in *RotateNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*RotateNonHumanIdentityKeyResponse, error)
 	// Signs a non-human identity in: it presents nothing but an assertion
 	// signed with one of its keys, and receives an access token and a
@@ -525,6 +649,10 @@ type IdentityServiceClient interface {
 	// not an active member of. The audit log records which.
 	// RESOURCE_EXHAUSTED: too many attempts for the identity or from the
 	// address.
+	// For a tenant's own identity the key must be within the age its project and the tenant's rule allow, counted from
+	// first_added_at. Its first_added_by must hold an active place in the tenant, as an owner or an admin with the
+	// non_human duty: switched off, suspended, or no longer an admin with that duty, their keys enter nothing until
+	// they are back, and the tenant's admins are told to add a key of their own.
 	SignInNonHumanIdentity(ctx context.Context, in *SignInNonHumanIdentityRequest, opts ...grpc.CallOption) (*SignInNonHumanIdentityResponse, error)
 	// Extends a live session and returns a new access token for it, on a new
 	// assertion that names the session in sid. It is checked as a sign-in is,
@@ -550,9 +678,11 @@ type IdentityServiceClient interface {
 	// Suspends many non-human identities at once and ends their sessions.
 	// project: a project admin or the operator. owner_user_id: that human, a
 	// project admin or the operator. tenant_id: an owner or admin of that
-	// tenant, a project admin or the operator; it suspends the identities'
-	// membership of the tenant, not the identities. Each is reactivated one
-	// by one, as any suspended account or member is.
+	// tenant, with a token for it; it suspends the identities' membership of
+	// the tenant, not the identities. A project admin stops them by
+	// SuspendProjectNonHumanIdentities, the operator by
+	// AdminSuspendNonHumanIdentities. Each is reactivated one by one, as any
+	// suspended account or member is.
 	SuspendNonHumanIdentities(ctx context.Context, in *SuspendNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*SuspendNonHumanIdentitiesResponse, error)
 	// Adds a non-human identity of the project to a tenant by its id, as a
 	// member, for an owner or admin of the tenant. There is no invitation: it
@@ -562,13 +692,13 @@ type IdentityServiceClient interface {
 	AddNonHumanIdentityTenantMember(ctx context.Context, in *AddNonHumanIdentityTenantMemberRequest, opts ...grpc.CallOption) (*AddNonHumanIdentityTenantMemberResponse, error)
 	// ── Non-human identities: the operator's calls ──
 	//
-	// Operator-only, authorized like the other Admin* calls: the admin secret,
-	// or a platform admin's access token (ADR-0023), whose writes need a recent
-	// sign-in. Each names its project and runs the same rules as the project's
-	// own call it wraps, with the operator in place of the owner or project
-	// admin; each record names the platform admin, or "operator" for the
-	// secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
-	// needs a sign-in within the project's enrollment_reauth_max_age_seconds.
+	// Operator-only, authorized like the other Admin* calls: a platform
+	// admin's access token (AdminGrantPlatformAdmin). Each names its project and
+	// runs the same rules as the project's own call it wraps, with the operator
+	// in place of the owner or project admin; each record names the platform
+	// admin as its actor. An empty project_id is INVALID_ARGUMENT. A person's
+	// AdminAddNonHumanIdentityKey also needs a passkey or two steps proved
+	// within the project's enrollment_reauth_max_age_seconds.
 	// An id that names no non-human identity of the project is NOT_FOUND.
 	AdminCreateNonHumanIdentity(ctx context.Context, in *AdminCreateNonHumanIdentityRequest, opts ...grpc.CallOption) (*AdminCreateNonHumanIdentityResponse, error)
 	AdminListNonHumanIdentities(ctx context.Context, in *AdminListNonHumanIdentitiesRequest, opts ...grpc.CallOption) (*AdminListNonHumanIdentitiesResponse, error)
@@ -594,25 +724,47 @@ type IdentityServiceClient interface {
 	ListHelpRequests(ctx context.Context, in *ListHelpRequestsRequest, opts ...grpc.CallOption) (*ListHelpRequestsResponse, error)
 	ResolveHelpRequest(ctx context.Context, in *ResolveHelpRequestRequest, opts ...grpc.CallOption) (*ResolveHelpRequestResponse, error)
 	// Passkey / WebAuthn
+	// A password, a passkey, an authenticator and recovery codes are added or changed only with the caller's own space
+	// open. In an account whose every way is one tenant's they count as that tenant's way, until they are added again
+	// from a way of the person's own (credentials_under_tenant).
+	// A child's enrolment ticket, made by their parent, stands in for the session.
 	BeginPasskeyRegistration(ctx context.Context, in *BeginPasskeyRegistrationRequest, opts ...grpc.CallOption) (*BeginPasskeyRegistrationResponse, error)
 	CompletePasskeyRegistration(ctx context.Context, in *CompletePasskeyRegistrationRequest, opts ...grpc.CallOption) (*CompletePasskeyRegistrationResponse, error)
 	// Passkey-first signup — unauthenticated account creation via a passkey.
 	BeginPasskeySignup(ctx context.Context, in *BeginPasskeySignupRequest, opts ...grpc.CallOption) (*BeginPasskeySignupResponse, error)
 	CompletePasskeySignup(ctx context.Context, in *CompletePasskeySignupRequest, opts ...grpc.CallOption) (*CompletePasskeySignupResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	BeginPasskeyLogin(ctx context.Context, in *BeginPasskeyLoginRequest, opts ...grpc.CallOption) (*BeginPasskeyLoginResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	CompletePasskeyLogin(ctx context.Context, in *CompletePasskeyLoginRequest, opts ...grpc.CallOption) (*CompletePasskeyLoginResponse, error)
 	ListPasskeys(ctx context.Context, in *ListPasskeysRequest, opts ...grpc.CallOption) (*ListPasskeysResponse, error)
+	// The last way in to an account is not deleted (FAILED_PRECONDITION).
 	DeletePasskey(ctx context.Context, in *DeletePasskeyRequest, opts ...grpc.CallOption) (*DeletePasskeyResponse, error)
 	// QR Login (cross-device authorization)
+	// The answer carries number: two digits the new device shows, which the person types on the device that approves.
+	// device_info is the new device's own words, and is shown as that.
 	InitiateQrLogin(ctx context.Context, in *InitiateQrLoginRequest, opts ...grpc.CallOption) (*InitiateQrLoginResponse, error)
 	GetQrLoginSession(ctx context.Context, in *GetQrLoginSessionRequest, opts ...grpc.CallOption) (*GetQrLoginSessionResponse, error)
+	// number must be the one the new device shows, or the request is refused and ended: one wrong number and it is
+	// gone. It is approved only while it still waits, in one write, so of two approvals one wins and the other is told
+	// it is no longer waiting.
 	ApproveQrLogin(ctx context.Context, in *ApproveQrLoginRequest, opts ...grpc.CallOption) (*ApproveQrLoginResponse, error)
+	// The new device's session opens what the approving session opened, and no more: it gets copies of that session's
+	// proofs, none of them recent. A session only a company opened hands over only that company, and the person's own
+	// space stays shut on the new device as on the old.
 	PollQrLogin(ctx context.Context, in *PollQrLoginRequest, opts ...grpc.CallOption) (*PollQrLoginResponse, error)
 	// 2FA TOTP
+	// A password, a passkey, an authenticator and recovery codes are added or changed only with the caller's own space
+	// open. In an account whose every way is one tenant's they count as that tenant's way, until they are added again
+	// from a way of the person's own (credentials_under_tenant).
 	BeginTotpSetup(ctx context.Context, in *BeginTotpSetupRequest, opts ...grpc.CallOption) (*BeginTotpSetupResponse, error)
 	VerifyTotpSetup(ctx context.Context, in *VerifyTotpSetupRequest, opts ...grpc.CallOption) (*VerifyTotpSetupResponse, error)
 	DisableTotp(ctx context.Context, in *DisableTotpRequest, opts ...grpc.CallOption) (*DisableTotpResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	VerifyTotp(ctx context.Context, in *VerifyTotpRequest, opts ...grpc.CallOption) (*VerifyTotpResponse, error)
+	// A password, a passkey, an authenticator and recovery codes are added or changed only with the caller's own space
+	// open. In an account whose every way is one tenant's they count as that tenant's way, until they are added again
+	// from a way of the person's own (credentials_under_tenant).
 	RegenerateRecoveryCodes(ctx context.Context, in *RegenerateRecoveryCodesRequest, opts ...grpc.CallOption) (*RegenerateRecoveryCodesResponse, error)
 	// Session management
 	ListMySessions(ctx context.Context, in *ListMySessionsRequest, opts ...grpc.CallOption) (*ListMySessionsResponse, error)
@@ -622,9 +774,14 @@ type IdentityServiceClient interface {
 	// Audit log
 	ListAuditEvents(ctx context.Context, in *ListAuditEventsRequest, opts ...grpc.CallOption) (*ListAuditEventsResponse, error)
 	// Users
+	// An email, phone or username given here is an identifier of the account, proved only when the caller says it is.
 	CreateUser(ctx context.Context, in *CreateUserRequest, opts ...grpc.CallOption) (*CreateUserResponse, error)
 	GetUser(ctx context.Context, in *GetUserRequest, opts ...grpc.CallOption) (*GetUserResponse, error)
+	// An email, phone or username given here is an identifier of the account, proved only when the caller says it is.
+	// A role is set only on an account that stands no higher than the caller, and never above the caller's own.
 	UpdateUser(ctx context.Context, in *UpdateUserRequest, opts ...grpc.CallOption) (*UpdateUserResponse, error)
+	// An account that stands above the caller, the only owner of a tenant, and the last person who is a platform admin
+	// are refused. Every address of the account is told.
 	DeleteUser(ctx context.Context, in *DeleteUserRequest, opts ...grpc.CallOption) (*DeleteUserResponse, error)
 	// Admin-only paginated user listing — supports filters and search.
 	ListUsers(ctx context.Context, in *ListUsersRequest, opts ...grpc.CallOption) (*ListUsersResponse, error)
@@ -655,26 +812,42 @@ type IdentityServiceClient interface {
 	// ALREADY_EXISTS when another tenant has verified it, PERMISSION_DENIED
 	// when the TXT challenge is not published, and UNIMPLEMENTED for the email
 	// method. A failed check marks a pending claim failed; it never un-verifies
-	// a verified one. Available only on the postgres control-plane driver; the
-	// memory and SQLite drivers return Unimplemented.
+	// a verified one.
+	// Where only the product's staff verify domains (domains_verified_by), only they call it, and the domain is
+	// verified at once, as method "staff". That is how a tenant the staff made gets its domain.
+	// A public mail domain is refused, as when joining by one. A subdomain is a domain of its own. The name is kept in
+	// lower case, and as punycode.
+	// For a tenant without a domain, the product's mail service gives it one under a domain of the product's own
+	// (ways.mail_domains), with the project credential "mail_host" and verification_method "product": one label under it,
+	// verified at once, with mailboxes_here on. Nobody else makes, verifies or removes such a domain, and nobody signs up
+	// with an address on it or on the one above it.
 	CreateDomain(ctx context.Context, in *CreateDomainRequest, opts ...grpc.CallOption) (*CreateDomainResponse, error)
+	// FAILED_PRECONDITION with DomainNeedsStaffDetails when people outside the tenant already use more of its addresses
+	// than the project lets a tenant take by itself. A tenant_operator credential verifies it, as method "staff".
+	// Sent again for a domain that is verified, it answers with the domain as it is: a repeat after a lost answer is no
+	// error.
+	// A domain that another tenant verified is taken over by the one that shows its own record, but only while the
+	// record of the other is certainly gone: so whoever buys a domain can use it. One that the product's staff vouched
+	// for moves only by them. Nobody's address or place ends with it. Whoever has an address on the domain proves it
+	// again under the new tenant's rule, as when a tenant comes after its people.
 	VerifyDomain(ctx context.Context, in *VerifyDomainRequest, opts ...grpc.CallOption) (*VerifyDomainResponse, error)
 	ListTenantDomains(ctx context.Context, in *ListTenantDomainsRequest, opts ...grpc.CallOption) (*ListTenantDomainsResponse, error)
 	// SetDomainJoin turns joining by one of the tenant's domains on or off
-	// (Domain.allow_join): while it is on and the domain is verified, a human
-	// whose verified email is on the domain may join the tenant with
+	// (Domain.allow_join): while it is on and the domain is verified, a human who holds a proved address on the domain may join the tenant with
 	// JoinTenantByDomain. An owner or admin of the domain's tenant only, so
 	// PERMISSION_DENIED for anyone else and while the tenant is suspended; an
 	// unknown domain_id is NOT_FOUND. It may be set before the domain is
 	// verified. Turning it off ends no membership. A change is audited; asking
 	// for the value the domain has returns it unchanged and records nothing.
+	// The product's staff may call it too, as where they make the tenants and nobody inside one could.
 	SetDomainJoin(ctx context.Context, in *SetDomainJoinRequest, opts ...grpc.CallOption) (*SetDomainJoinResponse, error)
 	// Tenant membership (redesign). Project-scoped, authenticated except for
 	// GetTenantInvitation and SignUpWithTenantInvitation, and — except for
 	// those two and AcceptTenantInvitation — gated on the caller being an
-	// owner/admin member of the target tenant. AcceptTenantInvitation is the redeemer's own
+	// owner, or an admin with the duty the call belongs to, of the tenant the
+	// request names (Asks). AcceptTenantInvitation is the redeemer's own
 	// action: any authenticated caller may redeem a token, but only for an
-	// invitation addressed to their own account email (compared in the
+	// invitation addressed to an address their account has proved (compared in the
 	// canonical form sign-in uses, so a "+tag" spelling of it matches;
 	// PERMISSION_DENIED otherwise), and only once they have verified that email
 	// (FAILED_PRECONDITION before). Every one, accepting included, is
@@ -692,9 +865,21 @@ type IdentityServiceClient interface {
 	// call is refused before the RPC runs with HTTP status 429 and a
 	// Retry-After header of the window in seconds, which Connect clients
 	// surface as UNAVAILABLE; the native gRPC registration does not apply it.
-	// Available only on the postgres control-plane driver; the memory and
-	// SQLite drivers return Unimplemented.
+	// With nobody signed in, an invitation to an address no account holds does not make an account by itself: the
+	// person is asked first whether they have one (Unheld).
+	// Where the project keeps no work addresses (addresses_kept), nobody is invited by an address on a tenant's
+	// domains: FAILED_PRECONDITION. People join by proving one (JoinTenantByDomain).
+	// The mail names the inviter, the address they are in the tenant by, and the tenant's name as typed.
+	// FAILED_PRECONDITION while the tenant's invitations are held after reports, and for an address that reported one
+	// of its invitations in the last 30 days.
+	// An address the tenant keeps for nobody (KeepAddress) is not invited: FAILED_PRECONDITION (address_kept).
 	CreateTenantInvitation(ctx context.Context, in *CreateTenantInvitationRequest, opts ...grpc.CallOption) (*CreateTenantInvitationResponse, error)
+	// CreateTenantInvitations does many of them in one call: 1 to 100 rows, each as CreateTenantInvitation takes it. A row
+	// is judged and done by itself, as that call would: one that is refused changes nothing for the others, and there is
+	// a result for each, in their order. Each has a client_request_id of its own, which is required here, so the call can
+	// be sent again. Rows count one by one for the tenant's limits. Once one is reached, the rest answer
+	// RESOURCE_EXHAUSTED. Whoever may call CreateTenantInvitation.
+	CreateTenantInvitations(ctx context.Context, in *CreateTenantInvitationsRequest, opts ...grpc.CallOption) (*CreateTenantInvitationsResponse, error)
 	// GetTenantInvitation describes the invitation a raw token names
 	// (GetTenantInvitationResponse) to whoever holds the token, with no
 	// session. It changes nothing: an expired invitation reads "expired" but
@@ -711,20 +896,17 @@ type IdentityServiceClient interface {
 	// refused before the RPC runs, over HTTP with status 429 and a Retry-After
 	// header of the window in seconds, which Connect clients surface as
 	// UNAVAILABLE, and over native gRPC with RESOURCE_EXHAUSTED and the same
-	// value in the "retry-after" response metadata. Available only on the
-	// postgres control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// value in the "retry-after" response metadata.
 	GetTenantInvitation(ctx context.Context, in *GetTenantInvitationRequest, opts ...grpc.CallOption) (*GetTenantInvitationResponse, error)
 	// SignUpWithTenantInvitation creates the account a pending tenant
 	// invitation names, from the raw token its email carries, with a name and
 	// a password, and signs it in. It needs no session and is gated as
 	// PasswordSignup is: by GATEWAY_AUTH_ALLOW_LOCAL and
 	// GATEWAY_PASSWORD_SIGNUP_ENABLED, and by the X-Assurance-Token header
-	// while GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP is on. The account holds
-	// the invited address, verified (the emailed link proves it), is active,
-	// and belongs to no tenant: it skips domain auto-formation and joins the
-	// inviting tenant only by accepting, so the invitation stays pending for
-	// AcceptTenantInvitation. FAILED_PRECONDITION with the stable
+	// while GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP is on. The account has
+	// the invited address as its first identifier, not proved yet, and belongs
+	// to no tenant: the invitation stays pending until a code sent to that
+	// address is given. FAILED_PRECONDITION with the stable
 	// `invitation_signup_unavailable` token when the project does not let an
 	// invitation create an account (access.mode invite with
 	// access.admit_tenant_invitations, and accounts.email_signup self), or
@@ -736,13 +918,12 @@ type IdentityServiceClient interface {
 	// has;
 	// FAILED_PRECONDITION for an invitation that was accepted, was revoked or
 	// has expired; PERMISSION_DENIED for one that cannot create an account
-	// (its tenant was made through self-service CreateTenant or cannot take
-	// members, or its inviter is no longer an active owner or admin there who
-	// can sign in) and for an address the project's deny layer refuses;
-	// ALREADY_EXISTS when an account holds the address, as its email or as a
-	// recovery email; FAILED_PRECONDITION when the login policy governing the
-	// address requires single sign-on or two-factor authentication, and
-	// PERMISSION_DENIED when it does not allow passwords; INVALID_ARGUMENT for
+	// (its tenant cannot take members, or its inviter is no longer an active
+	// owner or admin there who can sign in) and for an address the project's
+	// deny layer refuses; ALREADY_EXISTS when an account holds the address;
+	// FAILED_PRECONDITION when the rule of the tenant that controls the address
+	// asks for its own sign-in page or two steps, and PERMISSION_DENIED when it
+	// does not allow passwords; INVALID_ARGUMENT for
 	// a blank token or password, a name that is blank, longer than 100
 	// characters or carries control or invisible formatting characters, or a
 	// password the password rules refuse, the address's tenant's included.
@@ -754,9 +935,19 @@ type IdentityServiceClient interface {
 	// it the call is refused before the RPC runs, over HTTP with status 429
 	// and a Retry-After header, which Connect clients surface as UNAVAILABLE,
 	// and over native gRPC with RESOURCE_EXHAUSTED and "retry-after"
-	// metadata. Available only on the postgres control-plane
-	// driver; the memory and SQLite drivers return Unimplemented.
+	// metadata.
+	// For an ordinary invitation the token finds the invitation and proves nothing, as mail gets forwarded: the address
+	// is the account's first identifier, unproved, and the place begins when a code sent to it is given
+	// (StartProofRequest.invitation_token does both at once). A managed account's set-up link is its tenant's own way,
+	// as its sign-in is, and sets the password. Such an account does not need one: it also opens, without a password,
+	// with the first proof of the address it was made with, such as a code sent there or the tenant's own sign-in. What
+	// is open of its set-up links and codes ends then.
+	// With account_name the token is a set-up code an owner or admin handed over
+	// (ResetManagedAccountRequest.hand_over), for an account that has no mailbox.
 	SignUpWithTenantInvitation(ctx context.Context, in *SignUpWithTenantInvitationRequest, opts ...grpc.CallOption) (*SignUpWithTenantInvitationResponse, error)
+	// By somebody who already belongs, it moves their place to the invited address. Sent again by the same account, it
+	// answers as the first time. The caller must hold the invited address, proved: with proof_id it is added first, in
+	// the same call.
 	AcceptTenantInvitation(ctx context.Context, in *AcceptTenantInvitationRequest, opts ...grpc.CallOption) (*AcceptTenantInvitationResponse, error)
 	ListTenantInvitations(ctx context.Context, in *ListTenantInvitationsRequest, opts ...grpc.CallOption) (*ListTenantInvitationsResponse, error)
 	// RevokeTenantInvitation withdraws a pending invitation: it becomes
@@ -771,19 +962,30 @@ type IdentityServiceClient interface {
 	// revoke never overwrites an invitation accepted before it, but an accept
 	// that had already read the invitation as pending still completes, so a
 	// successful revoke does not prove nobody joined: read ListTenantMembers.
-	// Available only on the postgres control-plane driver; the memory and
-	// SQLite drivers return Unimplemented.
+	// An invitation that carries a role above the caller's own is refused, as sending it would be.
 	RevokeTenantInvitation(ctx context.Context, in *RevokeTenantInvitationRequest, opts ...grpc.CallOption) (*RevokeTenantInvitationResponse, error)
 	ListTenantMembers(ctx context.Context, in *ListTenantMembersRequest, opts ...grpc.CallOption) (*ListTenantMembersResponse, error)
 	// RemoveTenantMember removes user_id's membership of tenant_id. The caller
 	// must be an active owner or admin of a tenant that is not suspended
 	// (PERMISSION_DENIED otherwise), and may name themselves to leave. The
 	// tenant's last active owner is FAILED_PRECONDITION, and a user_id that is
-	// not a member is a no-op. A removal is audited and recorded: the human
-	// cannot join the tenant again by their email's domain (JoinTenantByDomain
-	// is PERMISSION_DENIED and ListJoinableTenants leaves it out) until a
-	// membership from another source lets them back in, such as an invitation
-	// they accept.
+	// not a member is a no-op. Every address they have on the tenant's verified
+	// domains is taken back with them, as TakeBackAddress does: none signs in
+	// to their account any more, and every other tenant they belonged to by
+	// one pauses them. A passkey, password, authenticator or address that
+	// counted as this tenant's way is deleted, never made theirs. Their non-human
+	// identities are suspended in this tenant, and cannot be restored while
+	// they are out of it. On the tenant's own non-human identities, every key
+	// they added, and every key rotated from one of those, is revoked. Sent
+	// again, it finds nobody to remove, changes nothing and answers zeros. A
+	// removal is audited and recorded: the human cannot join the tenant again
+	// by their email's domain (JoinTenantByDomain is PERMISSION_DENIED and
+	// ListJoinableTenants leaves it out) until a membership from another
+	// source lets them back in, such as an invitation they accept.
+	// A place that hangs on an address the tenant does not control is ended, and the address stays the person's.
+	// Anybody with a place in the tenant passes when they name themself: a person leaves a tenant by themselves,
+	// whatever their role. An account the tenant made cannot, and neither can its last owner. An owner whose own account
+	// waits to be deleted is no other owner.
 	RemoveTenantMember(ctx context.Context, in *RemoveTenantMemberRequest, opts ...grpc.CallOption) (*RemoveTenantMemberResponse, error)
 	// SuspendTenantMember stops user_id acting in tenant_id without removing
 	// them: the membership keeps its role and source, and ListTenantMembers
@@ -791,7 +993,7 @@ type IdentityServiceClient interface {
 	// cannot choose the tenant for a token (RefreshToken refuses it,
 	// PERMISSION_DENIED with reason NOT_A_MEMBER, so an access token that
 	// already names the tenant works until it expires),
-	// ListMyTenants leaves it out, they cannot administer it, and they cannot
+	// ListMyTenants shows it with suspended set, they cannot administer it, and they cannot
 	// come back on their own: accepting an invitation to the tenant and
 	// JoinTenantByDomain are PERMISSION_DENIED, and their email leaving the
 	// domain and coming back does not end the suspension. The caller must be
@@ -800,8 +1002,7 @@ type IdentityServiceClient interface {
 	// the tenant's last active owner is FAILED_PRECONDITION, and a user_id
 	// that is not an active or suspended member is NOT_FOUND. Suspending a
 	// suspended member returns the membership unchanged and records nothing;
-	// a suspension is audited. Available only on the postgres control-plane
-	// driver; the memory and SQLite drivers return Unimplemented.
+	// a suspension is audited.
 	SuspendTenantMember(ctx context.Context, in *SuspendTenantMemberRequest, opts ...grpc.CallOption) (*SuspendTenantMemberResponse, error)
 	// RestoreTenantMember lets a suspended member act in the tenant again,
 	// with the role they had. The caller must be an active owner or admin of
@@ -809,16 +1010,14 @@ type IdentityServiceClient interface {
 	// admin membership when the restore is written (PERMISSION_DENIED
 	// otherwise, and nothing changes). Naming the caller is INVALID_ARGUMENT,
 	// and a user_id that is not an active or suspended member is NOT_FOUND. A
-	// membership through the email's domain whose email is not on a domain
-	// the tenant has verified when it is restored ends instead (status
-	// "inactive"); the human comes back as any former member does, through
-	// an invitation or, once their email is on a domain that lets people
-	// join, JoinTenantByDomain. Restoring an active member returns the
+	// place whose address is not one the tenant's rule takes any more stays
+	// suspended (FAILED_PRECONDITION): the member gives another address first
+	// (SetMembershipAddress). Restoring an active member returns the
 	// membership unchanged and records nothing; a restore is audited. An
 	// operator's AdminAddTenantAdmin or AdminRecoverTenantOwnership also lifts
-	// a suspension, and audits the lift. Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// a suspension, and audits the lift.
+	// For a place paused because its address went, it moves the place to the address the member asked for with
+	// SetMembershipAddress.
 	RestoreTenantMember(ctx context.Context, in *RestoreTenantMemberRequest, opts ...grpc.CallOption) (*RestoreTenantMemberResponse, error)
 	// TransferTenantOwnership hands the caller's ownership of a tenant to
 	// another active member in one step: the member becomes an owner and the
@@ -835,32 +1034,20 @@ type IdentityServiceClient interface {
 	// see where ownership stands. Available only on the postgres
 	// control-plane driver.
 	TransferTenantOwnership(ctx context.Context, in *TransferTenantOwnershipRequest, opts ...grpc.CallOption) (*TransferTenantOwnershipResponse, error)
-	// SetTenantMemberRole sets user_id's role in tenant_id to "admin" or
-	// "member", so an owner or admin promotes a member to admin or makes an
-	// admin a member. The caller must be an active owner or admin of
-	// tenant_id, a tenant that is not suspended, and must still hold an active
-	// owner or admin membership when the change is written (PERMISSION_DENIED
-	// otherwise, and nothing changes). A missing tenant_id or user_id, or a
-	// role other than "admin" or "member", is INVALID_ARGUMENT; "owner" is
-	// refused too, as ownership moves only by TransferTenantOwnership. A
-	// user_id that is not an active or suspended member is NOT_FOUND, as is a
-	// member only through their email's domain once the tenant no longer
-	// verifies it. FAILED_PRECONDITION for an owner, whose role changes only by
-	// a transfer; for a promotion to admin of an account that is not an
-	// active, signed-up human's with a verified email, as an admin sends the
-	// tenant's invitations; and for a change that would leave the tenant with
-	// no active owner or admin, such as the last admin of a tenant with no
-	// owner stepping down. Naming the caller is allowed, so an admin can step
-	// down. A suspended member stays "suspended" with the new role. A member
-	// through their email's domain made an admin becomes an "added" member, as
-	// a transfer makes an owner, so the role does not end when the email
-	// leaves the domain. Setting the role a member already has returns the
-	// membership unchanged and records nothing; a change is audited with the
-	// previous and the new role. The role counts at once: an access token
-	// carries no tenant role, and ListMyTenants, ListTenantMembers and every
-	// call that needs an owner or admin read the membership as it stands.
-	// Available only on the postgres control-plane driver; the memory and
-	// SQLite drivers return Unimplemented.
+	// SetTenantMemberRole sets user_id's role in tenant_id to "admin", "member" or "guest": an owner or admin raises a
+	// member to admin, makes an admin a member, takes a guest on as a member, or keeps somebody who left as a guest. The
+	// caller is an owner, or an admin with the people duty. Only an owner or an admin with every duty gives the admin
+	// role or takes it, and only an owner sends duties. Nobody acts on a person above them (PERMISSION_DENIED, and
+	// nothing changes). An admin may name themself to step down.
+	// INVALID_ARGUMENT for a missing id or any other role; "owner" is refused too, as ownership moves only by
+	// TransferTenantOwnership. NOT_FOUND for a user_id that is no active, paused or suspended member. FAILED_PRECONDITION
+	// for an owner, whose role changes only by a transfer; for the admin role of an account that is not a signed-up
+	// person's with a proved address, or a non-human identity's where the project allows it none; and for a guest where
+	// the tenant's rule takes no guests. A member made a guest gets the end the rule gives guests, and a guest made a
+	// member has none any more.
+	// A suspended member stays suspended with the new role. Setting the role a member already has returns the membership
+	// unchanged and records nothing; a change is audited with the previous and the new role. It counts at once: every
+	// call that needs an owner or admin reads the membership as it stands, and a token's tenant_role is only for show.
 	SetTenantMemberRole(ctx context.Context, in *SetTenantMemberRoleRequest, opts ...grpc.CallOption) (*SetTenantMemberRoleResponse, error)
 	// CheckManagedAddresses says, for each address, whether a managed account
 	// of tenant_id could be created there now (ManagedAddressStatus). It
@@ -871,35 +1058,33 @@ type IdentityServiceClient interface {
 	// another tenant's domain. A missing tenant_id, no addresses or more than
 	// 100 is INVALID_ARGUMENT. FAILED_PRECONDITION with
 	// ManagedAccountRefusedDetails reason POLICY when the project or the
-	// server does not admit managed accounts for the tenant. Available only on
-	// the postgres control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// server does not admit managed accounts for the tenant.
 	CheckManagedAddresses(ctx context.Context, in *CheckManagedAddressesRequest, opts ...grpc.CallOption) (*CheckManagedAddressesResponse, error)
 	// ResetManagedAccount takes back a managed account its tenant can no
 	// longer trust: it signs the account out everywhere, ends its outstanding
 	// reset, sign-in and verification links, clears its password, passkeys,
-	// linked providers, recovery emails, two-step methods, backup codes and
-	// phone, and sends a new set-up link to
+	// linked providers, two-step methods, backup codes and every identifier
+	// that is not on the tenant's domains, and sends a new set-up link to
 	// delivery_address with the member's current role. The membership is
 	// unchanged. Notices go to every address the account had. The caller must
 	// be an active owner or admin of the managing tenant, a tenant that is not
-	// suspended, with a recent sign-in (PERMISSION_DENIED otherwise); only an
-	// owner may reset an owner, an admin may reset another admin's account, and
+	// suspended, with a recent sign-in (PERMISSION_DENIED otherwise); nobody
+	// resets an account that stands above their own (Rule.Over), and
 	// naming the caller is INVALID_ARGUMENT. Every reset is audited. As with
-	// CreateTenantInvitation for a managed account, the new link's token goes
-	// only into its email and is never returned, so the call needs a mail
-	// provider (FAILED_PRECONDITION without one). A
+	// CreateTenantInvitation for a managed account, the new link's token goes only into its email and is never returned, so without hand_over the call needs a mail provider (FAILED_PRECONDITION without one). A
 	// user_id that is not a managed account of tenant_id with an active or
 	// suspended membership is NOT_FOUND. Resets are limited per delivery
-	// address (RESOURCE_EXHAUSTED). Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// address (RESOURCE_EXHAUSTED).
+	// delivery_address is an address the account already has, or one on the tenant's verified domains: a set-up link is
+	// never sent outside both. With hand_over no mail is sent, and the answer carries a one-time set-up code.
+	// Every phone and address attached to the account is deleted with its other ways in.
 	ResetManagedAccount(ctx context.Context, in *ResetManagedAccountRequest, opts ...grpc.CallOption) (*ResetManagedAccountResponse, error)
 	// Self-service tenants. Authenticated and project-scoped. CreateTenant makes
 	// a claimed tenant with the caller as its owner, in one transaction; it is
-	// FAILED_PRECONDITION unless the project's config sets tenants.self_service,
-	// and until the caller has verified their email, PERMISSION_DENIED for an
-	// anonymous, non-human identity, merged or inactive account,
+	// FAILED_PRECONDITION until the caller has a proved address,
+	// PERMISSION_DENIED unless the project lets people make tenants
+	// (ways.companies is `people`), and for an anonymous, non-human identity,
+	// merged or inactive account and somebody in a guardian's care,
 	// INVALID_ARGUMENT for a name that is blank after trimming, longer than 100
 	// characters, not valid UTF-8 or carrying control or format characters, and
 	// RESOURCE_EXHAUSTED once the caller has created the per-user number of
@@ -907,28 +1092,27 @@ type IdentityServiceClient interface {
 	// own, the size of GATEWAY_RATE_LIMIT_SIGNUP_PER_IP but not shared with
 	// signup, on the HTTP handler only: over it the call gets HTTP status 429
 	// and a Retry-After header, which Connect clients surface as UNAVAILABLE;
-	// the native gRPC registration does not apply it. It carries no idempotency
-	// key: a retry after a lost response creates a second tenant, so reconcile
-	// with ListMyTenants. ListMyTenants returns the claimed tenants the caller
-	// may act in within this project (see ListMyTenantsResponse). RefreshToken's
-	// tenant_id selects one of them for the access token when the server has
-	// tenant selection on and the tenant's login policy admits the session.
-	// Available only on the postgres control-plane driver; the memory and SQLite
-	// drivers return Unimplemented.
+	// the native gRPC registration does not apply it. Sent again with the
+	// same client_request_id, it answers with the tenant it made. ListMyTenants returns the tenants the caller
+	// belongs to within this project, also those they cannot enter now (see
+	// ListMyTenantsResponse). RefreshToken's tenant_id selects one of them for
+	// the access token when the server has tenant selection on and the tenant's
+	// rule admits the session.
+	// A name that reads as an address or as a page is refused.
 	CreateTenant(ctx context.Context, in *CreateTenantRequest, opts ...grpc.CallOption) (*CreateTenantResponse, error)
 	ListMyTenants(ctx context.Context, in *ListMyTenantsRequest, opts ...grpc.CallOption) (*ListMyTenantsResponse, error)
 	// Joining by domain. Authenticated and project-scoped; the caller's own
 	// action, needing no invitation. ListJoinableTenants returns the tenant
-	// the caller's verified email's domain lets them join (see
+	// an address the caller has proved lets them join (see
 	// ListJoinableTenantsResponse), and is empty for an account that could not
 	// join, including one removed from the tenant or suspended in it.
-	// Available only on the postgres control-plane driver; the memory and
-	// SQLite drivers return Unimplemented.
+	// It reads every proved address of the account, so it asks for the caller's own space.
 	ListJoinableTenants(ctx context.Context, in *ListJoinableTenantsRequest, opts ...grpc.CallOption) (*ListJoinableTenantsResponse, error)
 	// JoinTenantByDomain makes the caller an active member of tenant_id with
 	// role "member" and source "domain", a membership that ends if the email
 	// leaves the domain, and audits the join. tenant_id must be the claimed
-	// tenant that has verified the caller's verified email's domain and turned
+	// tenant that has verified the domain of an address the caller has proved
+	// since, and turned
 	// joining on for it with SetDomainJoin.
 	//
 	// A caller who is already a member, as ListMyTenants counts membership,
@@ -949,33 +1133,31 @@ type IdentityServiceClient interface {
 	// and for every tenant the domain does not let the caller join (one that has
 	// not verified it, has joining off, or is suspended or latent), an unknown
 	// tenant included, so the call reveals nothing about other tenants;
-	// FAILED_PRECONDITION until the caller has verified their email;
-	// INVALID_ARGUMENT for a blank tenant_id. Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return Unimplemented.
+	// FAILED_PRECONDITION until the caller has proved such an address;
+	// INVALID_ARGUMENT for a blank tenant_id.
 	JoinTenantByDomain(ctx context.Context, in *JoinTenantByDomainRequest, opts ...grpc.CallOption) (*JoinTenantByDomainResponse, error)
 	// Admin user management (caller must have role=admin). Enforced in the
 	// servicer via _require_admin(ctx); all admin RPCs audit-log their actions.
+	// The invited address is the account's first identifier. The link in the mail proves no address, as mail gets
+	// forwarded: AcceptInvitation makes the account, and a code to the address follows where the project asks for one.
+	// FAILED_PRECONDITION where the project sends no mail.
 	InviteUser(ctx context.Context, in *InviteUserRequest, opts ...grpc.CallOption) (*InviteUserResponse, error)
-	// MergeUsers is the admin form of MergeAccounts: merge other_user_id into
-	// survivor_user_id, no password asked. Admin only. Neither account may be
-	// the admin's own (FAILED_PRECONDITION): an admin merges another account
-	// into theirs with MergeAccounts. Neither account may be a non-human
-	// identity (FAILED_PRECONDITION, audited), and a non-human identity may not
-	// call it (PERMISSION_DENIED), whatever role it holds.
-	MergeUsers(ctx context.Context, in *MergeUsersRequest, opts ...grpc.CallOption) (*MergeUsersResponse, error)
 	AcceptInvitation(ctx context.Context, in *AcceptInvitationRequest, opts ...grpc.CallOption) (*AcceptInvitationResponse, error)
+	// The last person who is a platform admin is refused: nobody could give the role to somebody again.
 	DeactivateUser(ctx context.Context, in *DeactivateUserRequest, opts ...grpc.CallOption) (*DeactivateUserResponse, error)
 	ReactivateUser(ctx context.Context, in *ReactivateUserRequest, opts ...grpc.CallOption) (*ReactivateUserResponse, error)
+	// Nothing that signs in is returned to the caller: the link goes to an address that opens the person's own space,
+	// as RequestPasswordReset sends it, and says which admin asked. generate_temp_password is INVALID_ARGUMENT, and
+	// both fields of the answer stay empty. So no admin signs in as somebody else.
 	ResetUserPassword(ctx context.Context, in *ResetUserPasswordRequest, opts ...grpc.CallOption) (*ResetUserPasswordResponse, error)
 	SetUserQuota(ctx context.Context, in *SetUserQuotaRequest, opts ...grpc.CallOption) (*SetUserQuotaResponse, error)
-	// Control-plane admin (redesign). PLATFORM-operator RPCs that provision
-	// projects/tenants/credentials out-of-band. Authenticated by the shared
-	// admin secret in the "X-Admin-Secret" header, or by a platform admin's
-	// access token in Authorization (see AdminGrantPlatformAdmin for the
-	// conditions); UNIMPLEMENTED when neither GATEWAY_ADMIN_API_SECRET nor
-	// GATEWAY_STAFF_PROJECT_ID is set. The tenant operations documented on
+	// The operator's calls, which provision projects, tenants and credentials.
+	// They take a platform admin's access token in Authorization (see
+	// AdminGrantPlatformAdmin for the conditions), and never the server's admin
+	// secret, which opens CreateFirstPlatformAdmin alone; UNIMPLEMENTED when
+	// GATEWAY_STAFF_PROJECT_ID is not set. The tenant operations documented on
 	// AdminGetTenant also accept a tenant_operator credential in
-	// "X-Tenant-Operator-Key", whether or not the secret is set.
+	// "X-Tenant-Operator-Key".
 	AdminCreateProject(ctx context.Context, in *AdminCreateProjectRequest, opts ...grpc.CallOption) (*AdminCreateProjectResponse, error)
 	AdminCreateProjectCredential(ctx context.Context, in *AdminCreateProjectCredentialRequest, opts ...grpc.CallOption) (*AdminCreateProjectCredentialResponse, error)
 	// Revokes a project credential of any kind. Operator-only, like the other
@@ -1001,8 +1183,8 @@ type IdentityServiceClient interface {
 	AdminListNativeProducts(ctx context.Context, in *AdminListNativeProductsRequest, opts ...grpc.CallOption) (*AdminListNativeProductsResponse, error)
 	// Generates a project's own SAML signing key, replacing the one it has (the
 	// first call makes its first), and publishes the replaced key's certificate
-	// for the overlap the request names. Operator-only: the admin secret or a
-	// platform admin, never a tenant_operator credential. The project signs
+	// for the overlap the request names. Operator-only: a platform admin,
+	// never a tenant_operator credential. The project signs
 	// with it when saml_idp.key_source is project; the key is never returned.
 	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
 	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
@@ -1021,10 +1203,13 @@ type IdentityServiceClient interface {
 	SetPrimaryAuthDomain(ctx context.Context, in *SetPrimaryAuthDomainRequest, opts ...grpc.CallOption) (*SetPrimaryAuthDomainResponse, error)
 	// AdminCreateTenant creates a tenant of project_id, claimed at once, with
 	// the name and primary_domain given, and records tenant_created with the
-	// operator's IP address and user agent. Each call creates a new tenant, so
-	// a retry after a lost response makes a second one. Operator-only,
-	// authorized like AdminGetTenant: the admin secret, or a tenant_operator
+	// operator's IP address and user agent. Sent again with the same
+	// client_request_id, it answers with the tenant it made. Operator-only,
+	// authorized like AdminGetTenant: a platform admin, or a tenant_operator
 	// credential of project_id. INVALID_ARGUMENT for a blank project_id.
+	// primary_domain is a label only: a domain is made with CreateDomain.
+	// A person with the project's admin role, in the host's console, passes as the tenant_operator credential does and
+	// never as the operator: held to the same rules, with a passkey or two steps within recent_seconds.
 	AdminCreateTenant(ctx context.Context, in *AdminCreateTenantRequest, opts ...grpc.CallOption) (*AdminCreateTenantResponse, error)
 	// AdminAddTenantAdmin makes user_id an owner or admin of the tenant (role
 	// "owner", the default, or "admin"), with an active membership: one that
@@ -1033,12 +1218,13 @@ type IdentityServiceClient interface {
 	// else NOT_FOUND. Records tenant_admin_added with the operator's IP
 	// address and user agent, the role, and the role and status the
 	// membership had before, if any. Operator-only, authorized like
-	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// AdminGetTenant: a platform admin, or a tenant_operator credential of
 	// project_id.
 	//
-	// With the admin secret it sets the role it is given on any tenant, so it
-	// can lower an owner, and judges neither the account nor who governs the
-	// tenant. A tenant_operator credential only appoints a tenant's first
+	// For a platform admin it sets the role it is given on any tenant, so they
+	// can lower an owner (never the last one), and it judges neither the account
+	// nor who governs the tenant. They give a reason, and every owner and admin
+	// is told. A tenant_operator credential only appoints a tenant's first
 	// governor, under AdminRecoverTenantOwnership's rules: FAILED_PRECONDITION
 	// for a latent tenant, for an account that may not own a tenant (not an
 	// active, signed-up human with a verified email), and while any owner or
@@ -1046,6 +1232,10 @@ type IdentityServiceClient interface {
 	// user_id already is such an owner or admin at the role asked for, it
 	// returns that membership unchanged and records nothing, so a retry is
 	// safe. INVALID_ARGUMENT for a blank id or any other role.
+	// A person with the project's admin role, in the host's console, passes as the tenant_operator credential does and
+	// never as the operator: held to the same rules, with a passkey or two steps within recent_seconds.
+	// Such a person never names their own account (PERMISSION_DENIED) and gives a reason. Every owner and admin the
+	// tenant has is told, and so is the one named, and the call is an alert.
 	AdminAddTenantAdmin(ctx context.Context, in *AdminAddTenantAdminRequest, opts ...grpc.CallOption) (*AdminAddTenantAdminResponse, error)
 	// AdminAddTenantMember makes user_id an active member of the tenant (role
 	// "member", source "added"), whether or not the tenant has owners and
@@ -1062,45 +1252,45 @@ type IdentityServiceClient interface {
 	// or whom its owners or admins removed: the operator does not override
 	// them. Records tenant_member_added with the operator's IP address and
 	// user agent when it writes. Operator-only, authorized like
-	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// AdminGetTenant: a platform admin, or a tenant_operator credential of
 	// project_id, each held to these rules. INVALID_ARGUMENT for a blank id.
+	// A person with the project's admin role, in the host's console, passes as the tenant_operator credential does and
+	// never as the operator: held to the same rules, with a passkey or two steps within recent_seconds.
+	// Such a person never names their own account (PERMISSION_DENIED) and gives a reason. Every owner and admin the
+	// tenant has is told, and so is the one named, and the call is an alert.
 	AdminAddTenantMember(ctx context.Context, in *AdminAddTenantMemberRequest, opts ...grpc.CallOption) (*AdminAddTenantMemberResponse, error)
 	// Returns one tenant's own record, in any status: never its members,
-	// domains or login policy.
+	// domains or rule.
 	//
 	// Operator-only, and one of the tenant operations (with
 	// AdminListTenants, AdminSuspendTenant, AdminRestoreTenant,
 	// AdminRecoverTenantOwnership, AdminCreateTenant, AdminAddTenantAdmin,
-	// AdminAddTenantMember and GetLoginPolicy) that also accept a
+	// AdminAddTenantMember and GetTenantRule) that also accept a
 	// tenant_operator project credential, "<public id>.<secret>", in the
-	// X-Tenant-Operator-Key header in place of the admin secret. The
-	// credential authorizes these alone, and only on its own project:
+	// X-Tenant-Operator-Key header in place of a platform admin's access token.
+	// The credential authorizes these alone, and only on its own project:
 	// project_id must name it. It is checked on every call,
-	// so a revocation holds from the next one, and works whether or not
-	// GATEWAY_ADMIN_API_SECRET is set. When X-Admin-Secret is presented it
-	// alone is checked. What a credential does is recorded with it as the
+	// so a revocation holds from the next one. What a credential does is
+	// recorded with it as the
 	// actor ("credential:<id>"); a refusal of one that exists is recorded as
 	// tenant_operator_refused. Calls that present the credential share one
-	// budget per client IP, GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP per window;
-	// calls made with the admin secret alone are not counted. Over the limit
+	// budget per client IP, GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP per window.
+	// Over the limit
 	// the call is refused before the RPC runs: over HTTP with status 429 and
 	// a Retry-After header of the window in seconds, which Connect clients
 	// surface as UNAVAILABLE; over the native gRPC registration with
 	// RESOURCE_EXHAUSTED and the same value in the "retry-after" response
-	// metadata. UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset and the
-	// call presents X-Admin-Secret or no tenant_operator credential,
-	// PERMISSION_DENIED for a wrong secret or a credential refused for any
-	// reason.
+	// metadata. PERMISSION_DENIED for a credential refused for any reason.
 	//
 	// INVALID_ARGUMENT for a blank project_id or tenant_id, and NOT_FOUND when
 	// the project holds no such tenant.
 	AdminGetTenant(ctx context.Context, in *AdminGetTenantRequest, opts ...grpc.CallOption) (*AdminGetTenantResponse, error)
 	// Returns one page of a project's tenants, latent, claimed and suspended
 	// alike, newest first by creation time, then id: their own records only,
-	// never their members, domains or login policy. Pass next_cursor back as
+	// never their members, domains or rule. Pass next_cursor back as
 	// cursor for the next page. Paging never repeats or skips a tenant that
 	// existed when it began; one created meanwhile may or may not appear.
-	// Operator-only, authorized like AdminGetTenant: the admin secret, or a
+	// Operator-only, authorized like AdminGetTenant: a platform admin, or a
 	// tenant_operator credential of project_id.
 	// INVALID_ARGUMENT for a blank project_id or a cursor that does not
 	// decode. A project with no tenants, or one that does not exist, is an
@@ -1117,13 +1307,12 @@ type IdentityServiceClient interface {
 	// it, and the non-human identity grants of its members, in any
 	// membership status, and of the accounts on its verified domains and its
 	// primary domain are revoked. Its domains, members and
-	// invitations are kept. Its login policy keeps governing the sign-ins
-	// through its verified domains: a suspension never loosens sign-in
-	// controls.
+	// invitations are kept. It still controls the addresses on its verified
+	// domains, by its rule: a suspension never loosens how they are proved.
 	//
 	// A tenant already suspended is returned unchanged and nothing is
 	// recorded, so a retry is safe. Operator-only, authorized like
-	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// AdminGetTenant: a platform admin, or a tenant_operator credential of
 	// project_id. INVALID_ARGUMENT for a blank id or
 	// reason, NOT_FOUND when the project holds no such tenant,
 	// FAILED_PRECONDITION for a latent tenant, which governs nothing yet, and
@@ -1140,8 +1329,8 @@ type IdentityServiceClient interface {
 	// back none the suspension revoked.
 	//
 	// A tenant already claimed is returned unchanged and nothing is recorded,
-	// so a retry is safe. Operator-only, authorized like AdminGetTenant: the
-	// admin secret, or a tenant_operator credential of project_id. It has the
+	// so a retry is safe. Operator-only, authorized like AdminGetTenant: a
+	// platform admin, or a tenant_operator credential of project_id. It has the
 	// same refusals as AdminSuspendTenant: FAILED_PRECONDITION for a
 	// latent tenant, and for a tenant with no creator and no owner or admin,
 	// since restoring it would make it selectable with no one answering for
@@ -1170,73 +1359,67 @@ type IdentityServiceClient interface {
 	// lands. A latent tenant has never had an owner and is
 	// FAILED_PRECONDITION. Records the operator's reason, IP and user agent
 	// in the audit trail when it appoints; a refusal is not recorded.
-	// Operator-only, authorized like AdminGetTenant: the admin secret, or a
+	// Operator-only, authorized like AdminGetTenant: a platform admin, or a
 	// tenant_operator credential of project_id.
 	// INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500
 	// characters or holds a control or invisible formatting character.
+	// A person with the project's admin role, in the host's console, passes as the tenant_operator credential does and
+	// never as the operator: held to the same rules, with a passkey or two steps within recent_seconds.
+	// Such a person never names their own account (PERMISSION_DENIED) and gives a reason. Every owner and admin the
+	// tenant has is told, and so is the one named, and the call is an alert.
 	AdminRecoverTenantOwnership(ctx context.Context, in *AdminRecoverTenantOwnershipRequest, opts ...grpc.CallOption) (*AdminRecoverTenantOwnershipResponse, error)
-	// Makes the staff project's first platform admin, with the admin secret
-	// only. See CreateFirstPlatformAdminRequest.
+	// Makes the staff project's first platform admin, with the server's admin
+	// secret, which opens no other call. See CreateFirstPlatformAdminRequest.
 	CreateFirstPlatformAdmin(ctx context.Context, in *CreateFirstPlatformAdminRequest, opts ...grpc.CallOption) (*CreateFirstPlatformAdminResponse, error)
 	// Platform admins (ADR-0023). A platform admin is an account of the staff
-	// project (GATEWAY_STAFF_PROJECT_ID) granted the right to act as the
-	// operator: every operator RPC (every Admin* RPC, the project-config and
-	// auth-domain RPCs, the login-policy RPCs, the tenant operations) accepts its
-	// access token in Authorization as it accepts the admin secret. Its token is
-	// admitted only when, read from the store on every call:
+	// project (GATEWAY_STAFF_PROJECT_ID) with the right to act as the operator:
+	// every operator call (every Admin* call, and the project-config calls)
+	// takes its access token in Authorization, and nothing else in its place.
+	// It is admitted only when, read from the store on every call:
 	//   - the request resolves to the staff project (send the staff project's
 	//     publishable key in X-Project-Key, or use its auth domain);
-	//   - the account is an active human with a verified email, not managed by
-	//     a tenant, and holds a grant;
-	//   - the token's session exists, is not revoked, and was opened by a
-	//     sign-in that proved a second factor (a TOTP or recovery code, or a
-	//     passkey with user verification), not by a recovery email;
-	//   - for any change, that sign-in is at most
-	//     GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS old (FAILED_PRECONDITION
-	//     "reauthentication_required" otherwise: sign in again).
+	//   - the account is active and has the role. It is a person with a proved
+	//     address, whose account is their own and no tenant's, in a session
+	//     that opens their own space; or a non-human identity of the staff
+	//     project, for the work no person does by hand;
+	//   - for a person's change, a passkey or two steps are at most the staff
+	//     project's recent_seconds old (FAILED_PRECONDITION with
+	//     MoreProofNeededDetails otherwise). A non-human identity has no steps,
+	//     and signs in with its key each time.
 	//
-	// Any other failure is PERMISSION_DENIED, the same for every check, and is
-	// audited in the staff project as platform_admin_refused. Platform admins
-	// need GATEWAY_REVOCATION_MODE=session.
+	// Any other failure is PERMISSION_DENIED, the same for every check. Every
+	// operator call is audited in the staff project under the name of whoever
+	// made it, refused or not. Platform admins need
+	// GATEWAY_REVOCATION_MODE=session.
 	//
-	// What only the admin secret may do: CreateFirstPlatformAdmin; revoking
-	// the last platform admin; and a change to the staff project's config that
-	// would end the caller's own sign-in to it (FAILED_PRECONDITION for a
-	// platform admin: an access policy that no longer admits them, or
-	// login.allowed_methods that exclude every method their account has).
+	// The last person who has the role keeps it, whoever asks: a non-human
+	// identity does not count, as nobody could sign in as it and give the role
+	// again. A change to the staff project's config that would end the caller's
+	// own sign-in to it is FAILED_PRECONDITION.
 	//
 	// AdminGrantPlatformAdmin grants user_id, an account of the staff project
-	// that is an active human with a verified email (NOT_FOUND for an account
-	// of any other project, INVALID_ARGUMENT for one that is not eligible).
+	// that is an active human with a verified email or an active non-human
+	// identity (NOT_FOUND for an account of any other project, INVALID_ARGUMENT
+	// for one that is not eligible). A non-human identity is eligible only
+	// where its owner holds a grant, and holds its own only as long.
 	// Idempotent: granted is false when the account already held a grant.
 	// FAILED_PRECONDITION when no staff project is configured.
 	AdminGrantPlatformAdmin(ctx context.Context, in *AdminGrantPlatformAdminRequest, opts ...grpc.CallOption) (*AdminGrantPlatformAdminResponse, error)
 	// AdminRevokePlatformAdmin removes user_id's grant; its next operator call
-	// is refused. revoked is false when it held none. FAILED_PRECONDITION when a
-	// platform admin would revoke the last grant: only the admin secret may.
+	// is refused. revoked is false when it held none. FAILED_PRECONDITION for
+	// the last person who has it: give it to another first.
 	AdminRevokePlatformAdmin(ctx context.Context, in *AdminRevokePlatformAdminRequest, opts ...grpc.CallOption) (*AdminRevokePlatformAdminResponse, error)
 	// AdminListPlatformAdmins lists the staff project's platform admins, oldest
 	// grant first.
 	AdminListPlatformAdmins(ctx context.Context, in *AdminListPlatformAdminsRequest, opts ...grpc.CallOption) (*AdminListPlatformAdminsResponse, error)
 	// Self-service linked identities (connected accounts). Authenticated by the
 	// caller's user JWT; each operates only on the caller's own links.
+	// A call from before the new ones, which goes once no app uses it: use ListIdentifiers.
 	ListLinkedIdentities(ctx context.Context, in *ListLinkedIdentitiesRequest, opts ...grpc.CallOption) (*ListLinkedIdentitiesResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use AddIdentifier.
 	LinkIdentity(ctx context.Context, in *LinkIdentityRequest, opts ...grpc.CallOption) (*LinkIdentityResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use RemoveIdentifier.
 	UnlinkIdentity(ctx context.Context, in *UnlinkIdentityRequest, opts ...grpc.CallOption) (*UnlinkIdentityResponse, error)
-	// Per-tenant LoginPolicy authoring. These write the policy the login path
-	// enforces (allowed methods, SSO-required, require-2FA) for a tenant
-	// within a project — at most one policy per (project, tenant). The login
-	// path applies it while the tenant is claimed or suspended.
-	// Operator-only: authenticated by the shared admin secret, like the other
-	// Admin* RPCs, and UNIMPLEMENTED on a build with no control plane.
-	UpsertLoginPolicy(ctx context.Context, in *UpsertLoginPolicyRequest, opts ...grpc.CallOption) (*UpsertLoginPolicyResponse, error)
-	// GetLoginPolicy is authorized like AdminGetTenant: the admin secret, or a
-	// tenant_operator credential of project_id. Writing or deleting a policy
-	// takes the admin secret. The policy is returned whole, sso_connection_json
-	// verbatim, so that field must not hold a secret a tenant_operator
-	// credential's holder should not read.
-	GetLoginPolicy(ctx context.Context, in *GetLoginPolicyRequest, opts ...grpc.CallOption) (*GetLoginPolicyResponse, error)
-	DeleteLoginPolicy(ctx context.Context, in *DeleteLoginPolicyRequest, opts ...grpc.CallOption) (*DeleteLoginPolicyResponse, error)
 	// Per-project config authoring. UpsertProjectConfig replaces a project's
 	// config_json blob (the typed knobs an operator sets — e.g. CORS allowed
 	// origins); GetProjectConfig reads it back. Operator-only, like the other
@@ -1251,13 +1434,10 @@ type IdentityServiceClient interface {
 	// can build its own admin screens from the API alone: list the projects,
 	// learn what a project's config can hold, read and write it, and see the
 	// server's own settings. All three are read-only and operator-only, like
-	// the other Admin* RPCs: they take the admin secret or a platform admin's
-	// access token (AdminGrantPlatformAdmin), answer PERMISSION_DENIED for
-	// anything else, and UNIMPLEMENTED when the server accepts neither or the
-	// build has no control plane. A server that predates them refuses them and
-	// changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
-	// know them as admin-secret calls, and through an embedder's native gRPC
-	// server UNIMPLEMENTED.
+	// the other Admin* RPCs: they take a platform admin's access token
+	// (AdminGrantPlatformAdmin), answer PERMISSION_DENIED for anything else,
+	// and UNIMPLEMENTED when the server has no staff project or the build has
+	// no control plane.
 	//
 	// AdminDescribeProjectSettings returns the catalog of everything a
 	// project's config_json can hold: its sections, and for each value its
@@ -1326,15 +1506,17 @@ type IdentityServiceClient interface {
 	// UpdateProjectSettingsRequest describes; FAILED_PRECONDITION when the
 	// write names accounts and the stored config spells that section more
 	// than one way, which the project's operator corrects.
+	// A change to the ways that would leave a tenant nobody could enter is refused; try_only says how many.
+	// UpsertProjectConfig and AdminCreateProject run the same check.
 	UpdateProjectSettings(ctx context.Context, in *UpdateProjectSettingsRequest, opts ...grpc.CallOption) (*UpdateProjectSettingsResponse, error)
 	// A project's members manage its users with the eight RPCs below. Each
 	// names a project and is refused as GetProjectSettings is for one the
 	// caller is not a member of. The two that read need nothing more. The six
 	// that act are each refused with FAILED_PRECONDITION unless their action
 	// is listed in the developer project's console.owner_user_actions
-	// (`owner_action_disabled`), and unless the caller signed in within
-	// console.reauthentication_max_age_seconds (`reauthentication_required`:
-	// sign in again). Each records its event in the audit log of the project
+	// (`owner_action_disabled`), and unless the caller proved a passkey or two
+	// steps within the developer project's ways.times.recent_seconds
+	// (MoreProofNeededDetails). Each records its event in the audit log of the project
 	// acted on, with the caller as actor. NOT_FOUND for a user_id that is not
 	// an account of the project; PERMISSION_DENIED (`managed_account`) for an
 	// account a tenant manages.
@@ -1382,8 +1564,9 @@ type IdentityServiceClient interface {
 	// three that read need nothing more. The thirteen that act are each
 	// refused with FAILED_PRECONDITION unless their action is listed in the
 	// developer project's console.owner_non_human_identity_actions
-	// (`owner_action_disabled`), and unless the caller signed in within
-	// console.reauthentication_max_age_seconds (`reauthentication_required`).
+	// (`owner_action_disabled`), and unless the caller proved a passkey or two
+	// steps within the developer project's ways.times.recent_seconds
+	// (MoreProofNeededDetails). An empty project_id is INVALID_ARGUMENT.
 	// Each records its event in the audit log of the project acted on, with
 	// the console account as actor. UNIMPLEMENTED unless the identity service
 	// is wired; FAILED_PRECONDITION when non-human identities are off.
@@ -1415,11 +1598,10 @@ type IdentityServiceClient interface {
 	// the project, or gives an orphan to one at once (action "transfer").
 	TransferProjectNonHumanIdentity(ctx context.Context, in *TransferProjectNonHumanIdentityRequest, opts ...grpc.CallOption) (*TransferProjectNonHumanIdentityResponse, error)
 	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
-	// the one approval a human gives. On top of the checks every action has,
-	// the console session must have proved a second factor and the sign-in
-	// must be within the stricter of the console's window and the project's
-	// non_human_identities.enrollment_reauth_max_age_seconds
-	// (`reauthentication_required`, `second_factor_required`). The identity's
+	// the one approval a human gives. The passkey or the two steps every action
+	// needs must here also be within the project's
+	// non_human_identities.enrollment_reauth_max_age_seconds. The same working
+	// key sent again is answered with the key that is there. The identity's
 	// owner is emailed that someone else added the key.
 	AddProjectNonHumanIdentityKey(ctx context.Context, in *AddProjectNonHumanIdentityKeyRequest, opts ...grpc.CallOption) (*AddProjectNonHumanIdentityKeyResponse, error)
 	// ListProjectNonHumanIdentityKeys lists an identity's keys.
@@ -1500,6 +1682,8 @@ type IdentityServiceClient interface {
 	// a token pair. Every call mints a NEW user; the refresh token is the
 	// account's only means of return. Per-project switch, default off, and
 	// independent of the access mode.
+	// The session has one proof, of the way "anonymous", which opens that account's own space and nothing else.
+	// UpgradeAnonymousAccount adds a real way with a finished proof.
 	SignInAnonymously(ctx context.Context, in *SignInAnonymouslyRequest, opts ...grpc.CallOption) (*SignInAnonymouslyResponse, error)
 	// UpgradeAnonymousAccount attaches a permanent credential to the CALLING
 	// anonymous account in place, preserving its id. Requires an
@@ -1518,10 +1702,7 @@ type IdentityServiceClient interface {
 	// signs in through when the flow's callback is on one host.
 	// AdminSetProjectOAuthHostClient sets/rotates one (encrypting any plaintext
 	// secret server-side); AdminDeleteProjectOAuthHostClient removes one, so its
-	// host reverts to the base client. Neither touches the base provider. A
-	// server that predates them refuses them and changes nothing: over HTTP it
-	// answers UNAUTHENTICATED, as it does not know them as admin-secret calls,
-	// and through an embedder's native gRPC server UNIMPLEMENTED. Operator-only,
+	// host reverts to the base client. Neither touches the base provider. Operator-only,
 	// like the other Admin* RPCs, and UNIMPLEMENTED on a build with no control
 	// plane.
 	AdminSetProjectOAuthHostClient(ctx context.Context, in *AdminSetProjectOAuthHostClientRequest, opts ...grpc.CallOption) (*AdminSetProjectOAuthHostClientResponse, error)
@@ -1555,6 +1736,8 @@ type IdentityServiceClient interface {
 	// Connect clients surface as UNAVAILABLE; over the native gRPC
 	// registration with RESOURCE_EXHAUSTED and the same value in the
 	// "retry-after" response metadata.
+	// An address is looked up among identifiers. With a tenant named, it is found only when its holder belongs to that
+	// tenant by it.
 	LookupUsers(ctx context.Context, in *LookupUsersRequest, opts ...grpc.CallOption) (*LookupUsersResponse, error)
 	// MatchTenantMemberPhones matches a service's phone-number hashes (a
 	// human's contacts, say) against the members of one tenant and returns
@@ -1575,6 +1758,7 @@ type IdentityServiceClient interface {
 	// their own, refused as LookupUsers' are). Each answered call is audited
 	// as directory_phone_match with the tenant and the number of hashes asked
 	// for and matched, never the hashes.
+	// Only a phone its owner made findable is matched (Identifier.findable).
 	MatchTenantMemberPhones(ctx context.Context, in *MatchTenantMemberPhonesRequest, opts ...grpc.CallOption) (*MatchTenantMemberPhonesResponse, error)
 	// BeginReauthentication requires an active known adult with enrolled passkeys.
 	// The challenge requests user verification and expires after at most two minutes.
@@ -1594,35 +1778,49 @@ type IdentityServiceClient interface {
 	// signed in, by their access token. Each needs a session the store still
 	// holds and a sign-in within the project's
 	// oidc_provider.sign_in_max_age_seconds and the request's max_age
-	// (FAILED_PRECONDITION `reauthentication_required` otherwise), no
+	// (FAILED_PRECONDITION with MoreProofNeededDetails otherwise), no
 	// recovery hold, and the human's admission to the project as a sign-in
 	// would judge it. A non-human identity, an anonymous account and a
-	// delegated token are refused. NOT_FOUND for a request that is unknown,
+	// program's token are refused. NOT_FOUND for a request that is unknown,
 	// decided or expired; FAILED_PRECONDITION when the server or the project
 	// does not serve the provider.
 	//
 	// GetOIDCAuthorization is what the page shows: the application, the
 	// scopes it asks for and whether the human must consent.
+	// It is for any session of a person, whatever it opens: an app asks what the door of its owner asks, so a session
+	// that only a tenant's ways opened opens that tenant's apps and no other. The sign-in within
+	// sign_in_max_age_seconds and max_age is counted from the proofs that counted at that door. The request of an app
+	// that speaks SAML is shown and decided with these two calls as well.
 	GetOIDCAuthorization(ctx context.Context, in *GetOIDCAuthorizationRequest, opts ...grpc.CallOption) (*GetOIDCAuthorizationResponse, error)
 	// DecideOIDCAuthorization records the human's decision and returns the
 	// application's redirect_uri with a single-use code, or with
 	// error=access_denied, and with state and iss either way. Approval
 	// records consent to the client's current revision for those scopes.
 	// ABORTED when expected_revision is not the request's.
+	// PERMISSION_DENIED unless the app may be opened now (GetOIDCAuthorizationResponse.may_open), whatever approve
+	// says: somebody who may not open an app is not sent on to it, so the app never learns that they came. The code is
+	// written with one app session, in one transaction: the app is told its id as sid, the role as app_role, and of the
+	// person only what its owner knows them by. For an app that speaks SAML, redirect_uri is a page of this service
+	// that hands the signed answer to one of the app's acs_urls. A managed child opens no other app, as before.
 	DecideOIDCAuthorization(ctx context.Context, in *DecideOIDCAuthorizationRequest, opts ...grpc.CallOption) (*DecideOIDCAuthorizationResponse, error)
 	// The operator's calls on a project's OpenID Connect clients.
-	// Operator-only, like the other Admin* calls: the admin secret, or a
-	// platform admin's access token (ADR-0023), whose writes need a recent
-	// sign-in. Each names its project; NOT_FOUND for an unknown project or
+	// Operator-only, like the other Admin* calls: a platform admin's access
+	// token (AdminGrantPlatformAdmin). Each names its project; NOT_FOUND for an
+	// unknown project or
 	// client; FAILED_PRECONDITION when the server does not serve the provider.
 	// A client secret is returned only by the create and rotate calls, once;
 	// the server keeps its SHA-256 digest alone.
+	// A client of the project's own is made here, of any kind (AppSettings.kind). It opens for nobody until a line of
+	// access says who.
 	AdminCreateOIDCClient(ctx context.Context, in *AdminCreateOIDCClientRequest, opts ...grpc.CallOption) (*AdminCreateOIDCClientResponse, error)
 	AdminGetOIDCClient(ctx context.Context, in *AdminGetOIDCClientRequest, opts ...grpc.CallOption) (*AdminGetOIDCClientResponse, error)
+	// Only the project's own clients are listed. A tenant's are its own to list (ListTenantApps).
 	AdminListOIDCClients(ctx context.Context, in *AdminListOIDCClientsRequest, opts ...grpc.CallOption) (*AdminListOIDCClientsResponse, error)
 	// AdminUpdateOIDCClient replaces a client's settings when expected_revision
 	// is its revision (ABORTED otherwise). Every update asks every human for
 	// consent again and ends the access tokens issued before it.
+	// It ends the app's sessions too, and tells the app. A tenant's app is NOT_FOUND here: only that tenant changes it
+	// (SetTenantApp), and the product's staff remove it (RemoveTenantApp).
 	AdminUpdateOIDCClient(ctx context.Context, in *AdminUpdateOIDCClientRequest, opts ...grpc.CallOption) (*AdminUpdateOIDCClientResponse, error)
 	// AdminRotateOIDCClientSecret gives a confidential client a new secret
 	// and ends the old one at once. FAILED_PRECONDITION for a public client.
@@ -1630,14 +1828,19 @@ type IdentityServiceClient interface {
 	// The console's calls on a project's OpenID Connect clients, for an owner
 	// or admin of the project in the developer project's control plane
 	// (ADR-0022, ADR-0023), with the same rules as the Admin* calls above. The
-	// three that change a client need a sign-in within
-	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
-	// `reauthentication_required`). Each records its event in the audit log of
+	// three that change a client need a passkey or two steps proved within the
+	// developer project's ways.times.recent_seconds (FAILED_PRECONDITION with
+	// MoreProofNeededDetails). Each records its event in the audit log of
 	// the project acted on, with the console account as actor. UNIMPLEMENTED
 	// unless the console is served.
+	// A client of the project's own is made here, of any kind (AppSettings.kind). It opens for nobody until a line of
+	// access says who.
 	CreateProjectOIDCClient(ctx context.Context, in *CreateProjectOIDCClientRequest, opts ...grpc.CallOption) (*CreateProjectOIDCClientResponse, error)
 	GetProjectOIDCClient(ctx context.Context, in *GetProjectOIDCClientRequest, opts ...grpc.CallOption) (*GetProjectOIDCClientResponse, error)
+	// Only the project's own clients are listed. A tenant's are its own to list (ListTenantApps).
 	ListProjectOIDCClients(ctx context.Context, in *ListProjectOIDCClientsRequest, opts ...grpc.CallOption) (*ListProjectOIDCClientsResponse, error)
+	// It ends the app's sessions too, and tells the app. A tenant's app is NOT_FOUND here: only that tenant changes it
+	// (SetTenantApp), and the product's staff remove it (RemoveTenantApp).
 	UpdateProjectOIDCClient(ctx context.Context, in *UpdateProjectOIDCClientRequest, opts ...grpc.CallOption) (*UpdateProjectOIDCClientResponse, error)
 	RotateProjectOIDCClientSecret(ctx context.Context, in *RotateProjectOIDCClientSecretRequest, opts ...grpc.CallOption) (*RotateProjectOIDCClientSecretResponse, error)
 	// Per-project integration secrets (ADR-0027). A project that brings its own
@@ -1665,15 +1868,10 @@ type IdentityServiceClient interface {
 	// owner or admin of the project, refused as GetProjectSettings is for a
 	// project the caller is not a member of. ListProjectSecrets asks nothing
 	// more. SetProjectSecret, which sets a secret or clears it, also needs:
-	//   - a session no recovery hold binds and a sign-in within
-	//     console.reauthentication_max_age_seconds, else FAILED_PRECONDITION
-	//     `reauthentication_required`, as every console change that stores a
-	//     credential does;
-	//   - the caller's own live console session, which proved a second factor,
-	//     else FAILED_PRECONDITION: `reauthentication_required` for a session
-	//     that is missing, revoked or another account's, and
-	//     `second_factor_required` for one opened without a second factor, as
-	//     enrolling a non-human identity's key does;
+	//   - a session no recovery hold binds, which proved a passkey or two steps
+	//     within the developer project's ways.times.recent_seconds, else
+	//     FAILED_PRECONDITION with MoreProofNeededDetails, as every console
+	//     change that stores a credential does;
 	//   - the secret's section of the project's config (`phone` for
 	//     phone.whatsapp.access_token) among the project's
 	//     console.owner_editable_settings, else PERMISSION_DENIED. The operator
@@ -1697,14 +1895,14 @@ type IdentityServiceClient interface {
 	// signing secret sealed with GATEWAY_PROJECT_SECRETS_KEY and a SCIM token
 	// as its SHA-256 digest. Every change is audited without the secret.
 	//
-	// The Admin* calls are operator-only, like the other Admin* calls: the
-	// admin secret, or a platform admin's access token, never a
-	// tenant_operator credential (PERMISSION_DENIED). The other calls are the
+	// The Admin* calls are operator-only, like the other Admin* calls: a
+	// platform admin's access token, never a tenant_operator credential
+	// (PERMISSION_DENIED), with a project_id (INVALID_ARGUMENT without one).
+	// The other calls are the
 	// console's, for an owner or admin of the project, and a change needs a
-	// sign-in within console.reauthentication_max_age_seconds in a live session
-	// of the caller's (FAILED_PRECONDITION `reauthentication_required`) that
-	// proved a second factor (FAILED_PRECONDITION `second_factor_required`), as
-	// setting a project secret does; UNIMPLEMENTED unless
+	// passkey or two steps proved within the developer project's
+	// ways.times.recent_seconds (FAILED_PRECONDITION with
+	// MoreProofNeededDetails), as setting a project secret does; UNIMPLEMENTED unless
 	// the console is served. NOT_FOUND for an unknown or suspended project or
 	// subscription. FAILED_PRECONDITION when the server does not deliver
 	// webhooks (GATEWAY_WEBHOOKS_ENABLED) or serve SCIM (GATEWAY_SCIM_ENABLED),
@@ -1734,28 +1932,22 @@ type IdentityServiceClient interface {
 	// AdminRevokeProjectSCIMToken removes it; NOT_FOUND when there is none.
 	AdminRevokeProjectSCIMToken(ctx context.Context, in *AdminRevokeProjectSCIMTokenRequest, opts ...grpc.CallOption) (*AdminRevokeProjectSCIMTokenResponse, error)
 	AdminGetProjectSCIMToken(ctx context.Context, in *AdminGetProjectSCIMTokenRequest, opts ...grpc.CallOption) (*AdminGetProjectSCIMTokenResponse, error)
+	// The project's directory changes only accounts it made itself, never one a person or a tenant made.
 	RotateProjectSCIMToken(ctx context.Context, in *RotateProjectSCIMTokenRequest, opts ...grpc.CallOption) (*RotateProjectSCIMTokenResponse, error)
 	RevokeProjectSCIMToken(ctx context.Context, in *RevokeProjectSCIMTokenRequest, opts ...grpc.CallOption) (*RevokeProjectSCIMTokenResponse, error)
 	GetProjectSCIMToken(ctx context.Context, in *GetProjectSCIMTokenRequest, opts ...grpc.CallOption) (*GetProjectSCIMTokenResponse, error)
 	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
 	//
-	// A resource server is an API that accepts the access tokens a project's
-	// non-human identities are delegated, and authenticates to the
-	// introspection endpoint with a credential id and secret. Each one belongs
+	// A resource server is an API that accepts the access tokens a program gets
+	// to act for a person, and authenticates to the introspection endpoint with a credential id and secret. Each one belongs
 	// to one project, under a resource (the audience its tokens name) unique in
 	// that project. The server generates the credential id and the secret and
 	// returns the secret once, from the call that registers or rotates it; it
 	// keeps only the secret's SHA-256 digest. A credential of one project never
 	// authenticates for another. Every change is audited without the secret.
 	//
-	// On a server without a control plane (SQLite, memory) these calls answer
-	// FAILED_PRECONDITION and the default project's resource servers are
-	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
-	// do on a server that does not serve delegated OAuth
-	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
-	//
-	// The Admin* calls are the operator's: the admin secret or a platform
-	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// The Admin* calls are the operator's: a platform admin, never a
+	// tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
 	// for an unknown project or resource server; INVALID_ARGUMENT for a
 	// resource that is not an https URL with a host and no user info or
 	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
@@ -1767,17 +1959,348 @@ type IdentityServiceClient interface {
 	AdminRotateResourceServerSecret(ctx context.Context, in *AdminRotateResourceServerSecretRequest, opts ...grpc.CallOption) (*AdminRotateResourceServerSecretResponse, error)
 	// The console's calls are an owner's or admin's of the project, refused as
 	// GetProjectSettings is for a project the caller is not a member of.
-	// Listing asks nothing more. A change also needs a sign-in within
-	// console.reauthentication_max_age_seconds in the caller's own live
-	// session, which proved a second factor (FAILED_PRECONDITION
-	// `reauthentication_required` or `second_factor_required`, as
-	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// Listing asks nothing more. A change also needs a passkey or two steps
+	// proved within the developer project's ways.times.recent_seconds
+	// (FAILED_PRECONDITION with MoreProofNeededDetails, as SetProjectSecret), and `manage_resource_servers` among the developer
 	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
 	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
 	RegisterProjectResourceServer(ctx context.Context, in *RegisterProjectResourceServerRequest, opts ...grpc.CallOption) (*RegisterProjectResourceServerResponse, error)
 	ListProjectResourceServers(ctx context.Context, in *ListProjectResourceServersRequest, opts ...grpc.CallOption) (*ListProjectResourceServersResponse, error)
 	DeleteProjectResourceServer(ctx context.Context, in *DeleteProjectResourceServerRequest, opts ...grpc.CallOption) (*DeleteProjectResourceServerResponse, error)
 	RotateProjectResourceServerSecret(ctx context.Context, in *RotateProjectResourceServerSecretRequest, opts ...grpc.CallOption) (*RotateProjectResourceServerSecretResponse, error)
+	// FindWays says which ways may be used: to sign in with what somebody typed, or to enter a tenant they picked.
+	// Before sign-in the answer is the same whether or not an account exists.
+	FindWays(ctx context.Context, in *FindWaysRequest, opts ...grpc.CallOption) (*FindWaysResponse, error)
+	// StartProof begins one way of showing who you are, for a sign-in, for the session you have, or for one call.
+	// It sends the code, or returns the passkey options or the page to go to. A way the address's tenant does not take
+	// is refused with MoreProofNeededDetails naming those it does: at once for a code, and for a password only after the
+	// right one was given. The project's limits and waits apply. From a session that opens only tenants, an address
+	// that is not the account's answers as one that is, and sends nothing. Proving one of the caller's own identifiers
+	// that was never proved makes it proved. A use other than a sign-in asks for a session.
+	// A code or a link that is sent says what it is for, what asked for it, and never to pass it on.
+	// FAILED_PRECONDITION with AddressUnreachableDetails for an address whose mailbox refused a message, until the
+	// pause ends.
+	StartProof(ctx context.Context, in *StartProofRequest, opts ...grpc.CallOption) (*StartProofResponse, error)
+	// FinishProof takes the answer. A sign-in gets a session, or the next step. The same answer sent again within a
+	// minute, by the app that holds the proof_id, gets the same session with a second refresh token, and the first
+	// ends when the second is first used. So a lost reply costs nothing, a reply that did arrive is not cut off, and a
+	// copy of the answer opens nothing. With start in place of a proof_id it does both steps for a password.
+	// A phone or an address that signs in to more than one account is answered with AccountPick, and the caller names
+	// one. An attached one opens the account it is attached to and no other, and no call that changes the ways in takes
+	// it as the recent proof it asks for.
+	FinishProof(ctx context.Context, in *FinishProofRequest, opts ...grpc.CallOption) (*FinishProofResponse, error)
+	// ListIdentifiers lists everything that signs in to the caller's account, and what a tenant took back from it, with
+	// taken_back_at.
+	ListIdentifiers(ctx context.Context, in *ListIdentifiersRequest, opts ...grpc.CallOption) (*ListIdentifiersResponse, error)
+	// AddIdentifier adds what a finished proof proved to the caller's account, and tells every other address and number
+	// it has: one no tenant controls is told which address, and one a tenant controls only that the ways in changed. So
+	// an address the person added to an account that a tenant holds hears of the next one added. A proof finished
+	// before the address was last taken back proves nothing. ALREADY_EXISTS with IdentifierHeldDetails when another
+	// account has it: the same proof can merge the two. Sent again with the same proof, it answers as the first time.
+	// In an account a person made whose every way is one tenant's, what is added counts as that tenant's way too
+	// (Identifier.under_tenant_id): whoever runs that tenant's mail could have added it. So such an account gains no
+	// way of its own by itself, and goes with the tenant's address. ReleaseAccount is how it becomes the person's.
+	// To an account a tenant made, only a phone or an address proved by a code is added, and only where that tenant's
+	// rule allows it: FAILED_PRECONDITION otherwise. It is attached (Identifier.attached): it signs in to that account
+	// beside the tenant's address and is no way of the person's own. Another account of theirs may hold the same one,
+	// and no merge is offered. ALREADY_EXISTS when another account the same tenant made has it. An address on a domain
+	// any tenant verified is refused. The session needs the tenant's own way within recent_seconds, never an attached
+	// one, and the tenant's address is told.
+	AddIdentifier(ctx context.Context, in *AddIdentifierRequest, opts ...grpc.CallOption) (*AddIdentifierResponse, error)
+	// UpdateIdentifier makes an address the main one, keeps it for recovery only, takes one a tenant offered, or asks
+	// the tenant that holds the account to let it go by this address. That ask, and taking it back, are for a session
+	// that proved this very address within recent_seconds: nobody who only opens the account by the tenant's ways
+	// withdraws another's ask. Several addresses of one account may ask, and every address the account has is told of
+	// each ask.
+	UpdateIdentifier(ctx context.Context, in *UpdateIdentifierRequest, opts ...grpc.CallOption) (*UpdateIdentifierResponse, error)
+	// RemoveIdentifier takes one off the caller's account, or declines one that was offered. The last way in is
+	// FAILED_PRECONDITION. So is an address a place hangs on: the place moves to another address first
+	// (SetMembershipAddress), or ends. An address that asked for the account to be let go is removed only by a session
+	// that proved it within recent_seconds.
+	RemoveIdentifier(ctx context.Context, in *RemoveIdentifierRequest, opts ...grpc.CallOption) (*RemoveIdentifierResponse, error)
+	// GetTenantRule reads how a tenant lets people in, and which ways its project allows. Owners and admins, and the
+	// product's staff.
+	GetTenantRule(ctx context.Context, in *GetTenantRuleRequest, opts ...grpc.CallOption) (*GetTenantRuleResponse, error)
+	// SetTenantRule replaces it. The caller is an owner or admin inside the tenant, with two steps within
+	// recent_seconds: one that this tenant's rule takes, and beside it a passkey or an authenticator of theirs, whether
+	// the rule takes those or not. An unlocked passkey that the rule takes is both. They must pass the new rule themselves, or it is refused with
+	// the steps they lack, and they change only the fields admins_may_change names. Only owners send
+	// set_break_glass_user_ids, and only the product's staff set_admins_may_change. An owner named there who cannot
+	// enter, such as when the tenant's own sign-in is down, comes in with RefreshTokenRequest.break_glass and saves
+	// from inside: that token counts as recent here. The product's staff may save any field and need not pass it: it
+	// must leave an owner able to, and every owner and admin is told. A rule that would shut people out says how many
+	// here. Of other tenants it says only how many of this tenant's addresses are in use elsewhere, never where, and
+	// those tenants are told when it is saved. With unless_shut_out it is saved only when nobody is shut out, so one
+	// call tries and saves. A try is noted in the tenant's audit list, and only so many are answered in a day. ABORTED
+	// when somebody saved first. The rule that is saved now, sent again, answers as saved whatever expected_version
+	// says, so a repeat after a lost answer is no error.
+	SetTenantRule(ctx context.Context, in *SetTenantRuleRequest, opts ...grpc.CallOption) (*SetTenantRuleResponse, error)
+	// ListTenantAddresses lists the addresses on the tenant's verified domains that are in use in the project, and
+	// nothing else about the people who use them. Owners and admins.
+	ListTenantAddresses(ctx context.Context, in *ListTenantAddressesRequest, opts ...grpc.CallOption) (*ListTenantAddressesResponse, error)
+	// TakeBackAddress takes back an address on the tenant's domains from whoever holds or names it: its holder's
+	// email identifier, and every provider or tenant sign-in in the project that last named it. Open invitations to it
+	// are revoked, unfinished and unused proofs of it are void, and its app passwords end. A passkey, password or
+	// authenticator on that account that counted as this tenant's way is deleted with it, never made the person's own.
+	// An account left with no way in at all is closed. A joiner the directory had waiting for the address gets the
+	// tenant's account at once. RemoveTenantMember does the same for every address a member has on the tenant's
+	// domains. Sent again with the same client_request_id, it answers as the first time and changes nothing, so a
+	// repeat never reaches whoever was given the address next. INVALID_ARGUMENT without one, and ALREADY_EXISTS for
+	// one that was used for another address. An address nobody holds answers the same, with zeros.
+	// Owners and admins. An address whose holder stands above the caller is refused.
+	TakeBackAddress(ctx context.Context, in *TakeBackAddressRequest, opts ...grpc.CallOption) (*TakeBackAddressResponse, error)
+	// RemoveAttachedLogin takes a phone or an address its holder attached off an account the tenant made
+	// (TenantAddress.attached), such as when the phone was lost. The sessions it alone opened end, and the holder is
+	// told at the tenant's address. The holder removes one with RemoveIdentifier. Sent again, it answers the same.
+	// NOT_FOUND for an account the tenant did not make. Owners and admins, as ReleaseAccount asks.
+	RemoveAttachedLogin(ctx context.Context, in *RemoveAttachedLoginRequest, opts ...grpc.CallOption) (*RemoveAttachedLoginResponse, error)
+	// SetDomainAlias makes one of the tenant's verified domains an alias of another, or ends that. An account that
+	// held the same name on both now holds one identifier. FAILED_PRECONDITION with DomainAliasRefusedDetails when two
+	// different accounts hold the same name on the two, naming them: one must be taken back first. A domain that has
+	// aliases cannot become one: swap changes which of the two is the main one instead, and every address keeps its
+	// holder. Ending it leaves each person the address they gave, and frees the other. Owners and admins, with a
+	// passkey or two steps within recent_seconds.
+	SetDomainAlias(ctx context.Context, in *SetDomainAliasRequest, opts ...grpc.CallOption) (*SetDomainAliasResponse, error)
+	// SetDomainMailboxes says whether the mailboxes on one of the tenant's verified domains open with this login
+	// (Domain.mailboxes_here), as where the product runs the tenant's mail. While it is on, nothing is proved by mail
+	// there: no code and no link goes to an address on the domain, not to sign in, to add or to recover something, to set
+	// a password or as a second step, none of these is offered, and one sent before counts no more. People come in with a
+	// password, a passkey or the tenant's own sign-in, and an admin helps whoever lost theirs (ResetManagedAccount with
+	// hand_over). Notices still go there. An alias domain is set by itself.
+	// With try_only nothing changes. Either way it answers how many people have no way in left, or would have none.
+	// The product's mail service with the project credential "mail_host" (X-Mail-Host-Key), the product's staff, or an
+	// owner or an admin with the duty security, with a passkey or two steps within recent_seconds. What the product said,
+	// a tenant does not take back: PERMISSION_DENIED (mailboxes_not_yours). FAILED_PRECONDITION while the domain is not
+	// verified. Asked for what is set already, it answers the same and records nothing.
+	SetDomainMailboxes(ctx context.Context, in *SetDomainMailboxesRequest, opts ...grpc.CallOption) (*SetDomainMailboxesResponse, error)
+	// RemoveDomain gives a domain up. FAILED_PRECONDITION with DomainInUseDetails while anybody belongs to the tenant
+	// by an address on it: they move to another address first (SetMembershipAddress), or are removed. Every other
+	// address on it is taken back, so whoever has the domain next starts with nothing. Its aliases end first. Owners
+	// only, with a passkey or two steps within recent_seconds. Sent again, it answers as the first time.
+	// The product's mail service takes back a domain it gave (verification_method "product") with the project credential
+	// "mail_host", and no other. Nobody else removes such a one.
+	RemoveDomain(ctx context.Context, in *RemoveDomainRequest, opts ...grpc.CallOption) (*RemoveDomainResponse, error)
+	// GiveAddress offers a member an address on one of the tenant's verified domains, with no code: the tenant speaks
+	// for its own domains, as its sign-in and its directory do. Nothing signs in by it until the member takes it from
+	// their own space (UpdateIdentifier), so a tenant adds no way in to a person's account by itself. With move_place
+	// their place moves to it when they do. An account the tenant made has it at once. So has a caller who gives one
+	// to themself from a session that has their own space open. ALREADY_EXISTS when somebody else holds it. Sent again
+	// for the same member, it answers as the first time. Owners and admins, or the product's staff. Nobody gives one
+	// to a person who stands above them: an address on an account the tenant made is a way in to it.
+	// An address its holder had before the tenant did (TenantAddress.from_before) is confirmed by it: from then on it
+	// counts by the tenant's word, as one the tenant gave, and they have nothing to take.
+	// Given to a non-human identity of the tenant, it is that one's name and no way in (IDENTIFIER_USE_NAME): it has it
+	// at once, LookupUsers answers with it, no code is ever sent there, and TakeBackAddress frees it. One on each domain.
+	// FAILED_PRECONDITION (address_kept) for an address kept for nobody.
+	GiveAddress(ctx context.Context, in *GiveAddressRequest, opts ...grpc.CallOption) (*GiveAddressResponse, error)
+	// KeepAddress keeps an address on one of the tenant's verified domains for nobody, such as support@ or noreply@,
+	// which several people read or none does. Nobody proves it, adds it, signs up with it, is given it or accepts an
+	// invitation to it, at any tenant of the project. Whoever types it on a page is answered as for any address, and the
+	// mail that goes there says it is shared and opens nothing, with no code. ALREADY_EXISTS (address_held) while somebody
+	// has it: take it back first. Kept again it answers the same, with the new note. Owners and admins, the product's
+	// staff, or its mail service with the project credential "mail_host", for a mailbox that several people share.
+	KeepAddress(ctx context.Context, in *KeepAddressRequest, opts ...grpc.CallOption) (*KeepAddressResponse, error)
+	// FreeAddress ends that: from then on the address is given, proved and invited like any other. One that is not kept
+	// answers the same. Whoever may call KeepAddress.
+	FreeAddress(ctx context.Context, in *FreeAddressRequest, opts ...grpc.CallOption) (*FreeAddressResponse, error)
+	// ReleaseAccount lets go of an account that only this tenant's ways could open, whether it was made before the
+	// tenant came or after, and whether or not its holder has a place here. identifier_id is the address of their own
+	// that they asked by (UpdateIdentifierRequest.ask_release), as the caller was shown it
+	// (TenantAddress.release_asks). It becomes the account's own way, and from then on nothing of the tenant's opens
+	// their own space. Every session of the account ends, and every address it has is told. The tenant keeps its
+	// addresses. A passkey or password added meanwhile stays the tenant's way until the person adds it again, and any
+	// other address added meanwhile is removed: only the one named is theirs. It is how somebody who signed up with a
+	// work address keeps one account: an owner or admin, who knows them, says which address is the person's.
+	// An account the tenant made is not let go: that one is the tenant's.
+	// FAILED_PRECONDITION when that address is not asking now. It checks and writes in one transaction: of two yeses at
+	// the same moment one wins, and the other is refused, as the address it named asks no longer. Sent again, it answers
+	// as the first time. Owners and admins, with a passkey or two steps within recent_seconds.
+	ReleaseAccount(ctx context.Context, in *ReleaseAccountRequest, opts ...grpc.CallOption) (*ReleaseAccountResponse, error)
+	// SetMembershipAddress moves the caller's place in a tenant to another address of theirs: from a personal address
+	// to one on the tenant's domain, or back. It needs a session that opens the caller's own space, as it names another
+	// of their addresses to the tenant. FAILED_PRECONDITION when the tenant's rule does not take that address, and
+	// when the rule is ADDRESS_RULE_THE_ONE_THEY_BELONG_BY: there an owner or admin offers or invites the new address,
+	// and taking it moves the place. On a place that is paused it only asks, whatever the rule: an owner or admin says
+	// yes with RestoreTenantMember, and the rule is checked then. A tenant's last active owner needs nobody's yes, so
+	// no tenant is left without one.
+	SetMembershipAddress(ctx context.Context, in *SetMembershipAddressRequest, opts ...grpc.CallOption) (*SetMembershipAddressResponse, error)
+	// SetSignInConnection creates or changes a tenant's own identity provider. Owners only, with a passkey or two
+	// steps within recent_seconds, or the product's staff. Every owner and admin is told. A new one is a draft, and
+	// signs nobody in until an owner, or the member an owner named, has tried it. A change to one that is on is a
+	// draft beside it, which takes its place once tried. Turning one off is refused as RemoveSignInConnection is.
+	// Sent again unchanged, it answers as the first time.
+	// Sent again with the same client_request_id, it answers with the draft it made.
+	SetSignInConnection(ctx context.Context, in *SetSignInConnectionRequest, opts ...grpc.CallOption) (*SetSignInConnectionResponse, error)
+	ListSignInConnections(ctx context.Context, in *ListSignInConnectionsRequest, opts ...grpc.CallOption) (*ListSignInConnectionsResponse, error)
+	// RemoveSignInConnection is FAILED_PRECONDITION while somebody could enter the tenant no other way. Owners only.
+	RemoveSignInConnection(ctx context.Context, in *RemoveSignInConnectionRequest, opts ...grpc.CallOption) (*RemoveSignInConnectionResponse, error)
+	// RotateDirectoryToken returns the token the tenant's directory sends its joiners and leavers with (SCIM), once.
+	// Owners only, or the product's staff. What the directory may then do is on Directory.
+	RotateDirectoryToken(ctx context.Context, in *RotateDirectoryTokenRequest, opts ...grpc.CallOption) (*RotateDirectoryTokenResponse, error)
+	RevokeDirectoryToken(ctx context.Context, in *RevokeDirectoryTokenRequest, opts ...grpc.CallOption) (*RevokeDirectoryTokenResponse, error)
+	// GetDirectory says when the directory was last heard from, and what it keeps.
+	GetDirectory(ctx context.Context, in *GetDirectoryRequest, opts ...grpc.CallOption) (*GetDirectoryResponse, error)
+	// SetDirectory sets how many people the directory may take out at once, and lets go or keeps those who are
+	// waiting because it asked for more. Owners and admins.
+	SetDirectory(ctx context.Context, in *SetDirectoryRequest, opts ...grpc.CallOption) (*SetDirectoryResponse, error)
+	// EndTenantVisits makes everybody, or one member, meet the tenant's rule afresh before they enter again: signed
+	// out of the tenant now, and of nothing else. A token already out lives its few minutes. Owners and admins.
+	EndTenantVisits(ctx context.Context, in *EndTenantVisitsRequest, opts ...grpc.CallOption) (*EndTenantVisitsResponse, error)
+	// SetMembershipEnd says when a place ends by itself, or that it does not. A place that ended is paused, and comes
+	// back with RestoreTenantMember. Owners and admins.
+	SetMembershipEnd(ctx context.Context, in *SetMembershipEndRequest, opts ...grpc.CallOption) (*SetMembershipEndResponse, error)
+	// ListTenantAuditEvents lists what happened at the tenant's door and to its settings: who entered, who was refused
+	// and why, and every change to its rule, its sign-in, its directory, its domains and its people. A person is named
+	// by the address they belong by. Nothing of their own space or of another tenant is in it. Owners and admins.
+	ListTenantAuditEvents(ctx context.Context, in *ListTenantAuditEventsRequest, opts ...grpc.CallOption) (*ListTenantAuditEventsResponse, error)
+	// DescribeProjectSettings is AdminDescribeProjectSettings for the project's own owners and admins: everything
+	// their settings can hold, with each value's type, what it may be and what it starts as.
+	DescribeProjectSettings(ctx context.Context, in *DescribeProjectSettingsRequest, opts ...grpc.CallOption) (*DescribeProjectSettingsResponse, error)
+	// CreateAppPassword makes a password for one app that knows only an address and a password, such as a mail app.
+	// It is returned once, and opens nothing but the resource it was made for.
+	CreateAppPassword(ctx context.Context, in *CreateAppPasswordRequest, opts ...grpc.CallOption) (*CreateAppPasswordResponse, error)
+	ListAppPasswords(ctx context.Context, in *ListAppPasswordsRequest, opts ...grpc.CallOption) (*ListAppPasswordsResponse, error)
+	RevokeAppPassword(ctx context.Context, in *RevokeAppPasswordRequest, opts ...grpc.CallOption) (*RevokeAppPasswordResponse, error)
+	// CheckAppPassword says whose address and password these are. Only a resource server of the project may ask, and
+	// only about passwords made for it. Where the project lets a password of the account serve too, only one that
+	// counts as the way of the tenant whose address it is does: never a password of the person's own.
+	// Wrong answers count against the address as wrong passwords at sign-in do, and lock it the same way. Until the lock
+	// is over a password of the account is refused, also the right one. One made for an app, which nobody guesses, opens.
+	CheckAppPassword(ctx context.Context, in *CheckAppPasswordRequest, opts ...grpc.CallOption) (*CheckAppPasswordResponse, error)
+	// GetLook says what to show of a project, and of one tenant: a name, a mark, a colour and where to ask for help.
+	// Anybody may ask, as a sign-in page shows it before anybody is known. The answer is the same for every asker.
+	GetLook(ctx context.Context, in *GetLookRequest, opts ...grpc.CallOption) (*GetLookResponse, error)
+	// SetTenantLook sets a tenant's mark, who its people ask, and its language. Owners, and admins with the security
+	// duty, as what it sets is shown at the tenant's own sign-in page. The product's staff may clear one.
+	SetTenantLook(ctx context.Context, in *SetTenantLookRequest, opts ...grpc.CallOption) (*SetTenantLookResponse, error)
+	// ListMessageKinds lists every message a person can get from this service for the project: what sends it, which
+	// address gets it, the values its words may use, the words in use, and whether the project may stop it.
+	ListMessageKinds(ctx context.Context, in *ListMessageKindsRequest, opts ...grpc.CallOption) (*ListMessageKindsResponse, error)
+	// SetMessageWords writes the project's own words for one kind in one language. INVALID_ARGUMENT for words that
+	// leave out a required value, name a value the kind has not, or hold the address of a page. ABORTED when somebody
+	// saved first.
+	SetMessageWords(ctx context.Context, in *SetMessageWordsRequest, opts ...grpc.CallOption) (*SetMessageWordsResponse, error)
+	// GetMessagePreview draws one kind as a person would get it, with example values, and sends nothing.
+	GetMessagePreview(ctx context.Context, in *GetMessagePreviewRequest, opts ...grpc.CallOption) (*GetMessagePreviewResponse, error)
+	// SendTestMessage sends one kind, with example values and a subject marked as a test, to an address of the
+	// caller's own. The code in it opens nothing. At most 20 an hour for a project.
+	SendTestMessage(ctx context.Context, in *SendTestMessageRequest, opts ...grpc.CallOption) (*SendTestMessageResponse, error)
+	// CheckSender looks up the records of the domain the project's mail comes from, now, and says what is missing.
+	// The project's own address is used only while the answer is "ready". It is looked up again each day by itself,
+	// and at most once a minute when asked.
+	CheckSender(ctx context.Context, in *CheckSenderRequest, opts ...grpc.CallOption) (*CheckSenderResponse, error)
+	// ListSurfaces lists every place where a person sees a name, with what it shows today and whose value that is.
+	// A row whose state is "host" shows the server's name to the project's people. One that is "missing" does not
+	// work.
+	ListSurfaces(ctx context.Context, in *ListSurfacesRequest, opts ...grpc.CallOption) (*ListSurfacesResponse, error)
+	// ReportDelivery says a message bounced, or was marked as unwanted. Only the credential the mail relay holds for
+	// the project may say so. A bounce stops codes to that address for a day, and for 30 days after the third. A
+	// mark as unwanted stops the kinds a project may stop, and nothing a person asked for. The same report again
+	// changes nothing.
+	ReportDelivery(ctx context.Context, in *ReportDeliveryRequest, opts ...grpc.CallOption) (*ReportDeliveryResponse, error)
+	// ReportInvitation says an invitation was not expected. Whoever holds its mail may say so, signed in or not. The
+	// invitation ends, and that tenant invites that address no more for 30 days. A tenant with as many reports as the
+	// project allows sends no invitation until they have grown old, and the product's staff are told. The same report
+	// again changes nothing.
+	ReportInvitation(ctx context.Context, in *ReportInvitationRequest, opts ...grpc.CallOption) (*ReportInvitationResponse, error)
+	// ListMyApps lists every app the caller's login opens: the product's, and those of each tenant they have a place
+	// in, with the role they would have there. An app that no line of access lets them into is not listed, and neither
+	// is one with no launch_url. For one this session does not open yet, steps say what would. A session that opens
+	// only tenants is told of the apps of those tenants, and of no other.
+	ListMyApps(ctx context.Context, in *ListMyAppsRequest, opts ...grpc.CallOption) (*ListMyAppsResponse, error)
+	// SetTenantApp adds an app of the tenant's own, or changes one. Owners, and admins with the security duty, with a
+	// passkey or two steps within recent_seconds. FAILED_PRECONDITION when the project lets its tenants add none, or
+	// no more (tenant_apps). A line of access names only the tenant's own groups and people: INVALID_ARGUMENT for any
+	// other. A change ends the app's sessions, and each opens again by itself where it still may. The secret of a new
+	// confidential app is in the answer once. Sent again with the same client_request_id, it answers with the app it
+	// made and no secret: new_secret gives another. ABORTED when expected_revision is not the app's.
+	SetTenantApp(ctx context.Context, in *SetTenantAppRequest, opts ...grpc.CallOption) (*SetTenantAppResponse, error)
+	// ListTenantApps lists the tenant's own apps, each with how it learns that a session ended. Owners, and admins
+	// with the security duty.
+	ListTenantApps(ctx context.Context, in *ListTenantAppsRequest, opts ...grpc.CallOption) (*ListTenantAppsResponse, error)
+	// RemoveTenantApp removes an app of the tenant's own and ends its sessions. NOT_FOUND for an app that is not this
+	// tenant's, a product's too. Sent again, it answers as the first time. Owners, admins with the security duty, and
+	// the product's staff.
+	RemoveTenantApp(ctx context.Context, in *RemoveTenantAppRequest, opts ...grpc.CallOption) (*RemoveTenantAppResponse, error)
+	// CheckAppAccess says whether one app session is open. Only a confidential app itself may ask, with its client id and secret
+	// as it shows them at the token endpoint, and only about its own sessions: one that ended, one that never was and
+	// one of another app answer alike. A gate asks before it lets a request through, and uses an answer for
+	// ask_again_seconds at most. Wrong secrets are counted against the network they come from, never against the app:
+	// nobody locks an app out by guessing at its secret. A client_address that is no IP address is INVALID_ARGUMENT.
+	CheckAppAccess(ctx context.Context, in *CheckAppAccessRequest, opts ...grpc.CallOption) (*CheckAppAccessResponse, error)
+	// GetAskingProgram says what a program asks for, so that a page can show it: the program and how much of what it says
+	// of itself is proved, the service, each thing it wants to do in plain words, and every place it may act in with what
+	// that place still asks. The first account that reads a request has it: for any other it is NOT_FOUND, as is one that
+	// was answered or ran out. A code is typed by the person and never taken from a link. Wrong ones are counted.
+	GetAskingProgram(ctx context.Context, in *GetAskingProgramRequest, opts ...grpc.CallOption) (*GetAskingProgramResponse, error)
+	// AnswerProgram says yes or no to a program. A yes is for one place, for the things the person left it, and until the
+	// time they chose. FAILED_PRECONDITION with MoreProofNeededDetails when that place asks this session for more first,
+	// and FAILED_PRECONDITION when an admin has to allow the program. ABORTED when the request is not at
+	// expected_revision. The same answer again gives the same kind of result with a new code.
+	AnswerProgram(ctx context.Context, in *AnswerProgramRequest, opts ...grpc.CallOption) (*AnswerProgramResponse, error)
+	// AskTenantForProgram asks a tenant's owners and admins to allow the program that asks. They are mailed once a day at
+	// most, however many people ask. Asking twice is asking once.
+	AskTenantForProgram(ctx context.Context, in *AskTenantForProgramRequest, opts ...grpc.CallOption) (*AskTenantForProgramResponse, error)
+	// ListMyPrograms lists every program that acts for the caller, with where, for what, and when it was last used. A
+	// session that opens only tenants is told of the programs in those tenants, and of no other.
+	ListMyPrograms(ctx context.Context, in *ListMyProgramsRequest, opts ...grpc.CallOption) (*ListMyProgramsResponse, error)
+	// EndMyPrograms ends programs of the caller: one yes, everything one program was given, or all of them. Their tokens
+	// stop at once wherever a service asks, and within token_seconds anywhere else.
+	EndMyPrograms(ctx context.Context, in *EndMyProgramsRequest, opts ...grpc.CallOption) (*EndMyProgramsResponse, error)
+	// ListProgramServices lists the services a program can act in, with what each lets it do. It is what a page needs to
+	// make a token by hand.
+	ListProgramServices(ctx context.Context, in *ListProgramServicesRequest, opts ...grpc.CallOption) (*ListProgramServicesResponse, error)
+	// CreateProgramToken makes a token by hand, for a program that has no browser, where the project and the tenant's
+	// rule let people make one. It asks what the place asks of whoever comes in, and a passkey or two steps within
+	// recent_seconds: FAILED_PRECONDITION with MoreProofNeededDetails. The token is in the answer once. Sent again with
+	// the same client_request_id, it answers with what it made and no token.
+	CreateProgramToken(ctx context.Context, in *CreateProgramTokenRequest, opts ...grpc.CallOption) (*CreateProgramTokenResponse, error)
+	// SetTenantProgram allows a program in a tenant, or refuses it, or takes either word back. Refusing it ends what it
+	// was given there. Owners, and admins with the security duty, with a passkey or two steps within recent_seconds. Only
+	// a program known by its address and an app can be named: one that registers itself has another id every time.
+	// Whoever asked for it is told the answer. ABORTED when expected_revision is not the word's.
+	SetTenantProgram(ctx context.Context, in *SetTenantProgramRequest, opts ...grpc.CallOption) (*SetTenantProgramResponse, error)
+	// ListTenantPrograms lists the programs that act in a tenant, those it has a word on, and those somebody asked for.
+	// Owners, and admins with the security duty.
+	ListTenantPrograms(ctx context.Context, in *ListTenantProgramsRequest, opts ...grpc.CallOption) (*ListTenantProgramsResponse, error)
+	// ListTenantProgramGrants lists whom a program acts for in a tenant, or which programs act for one person there.
+	ListTenantProgramGrants(ctx context.Context, in *ListTenantProgramGrantsRequest, opts ...grpc.CallOption) (*ListTenantProgramGrantsResponse, error)
+	// EndTenantPrograms ends programs in a tenant: one yes, one program, those of one person, or all. The people they
+	// acted for are told. It reaches nothing in anybody's own space or in another tenant.
+	EndTenantPrograms(ctx context.Context, in *EndTenantProgramsRequest, opts ...grpc.CallOption) (*EndTenantProgramsResponse, error)
+	// SetProjectProgram says that the product's staff stand for a program, with the name and the mark they give it, or
+	// that nobody here may use it, or takes either word back. Refusing it ends it for everybody at once.
+	SetProjectProgram(ctx context.Context, in *SetProjectProgramRequest, opts ...grpc.CallOption) (*SetProjectProgramResponse, error)
+	// ListProjectPrograms lists the programs known in a project, with how many people each acts for.
+	ListProjectPrograms(ctx context.Context, in *ListProjectProgramsRequest, opts ...grpc.CallOption) (*ListProjectProgramsResponse, error)
+	// EndProjectPrograms ends programs anywhere in a project: one yes, one program, or those of one person.
+	EndProjectPrograms(ctx context.Context, in *EndProjectProgramsRequest, opts ...grpc.CallOption) (*EndProjectProgramsResponse, error)
+	// UpdateProjectResourceServer replaces what a service says of itself: its name, what a program can be let do there,
+	// and where. Something that is left out is taken from every program at once, and something new is given to none until
+	// its person says yes again. ABORTED when expected_revision is not the service's.
+	UpdateProjectResourceServer(ctx context.Context, in *UpdateProjectResourceServerRequest, opts ...grpc.CallOption) (*UpdateProjectResourceServerResponse, error)
+	// AdminUpdateResourceServer is UpdateProjectResourceServer for any project, by the host's staff.
+	AdminUpdateResourceServer(ctx context.Context, in *AdminUpdateResourceServerRequest, opts ...grpc.CallOption) (*AdminUpdateResourceServerResponse, error)
+	// SetTenantGroup makes a group, or changes its name and description. Among the groups made here a name is taken once in
+	// a tenant: ALREADY_EXISTS. FAILED_PRECONDITION for one the directory sends.
+	SetTenantGroup(ctx context.Context, in *SetTenantGroupRequest, opts ...grpc.CallOption) (*SetTenantGroupResponse, error)
+	// RemoveTenantGroup removes a group. FAILED_PRECONDITION while an app or the rule names it (group_in_rule for one that
+	// has a rule of its own, TenantRule.groups), with what does, and for one the directory sends. Where the directory
+	// itself takes one away, an app that named it lets nobody in by it any more, and the group's own rule goes with it:
+	// the audit list names both, and its people are asked again what the rest of the rule asks. Sent again, it answers as
+	// the first time.
+	RemoveTenantGroup(ctx context.Context, in *RemoveTenantGroupRequest, opts ...grpc.CallOption) (*RemoveTenantGroupResponse, error)
+	// ListTenantGroups lists a tenant's groups, or those one person is in.
+	ListTenantGroups(ctx context.Context, in *ListTenantGroupsRequest, opts ...grpc.CallOption) (*ListTenantGroupsResponse, error)
+	// ChangeTenantGroupMembers puts people into a group and takes people out, in one step. Everybody named has a place in
+	// the tenant: INVALID_ARGUMENT for any other. Whoever is in already, or out already, is no error. What the group
+	// opened to somebody who leaves it ends at once. Where an app or the rule names the group, being in it opens
+	// something: then only a person with the security duty changes who is in. Where the rule names it, whoever moves has
+	// another rule from then on, so the call asks what SetTenantRule asks: whoever makes it can come in afterwards, and
+	// one owner can (FAILED_PRECONDITION).
+	ChangeTenantGroupMembers(ctx context.Context, in *ChangeTenantGroupMembersRequest, opts ...grpc.CallOption) (*ChangeTenantGroupMembersResponse, error)
+	// ListTenantGroupMembers lists who is in a group.
+	ListTenantGroupMembers(ctx context.Context, in *ListTenantGroupMembersRequest, opts ...grpc.CallOption) (*ListTenantGroupMembersResponse, error)
 }
 
 type identityServiceClient struct {
@@ -1786,86 +2309,6 @@ type identityServiceClient struct {
 
 func NewIdentityServiceClient(cc grpc.ClientConnInterface) IdentityServiceClient {
 	return &identityServiceClient{cc}
-}
-
-func (c *identityServiceClient) GetNonHumanIdentityAuthorization(ctx context.Context, in *GetNonHumanIdentityAuthorizationRequest, opts ...grpc.CallOption) (*GetNonHumanIdentityAuthorizationResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetNonHumanIdentityAuthorizationResponse)
-	err := c.cc.Invoke(ctx, IdentityService_GetNonHumanIdentityAuthorization_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) DecideNonHumanIdentityAuthorization(ctx context.Context, in *DecideNonHumanIdentityAuthorizationRequest, opts ...grpc.CallOption) (*DecideNonHumanIdentityAuthorizationResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DecideNonHumanIdentityAuthorizationResponse)
-	err := c.cc.Invoke(ctx, IdentityService_DecideNonHumanIdentityAuthorization_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) ListNonHumanIdentityDelegations(ctx context.Context, in *ListNonHumanIdentityDelegationsRequest, opts ...grpc.CallOption) (*ListNonHumanIdentityDelegationsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListNonHumanIdentityDelegationsResponse)
-	err := c.cc.Invoke(ctx, IdentityService_ListNonHumanIdentityDelegations_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) RevokeNonHumanIdentityDelegation(ctx context.Context, in *RevokeNonHumanIdentityDelegationRequest, opts ...grpc.CallOption) (*RevokeNonHumanIdentityDelegationResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevokeNonHumanIdentityDelegationResponse)
-	err := c.cc.Invoke(ctx, IdentityService_RevokeNonHumanIdentityDelegation_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) CreateOAuthClient(ctx context.Context, in *CreateOAuthClientRequest, opts ...grpc.CallOption) (*CreateOAuthClientResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(CreateOAuthClientResponse)
-	err := c.cc.Invoke(ctx, IdentityService_CreateOAuthClient_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) GetOAuthClient(ctx context.Context, in *GetOAuthClientRequest, opts ...grpc.CallOption) (*GetOAuthClientResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetOAuthClientResponse)
-	err := c.cc.Invoke(ctx, IdentityService_GetOAuthClient_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) UpdateOAuthClient(ctx context.Context, in *UpdateOAuthClientRequest, opts ...grpc.CallOption) (*UpdateOAuthClientResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpdateOAuthClientResponse)
-	err := c.cc.Invoke(ctx, IdentityService_UpdateOAuthClient_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) ListOAuthClients(ctx context.Context, in *ListOAuthClientsRequest, opts ...grpc.CallOption) (*ListOAuthClientsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListOAuthClientsResponse)
-	err := c.cc.Invoke(ctx, IdentityService_ListOAuthClients_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 func (c *identityServiceClient) BeginOAuthLogin(ctx context.Context, in *BeginOAuthLoginRequest, opts ...grpc.CallOption) (*BeginOAuthLoginResponse, error) {
@@ -1982,26 +2425,6 @@ func (c *identityServiceClient) VerifyEmailLoginCode(ctx context.Context, in *Ve
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(VerifyEmailLoginCodeResponse)
 	err := c.cc.Invoke(ctx, IdentityService_VerifyEmailLoginCode_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) RequestMagicLink(ctx context.Context, in *RequestMagicLinkRequest, opts ...grpc.CallOption) (*RequestMagicLinkResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RequestMagicLinkResponse)
-	err := c.cc.Invoke(ctx, IdentityService_RequestMagicLink_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) RedeemMagicLink(ctx context.Context, in *RedeemMagicLinkRequest, opts ...grpc.CallOption) (*RedeemMagicLinkResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RedeemMagicLinkResponse)
-	err := c.cc.Invoke(ctx, IdentityService_RedeemMagicLink_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2392,6 +2815,66 @@ func (c *identityServiceClient) DeleteManagedChildAccount(ctx context.Context, i
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteManagedChildAccountResponse)
 	err := c.cc.Invoke(ctx, IdentityService_DeleteManagedChildAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ResetManagedChildPasskeys(ctx context.Context, in *ResetManagedChildPasskeysRequest, opts ...grpc.CallOption) (*ResetManagedChildPasskeysResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResetManagedChildPasskeysResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ResetManagedChildPasskeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) InviteGuardian(ctx context.Context, in *InviteGuardianRequest, opts ...grpc.CallOption) (*InviteGuardianResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InviteGuardianResponse)
+	err := c.cc.Invoke(ctx, IdentityService_InviteGuardian_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) CancelGuardianInvitation(ctx context.Context, in *CancelGuardianInvitationRequest, opts ...grpc.CallOption) (*CancelGuardianInvitationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CancelGuardianInvitationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CancelGuardianInvitation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetGuardianInvitation(ctx context.Context, in *GetGuardianInvitationRequest, opts ...grpc.CallOption) (*GetGuardianInvitationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetGuardianInvitationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetGuardianInvitation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AcceptGuardianInvitation(ctx context.Context, in *AcceptGuardianInvitationRequest, opts ...grpc.CallOption) (*AcceptGuardianInvitationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AcceptGuardianInvitationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AcceptGuardianInvitation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RemoveGuardian(ctx context.Context, in *RemoveGuardianRequest, opts ...grpc.CallOption) (*RemoveGuardianResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveGuardianResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RemoveGuardian_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3218,6 +3701,16 @@ func (c *identityServiceClient) CreateTenantInvitation(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *identityServiceClient) CreateTenantInvitations(ctx context.Context, in *CreateTenantInvitationsRequest, opts ...grpc.CallOption) (*CreateTenantInvitationsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateTenantInvitationsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CreateTenantInvitations_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *identityServiceClient) GetTenantInvitation(ctx context.Context, in *GetTenantInvitationRequest, opts ...grpc.CallOption) (*GetTenantInvitationResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetTenantInvitationResponse)
@@ -3392,16 +3885,6 @@ func (c *identityServiceClient) InviteUser(ctx context.Context, in *InviteUserRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(InviteUserResponse)
 	err := c.cc.Invoke(ctx, IdentityService_InviteUser_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) MergeUsers(ctx context.Context, in *MergeUsersRequest, opts ...grpc.CallOption) (*MergeUsersResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MergeUsersResponse)
-	err := c.cc.Invoke(ctx, IdentityService_MergeUsers_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3722,36 +4205,6 @@ func (c *identityServiceClient) UnlinkIdentity(ctx context.Context, in *UnlinkId
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UnlinkIdentityResponse)
 	err := c.cc.Invoke(ctx, IdentityService_UnlinkIdentity_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) UpsertLoginPolicy(ctx context.Context, in *UpsertLoginPolicyRequest, opts ...grpc.CallOption) (*UpsertLoginPolicyResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpsertLoginPolicyResponse)
-	err := c.cc.Invoke(ctx, IdentityService_UpsertLoginPolicy_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) GetLoginPolicy(ctx context.Context, in *GetLoginPolicyRequest, opts ...grpc.CallOption) (*GetLoginPolicyResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetLoginPolicyResponse)
-	err := c.cc.Invoke(ctx, IdentityService_GetLoginPolicy_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *identityServiceClient) DeleteLoginPolicy(ctx context.Context, in *DeleteLoginPolicyRequest, opts ...grpc.CallOption) (*DeleteLoginPolicyResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteLoginPolicyResponse)
-	err := c.cc.Invoke(ctx, IdentityService_DeleteLoginPolicy_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -4678,33 +5131,740 @@ func (c *identityServiceClient) RotateProjectResourceServerSecret(ctx context.Co
 	return out, nil
 }
 
+func (c *identityServiceClient) FindWays(ctx context.Context, in *FindWaysRequest, opts ...grpc.CallOption) (*FindWaysResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FindWaysResponse)
+	err := c.cc.Invoke(ctx, IdentityService_FindWays_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) StartProof(ctx context.Context, in *StartProofRequest, opts ...grpc.CallOption) (*StartProofResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartProofResponse)
+	err := c.cc.Invoke(ctx, IdentityService_StartProof_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) FinishProof(ctx context.Context, in *FinishProofRequest, opts ...grpc.CallOption) (*FinishProofResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FinishProofResponse)
+	err := c.cc.Invoke(ctx, IdentityService_FinishProof_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListIdentifiers(ctx context.Context, in *ListIdentifiersRequest, opts ...grpc.CallOption) (*ListIdentifiersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListIdentifiersResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListIdentifiers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AddIdentifier(ctx context.Context, in *AddIdentifierRequest, opts ...grpc.CallOption) (*AddIdentifierResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddIdentifierResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AddIdentifier_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) UpdateIdentifier(ctx context.Context, in *UpdateIdentifierRequest, opts ...grpc.CallOption) (*UpdateIdentifierResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateIdentifierResponse)
+	err := c.cc.Invoke(ctx, IdentityService_UpdateIdentifier_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RemoveIdentifier(ctx context.Context, in *RemoveIdentifierRequest, opts ...grpc.CallOption) (*RemoveIdentifierResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveIdentifierResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RemoveIdentifier_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetTenantRule(ctx context.Context, in *GetTenantRuleRequest, opts ...grpc.CallOption) (*GetTenantRuleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTenantRuleResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetTenantRule_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetTenantRule(ctx context.Context, in *SetTenantRuleRequest, opts ...grpc.CallOption) (*SetTenantRuleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetTenantRuleResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetTenantRule_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListTenantAddresses(ctx context.Context, in *ListTenantAddressesRequest, opts ...grpc.CallOption) (*ListTenantAddressesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTenantAddressesResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListTenantAddresses_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) TakeBackAddress(ctx context.Context, in *TakeBackAddressRequest, opts ...grpc.CallOption) (*TakeBackAddressResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TakeBackAddressResponse)
+	err := c.cc.Invoke(ctx, IdentityService_TakeBackAddress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RemoveAttachedLogin(ctx context.Context, in *RemoveAttachedLoginRequest, opts ...grpc.CallOption) (*RemoveAttachedLoginResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveAttachedLoginResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RemoveAttachedLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetDomainAlias(ctx context.Context, in *SetDomainAliasRequest, opts ...grpc.CallOption) (*SetDomainAliasResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetDomainAliasResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetDomainAlias_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetDomainMailboxes(ctx context.Context, in *SetDomainMailboxesRequest, opts ...grpc.CallOption) (*SetDomainMailboxesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetDomainMailboxesResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetDomainMailboxes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RemoveDomain(ctx context.Context, in *RemoveDomainRequest, opts ...grpc.CallOption) (*RemoveDomainResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveDomainResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RemoveDomain_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GiveAddress(ctx context.Context, in *GiveAddressRequest, opts ...grpc.CallOption) (*GiveAddressResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GiveAddressResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GiveAddress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) KeepAddress(ctx context.Context, in *KeepAddressRequest, opts ...grpc.CallOption) (*KeepAddressResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(KeepAddressResponse)
+	err := c.cc.Invoke(ctx, IdentityService_KeepAddress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) FreeAddress(ctx context.Context, in *FreeAddressRequest, opts ...grpc.CallOption) (*FreeAddressResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FreeAddressResponse)
+	err := c.cc.Invoke(ctx, IdentityService_FreeAddress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ReleaseAccount(ctx context.Context, in *ReleaseAccountRequest, opts ...grpc.CallOption) (*ReleaseAccountResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReleaseAccountResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ReleaseAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetMembershipAddress(ctx context.Context, in *SetMembershipAddressRequest, opts ...grpc.CallOption) (*SetMembershipAddressResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetMembershipAddressResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetMembershipAddress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetSignInConnection(ctx context.Context, in *SetSignInConnectionRequest, opts ...grpc.CallOption) (*SetSignInConnectionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetSignInConnectionResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetSignInConnection_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListSignInConnections(ctx context.Context, in *ListSignInConnectionsRequest, opts ...grpc.CallOption) (*ListSignInConnectionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSignInConnectionsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListSignInConnections_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RemoveSignInConnection(ctx context.Context, in *RemoveSignInConnectionRequest, opts ...grpc.CallOption) (*RemoveSignInConnectionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveSignInConnectionResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RemoveSignInConnection_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RotateDirectoryToken(ctx context.Context, in *RotateDirectoryTokenRequest, opts ...grpc.CallOption) (*RotateDirectoryTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RotateDirectoryTokenResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RotateDirectoryToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RevokeDirectoryToken(ctx context.Context, in *RevokeDirectoryTokenRequest, opts ...grpc.CallOption) (*RevokeDirectoryTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeDirectoryTokenResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RevokeDirectoryToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetDirectory(ctx context.Context, in *GetDirectoryRequest, opts ...grpc.CallOption) (*GetDirectoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDirectoryResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetDirectory_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetDirectory(ctx context.Context, in *SetDirectoryRequest, opts ...grpc.CallOption) (*SetDirectoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetDirectoryResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetDirectory_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) EndTenantVisits(ctx context.Context, in *EndTenantVisitsRequest, opts ...grpc.CallOption) (*EndTenantVisitsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EndTenantVisitsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_EndTenantVisits_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetMembershipEnd(ctx context.Context, in *SetMembershipEndRequest, opts ...grpc.CallOption) (*SetMembershipEndResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetMembershipEndResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetMembershipEnd_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListTenantAuditEvents(ctx context.Context, in *ListTenantAuditEventsRequest, opts ...grpc.CallOption) (*ListTenantAuditEventsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTenantAuditEventsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListTenantAuditEvents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) DescribeProjectSettings(ctx context.Context, in *DescribeProjectSettingsRequest, opts ...grpc.CallOption) (*DescribeProjectSettingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DescribeProjectSettingsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_DescribeProjectSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) CreateAppPassword(ctx context.Context, in *CreateAppPasswordRequest, opts ...grpc.CallOption) (*CreateAppPasswordResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateAppPasswordResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CreateAppPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListAppPasswords(ctx context.Context, in *ListAppPasswordsRequest, opts ...grpc.CallOption) (*ListAppPasswordsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAppPasswordsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListAppPasswords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RevokeAppPassword(ctx context.Context, in *RevokeAppPasswordRequest, opts ...grpc.CallOption) (*RevokeAppPasswordResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeAppPasswordResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RevokeAppPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) CheckAppPassword(ctx context.Context, in *CheckAppPasswordRequest, opts ...grpc.CallOption) (*CheckAppPasswordResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckAppPasswordResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CheckAppPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetLook(ctx context.Context, in *GetLookRequest, opts ...grpc.CallOption) (*GetLookResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetLookResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetLook_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetTenantLook(ctx context.Context, in *SetTenantLookRequest, opts ...grpc.CallOption) (*SetTenantLookResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetTenantLookResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetTenantLook_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListMessageKinds(ctx context.Context, in *ListMessageKindsRequest, opts ...grpc.CallOption) (*ListMessageKindsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListMessageKindsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListMessageKinds_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetMessageWords(ctx context.Context, in *SetMessageWordsRequest, opts ...grpc.CallOption) (*SetMessageWordsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetMessageWordsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetMessageWords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetMessagePreview(ctx context.Context, in *GetMessagePreviewRequest, opts ...grpc.CallOption) (*GetMessagePreviewResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetMessagePreviewResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetMessagePreview_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SendTestMessage(ctx context.Context, in *SendTestMessageRequest, opts ...grpc.CallOption) (*SendTestMessageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SendTestMessageResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SendTestMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) CheckSender(ctx context.Context, in *CheckSenderRequest, opts ...grpc.CallOption) (*CheckSenderResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckSenderResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CheckSender_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListSurfaces(ctx context.Context, in *ListSurfacesRequest, opts ...grpc.CallOption) (*ListSurfacesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSurfacesResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListSurfaces_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ReportDelivery(ctx context.Context, in *ReportDeliveryRequest, opts ...grpc.CallOption) (*ReportDeliveryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportDeliveryResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ReportDelivery_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ReportInvitation(ctx context.Context, in *ReportInvitationRequest, opts ...grpc.CallOption) (*ReportInvitationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportInvitationResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ReportInvitation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListMyApps(ctx context.Context, in *ListMyAppsRequest, opts ...grpc.CallOption) (*ListMyAppsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListMyAppsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListMyApps_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetTenantApp(ctx context.Context, in *SetTenantAppRequest, opts ...grpc.CallOption) (*SetTenantAppResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetTenantAppResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetTenantApp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListTenantApps(ctx context.Context, in *ListTenantAppsRequest, opts ...grpc.CallOption) (*ListTenantAppsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTenantAppsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListTenantApps_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RemoveTenantApp(ctx context.Context, in *RemoveTenantAppRequest, opts ...grpc.CallOption) (*RemoveTenantAppResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveTenantAppResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RemoveTenantApp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) CheckAppAccess(ctx context.Context, in *CheckAppAccessRequest, opts ...grpc.CallOption) (*CheckAppAccessResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckAppAccessResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CheckAppAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) GetAskingProgram(ctx context.Context, in *GetAskingProgramRequest, opts ...grpc.CallOption) (*GetAskingProgramResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetAskingProgramResponse)
+	err := c.cc.Invoke(ctx, IdentityService_GetAskingProgram_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AnswerProgram(ctx context.Context, in *AnswerProgramRequest, opts ...grpc.CallOption) (*AnswerProgramResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AnswerProgramResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AnswerProgram_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AskTenantForProgram(ctx context.Context, in *AskTenantForProgramRequest, opts ...grpc.CallOption) (*AskTenantForProgramResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AskTenantForProgramResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AskTenantForProgram_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListMyPrograms(ctx context.Context, in *ListMyProgramsRequest, opts ...grpc.CallOption) (*ListMyProgramsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListMyProgramsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListMyPrograms_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) EndMyPrograms(ctx context.Context, in *EndMyProgramsRequest, opts ...grpc.CallOption) (*EndMyProgramsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EndMyProgramsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_EndMyPrograms_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListProgramServices(ctx context.Context, in *ListProgramServicesRequest, opts ...grpc.CallOption) (*ListProgramServicesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListProgramServicesResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProgramServices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) CreateProgramToken(ctx context.Context, in *CreateProgramTokenRequest, opts ...grpc.CallOption) (*CreateProgramTokenResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateProgramTokenResponse)
+	err := c.cc.Invoke(ctx, IdentityService_CreateProgramToken_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetTenantProgram(ctx context.Context, in *SetTenantProgramRequest, opts ...grpc.CallOption) (*SetTenantProgramResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetTenantProgramResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetTenantProgram_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListTenantPrograms(ctx context.Context, in *ListTenantProgramsRequest, opts ...grpc.CallOption) (*ListTenantProgramsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTenantProgramsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListTenantPrograms_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListTenantProgramGrants(ctx context.Context, in *ListTenantProgramGrantsRequest, opts ...grpc.CallOption) (*ListTenantProgramGrantsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTenantProgramGrantsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListTenantProgramGrants_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) EndTenantPrograms(ctx context.Context, in *EndTenantProgramsRequest, opts ...grpc.CallOption) (*EndTenantProgramsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EndTenantProgramsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_EndTenantPrograms_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetProjectProgram(ctx context.Context, in *SetProjectProgramRequest, opts ...grpc.CallOption) (*SetProjectProgramResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetProjectProgramResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetProjectProgram_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListProjectPrograms(ctx context.Context, in *ListProjectProgramsRequest, opts ...grpc.CallOption) (*ListProjectProgramsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListProjectProgramsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListProjectPrograms_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) EndProjectPrograms(ctx context.Context, in *EndProjectProgramsRequest, opts ...grpc.CallOption) (*EndProjectProgramsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EndProjectProgramsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_EndProjectPrograms_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) UpdateProjectResourceServer(ctx context.Context, in *UpdateProjectResourceServerRequest, opts ...grpc.CallOption) (*UpdateProjectResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateProjectResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_UpdateProjectResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) AdminUpdateResourceServer(ctx context.Context, in *AdminUpdateResourceServerRequest, opts ...grpc.CallOption) (*AdminUpdateResourceServerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminUpdateResourceServerResponse)
+	err := c.cc.Invoke(ctx, IdentityService_AdminUpdateResourceServer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) SetTenantGroup(ctx context.Context, in *SetTenantGroupRequest, opts ...grpc.CallOption) (*SetTenantGroupResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetTenantGroupResponse)
+	err := c.cc.Invoke(ctx, IdentityService_SetTenantGroup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) RemoveTenantGroup(ctx context.Context, in *RemoveTenantGroupRequest, opts ...grpc.CallOption) (*RemoveTenantGroupResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveTenantGroupResponse)
+	err := c.cc.Invoke(ctx, IdentityService_RemoveTenantGroup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListTenantGroups(ctx context.Context, in *ListTenantGroupsRequest, opts ...grpc.CallOption) (*ListTenantGroupsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTenantGroupsResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListTenantGroups_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ChangeTenantGroupMembers(ctx context.Context, in *ChangeTenantGroupMembersRequest, opts ...grpc.CallOption) (*ChangeTenantGroupMembersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ChangeTenantGroupMembersResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ChangeTenantGroupMembers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityServiceClient) ListTenantGroupMembers(ctx context.Context, in *ListTenantGroupMembersRequest, opts ...grpc.CallOption) (*ListTenantGroupMembersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTenantGroupMembersResponse)
+	err := c.cc.Invoke(ctx, IdentityService_ListTenantGroupMembers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IdentityServiceServer is the server API for IdentityService service.
 // All implementations must embed UnimplementedIdentityServiceServer
 // for forward compatibility.
 type IdentityServiceServer interface {
-	// OAuth-only human consent requires a live durable human SID and recent sign-in.
-	// Callers cannot supply actor, client, resource, scopes or an arbitrary proof.
-	GetNonHumanIdentityAuthorization(context.Context, *GetNonHumanIdentityAuthorizationRequest) (*GetNonHumanIdentityAuthorizationResponse, error)
-	DecideNonHumanIdentityAuthorization(context.Context, *DecideNonHumanIdentityAuthorizationRequest) (*DecideNonHumanIdentityAuthorizationResponse, error)
-	ListNonHumanIdentityDelegations(context.Context, *ListNonHumanIdentityDelegationsRequest) (*ListNonHumanIdentityDelegationsResponse, error)
-	RevokeNonHumanIdentityDelegation(context.Context, *RevokeNonHumanIdentityDelegationRequest) (*RevokeNonHumanIdentityDelegationResponse, error)
-	// Same-project active human administrator required. No dynamic registration.
-	CreateOAuthClient(context.Context, *CreateOAuthClientRequest) (*CreateOAuthClientResponse, error)
-	GetOAuthClient(context.Context, *GetOAuthClientRequest) (*GetOAuthClientResponse, error)
-	UpdateOAuthClient(context.Context, *UpdateOAuthClientRequest) (*UpdateOAuthClientResponse, error)
-	ListOAuthClients(context.Context, *ListOAuthClientsRequest) (*ListOAuthClientsResponse, error)
 	// Authentication
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	BeginOAuthLogin(context.Context, *BeginOAuthLoginRequest) (*BeginOAuthLoginResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	OAuthLogin(context.Context, *OAuthLoginRequest) (*OAuthLoginResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	NativeOAuthLogin(context.Context, *NativeOAuthLoginRequest) (*NativeOAuthLoginResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	RedeemOAuthCode(context.Context, *RedeemOAuthCodeRequest) (*RedeemOAuthCodeResponse, error)
+	// The address is an identifier that is not proved yet. Whoever proves it later gets it: it leaves this account,
+	// which keeps its own password and gets nothing of theirs.
 	PasswordSignup(context.Context, *PasswordSignupRequest) (*PasswordSignupResponse, error)
 	// UsernameSignup creates an account identified by a username and a
-	// password (accounts.username_signup "self"). Sign in with PasswordLogin.
+	// password (accounts.username_signup "self"). The username is an identifier
+	// of kind username, and signs in with FinishProof and WAY_PASSWORD.
 	UsernameSignup(context.Context, *UsernameSignupRequest) (*UsernameSignupResponse, error)
 	// MergeAccounts merges another of the caller's accounts into the caller's
 	// (see MergeAccountsRequest). Authenticated.
 	MergeAccounts(context.Context, *MergeAccountsRequest) (*MergeAccountsResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	PasswordLogin(context.Context, *PasswordLoginRequest) (*PasswordLoginResponse, error)
 	// Required-DOB completion step (GATEWAY_AGEGATE_REQUIRE_DOB): the only
 	// RPC that accepts the completion ticket carried by the dob_required
@@ -4715,11 +5875,11 @@ type IdentityServiceServer interface {
 	// ticket carried by the password_change_required error detail.
 	// Unauthenticated — the caller holds a ticket, not a session.
 	CompleteRequiredPasswordChange(context.Context, *CompleteRequiredPasswordChangeRequest) (*CompleteRequiredPasswordChangeResponse, error)
-	// Passwordless email login (OTP code + magic link)
+	// Signing in with a mailed code, from before StartProof and FinishProof
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	RequestEmailLoginCode(context.Context, *RequestEmailLoginCodeRequest) (*RequestEmailLoginCodeResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	VerifyEmailLoginCode(context.Context, *VerifyEmailLoginCodeRequest) (*VerifyEmailLoginCodeResponse, error)
-	RequestMagicLink(context.Context, *RequestMagicLinkRequest) (*RequestMagicLinkResponse, error)
-	RedeemMagicLink(context.Context, *RedeemMagicLinkRequest) (*RedeemMagicLinkResponse, error)
 	// Client assurance — App Check-style attestation, independent of user
 	// identity. A client proves it is a genuine build on genuine hardware
 	// (iOS App Attest / Android Play Integrity) or a human-passed web
@@ -4729,33 +5889,44 @@ type IdentityServiceServer interface {
 	IssueAssuranceToken(context.Context, *IssueAssuranceTokenRequest) (*IssueAssuranceTokenResponse, error)
 	RefreshAssuranceToken(context.Context, *RefreshAssuranceTokenRequest) (*RefreshAssuranceTokenResponse, error)
 	// Phone verification (one-time code) — proves the authenticated caller owns a phone number
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	RequestPhoneVerification(context.Context, *RequestPhoneVerificationRequest) (*RequestPhoneVerificationResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use AddIdentifier.
 	VerifyPhoneCode(context.Context, *VerifyPhoneCodeRequest) (*VerifyPhoneCodeResponse, error)
 	// RemovePhone clears the caller's phone number and its verified state,
-	// freeing the number for another account where the project keeps numbers
-	// unique. A caller with no number gets their user back unchanged. A tenant
+	// freeing the number for another account. A caller with no number gets their user back unchanged. A tenant
 	// that requires a verified phone can no longer be selected afterwards.
 	// Like RequestPhoneVerification and VerifyPhoneCode, it is refused to a
 	// session a recovery hold binds (RecoveryHoldDetails).
+	// A call from before the new ones, which goes once no app uses it: use RemoveIdentifier.
 	RemovePhone(context.Context, *RemovePhoneRequest) (*RemovePhoneResponse, error)
 	// Recovery emails — additional addresses the authenticated caller has
 	// proved they control. VerifyRecoveryEmail answers ALREADY_EXISTS for an
 	// address another account of the project holds and RESOURCE_EXHAUSTED past
 	// the project's cap; RequestRecoveryEmail answers them for the caller's own
 	// addresses and its own full list, and INVALID_ARGUMENT for an address a
-	// sign-up would refuse. A project that has not turned the feature on
-	// refuses RequestRecoveryEmail and VerifyRecoveryEmail with
-	// FAILED_PRECONDITION, while addresses already kept can still be listed and
-	// removed. Adding or removing an address mails a notice to the account's
+	// sign-up would refuse. Adding or removing an address mails a notice to the account's
 	// other addresses, and a removal to the removed address too. During a
 	// recovery hold a session a recovery email opened can do neither
 	// (RecoveryHoldDetails).
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	RequestRecoveryEmail(context.Context, *RequestRecoveryEmailRequest) (*RequestRecoveryEmailResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use AddIdentifier.
 	VerifyRecoveryEmail(context.Context, *VerifyRecoveryEmailRequest) (*VerifyRecoveryEmailResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use ListIdentifiers.
 	ListRecoveryEmails(context.Context, *ListRecoveryEmailsRequest) (*ListRecoveryEmailsResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use RemoveIdentifier.
 	RemoveRecoveryEmail(context.Context, *RemoveRecoveryEmailRequest) (*RemoveRecoveryEmailResponse, error)
 	// Session / Token Auth
 	GetCurrentUser(context.Context, *GetCurrentUserRequest) (*GetCurrentUserResponse, error)
+	// RefreshToken renews a session. Each renewal gives a new refresh token. One that is sent again with a token used
+	// no longer ago than the project's ways.times.replay_seconds is answered too, with a refresh token of its own, and
+	// both go on working: so two tabs, programs that share one token, and an answer that was lost cost nothing. After
+	// that time the token is a copy in the wrong hands: it is refused, and the session it belongs to ends.
+	//
+	// A session from before this service kept how it was opened goes on where the account's ways are all the person's own,
+	// or all one tenant's. Where they are of both, or of two tenants, nothing says which of them opened it: it ends at its
+	// first renewal, with the same answer as any session that is over, and the person signs in again.
 	RefreshToken(context.Context, *RefreshTokenRequest) (*RefreshTokenResponse, error)
 	Logout(context.Context, *LogoutRequest) (*LogoutResponse, error)
 	// Self-service profile
@@ -4767,6 +5938,12 @@ type IdentityServiceServer interface {
 	// Self-service account deletion (GDPR Art 17). The caller schedules
 	// deletion of their OWN account (grace-period soft delete); a login during
 	// the window, or an explicit cancel, restores it.
+	// The only owner of a tenant is refused: another owner first, or the tenant goes. An owner whose own account waits
+	// to be deleted is no other owner. So is the last person who is a platform admin.
+	// Every address of the account is told at once that it waits, and until when (the words account_closing), and once
+	// more when it is gone (account_closed).
+	// A child the caller looks after waits for a consent again once the account is gone, unless another guardian's
+	// holds, as after RevokeParentalConsent.
 	DeleteMyAccount(context.Context, *DeleteMyAccountRequest) (*DeleteMyAccountResponse, error)
 	CancelAccountDeletion(context.Context, *CancelAccountDeletionRequest) (*CancelAccountDeletionResponse, error)
 	// Self-service data export (GDPR Art 15 access + Art 20 portability). The
@@ -4774,11 +5951,19 @@ type IdentityServiceServer interface {
 	// the identity service holds about them. Secret material is never included.
 	ExportMyData(context.Context, *ExportMyDataRequest) (*ExportMyDataResponse, error)
 	// Password Management
+	// A password, a passkey, an authenticator and recovery codes are added or changed only with the caller's own space
+	// open. In an account whose every way is one tenant's they count as that tenant's way, until they are added again
+	// from a way of the person's own (credentials_under_tenant).
 	ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error)
+	// The mail goes only to an address that can open the account's own space: one no tenant controls, or the address of
+	// an account whose every way is one tenant's. Any other address is answered the same, and sent nothing.
 	RequestPasswordReset(context.Context, *RequestPasswordResetRequest) (*RequestPasswordResetResponse, error)
+	// A password set through an address a tenant controls counts as that tenant's way.
 	ConfirmPasswordReset(context.Context, *ConfirmPasswordResetRequest) (*ConfirmPasswordResetResponse, error)
 	// Email Verification
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	SendEmailVerification(context.Context, *SendEmailVerificationRequest) (*SendEmailVerificationResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	VerifyEmail(context.Context, *VerifyEmailRequest) (*VerifyEmailResponse, error)
 	// Email Change (primary-email rotation, double-opt-in)
 	//
@@ -4786,12 +5971,14 @@ type IdentityServiceServer interface {
 	// PERMISSION_DENIED when the project refuses it — otherwise the flow would be
 	// a way around every access rule the project has. Login semantics, so an
 	// invite-only project still permits an existing member to rotate.
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	RequestEmailChange(context.Context, *RequestEmailChangeRequest) (*RequestEmailChangeResponse, error)
 	// Re-checks the project's access policy against the new address before
 	// applying the change, returning PERMISSION_DENIED if the project now refuses
 	// it: a change token outlives the request that created it, so a policy
 	// tightened in between would otherwise leave every outstanding token as a
 	// hole. A refusal does not consume the token.
+	// A call from before the new ones, which goes once no app uses it: use UpdateIdentifier.
 	ConfirmEmailChange(context.Context, *ConfirmEmailChangeRequest) (*ConfirmEmailChangeResponse, error)
 	// Identity Verification (document + selfie via pluggable provider)
 	BeginIdentityVerification(context.Context, *BeginIdentityVerificationRequest) (*BeginIdentityVerificationResponse, error)
@@ -4802,7 +5989,12 @@ type IdentityServiceServer interface {
 	// GrantParentalConsent (a strong verified factor on the consenting adult's
 	// account AND a step-up re-authentication at the moment of consent) are
 	// mandatory; a client cannot bypass them.
+	// Whoever another guardian took off the child with RemoveGuardian is PERMISSION_DENIED (guardian_was_removed): only
+	// an invitation makes them its guardian again, by AcceptGuardianInvitation.
 	GrantParentalConsent(context.Context, *GrantParentalConsentRequest) (*GrantParentalConsentResponse, error)
+	// The child's account waits for consent again, unless the consent of another guardian holds. Someone who is of age by
+	// now keeps the status they have. The other guardians are told.
+	// When a guardian's account is deleted, whoever deletes it, each child they looked after is left in the same way.
 	RevokeParentalConsent(context.Context, *RevokeParentalConsentRequest) (*RevokeParentalConsentResponse, error)
 	// Guardian edges — the account-graph facts recording which adult accounts
 	// manage which child accounts. ListManagedChildren is self-only (the
@@ -4818,6 +6010,7 @@ type IdentityServiceServer interface {
 	// password or a passkey-enrolment ticket as the child's credential. The
 	// calling adult is the session user; the project access mode does not gate
 	// this (it is not self-signup).
+	// The username is an identifier of kind username, and signs in with StartProof and FinishProof.
 	CreateManagedChildAccount(context.Context, *CreateManagedChildAccountRequest) (*CreateManagedChildAccountResponse, error)
 	// Parental account management — the guardian-authorized surface over a
 	// child account (view, credentials, sessions, lifecycle). Every RPC is
@@ -4826,13 +6019,38 @@ type IdentityServiceServer interface {
 	// re-entry. A caller without an edge gets the same PERMISSION_DENIED
 	// whether or not the child exists; a target that has aged past the adult
 	// threshold is refused (an adult's account is their own).
+	// The child's other guardians are mailed who set a password or a username, took the passkeys away, switched the
+	// account off or on, or deleted it. A look at the account and a sign-out are not told, and neither is a call that
+	// changed nothing.
 	GetManagedChildProfile(context.Context, *GetManagedChildProfileRequest) (*GetManagedChildProfileResponse, error)
 	SetManagedChildPassword(context.Context, *SetManagedChildPasswordRequest) (*SetManagedChildPasswordResponse, error)
+	// The username is an identifier of kind username, and signs in with StartProof and FinishProof.
 	SetManagedChildUsername(context.Context, *SetManagedChildUsernameRequest) (*SetManagedChildUsernameResponse, error)
 	RevokeManagedChildSessions(context.Context, *RevokeManagedChildSessionsRequest) (*RevokeManagedChildSessionsResponse, error)
 	DeactivateManagedChildAccount(context.Context, *DeactivateManagedChildAccountRequest) (*DeactivateManagedChildAccountResponse, error)
 	ReactivateManagedChildAccount(context.Context, *ReactivateManagedChildAccountRequest) (*ReactivateManagedChildAccountResponse, error)
+	// It may be deleted whoever switched it off: the guardian, an admin or the project's directory.
 	DeleteManagedChildAccount(context.Context, *DeleteManagedChildAccountRequest) (*DeleteManagedChildAccountResponse, error)
+	// ResetManagedChildPasskeys takes away every passkey of the child, as after a tablet was lost, signs the child out
+	// everywhere, and answers with a new enrolment ticket, as CreateManagedChildAccount does. A password stays.
+	ResetManagedChildPasskeys(context.Context, *ResetManagedChildPasskeysRequest) (*ResetManagedChildPasskeysResponse, error)
+	// More than one guardian. InviteGuardian asks another adult by mail to look after the child too, with a link that
+	// lives 7 days. The mail says who asks, and names the child as it is shown. A child has at most 5 guardians, open
+	// invitations counted (guardian_too_many). Sent again for the same address, it replaces the one before.
+	InviteGuardian(context.Context, *InviteGuardianRequest) (*InviteGuardianResponse, error)
+	// CancelGuardianInvitation takes back an invitation that is open. One that is gone answers the same.
+	CancelGuardianInvitation(context.Context, *CancelGuardianInvitationRequest) (*CancelGuardianInvitationResponse, error)
+	// GetGuardianInvitation says who asks, and for which child, to whoever is signed in and has the invited address,
+	// proved. Anybody else reads NOT_FOUND, as for a link that ran out, was used or was taken back.
+	GetGuardianInvitation(context.Context, *GetGuardianInvitationRequest) (*GetGuardianInvitationResponse, error)
+	// AcceptGuardianInvitation makes the caller a guardian of the child. It asks of them what GrantParentalConsent asks,
+	// and writes their own consent. From then on they may do what the others may. The others are told.
+	AcceptGuardianInvitation(context.Context, *AcceptGuardianInvitationRequest) (*AcceptGuardianInvitationResponse, error)
+	// RemoveGuardian ends somebody's care of a child, and withdraws their consent: the caller's own, or that of a
+	// guardian who came after them. For one who came before it is PERMISSION_DENIED (guardian_came_before), and the last
+	// one stays: FAILED_PRECONDITION (guardian_last). While the consent of another holds, the child notices nothing.
+	// Every guardian is told.
+	RemoveGuardian(context.Context, *RemoveGuardianRequest) (*RemoveGuardianResponse, error)
 	// Non-human identities — non-human accounts a human owns. Each RPC is
 	// authorized for the non-human identity's owner or a project admin, and
 	// answering a transfer for its recipient alone; any other caller gets the
@@ -4845,6 +6063,7 @@ type IdentityServiceServer interface {
 	CreateNonHumanIdentity(context.Context, *CreateNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error)
 	ListNonHumanIdentities(context.Context, *ListNonHumanIdentitiesRequest) (*ListNonHumanIdentitiesResponse, error)
 	UpdateNonHumanIdentity(context.Context, *UpdateNonHumanIdentityRequest) (*UpdateNonHumanIdentityResponse, error)
+	// A tenant's own is not transferred: it stays the tenant's.
 	TransferNonHumanIdentity(context.Context, *TransferNonHumanIdentityRequest) (*TransferNonHumanIdentityResponse, error)
 	AcceptNonHumanIdentityTransfer(context.Context, *AcceptNonHumanIdentityTransferRequest) (*AcceptNonHumanIdentityTransferResponse, error)
 	DeclineNonHumanIdentityTransfer(context.Context, *DeclineNonHumanIdentityTransferRequest) (*DeclineNonHumanIdentityTransferResponse, error)
@@ -4855,16 +6074,18 @@ type IdentityServiceServer interface {
 	DeleteNonHumanIdentity(context.Context, *DeleteNonHumanIdentityRequest) (*DeleteNonHumanIdentityResponse, error)
 	// Adds a key the identity will sign in with: the one approval a human
 	// gives. For someone with authority over the identity. A human caller
-	// needs what registering any lasting authority needs, and more: a sign-in
-	// within the project's enrollment_reauth_max_age_seconds, a session the
-	// server still holds, a second factor proved on that session, and no
-	// recovery hold. FAILED_PRECONDITION (`reauthentication_required`,
-	// `second_factor_required`, `recovery_hold`): one of those is missing.
+	// needs what registering any lasting authority needs: a passkey or two
+	// steps proved within the project's
+	// non_human_identities.enrollment_reauth_max_age_seconds, and a session in
+	// no recovery hold. FAILED_PRECONDITION with MoreProofNeededDetails or
+	// RecoveryHoldDetails: one of those is missing. The same working key sent
+	// again is answered with the key that is there.
 	// INVALID_ARGUMENT: a blank name, a key that is not a DER
 	// SubjectPublicKeyInfo of its algorithm, or an expires_at outside the
 	// project's limits. FAILED_PRECONDITION: the identity already has two
 	// keys that work, or is not active. ALREADY_EXISTS: the project already
 	// holds that public key. The owner is emailed when someone else adds it.
+	// The same public key sent again for the same identity answers with the key it added.
 	AddNonHumanIdentityKey(context.Context, *AddNonHumanIdentityKeyRequest) (*AddNonHumanIdentityKeyResponse, error)
 	// Lists an identity's keys, for someone with authority over it.
 	ListNonHumanIdentityKeys(context.Context, *ListNonHumanIdentityKeysRequest) (*ListNonHumanIdentityKeysResponse, error)
@@ -4880,6 +6101,8 @@ type IdentityServiceServer interface {
 	// emailed. UNAUTHENTICATED, with one message for every cause, as for
 	// SignInNonHumanIdentity. FAILED_PRECONDITION: self-rotation is off, the
 	// identity rotated in the last 24 hours, or it already has two keys.
+	// The new key keeps the first_added_by and the first_added_at of the one it replaces, so rotating neither outlives
+	// the person nor restarts the key's age.
 	RotateNonHumanIdentityKey(context.Context, *RotateNonHumanIdentityKeyRequest) (*RotateNonHumanIdentityKeyResponse, error)
 	// Signs a non-human identity in: it presents nothing but an assertion
 	// signed with one of its keys, and receives an access token and a
@@ -4893,6 +6116,10 @@ type IdentityServiceServer interface {
 	// not an active member of. The audit log records which.
 	// RESOURCE_EXHAUSTED: too many attempts for the identity or from the
 	// address.
+	// For a tenant's own identity the key must be within the age its project and the tenant's rule allow, counted from
+	// first_added_at. Its first_added_by must hold an active place in the tenant, as an owner or an admin with the
+	// non_human duty: switched off, suspended, or no longer an admin with that duty, their keys enter nothing until
+	// they are back, and the tenant's admins are told to add a key of their own.
 	SignInNonHumanIdentity(context.Context, *SignInNonHumanIdentityRequest) (*SignInNonHumanIdentityResponse, error)
 	// Extends a live session and returns a new access token for it, on a new
 	// assertion that names the session in sid. It is checked as a sign-in is,
@@ -4918,9 +6145,11 @@ type IdentityServiceServer interface {
 	// Suspends many non-human identities at once and ends their sessions.
 	// project: a project admin or the operator. owner_user_id: that human, a
 	// project admin or the operator. tenant_id: an owner or admin of that
-	// tenant, a project admin or the operator; it suspends the identities'
-	// membership of the tenant, not the identities. Each is reactivated one
-	// by one, as any suspended account or member is.
+	// tenant, with a token for it; it suspends the identities' membership of
+	// the tenant, not the identities. A project admin stops them by
+	// SuspendProjectNonHumanIdentities, the operator by
+	// AdminSuspendNonHumanIdentities. Each is reactivated one by one, as any
+	// suspended account or member is.
 	SuspendNonHumanIdentities(context.Context, *SuspendNonHumanIdentitiesRequest) (*SuspendNonHumanIdentitiesResponse, error)
 	// Adds a non-human identity of the project to a tenant by its id, as a
 	// member, for an owner or admin of the tenant. There is no invitation: it
@@ -4930,13 +6159,13 @@ type IdentityServiceServer interface {
 	AddNonHumanIdentityTenantMember(context.Context, *AddNonHumanIdentityTenantMemberRequest) (*AddNonHumanIdentityTenantMemberResponse, error)
 	// ── Non-human identities: the operator's calls ──
 	//
-	// Operator-only, authorized like the other Admin* calls: the admin secret,
-	// or a platform admin's access token (ADR-0023), whose writes need a recent
-	// sign-in. Each names its project and runs the same rules as the project's
-	// own call it wraps, with the operator in place of the owner or project
-	// admin; each record names the platform admin, or "operator" for the
-	// secret, as its actor. A platform admin's AdminAddNonHumanIdentityKey also
-	// needs a sign-in within the project's enrollment_reauth_max_age_seconds.
+	// Operator-only, authorized like the other Admin* calls: a platform
+	// admin's access token (AdminGrantPlatformAdmin). Each names its project and
+	// runs the same rules as the project's own call it wraps, with the operator
+	// in place of the owner or project admin; each record names the platform
+	// admin as its actor. An empty project_id is INVALID_ARGUMENT. A person's
+	// AdminAddNonHumanIdentityKey also needs a passkey or two steps proved
+	// within the project's enrollment_reauth_max_age_seconds.
 	// An id that names no non-human identity of the project is NOT_FOUND.
 	AdminCreateNonHumanIdentity(context.Context, *AdminCreateNonHumanIdentityRequest) (*AdminCreateNonHumanIdentityResponse, error)
 	AdminListNonHumanIdentities(context.Context, *AdminListNonHumanIdentitiesRequest) (*AdminListNonHumanIdentitiesResponse, error)
@@ -4962,25 +6191,47 @@ type IdentityServiceServer interface {
 	ListHelpRequests(context.Context, *ListHelpRequestsRequest) (*ListHelpRequestsResponse, error)
 	ResolveHelpRequest(context.Context, *ResolveHelpRequestRequest) (*ResolveHelpRequestResponse, error)
 	// Passkey / WebAuthn
+	// A password, a passkey, an authenticator and recovery codes are added or changed only with the caller's own space
+	// open. In an account whose every way is one tenant's they count as that tenant's way, until they are added again
+	// from a way of the person's own (credentials_under_tenant).
+	// A child's enrolment ticket, made by their parent, stands in for the session.
 	BeginPasskeyRegistration(context.Context, *BeginPasskeyRegistrationRequest) (*BeginPasskeyRegistrationResponse, error)
 	CompletePasskeyRegistration(context.Context, *CompletePasskeyRegistrationRequest) (*CompletePasskeyRegistrationResponse, error)
 	// Passkey-first signup — unauthenticated account creation via a passkey.
 	BeginPasskeySignup(context.Context, *BeginPasskeySignupRequest) (*BeginPasskeySignupResponse, error)
 	CompletePasskeySignup(context.Context, *CompletePasskeySignupRequest) (*CompletePasskeySignupResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use StartProof.
 	BeginPasskeyLogin(context.Context, *BeginPasskeyLoginRequest) (*BeginPasskeyLoginResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	CompletePasskeyLogin(context.Context, *CompletePasskeyLoginRequest) (*CompletePasskeyLoginResponse, error)
 	ListPasskeys(context.Context, *ListPasskeysRequest) (*ListPasskeysResponse, error)
+	// The last way in to an account is not deleted (FAILED_PRECONDITION).
 	DeletePasskey(context.Context, *DeletePasskeyRequest) (*DeletePasskeyResponse, error)
 	// QR Login (cross-device authorization)
+	// The answer carries number: two digits the new device shows, which the person types on the device that approves.
+	// device_info is the new device's own words, and is shown as that.
 	InitiateQrLogin(context.Context, *InitiateQrLoginRequest) (*InitiateQrLoginResponse, error)
 	GetQrLoginSession(context.Context, *GetQrLoginSessionRequest) (*GetQrLoginSessionResponse, error)
+	// number must be the one the new device shows, or the request is refused and ended: one wrong number and it is
+	// gone. It is approved only while it still waits, in one write, so of two approvals one wins and the other is told
+	// it is no longer waiting.
 	ApproveQrLogin(context.Context, *ApproveQrLoginRequest) (*ApproveQrLoginResponse, error)
+	// The new device's session opens what the approving session opened, and no more: it gets copies of that session's
+	// proofs, none of them recent. A session only a company opened hands over only that company, and the person's own
+	// space stays shut on the new device as on the old.
 	PollQrLogin(context.Context, *PollQrLoginRequest) (*PollQrLoginResponse, error)
 	// 2FA TOTP
+	// A password, a passkey, an authenticator and recovery codes are added or changed only with the caller's own space
+	// open. In an account whose every way is one tenant's they count as that tenant's way, until they are added again
+	// from a way of the person's own (credentials_under_tenant).
 	BeginTotpSetup(context.Context, *BeginTotpSetupRequest) (*BeginTotpSetupResponse, error)
 	VerifyTotpSetup(context.Context, *VerifyTotpSetupRequest) (*VerifyTotpSetupResponse, error)
 	DisableTotp(context.Context, *DisableTotpRequest) (*DisableTotpResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use FinishProof.
 	VerifyTotp(context.Context, *VerifyTotpRequest) (*VerifyTotpResponse, error)
+	// A password, a passkey, an authenticator and recovery codes are added or changed only with the caller's own space
+	// open. In an account whose every way is one tenant's they count as that tenant's way, until they are added again
+	// from a way of the person's own (credentials_under_tenant).
 	RegenerateRecoveryCodes(context.Context, *RegenerateRecoveryCodesRequest) (*RegenerateRecoveryCodesResponse, error)
 	// Session management
 	ListMySessions(context.Context, *ListMySessionsRequest) (*ListMySessionsResponse, error)
@@ -4990,9 +6241,14 @@ type IdentityServiceServer interface {
 	// Audit log
 	ListAuditEvents(context.Context, *ListAuditEventsRequest) (*ListAuditEventsResponse, error)
 	// Users
+	// An email, phone or username given here is an identifier of the account, proved only when the caller says it is.
 	CreateUser(context.Context, *CreateUserRequest) (*CreateUserResponse, error)
 	GetUser(context.Context, *GetUserRequest) (*GetUserResponse, error)
+	// An email, phone or username given here is an identifier of the account, proved only when the caller says it is.
+	// A role is set only on an account that stands no higher than the caller, and never above the caller's own.
 	UpdateUser(context.Context, *UpdateUserRequest) (*UpdateUserResponse, error)
+	// An account that stands above the caller, the only owner of a tenant, and the last person who is a platform admin
+	// are refused. Every address of the account is told.
 	DeleteUser(context.Context, *DeleteUserRequest) (*DeleteUserResponse, error)
 	// Admin-only paginated user listing — supports filters and search.
 	ListUsers(context.Context, *ListUsersRequest) (*ListUsersResponse, error)
@@ -5023,26 +6279,42 @@ type IdentityServiceServer interface {
 	// ALREADY_EXISTS when another tenant has verified it, PERMISSION_DENIED
 	// when the TXT challenge is not published, and UNIMPLEMENTED for the email
 	// method. A failed check marks a pending claim failed; it never un-verifies
-	// a verified one. Available only on the postgres control-plane driver; the
-	// memory and SQLite drivers return Unimplemented.
+	// a verified one.
+	// Where only the product's staff verify domains (domains_verified_by), only they call it, and the domain is
+	// verified at once, as method "staff". That is how a tenant the staff made gets its domain.
+	// A public mail domain is refused, as when joining by one. A subdomain is a domain of its own. The name is kept in
+	// lower case, and as punycode.
+	// For a tenant without a domain, the product's mail service gives it one under a domain of the product's own
+	// (ways.mail_domains), with the project credential "mail_host" and verification_method "product": one label under it,
+	// verified at once, with mailboxes_here on. Nobody else makes, verifies or removes such a domain, and nobody signs up
+	// with an address on it or on the one above it.
 	CreateDomain(context.Context, *CreateDomainRequest) (*CreateDomainResponse, error)
+	// FAILED_PRECONDITION with DomainNeedsStaffDetails when people outside the tenant already use more of its addresses
+	// than the project lets a tenant take by itself. A tenant_operator credential verifies it, as method "staff".
+	// Sent again for a domain that is verified, it answers with the domain as it is: a repeat after a lost answer is no
+	// error.
+	// A domain that another tenant verified is taken over by the one that shows its own record, but only while the
+	// record of the other is certainly gone: so whoever buys a domain can use it. One that the product's staff vouched
+	// for moves only by them. Nobody's address or place ends with it. Whoever has an address on the domain proves it
+	// again under the new tenant's rule, as when a tenant comes after its people.
 	VerifyDomain(context.Context, *VerifyDomainRequest) (*VerifyDomainResponse, error)
 	ListTenantDomains(context.Context, *ListTenantDomainsRequest) (*ListTenantDomainsResponse, error)
 	// SetDomainJoin turns joining by one of the tenant's domains on or off
-	// (Domain.allow_join): while it is on and the domain is verified, a human
-	// whose verified email is on the domain may join the tenant with
+	// (Domain.allow_join): while it is on and the domain is verified, a human who holds a proved address on the domain may join the tenant with
 	// JoinTenantByDomain. An owner or admin of the domain's tenant only, so
 	// PERMISSION_DENIED for anyone else and while the tenant is suspended; an
 	// unknown domain_id is NOT_FOUND. It may be set before the domain is
 	// verified. Turning it off ends no membership. A change is audited; asking
 	// for the value the domain has returns it unchanged and records nothing.
+	// The product's staff may call it too, as where they make the tenants and nobody inside one could.
 	SetDomainJoin(context.Context, *SetDomainJoinRequest) (*SetDomainJoinResponse, error)
 	// Tenant membership (redesign). Project-scoped, authenticated except for
 	// GetTenantInvitation and SignUpWithTenantInvitation, and — except for
 	// those two and AcceptTenantInvitation — gated on the caller being an
-	// owner/admin member of the target tenant. AcceptTenantInvitation is the redeemer's own
+	// owner, or an admin with the duty the call belongs to, of the tenant the
+	// request names (Asks). AcceptTenantInvitation is the redeemer's own
 	// action: any authenticated caller may redeem a token, but only for an
-	// invitation addressed to their own account email (compared in the
+	// invitation addressed to an address their account has proved (compared in the
 	// canonical form sign-in uses, so a "+tag" spelling of it matches;
 	// PERMISSION_DENIED otherwise), and only once they have verified that email
 	// (FAILED_PRECONDITION before). Every one, accepting included, is
@@ -5060,9 +6332,21 @@ type IdentityServiceServer interface {
 	// call is refused before the RPC runs with HTTP status 429 and a
 	// Retry-After header of the window in seconds, which Connect clients
 	// surface as UNAVAILABLE; the native gRPC registration does not apply it.
-	// Available only on the postgres control-plane driver; the memory and
-	// SQLite drivers return Unimplemented.
+	// With nobody signed in, an invitation to an address no account holds does not make an account by itself: the
+	// person is asked first whether they have one (Unheld).
+	// Where the project keeps no work addresses (addresses_kept), nobody is invited by an address on a tenant's
+	// domains: FAILED_PRECONDITION. People join by proving one (JoinTenantByDomain).
+	// The mail names the inviter, the address they are in the tenant by, and the tenant's name as typed.
+	// FAILED_PRECONDITION while the tenant's invitations are held after reports, and for an address that reported one
+	// of its invitations in the last 30 days.
+	// An address the tenant keeps for nobody (KeepAddress) is not invited: FAILED_PRECONDITION (address_kept).
 	CreateTenantInvitation(context.Context, *CreateTenantInvitationRequest) (*CreateTenantInvitationResponse, error)
+	// CreateTenantInvitations does many of them in one call: 1 to 100 rows, each as CreateTenantInvitation takes it. A row
+	// is judged and done by itself, as that call would: one that is refused changes nothing for the others, and there is
+	// a result for each, in their order. Each has a client_request_id of its own, which is required here, so the call can
+	// be sent again. Rows count one by one for the tenant's limits. Once one is reached, the rest answer
+	// RESOURCE_EXHAUSTED. Whoever may call CreateTenantInvitation.
+	CreateTenantInvitations(context.Context, *CreateTenantInvitationsRequest) (*CreateTenantInvitationsResponse, error)
 	// GetTenantInvitation describes the invitation a raw token names
 	// (GetTenantInvitationResponse) to whoever holds the token, with no
 	// session. It changes nothing: an expired invitation reads "expired" but
@@ -5079,20 +6363,17 @@ type IdentityServiceServer interface {
 	// refused before the RPC runs, over HTTP with status 429 and a Retry-After
 	// header of the window in seconds, which Connect clients surface as
 	// UNAVAILABLE, and over native gRPC with RESOURCE_EXHAUSTED and the same
-	// value in the "retry-after" response metadata. Available only on the
-	// postgres control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// value in the "retry-after" response metadata.
 	GetTenantInvitation(context.Context, *GetTenantInvitationRequest) (*GetTenantInvitationResponse, error)
 	// SignUpWithTenantInvitation creates the account a pending tenant
 	// invitation names, from the raw token its email carries, with a name and
 	// a password, and signs it in. It needs no session and is gated as
 	// PasswordSignup is: by GATEWAY_AUTH_ALLOW_LOCAL and
 	// GATEWAY_PASSWORD_SIGNUP_ENABLED, and by the X-Assurance-Token header
-	// while GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP is on. The account holds
-	// the invited address, verified (the emailed link proves it), is active,
-	// and belongs to no tenant: it skips domain auto-formation and joins the
-	// inviting tenant only by accepting, so the invitation stays pending for
-	// AcceptTenantInvitation. FAILED_PRECONDITION with the stable
+	// while GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP is on. The account has
+	// the invited address as its first identifier, not proved yet, and belongs
+	// to no tenant: the invitation stays pending until a code sent to that
+	// address is given. FAILED_PRECONDITION with the stable
 	// `invitation_signup_unavailable` token when the project does not let an
 	// invitation create an account (access.mode invite with
 	// access.admit_tenant_invitations, and accounts.email_signup self), or
@@ -5104,13 +6385,12 @@ type IdentityServiceServer interface {
 	// has;
 	// FAILED_PRECONDITION for an invitation that was accepted, was revoked or
 	// has expired; PERMISSION_DENIED for one that cannot create an account
-	// (its tenant was made through self-service CreateTenant or cannot take
-	// members, or its inviter is no longer an active owner or admin there who
-	// can sign in) and for an address the project's deny layer refuses;
-	// ALREADY_EXISTS when an account holds the address, as its email or as a
-	// recovery email; FAILED_PRECONDITION when the login policy governing the
-	// address requires single sign-on or two-factor authentication, and
-	// PERMISSION_DENIED when it does not allow passwords; INVALID_ARGUMENT for
+	// (its tenant cannot take members, or its inviter is no longer an active
+	// owner or admin there who can sign in) and for an address the project's
+	// deny layer refuses; ALREADY_EXISTS when an account holds the address;
+	// FAILED_PRECONDITION when the rule of the tenant that controls the address
+	// asks for its own sign-in page or two steps, and PERMISSION_DENIED when it
+	// does not allow passwords; INVALID_ARGUMENT for
 	// a blank token or password, a name that is blank, longer than 100
 	// characters or carries control or invisible formatting characters, or a
 	// password the password rules refuse, the address's tenant's included.
@@ -5122,9 +6402,19 @@ type IdentityServiceServer interface {
 	// it the call is refused before the RPC runs, over HTTP with status 429
 	// and a Retry-After header, which Connect clients surface as UNAVAILABLE,
 	// and over native gRPC with RESOURCE_EXHAUSTED and "retry-after"
-	// metadata. Available only on the postgres control-plane
-	// driver; the memory and SQLite drivers return Unimplemented.
+	// metadata.
+	// For an ordinary invitation the token finds the invitation and proves nothing, as mail gets forwarded: the address
+	// is the account's first identifier, unproved, and the place begins when a code sent to it is given
+	// (StartProofRequest.invitation_token does both at once). A managed account's set-up link is its tenant's own way,
+	// as its sign-in is, and sets the password. Such an account does not need one: it also opens, without a password,
+	// with the first proof of the address it was made with, such as a code sent there or the tenant's own sign-in. What
+	// is open of its set-up links and codes ends then.
+	// With account_name the token is a set-up code an owner or admin handed over
+	// (ResetManagedAccountRequest.hand_over), for an account that has no mailbox.
 	SignUpWithTenantInvitation(context.Context, *SignUpWithTenantInvitationRequest) (*SignUpWithTenantInvitationResponse, error)
+	// By somebody who already belongs, it moves their place to the invited address. Sent again by the same account, it
+	// answers as the first time. The caller must hold the invited address, proved: with proof_id it is added first, in
+	// the same call.
 	AcceptTenantInvitation(context.Context, *AcceptTenantInvitationRequest) (*AcceptTenantInvitationResponse, error)
 	ListTenantInvitations(context.Context, *ListTenantInvitationsRequest) (*ListTenantInvitationsResponse, error)
 	// RevokeTenantInvitation withdraws a pending invitation: it becomes
@@ -5139,19 +6429,30 @@ type IdentityServiceServer interface {
 	// revoke never overwrites an invitation accepted before it, but an accept
 	// that had already read the invitation as pending still completes, so a
 	// successful revoke does not prove nobody joined: read ListTenantMembers.
-	// Available only on the postgres control-plane driver; the memory and
-	// SQLite drivers return Unimplemented.
+	// An invitation that carries a role above the caller's own is refused, as sending it would be.
 	RevokeTenantInvitation(context.Context, *RevokeTenantInvitationRequest) (*RevokeTenantInvitationResponse, error)
 	ListTenantMembers(context.Context, *ListTenantMembersRequest) (*ListTenantMembersResponse, error)
 	// RemoveTenantMember removes user_id's membership of tenant_id. The caller
 	// must be an active owner or admin of a tenant that is not suspended
 	// (PERMISSION_DENIED otherwise), and may name themselves to leave. The
 	// tenant's last active owner is FAILED_PRECONDITION, and a user_id that is
-	// not a member is a no-op. A removal is audited and recorded: the human
-	// cannot join the tenant again by their email's domain (JoinTenantByDomain
-	// is PERMISSION_DENIED and ListJoinableTenants leaves it out) until a
-	// membership from another source lets them back in, such as an invitation
-	// they accept.
+	// not a member is a no-op. Every address they have on the tenant's verified
+	// domains is taken back with them, as TakeBackAddress does: none signs in
+	// to their account any more, and every other tenant they belonged to by
+	// one pauses them. A passkey, password, authenticator or address that
+	// counted as this tenant's way is deleted, never made theirs. Their non-human
+	// identities are suspended in this tenant, and cannot be restored while
+	// they are out of it. On the tenant's own non-human identities, every key
+	// they added, and every key rotated from one of those, is revoked. Sent
+	// again, it finds nobody to remove, changes nothing and answers zeros. A
+	// removal is audited and recorded: the human cannot join the tenant again
+	// by their email's domain (JoinTenantByDomain is PERMISSION_DENIED and
+	// ListJoinableTenants leaves it out) until a membership from another
+	// source lets them back in, such as an invitation they accept.
+	// A place that hangs on an address the tenant does not control is ended, and the address stays the person's.
+	// Anybody with a place in the tenant passes when they name themself: a person leaves a tenant by themselves,
+	// whatever their role. An account the tenant made cannot, and neither can its last owner. An owner whose own account
+	// waits to be deleted is no other owner.
 	RemoveTenantMember(context.Context, *RemoveTenantMemberRequest) (*RemoveTenantMemberResponse, error)
 	// SuspendTenantMember stops user_id acting in tenant_id without removing
 	// them: the membership keeps its role and source, and ListTenantMembers
@@ -5159,7 +6460,7 @@ type IdentityServiceServer interface {
 	// cannot choose the tenant for a token (RefreshToken refuses it,
 	// PERMISSION_DENIED with reason NOT_A_MEMBER, so an access token that
 	// already names the tenant works until it expires),
-	// ListMyTenants leaves it out, they cannot administer it, and they cannot
+	// ListMyTenants shows it with suspended set, they cannot administer it, and they cannot
 	// come back on their own: accepting an invitation to the tenant and
 	// JoinTenantByDomain are PERMISSION_DENIED, and their email leaving the
 	// domain and coming back does not end the suspension. The caller must be
@@ -5168,8 +6469,7 @@ type IdentityServiceServer interface {
 	// the tenant's last active owner is FAILED_PRECONDITION, and a user_id
 	// that is not an active or suspended member is NOT_FOUND. Suspending a
 	// suspended member returns the membership unchanged and records nothing;
-	// a suspension is audited. Available only on the postgres control-plane
-	// driver; the memory and SQLite drivers return Unimplemented.
+	// a suspension is audited.
 	SuspendTenantMember(context.Context, *SuspendTenantMemberRequest) (*SuspendTenantMemberResponse, error)
 	// RestoreTenantMember lets a suspended member act in the tenant again,
 	// with the role they had. The caller must be an active owner or admin of
@@ -5177,16 +6477,14 @@ type IdentityServiceServer interface {
 	// admin membership when the restore is written (PERMISSION_DENIED
 	// otherwise, and nothing changes). Naming the caller is INVALID_ARGUMENT,
 	// and a user_id that is not an active or suspended member is NOT_FOUND. A
-	// membership through the email's domain whose email is not on a domain
-	// the tenant has verified when it is restored ends instead (status
-	// "inactive"); the human comes back as any former member does, through
-	// an invitation or, once their email is on a domain that lets people
-	// join, JoinTenantByDomain. Restoring an active member returns the
+	// place whose address is not one the tenant's rule takes any more stays
+	// suspended (FAILED_PRECONDITION): the member gives another address first
+	// (SetMembershipAddress). Restoring an active member returns the
 	// membership unchanged and records nothing; a restore is audited. An
 	// operator's AdminAddTenantAdmin or AdminRecoverTenantOwnership also lifts
-	// a suspension, and audits the lift. Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// a suspension, and audits the lift.
+	// For a place paused because its address went, it moves the place to the address the member asked for with
+	// SetMembershipAddress.
 	RestoreTenantMember(context.Context, *RestoreTenantMemberRequest) (*RestoreTenantMemberResponse, error)
 	// TransferTenantOwnership hands the caller's ownership of a tenant to
 	// another active member in one step: the member becomes an owner and the
@@ -5203,32 +6501,20 @@ type IdentityServiceServer interface {
 	// see where ownership stands. Available only on the postgres
 	// control-plane driver.
 	TransferTenantOwnership(context.Context, *TransferTenantOwnershipRequest) (*TransferTenantOwnershipResponse, error)
-	// SetTenantMemberRole sets user_id's role in tenant_id to "admin" or
-	// "member", so an owner or admin promotes a member to admin or makes an
-	// admin a member. The caller must be an active owner or admin of
-	// tenant_id, a tenant that is not suspended, and must still hold an active
-	// owner or admin membership when the change is written (PERMISSION_DENIED
-	// otherwise, and nothing changes). A missing tenant_id or user_id, or a
-	// role other than "admin" or "member", is INVALID_ARGUMENT; "owner" is
-	// refused too, as ownership moves only by TransferTenantOwnership. A
-	// user_id that is not an active or suspended member is NOT_FOUND, as is a
-	// member only through their email's domain once the tenant no longer
-	// verifies it. FAILED_PRECONDITION for an owner, whose role changes only by
-	// a transfer; for a promotion to admin of an account that is not an
-	// active, signed-up human's with a verified email, as an admin sends the
-	// tenant's invitations; and for a change that would leave the tenant with
-	// no active owner or admin, such as the last admin of a tenant with no
-	// owner stepping down. Naming the caller is allowed, so an admin can step
-	// down. A suspended member stays "suspended" with the new role. A member
-	// through their email's domain made an admin becomes an "added" member, as
-	// a transfer makes an owner, so the role does not end when the email
-	// leaves the domain. Setting the role a member already has returns the
-	// membership unchanged and records nothing; a change is audited with the
-	// previous and the new role. The role counts at once: an access token
-	// carries no tenant role, and ListMyTenants, ListTenantMembers and every
-	// call that needs an owner or admin read the membership as it stands.
-	// Available only on the postgres control-plane driver; the memory and
-	// SQLite drivers return Unimplemented.
+	// SetTenantMemberRole sets user_id's role in tenant_id to "admin", "member" or "guest": an owner or admin raises a
+	// member to admin, makes an admin a member, takes a guest on as a member, or keeps somebody who left as a guest. The
+	// caller is an owner, or an admin with the people duty. Only an owner or an admin with every duty gives the admin
+	// role or takes it, and only an owner sends duties. Nobody acts on a person above them (PERMISSION_DENIED, and
+	// nothing changes). An admin may name themself to step down.
+	// INVALID_ARGUMENT for a missing id or any other role; "owner" is refused too, as ownership moves only by
+	// TransferTenantOwnership. NOT_FOUND for a user_id that is no active, paused or suspended member. FAILED_PRECONDITION
+	// for an owner, whose role changes only by a transfer; for the admin role of an account that is not a signed-up
+	// person's with a proved address, or a non-human identity's where the project allows it none; and for a guest where
+	// the tenant's rule takes no guests. A member made a guest gets the end the rule gives guests, and a guest made a
+	// member has none any more.
+	// A suspended member stays suspended with the new role. Setting the role a member already has returns the membership
+	// unchanged and records nothing; a change is audited with the previous and the new role. It counts at once: every
+	// call that needs an owner or admin reads the membership as it stands, and a token's tenant_role is only for show.
 	SetTenantMemberRole(context.Context, *SetTenantMemberRoleRequest) (*SetTenantMemberRoleResponse, error)
 	// CheckManagedAddresses says, for each address, whether a managed account
 	// of tenant_id could be created there now (ManagedAddressStatus). It
@@ -5239,35 +6525,33 @@ type IdentityServiceServer interface {
 	// another tenant's domain. A missing tenant_id, no addresses or more than
 	// 100 is INVALID_ARGUMENT. FAILED_PRECONDITION with
 	// ManagedAccountRefusedDetails reason POLICY when the project or the
-	// server does not admit managed accounts for the tenant. Available only on
-	// the postgres control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// server does not admit managed accounts for the tenant.
 	CheckManagedAddresses(context.Context, *CheckManagedAddressesRequest) (*CheckManagedAddressesResponse, error)
 	// ResetManagedAccount takes back a managed account its tenant can no
 	// longer trust: it signs the account out everywhere, ends its outstanding
 	// reset, sign-in and verification links, clears its password, passkeys,
-	// linked providers, recovery emails, two-step methods, backup codes and
-	// phone, and sends a new set-up link to
+	// linked providers, two-step methods, backup codes and every identifier
+	// that is not on the tenant's domains, and sends a new set-up link to
 	// delivery_address with the member's current role. The membership is
 	// unchanged. Notices go to every address the account had. The caller must
 	// be an active owner or admin of the managing tenant, a tenant that is not
-	// suspended, with a recent sign-in (PERMISSION_DENIED otherwise); only an
-	// owner may reset an owner, an admin may reset another admin's account, and
+	// suspended, with a recent sign-in (PERMISSION_DENIED otherwise); nobody
+	// resets an account that stands above their own (Rule.Over), and
 	// naming the caller is INVALID_ARGUMENT. Every reset is audited. As with
-	// CreateTenantInvitation for a managed account, the new link's token goes
-	// only into its email and is never returned, so the call needs a mail
-	// provider (FAILED_PRECONDITION without one). A
+	// CreateTenantInvitation for a managed account, the new link's token goes only into its email and is never returned, so without hand_over the call needs a mail provider (FAILED_PRECONDITION without one). A
 	// user_id that is not a managed account of tenant_id with an active or
 	// suspended membership is NOT_FOUND. Resets are limited per delivery
-	// address (RESOURCE_EXHAUSTED). Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return
-	// Unimplemented.
+	// address (RESOURCE_EXHAUSTED).
+	// delivery_address is an address the account already has, or one on the tenant's verified domains: a set-up link is
+	// never sent outside both. With hand_over no mail is sent, and the answer carries a one-time set-up code.
+	// Every phone and address attached to the account is deleted with its other ways in.
 	ResetManagedAccount(context.Context, *ResetManagedAccountRequest) (*ResetManagedAccountResponse, error)
 	// Self-service tenants. Authenticated and project-scoped. CreateTenant makes
 	// a claimed tenant with the caller as its owner, in one transaction; it is
-	// FAILED_PRECONDITION unless the project's config sets tenants.self_service,
-	// and until the caller has verified their email, PERMISSION_DENIED for an
-	// anonymous, non-human identity, merged or inactive account,
+	// FAILED_PRECONDITION until the caller has a proved address,
+	// PERMISSION_DENIED unless the project lets people make tenants
+	// (ways.companies is `people`), and for an anonymous, non-human identity,
+	// merged or inactive account and somebody in a guardian's care,
 	// INVALID_ARGUMENT for a name that is blank after trimming, longer than 100
 	// characters, not valid UTF-8 or carrying control or format characters, and
 	// RESOURCE_EXHAUSTED once the caller has created the per-user number of
@@ -5275,28 +6559,27 @@ type IdentityServiceServer interface {
 	// own, the size of GATEWAY_RATE_LIMIT_SIGNUP_PER_IP but not shared with
 	// signup, on the HTTP handler only: over it the call gets HTTP status 429
 	// and a Retry-After header, which Connect clients surface as UNAVAILABLE;
-	// the native gRPC registration does not apply it. It carries no idempotency
-	// key: a retry after a lost response creates a second tenant, so reconcile
-	// with ListMyTenants. ListMyTenants returns the claimed tenants the caller
-	// may act in within this project (see ListMyTenantsResponse). RefreshToken's
-	// tenant_id selects one of them for the access token when the server has
-	// tenant selection on and the tenant's login policy admits the session.
-	// Available only on the postgres control-plane driver; the memory and SQLite
-	// drivers return Unimplemented.
+	// the native gRPC registration does not apply it. Sent again with the
+	// same client_request_id, it answers with the tenant it made. ListMyTenants returns the tenants the caller
+	// belongs to within this project, also those they cannot enter now (see
+	// ListMyTenantsResponse). RefreshToken's tenant_id selects one of them for
+	// the access token when the server has tenant selection on and the tenant's
+	// rule admits the session.
+	// A name that reads as an address or as a page is refused.
 	CreateTenant(context.Context, *CreateTenantRequest) (*CreateTenantResponse, error)
 	ListMyTenants(context.Context, *ListMyTenantsRequest) (*ListMyTenantsResponse, error)
 	// Joining by domain. Authenticated and project-scoped; the caller's own
 	// action, needing no invitation. ListJoinableTenants returns the tenant
-	// the caller's verified email's domain lets them join (see
+	// an address the caller has proved lets them join (see
 	// ListJoinableTenantsResponse), and is empty for an account that could not
 	// join, including one removed from the tenant or suspended in it.
-	// Available only on the postgres control-plane driver; the memory and
-	// SQLite drivers return Unimplemented.
+	// It reads every proved address of the account, so it asks for the caller's own space.
 	ListJoinableTenants(context.Context, *ListJoinableTenantsRequest) (*ListJoinableTenantsResponse, error)
 	// JoinTenantByDomain makes the caller an active member of tenant_id with
 	// role "member" and source "domain", a membership that ends if the email
 	// leaves the domain, and audits the join. tenant_id must be the claimed
-	// tenant that has verified the caller's verified email's domain and turned
+	// tenant that has verified the domain of an address the caller has proved
+	// since, and turned
 	// joining on for it with SetDomainJoin.
 	//
 	// A caller who is already a member, as ListMyTenants counts membership,
@@ -5317,33 +6600,31 @@ type IdentityServiceServer interface {
 	// and for every tenant the domain does not let the caller join (one that has
 	// not verified it, has joining off, or is suspended or latent), an unknown
 	// tenant included, so the call reveals nothing about other tenants;
-	// FAILED_PRECONDITION until the caller has verified their email;
-	// INVALID_ARGUMENT for a blank tenant_id. Available only on the postgres
-	// control-plane driver; the memory and SQLite drivers return Unimplemented.
+	// FAILED_PRECONDITION until the caller has proved such an address;
+	// INVALID_ARGUMENT for a blank tenant_id.
 	JoinTenantByDomain(context.Context, *JoinTenantByDomainRequest) (*JoinTenantByDomainResponse, error)
 	// Admin user management (caller must have role=admin). Enforced in the
 	// servicer via _require_admin(ctx); all admin RPCs audit-log their actions.
+	// The invited address is the account's first identifier. The link in the mail proves no address, as mail gets
+	// forwarded: AcceptInvitation makes the account, and a code to the address follows where the project asks for one.
+	// FAILED_PRECONDITION where the project sends no mail.
 	InviteUser(context.Context, *InviteUserRequest) (*InviteUserResponse, error)
-	// MergeUsers is the admin form of MergeAccounts: merge other_user_id into
-	// survivor_user_id, no password asked. Admin only. Neither account may be
-	// the admin's own (FAILED_PRECONDITION): an admin merges another account
-	// into theirs with MergeAccounts. Neither account may be a non-human
-	// identity (FAILED_PRECONDITION, audited), and a non-human identity may not
-	// call it (PERMISSION_DENIED), whatever role it holds.
-	MergeUsers(context.Context, *MergeUsersRequest) (*MergeUsersResponse, error)
 	AcceptInvitation(context.Context, *AcceptInvitationRequest) (*AcceptInvitationResponse, error)
+	// The last person who is a platform admin is refused: nobody could give the role to somebody again.
 	DeactivateUser(context.Context, *DeactivateUserRequest) (*DeactivateUserResponse, error)
 	ReactivateUser(context.Context, *ReactivateUserRequest) (*ReactivateUserResponse, error)
+	// Nothing that signs in is returned to the caller: the link goes to an address that opens the person's own space,
+	// as RequestPasswordReset sends it, and says which admin asked. generate_temp_password is INVALID_ARGUMENT, and
+	// both fields of the answer stay empty. So no admin signs in as somebody else.
 	ResetUserPassword(context.Context, *ResetUserPasswordRequest) (*ResetUserPasswordResponse, error)
 	SetUserQuota(context.Context, *SetUserQuotaRequest) (*SetUserQuotaResponse, error)
-	// Control-plane admin (redesign). PLATFORM-operator RPCs that provision
-	// projects/tenants/credentials out-of-band. Authenticated by the shared
-	// admin secret in the "X-Admin-Secret" header, or by a platform admin's
-	// access token in Authorization (see AdminGrantPlatformAdmin for the
-	// conditions); UNIMPLEMENTED when neither GATEWAY_ADMIN_API_SECRET nor
-	// GATEWAY_STAFF_PROJECT_ID is set. The tenant operations documented on
+	// The operator's calls, which provision projects, tenants and credentials.
+	// They take a platform admin's access token in Authorization (see
+	// AdminGrantPlatformAdmin for the conditions), and never the server's admin
+	// secret, which opens CreateFirstPlatformAdmin alone; UNIMPLEMENTED when
+	// GATEWAY_STAFF_PROJECT_ID is not set. The tenant operations documented on
 	// AdminGetTenant also accept a tenant_operator credential in
-	// "X-Tenant-Operator-Key", whether or not the secret is set.
+	// "X-Tenant-Operator-Key".
 	AdminCreateProject(context.Context, *AdminCreateProjectRequest) (*AdminCreateProjectResponse, error)
 	AdminCreateProjectCredential(context.Context, *AdminCreateProjectCredentialRequest) (*AdminCreateProjectCredentialResponse, error)
 	// Revokes a project credential of any kind. Operator-only, like the other
@@ -5369,8 +6650,8 @@ type IdentityServiceServer interface {
 	AdminListNativeProducts(context.Context, *AdminListNativeProductsRequest) (*AdminListNativeProductsResponse, error)
 	// Generates a project's own SAML signing key, replacing the one it has (the
 	// first call makes its first), and publishes the replaced key's certificate
-	// for the overlap the request names. Operator-only: the admin secret or a
-	// platform admin, never a tenant_operator credential. The project signs
+	// for the overlap the request names. Operator-only: a platform admin,
+	// never a tenant_operator credential. The project signs
 	// with it when saml_idp.key_source is project; the key is never returned.
 	// FAILED_PRECONDITION while an earlier rotation's overlap is running (unless
 	// drop_previous) or when GATEWAY_PROJECT_SECRETS_KEY is not set;
@@ -5389,10 +6670,13 @@ type IdentityServiceServer interface {
 	SetPrimaryAuthDomain(context.Context, *SetPrimaryAuthDomainRequest) (*SetPrimaryAuthDomainResponse, error)
 	// AdminCreateTenant creates a tenant of project_id, claimed at once, with
 	// the name and primary_domain given, and records tenant_created with the
-	// operator's IP address and user agent. Each call creates a new tenant, so
-	// a retry after a lost response makes a second one. Operator-only,
-	// authorized like AdminGetTenant: the admin secret, or a tenant_operator
+	// operator's IP address and user agent. Sent again with the same
+	// client_request_id, it answers with the tenant it made. Operator-only,
+	// authorized like AdminGetTenant: a platform admin, or a tenant_operator
 	// credential of project_id. INVALID_ARGUMENT for a blank project_id.
+	// primary_domain is a label only: a domain is made with CreateDomain.
+	// A person with the project's admin role, in the host's console, passes as the tenant_operator credential does and
+	// never as the operator: held to the same rules, with a passkey or two steps within recent_seconds.
 	AdminCreateTenant(context.Context, *AdminCreateTenantRequest) (*AdminCreateTenantResponse, error)
 	// AdminAddTenantAdmin makes user_id an owner or admin of the tenant (role
 	// "owner", the default, or "admin"), with an active membership: one that
@@ -5401,12 +6685,13 @@ type IdentityServiceServer interface {
 	// else NOT_FOUND. Records tenant_admin_added with the operator's IP
 	// address and user agent, the role, and the role and status the
 	// membership had before, if any. Operator-only, authorized like
-	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// AdminGetTenant: a platform admin, or a tenant_operator credential of
 	// project_id.
 	//
-	// With the admin secret it sets the role it is given on any tenant, so it
-	// can lower an owner, and judges neither the account nor who governs the
-	// tenant. A tenant_operator credential only appoints a tenant's first
+	// For a platform admin it sets the role it is given on any tenant, so they
+	// can lower an owner (never the last one), and it judges neither the account
+	// nor who governs the tenant. They give a reason, and every owner and admin
+	// is told. A tenant_operator credential only appoints a tenant's first
 	// governor, under AdminRecoverTenantOwnership's rules: FAILED_PRECONDITION
 	// for a latent tenant, for an account that may not own a tenant (not an
 	// active, signed-up human with a verified email), and while any owner or
@@ -5414,6 +6699,10 @@ type IdentityServiceServer interface {
 	// user_id already is such an owner or admin at the role asked for, it
 	// returns that membership unchanged and records nothing, so a retry is
 	// safe. INVALID_ARGUMENT for a blank id or any other role.
+	// A person with the project's admin role, in the host's console, passes as the tenant_operator credential does and
+	// never as the operator: held to the same rules, with a passkey or two steps within recent_seconds.
+	// Such a person never names their own account (PERMISSION_DENIED) and gives a reason. Every owner and admin the
+	// tenant has is told, and so is the one named, and the call is an alert.
 	AdminAddTenantAdmin(context.Context, *AdminAddTenantAdminRequest) (*AdminAddTenantAdminResponse, error)
 	// AdminAddTenantMember makes user_id an active member of the tenant (role
 	// "member", source "added"), whether or not the tenant has owners and
@@ -5430,45 +6719,45 @@ type IdentityServiceServer interface {
 	// or whom its owners or admins removed: the operator does not override
 	// them. Records tenant_member_added with the operator's IP address and
 	// user agent when it writes. Operator-only, authorized like
-	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// AdminGetTenant: a platform admin, or a tenant_operator credential of
 	// project_id, each held to these rules. INVALID_ARGUMENT for a blank id.
+	// A person with the project's admin role, in the host's console, passes as the tenant_operator credential does and
+	// never as the operator: held to the same rules, with a passkey or two steps within recent_seconds.
+	// Such a person never names their own account (PERMISSION_DENIED) and gives a reason. Every owner and admin the
+	// tenant has is told, and so is the one named, and the call is an alert.
 	AdminAddTenantMember(context.Context, *AdminAddTenantMemberRequest) (*AdminAddTenantMemberResponse, error)
 	// Returns one tenant's own record, in any status: never its members,
-	// domains or login policy.
+	// domains or rule.
 	//
 	// Operator-only, and one of the tenant operations (with
 	// AdminListTenants, AdminSuspendTenant, AdminRestoreTenant,
 	// AdminRecoverTenantOwnership, AdminCreateTenant, AdminAddTenantAdmin,
-	// AdminAddTenantMember and GetLoginPolicy) that also accept a
+	// AdminAddTenantMember and GetTenantRule) that also accept a
 	// tenant_operator project credential, "<public id>.<secret>", in the
-	// X-Tenant-Operator-Key header in place of the admin secret. The
-	// credential authorizes these alone, and only on its own project:
+	// X-Tenant-Operator-Key header in place of a platform admin's access token.
+	// The credential authorizes these alone, and only on its own project:
 	// project_id must name it. It is checked on every call,
-	// so a revocation holds from the next one, and works whether or not
-	// GATEWAY_ADMIN_API_SECRET is set. When X-Admin-Secret is presented it
-	// alone is checked. What a credential does is recorded with it as the
+	// so a revocation holds from the next one. What a credential does is
+	// recorded with it as the
 	// actor ("credential:<id>"); a refusal of one that exists is recorded as
 	// tenant_operator_refused. Calls that present the credential share one
-	// budget per client IP, GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP per window;
-	// calls made with the admin secret alone are not counted. Over the limit
+	// budget per client IP, GATEWAY_RATE_LIMIT_DIRECTORY_PER_IP per window.
+	// Over the limit
 	// the call is refused before the RPC runs: over HTTP with status 429 and
 	// a Retry-After header of the window in seconds, which Connect clients
 	// surface as UNAVAILABLE; over the native gRPC registration with
 	// RESOURCE_EXHAUSTED and the same value in the "retry-after" response
-	// metadata. UNIMPLEMENTED when GATEWAY_ADMIN_API_SECRET is unset and the
-	// call presents X-Admin-Secret or no tenant_operator credential,
-	// PERMISSION_DENIED for a wrong secret or a credential refused for any
-	// reason.
+	// metadata. PERMISSION_DENIED for a credential refused for any reason.
 	//
 	// INVALID_ARGUMENT for a blank project_id or tenant_id, and NOT_FOUND when
 	// the project holds no such tenant.
 	AdminGetTenant(context.Context, *AdminGetTenantRequest) (*AdminGetTenantResponse, error)
 	// Returns one page of a project's tenants, latent, claimed and suspended
 	// alike, newest first by creation time, then id: their own records only,
-	// never their members, domains or login policy. Pass next_cursor back as
+	// never their members, domains or rule. Pass next_cursor back as
 	// cursor for the next page. Paging never repeats or skips a tenant that
 	// existed when it began; one created meanwhile may or may not appear.
-	// Operator-only, authorized like AdminGetTenant: the admin secret, or a
+	// Operator-only, authorized like AdminGetTenant: a platform admin, or a
 	// tenant_operator credential of project_id.
 	// INVALID_ARGUMENT for a blank project_id or a cursor that does not
 	// decode. A project with no tenants, or one that does not exist, is an
@@ -5485,13 +6774,12 @@ type IdentityServiceServer interface {
 	// it, and the non-human identity grants of its members, in any
 	// membership status, and of the accounts on its verified domains and its
 	// primary domain are revoked. Its domains, members and
-	// invitations are kept. Its login policy keeps governing the sign-ins
-	// through its verified domains: a suspension never loosens sign-in
-	// controls.
+	// invitations are kept. It still controls the addresses on its verified
+	// domains, by its rule: a suspension never loosens how they are proved.
 	//
 	// A tenant already suspended is returned unchanged and nothing is
 	// recorded, so a retry is safe. Operator-only, authorized like
-	// AdminGetTenant: the admin secret, or a tenant_operator credential of
+	// AdminGetTenant: a platform admin, or a tenant_operator credential of
 	// project_id. INVALID_ARGUMENT for a blank id or
 	// reason, NOT_FOUND when the project holds no such tenant,
 	// FAILED_PRECONDITION for a latent tenant, which governs nothing yet, and
@@ -5508,8 +6796,8 @@ type IdentityServiceServer interface {
 	// back none the suspension revoked.
 	//
 	// A tenant already claimed is returned unchanged and nothing is recorded,
-	// so a retry is safe. Operator-only, authorized like AdminGetTenant: the
-	// admin secret, or a tenant_operator credential of project_id. It has the
+	// so a retry is safe. Operator-only, authorized like AdminGetTenant: a
+	// platform admin, or a tenant_operator credential of project_id. It has the
 	// same refusals as AdminSuspendTenant: FAILED_PRECONDITION for a
 	// latent tenant, and for a tenant with no creator and no owner or admin,
 	// since restoring it would make it selectable with no one answering for
@@ -5538,73 +6826,67 @@ type IdentityServiceServer interface {
 	// lands. A latent tenant has never had an owner and is
 	// FAILED_PRECONDITION. Records the operator's reason, IP and user agent
 	// in the audit trail when it appoints; a refusal is not recorded.
-	// Operator-only, authorized like AdminGetTenant: the admin secret, or a
+	// Operator-only, authorized like AdminGetTenant: a platform admin, or a
 	// tenant_operator credential of project_id.
 	// INVALID_ARGUMENT for a blank id, or a reason that is blank, over 500
 	// characters or holds a control or invisible formatting character.
+	// A person with the project's admin role, in the host's console, passes as the tenant_operator credential does and
+	// never as the operator: held to the same rules, with a passkey or two steps within recent_seconds.
+	// Such a person never names their own account (PERMISSION_DENIED) and gives a reason. Every owner and admin the
+	// tenant has is told, and so is the one named, and the call is an alert.
 	AdminRecoverTenantOwnership(context.Context, *AdminRecoverTenantOwnershipRequest) (*AdminRecoverTenantOwnershipResponse, error)
-	// Makes the staff project's first platform admin, with the admin secret
-	// only. See CreateFirstPlatformAdminRequest.
+	// Makes the staff project's first platform admin, with the server's admin
+	// secret, which opens no other call. See CreateFirstPlatformAdminRequest.
 	CreateFirstPlatformAdmin(context.Context, *CreateFirstPlatformAdminRequest) (*CreateFirstPlatformAdminResponse, error)
 	// Platform admins (ADR-0023). A platform admin is an account of the staff
-	// project (GATEWAY_STAFF_PROJECT_ID) granted the right to act as the
-	// operator: every operator RPC (every Admin* RPC, the project-config and
-	// auth-domain RPCs, the login-policy RPCs, the tenant operations) accepts its
-	// access token in Authorization as it accepts the admin secret. Its token is
-	// admitted only when, read from the store on every call:
+	// project (GATEWAY_STAFF_PROJECT_ID) with the right to act as the operator:
+	// every operator call (every Admin* call, and the project-config calls)
+	// takes its access token in Authorization, and nothing else in its place.
+	// It is admitted only when, read from the store on every call:
 	//   - the request resolves to the staff project (send the staff project's
 	//     publishable key in X-Project-Key, or use its auth domain);
-	//   - the account is an active human with a verified email, not managed by
-	//     a tenant, and holds a grant;
-	//   - the token's session exists, is not revoked, and was opened by a
-	//     sign-in that proved a second factor (a TOTP or recovery code, or a
-	//     passkey with user verification), not by a recovery email;
-	//   - for any change, that sign-in is at most
-	//     GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS old (FAILED_PRECONDITION
-	//     "reauthentication_required" otherwise: sign in again).
+	//   - the account is active and has the role. It is a person with a proved
+	//     address, whose account is their own and no tenant's, in a session
+	//     that opens their own space; or a non-human identity of the staff
+	//     project, for the work no person does by hand;
+	//   - for a person's change, a passkey or two steps are at most the staff
+	//     project's recent_seconds old (FAILED_PRECONDITION with
+	//     MoreProofNeededDetails otherwise). A non-human identity has no steps,
+	//     and signs in with its key each time.
 	//
-	// Any other failure is PERMISSION_DENIED, the same for every check, and is
-	// audited in the staff project as platform_admin_refused. Platform admins
-	// need GATEWAY_REVOCATION_MODE=session.
+	// Any other failure is PERMISSION_DENIED, the same for every check. Every
+	// operator call is audited in the staff project under the name of whoever
+	// made it, refused or not. Platform admins need
+	// GATEWAY_REVOCATION_MODE=session.
 	//
-	// What only the admin secret may do: CreateFirstPlatformAdmin; revoking
-	// the last platform admin; and a change to the staff project's config that
-	// would end the caller's own sign-in to it (FAILED_PRECONDITION for a
-	// platform admin: an access policy that no longer admits them, or
-	// login.allowed_methods that exclude every method their account has).
+	// The last person who has the role keeps it, whoever asks: a non-human
+	// identity does not count, as nobody could sign in as it and give the role
+	// again. A change to the staff project's config that would end the caller's
+	// own sign-in to it is FAILED_PRECONDITION.
 	//
 	// AdminGrantPlatformAdmin grants user_id, an account of the staff project
-	// that is an active human with a verified email (NOT_FOUND for an account
-	// of any other project, INVALID_ARGUMENT for one that is not eligible).
+	// that is an active human with a verified email or an active non-human
+	// identity (NOT_FOUND for an account of any other project, INVALID_ARGUMENT
+	// for one that is not eligible). A non-human identity is eligible only
+	// where its owner holds a grant, and holds its own only as long.
 	// Idempotent: granted is false when the account already held a grant.
 	// FAILED_PRECONDITION when no staff project is configured.
 	AdminGrantPlatformAdmin(context.Context, *AdminGrantPlatformAdminRequest) (*AdminGrantPlatformAdminResponse, error)
 	// AdminRevokePlatformAdmin removes user_id's grant; its next operator call
-	// is refused. revoked is false when it held none. FAILED_PRECONDITION when a
-	// platform admin would revoke the last grant: only the admin secret may.
+	// is refused. revoked is false when it held none. FAILED_PRECONDITION for
+	// the last person who has it: give it to another first.
 	AdminRevokePlatformAdmin(context.Context, *AdminRevokePlatformAdminRequest) (*AdminRevokePlatformAdminResponse, error)
 	// AdminListPlatformAdmins lists the staff project's platform admins, oldest
 	// grant first.
 	AdminListPlatformAdmins(context.Context, *AdminListPlatformAdminsRequest) (*AdminListPlatformAdminsResponse, error)
 	// Self-service linked identities (connected accounts). Authenticated by the
 	// caller's user JWT; each operates only on the caller's own links.
+	// A call from before the new ones, which goes once no app uses it: use ListIdentifiers.
 	ListLinkedIdentities(context.Context, *ListLinkedIdentitiesRequest) (*ListLinkedIdentitiesResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use AddIdentifier.
 	LinkIdentity(context.Context, *LinkIdentityRequest) (*LinkIdentityResponse, error)
+	// A call from before the new ones, which goes once no app uses it: use RemoveIdentifier.
 	UnlinkIdentity(context.Context, *UnlinkIdentityRequest) (*UnlinkIdentityResponse, error)
-	// Per-tenant LoginPolicy authoring. These write the policy the login path
-	// enforces (allowed methods, SSO-required, require-2FA) for a tenant
-	// within a project — at most one policy per (project, tenant). The login
-	// path applies it while the tenant is claimed or suspended.
-	// Operator-only: authenticated by the shared admin secret, like the other
-	// Admin* RPCs, and UNIMPLEMENTED on a build with no control plane.
-	UpsertLoginPolicy(context.Context, *UpsertLoginPolicyRequest) (*UpsertLoginPolicyResponse, error)
-	// GetLoginPolicy is authorized like AdminGetTenant: the admin secret, or a
-	// tenant_operator credential of project_id. Writing or deleting a policy
-	// takes the admin secret. The policy is returned whole, sso_connection_json
-	// verbatim, so that field must not hold a secret a tenant_operator
-	// credential's holder should not read.
-	GetLoginPolicy(context.Context, *GetLoginPolicyRequest) (*GetLoginPolicyResponse, error)
-	DeleteLoginPolicy(context.Context, *DeleteLoginPolicyRequest) (*DeleteLoginPolicyResponse, error)
 	// Per-project config authoring. UpsertProjectConfig replaces a project's
 	// config_json blob (the typed knobs an operator sets — e.g. CORS allowed
 	// origins); GetProjectConfig reads it back. Operator-only, like the other
@@ -5619,13 +6901,10 @@ type IdentityServiceServer interface {
 	// can build its own admin screens from the API alone: list the projects,
 	// learn what a project's config can hold, read and write it, and see the
 	// server's own settings. All three are read-only and operator-only, like
-	// the other Admin* RPCs: they take the admin secret or a platform admin's
-	// access token (AdminGrantPlatformAdmin), answer PERMISSION_DENIED for
-	// anything else, and UNIMPLEMENTED when the server accepts neither or the
-	// build has no control plane. A server that predates them refuses them and
-	// changes nothing: over HTTP it answers UNAUTHENTICATED, as it does not
-	// know them as admin-secret calls, and through an embedder's native gRPC
-	// server UNIMPLEMENTED.
+	// the other Admin* RPCs: they take a platform admin's access token
+	// (AdminGrantPlatformAdmin), answer PERMISSION_DENIED for anything else,
+	// and UNIMPLEMENTED when the server has no staff project or the build has
+	// no control plane.
 	//
 	// AdminDescribeProjectSettings returns the catalog of everything a
 	// project's config_json can hold: its sections, and for each value its
@@ -5694,15 +6973,17 @@ type IdentityServiceServer interface {
 	// UpdateProjectSettingsRequest describes; FAILED_PRECONDITION when the
 	// write names accounts and the stored config spells that section more
 	// than one way, which the project's operator corrects.
+	// A change to the ways that would leave a tenant nobody could enter is refused; try_only says how many.
+	// UpsertProjectConfig and AdminCreateProject run the same check.
 	UpdateProjectSettings(context.Context, *UpdateProjectSettingsRequest) (*UpdateProjectSettingsResponse, error)
 	// A project's members manage its users with the eight RPCs below. Each
 	// names a project and is refused as GetProjectSettings is for one the
 	// caller is not a member of. The two that read need nothing more. The six
 	// that act are each refused with FAILED_PRECONDITION unless their action
 	// is listed in the developer project's console.owner_user_actions
-	// (`owner_action_disabled`), and unless the caller signed in within
-	// console.reauthentication_max_age_seconds (`reauthentication_required`:
-	// sign in again). Each records its event in the audit log of the project
+	// (`owner_action_disabled`), and unless the caller proved a passkey or two
+	// steps within the developer project's ways.times.recent_seconds
+	// (MoreProofNeededDetails). Each records its event in the audit log of the project
 	// acted on, with the caller as actor. NOT_FOUND for a user_id that is not
 	// an account of the project; PERMISSION_DENIED (`managed_account`) for an
 	// account a tenant manages.
@@ -5750,8 +7031,9 @@ type IdentityServiceServer interface {
 	// three that read need nothing more. The thirteen that act are each
 	// refused with FAILED_PRECONDITION unless their action is listed in the
 	// developer project's console.owner_non_human_identity_actions
-	// (`owner_action_disabled`), and unless the caller signed in within
-	// console.reauthentication_max_age_seconds (`reauthentication_required`).
+	// (`owner_action_disabled`), and unless the caller proved a passkey or two
+	// steps within the developer project's ways.times.recent_seconds
+	// (MoreProofNeededDetails). An empty project_id is INVALID_ARGUMENT.
 	// Each records its event in the audit log of the project acted on, with
 	// the console account as actor. UNIMPLEMENTED unless the identity service
 	// is wired; FAILED_PRECONDITION when non-human identities are off.
@@ -5783,11 +7065,10 @@ type IdentityServiceServer interface {
 	// the project, or gives an orphan to one at once (action "transfer").
 	TransferProjectNonHumanIdentity(context.Context, *TransferProjectNonHumanIdentityRequest) (*TransferProjectNonHumanIdentityResponse, error)
 	// AddProjectNonHumanIdentityKey enrolls a public key (action "add_key"):
-	// the one approval a human gives. On top of the checks every action has,
-	// the console session must have proved a second factor and the sign-in
-	// must be within the stricter of the console's window and the project's
-	// non_human_identities.enrollment_reauth_max_age_seconds
-	// (`reauthentication_required`, `second_factor_required`). The identity's
+	// the one approval a human gives. The passkey or the two steps every action
+	// needs must here also be within the project's
+	// non_human_identities.enrollment_reauth_max_age_seconds. The same working
+	// key sent again is answered with the key that is there. The identity's
 	// owner is emailed that someone else added the key.
 	AddProjectNonHumanIdentityKey(context.Context, *AddProjectNonHumanIdentityKeyRequest) (*AddProjectNonHumanIdentityKeyResponse, error)
 	// ListProjectNonHumanIdentityKeys lists an identity's keys.
@@ -5868,6 +7149,8 @@ type IdentityServiceServer interface {
 	// a token pair. Every call mints a NEW user; the refresh token is the
 	// account's only means of return. Per-project switch, default off, and
 	// independent of the access mode.
+	// The session has one proof, of the way "anonymous", which opens that account's own space and nothing else.
+	// UpgradeAnonymousAccount adds a real way with a finished proof.
 	SignInAnonymously(context.Context, *SignInAnonymouslyRequest) (*SignInAnonymouslyResponse, error)
 	// UpgradeAnonymousAccount attaches a permanent credential to the CALLING
 	// anonymous account in place, preserving its id. Requires an
@@ -5886,10 +7169,7 @@ type IdentityServiceServer interface {
 	// signs in through when the flow's callback is on one host.
 	// AdminSetProjectOAuthHostClient sets/rotates one (encrypting any plaintext
 	// secret server-side); AdminDeleteProjectOAuthHostClient removes one, so its
-	// host reverts to the base client. Neither touches the base provider. A
-	// server that predates them refuses them and changes nothing: over HTTP it
-	// answers UNAUTHENTICATED, as it does not know them as admin-secret calls,
-	// and through an embedder's native gRPC server UNIMPLEMENTED. Operator-only,
+	// host reverts to the base client. Neither touches the base provider. Operator-only,
 	// like the other Admin* RPCs, and UNIMPLEMENTED on a build with no control
 	// plane.
 	AdminSetProjectOAuthHostClient(context.Context, *AdminSetProjectOAuthHostClientRequest) (*AdminSetProjectOAuthHostClientResponse, error)
@@ -5923,6 +7203,8 @@ type IdentityServiceServer interface {
 	// Connect clients surface as UNAVAILABLE; over the native gRPC
 	// registration with RESOURCE_EXHAUSTED and the same value in the
 	// "retry-after" response metadata.
+	// An address is looked up among identifiers. With a tenant named, it is found only when its holder belongs to that
+	// tenant by it.
 	LookupUsers(context.Context, *LookupUsersRequest) (*LookupUsersResponse, error)
 	// MatchTenantMemberPhones matches a service's phone-number hashes (a
 	// human's contacts, say) against the members of one tenant and returns
@@ -5943,6 +7225,7 @@ type IdentityServiceServer interface {
 	// their own, refused as LookupUsers' are). Each answered call is audited
 	// as directory_phone_match with the tenant and the number of hashes asked
 	// for and matched, never the hashes.
+	// Only a phone its owner made findable is matched (Identifier.findable).
 	MatchTenantMemberPhones(context.Context, *MatchTenantMemberPhonesRequest) (*MatchTenantMemberPhonesResponse, error)
 	// BeginReauthentication requires an active known adult with enrolled passkeys.
 	// The challenge requests user verification and expires after at most two minutes.
@@ -5962,35 +7245,49 @@ type IdentityServiceServer interface {
 	// signed in, by their access token. Each needs a session the store still
 	// holds and a sign-in within the project's
 	// oidc_provider.sign_in_max_age_seconds and the request's max_age
-	// (FAILED_PRECONDITION `reauthentication_required` otherwise), no
+	// (FAILED_PRECONDITION with MoreProofNeededDetails otherwise), no
 	// recovery hold, and the human's admission to the project as a sign-in
 	// would judge it. A non-human identity, an anonymous account and a
-	// delegated token are refused. NOT_FOUND for a request that is unknown,
+	// program's token are refused. NOT_FOUND for a request that is unknown,
 	// decided or expired; FAILED_PRECONDITION when the server or the project
 	// does not serve the provider.
 	//
 	// GetOIDCAuthorization is what the page shows: the application, the
 	// scopes it asks for and whether the human must consent.
+	// It is for any session of a person, whatever it opens: an app asks what the door of its owner asks, so a session
+	// that only a tenant's ways opened opens that tenant's apps and no other. The sign-in within
+	// sign_in_max_age_seconds and max_age is counted from the proofs that counted at that door. The request of an app
+	// that speaks SAML is shown and decided with these two calls as well.
 	GetOIDCAuthorization(context.Context, *GetOIDCAuthorizationRequest) (*GetOIDCAuthorizationResponse, error)
 	// DecideOIDCAuthorization records the human's decision and returns the
 	// application's redirect_uri with a single-use code, or with
 	// error=access_denied, and with state and iss either way. Approval
 	// records consent to the client's current revision for those scopes.
 	// ABORTED when expected_revision is not the request's.
+	// PERMISSION_DENIED unless the app may be opened now (GetOIDCAuthorizationResponse.may_open), whatever approve
+	// says: somebody who may not open an app is not sent on to it, so the app never learns that they came. The code is
+	// written with one app session, in one transaction: the app is told its id as sid, the role as app_role, and of the
+	// person only what its owner knows them by. For an app that speaks SAML, redirect_uri is a page of this service
+	// that hands the signed answer to one of the app's acs_urls. A managed child opens no other app, as before.
 	DecideOIDCAuthorization(context.Context, *DecideOIDCAuthorizationRequest) (*DecideOIDCAuthorizationResponse, error)
 	// The operator's calls on a project's OpenID Connect clients.
-	// Operator-only, like the other Admin* calls: the admin secret, or a
-	// platform admin's access token (ADR-0023), whose writes need a recent
-	// sign-in. Each names its project; NOT_FOUND for an unknown project or
+	// Operator-only, like the other Admin* calls: a platform admin's access
+	// token (AdminGrantPlatformAdmin). Each names its project; NOT_FOUND for an
+	// unknown project or
 	// client; FAILED_PRECONDITION when the server does not serve the provider.
 	// A client secret is returned only by the create and rotate calls, once;
 	// the server keeps its SHA-256 digest alone.
+	// A client of the project's own is made here, of any kind (AppSettings.kind). It opens for nobody until a line of
+	// access says who.
 	AdminCreateOIDCClient(context.Context, *AdminCreateOIDCClientRequest) (*AdminCreateOIDCClientResponse, error)
 	AdminGetOIDCClient(context.Context, *AdminGetOIDCClientRequest) (*AdminGetOIDCClientResponse, error)
+	// Only the project's own clients are listed. A tenant's are its own to list (ListTenantApps).
 	AdminListOIDCClients(context.Context, *AdminListOIDCClientsRequest) (*AdminListOIDCClientsResponse, error)
 	// AdminUpdateOIDCClient replaces a client's settings when expected_revision
 	// is its revision (ABORTED otherwise). Every update asks every human for
 	// consent again and ends the access tokens issued before it.
+	// It ends the app's sessions too, and tells the app. A tenant's app is NOT_FOUND here: only that tenant changes it
+	// (SetTenantApp), and the product's staff remove it (RemoveTenantApp).
 	AdminUpdateOIDCClient(context.Context, *AdminUpdateOIDCClientRequest) (*AdminUpdateOIDCClientResponse, error)
 	// AdminRotateOIDCClientSecret gives a confidential client a new secret
 	// and ends the old one at once. FAILED_PRECONDITION for a public client.
@@ -5998,14 +7295,19 @@ type IdentityServiceServer interface {
 	// The console's calls on a project's OpenID Connect clients, for an owner
 	// or admin of the project in the developer project's control plane
 	// (ADR-0022, ADR-0023), with the same rules as the Admin* calls above. The
-	// three that change a client need a sign-in within
-	// console.reauthentication_max_age_seconds (FAILED_PRECONDITION
-	// `reauthentication_required`). Each records its event in the audit log of
+	// three that change a client need a passkey or two steps proved within the
+	// developer project's ways.times.recent_seconds (FAILED_PRECONDITION with
+	// MoreProofNeededDetails). Each records its event in the audit log of
 	// the project acted on, with the console account as actor. UNIMPLEMENTED
 	// unless the console is served.
+	// A client of the project's own is made here, of any kind (AppSettings.kind). It opens for nobody until a line of
+	// access says who.
 	CreateProjectOIDCClient(context.Context, *CreateProjectOIDCClientRequest) (*CreateProjectOIDCClientResponse, error)
 	GetProjectOIDCClient(context.Context, *GetProjectOIDCClientRequest) (*GetProjectOIDCClientResponse, error)
+	// Only the project's own clients are listed. A tenant's are its own to list (ListTenantApps).
 	ListProjectOIDCClients(context.Context, *ListProjectOIDCClientsRequest) (*ListProjectOIDCClientsResponse, error)
+	// It ends the app's sessions too, and tells the app. A tenant's app is NOT_FOUND here: only that tenant changes it
+	// (SetTenantApp), and the product's staff remove it (RemoveTenantApp).
 	UpdateProjectOIDCClient(context.Context, *UpdateProjectOIDCClientRequest) (*UpdateProjectOIDCClientResponse, error)
 	RotateProjectOIDCClientSecret(context.Context, *RotateProjectOIDCClientSecretRequest) (*RotateProjectOIDCClientSecretResponse, error)
 	// Per-project integration secrets (ADR-0027). A project that brings its own
@@ -6033,15 +7335,10 @@ type IdentityServiceServer interface {
 	// owner or admin of the project, refused as GetProjectSettings is for a
 	// project the caller is not a member of. ListProjectSecrets asks nothing
 	// more. SetProjectSecret, which sets a secret or clears it, also needs:
-	//   - a session no recovery hold binds and a sign-in within
-	//     console.reauthentication_max_age_seconds, else FAILED_PRECONDITION
-	//     `reauthentication_required`, as every console change that stores a
-	//     credential does;
-	//   - the caller's own live console session, which proved a second factor,
-	//     else FAILED_PRECONDITION: `reauthentication_required` for a session
-	//     that is missing, revoked or another account's, and
-	//     `second_factor_required` for one opened without a second factor, as
-	//     enrolling a non-human identity's key does;
+	//   - a session no recovery hold binds, which proved a passkey or two steps
+	//     within the developer project's ways.times.recent_seconds, else
+	//     FAILED_PRECONDITION with MoreProofNeededDetails, as every console
+	//     change that stores a credential does;
 	//   - the secret's section of the project's config (`phone` for
 	//     phone.whatsapp.access_token) among the project's
 	//     console.owner_editable_settings, else PERMISSION_DENIED. The operator
@@ -6065,14 +7362,14 @@ type IdentityServiceServer interface {
 	// signing secret sealed with GATEWAY_PROJECT_SECRETS_KEY and a SCIM token
 	// as its SHA-256 digest. Every change is audited without the secret.
 	//
-	// The Admin* calls are operator-only, like the other Admin* calls: the
-	// admin secret, or a platform admin's access token, never a
-	// tenant_operator credential (PERMISSION_DENIED). The other calls are the
+	// The Admin* calls are operator-only, like the other Admin* calls: a
+	// platform admin's access token, never a tenant_operator credential
+	// (PERMISSION_DENIED), with a project_id (INVALID_ARGUMENT without one).
+	// The other calls are the
 	// console's, for an owner or admin of the project, and a change needs a
-	// sign-in within console.reauthentication_max_age_seconds in a live session
-	// of the caller's (FAILED_PRECONDITION `reauthentication_required`) that
-	// proved a second factor (FAILED_PRECONDITION `second_factor_required`), as
-	// setting a project secret does; UNIMPLEMENTED unless
+	// passkey or two steps proved within the developer project's
+	// ways.times.recent_seconds (FAILED_PRECONDITION with
+	// MoreProofNeededDetails), as setting a project secret does; UNIMPLEMENTED unless
 	// the console is served. NOT_FOUND for an unknown or suspended project or
 	// subscription. FAILED_PRECONDITION when the server does not deliver
 	// webhooks (GATEWAY_WEBHOOKS_ENABLED) or serve SCIM (GATEWAY_SCIM_ENABLED),
@@ -6102,28 +7399,22 @@ type IdentityServiceServer interface {
 	// AdminRevokeProjectSCIMToken removes it; NOT_FOUND when there is none.
 	AdminRevokeProjectSCIMToken(context.Context, *AdminRevokeProjectSCIMTokenRequest) (*AdminRevokeProjectSCIMTokenResponse, error)
 	AdminGetProjectSCIMToken(context.Context, *AdminGetProjectSCIMTokenRequest) (*AdminGetProjectSCIMTokenResponse, error)
+	// The project's directory changes only accounts it made itself, never one a person or a tenant made.
 	RotateProjectSCIMToken(context.Context, *RotateProjectSCIMTokenRequest) (*RotateProjectSCIMTokenResponse, error)
 	RevokeProjectSCIMToken(context.Context, *RevokeProjectSCIMTokenRequest) (*RevokeProjectSCIMTokenResponse, error)
 	GetProjectSCIMToken(context.Context, *GetProjectSCIMTokenRequest) (*GetProjectSCIMTokenResponse, error)
 	// ─── A project's resource servers (ADR-0025, ADR-0027) ────────────
 	//
-	// A resource server is an API that accepts the access tokens a project's
-	// non-human identities are delegated, and authenticates to the
-	// introspection endpoint with a credential id and secret. Each one belongs
+	// A resource server is an API that accepts the access tokens a program gets
+	// to act for a person, and authenticates to the introspection endpoint with a credential id and secret. Each one belongs
 	// to one project, under a resource (the audience its tokens name) unique in
 	// that project. The server generates the credential id and the secret and
 	// returns the secret once, from the call that registers or rotates it; it
 	// keeps only the secret's SHA-256 digest. A credential of one project never
 	// authenticates for another. Every change is audited without the secret.
 	//
-	// On a server without a control plane (SQLite, memory) these calls answer
-	// FAILED_PRECONDITION and the default project's resource servers are
-	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON; so they
-	// do on a server that does not serve delegated OAuth
-	// (GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED off).
-	//
-	// The Admin* calls are the operator's: the admin secret or a platform
-	// admin, never a tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
+	// The Admin* calls are the operator's: a platform admin, never a
+	// tenant_operator credential (PERMISSION_DENIED). NOT_FOUND
 	// for an unknown project or resource server; INVALID_ARGUMENT for a
 	// resource that is not an https URL with a host and no user info or
 	// fragment, or a urn; ALREADY_EXISTS for a resource the project already has
@@ -6135,17 +7426,348 @@ type IdentityServiceServer interface {
 	AdminRotateResourceServerSecret(context.Context, *AdminRotateResourceServerSecretRequest) (*AdminRotateResourceServerSecretResponse, error)
 	// The console's calls are an owner's or admin's of the project, refused as
 	// GetProjectSettings is for a project the caller is not a member of.
-	// Listing asks nothing more. A change also needs a sign-in within
-	// console.reauthentication_max_age_seconds in the caller's own live
-	// session, which proved a second factor (FAILED_PRECONDITION
-	// `reauthentication_required` or `second_factor_required`, as
-	// SetProjectSecret), and `manage_resource_servers` among the developer
+	// Listing asks nothing more. A change also needs a passkey or two steps
+	// proved within the developer project's ways.times.recent_seconds
+	// (FAILED_PRECONDITION with MoreProofNeededDetails, as SetProjectSecret), and `manage_resource_servers` among the developer
 	// project's console.owner_non_human_identity_actions (FAILED_PRECONDITION
 	// `owner_action_disabled`). The errors are otherwise the Admin* calls'.
 	RegisterProjectResourceServer(context.Context, *RegisterProjectResourceServerRequest) (*RegisterProjectResourceServerResponse, error)
 	ListProjectResourceServers(context.Context, *ListProjectResourceServersRequest) (*ListProjectResourceServersResponse, error)
 	DeleteProjectResourceServer(context.Context, *DeleteProjectResourceServerRequest) (*DeleteProjectResourceServerResponse, error)
 	RotateProjectResourceServerSecret(context.Context, *RotateProjectResourceServerSecretRequest) (*RotateProjectResourceServerSecretResponse, error)
+	// FindWays says which ways may be used: to sign in with what somebody typed, or to enter a tenant they picked.
+	// Before sign-in the answer is the same whether or not an account exists.
+	FindWays(context.Context, *FindWaysRequest) (*FindWaysResponse, error)
+	// StartProof begins one way of showing who you are, for a sign-in, for the session you have, or for one call.
+	// It sends the code, or returns the passkey options or the page to go to. A way the address's tenant does not take
+	// is refused with MoreProofNeededDetails naming those it does: at once for a code, and for a password only after the
+	// right one was given. The project's limits and waits apply. From a session that opens only tenants, an address
+	// that is not the account's answers as one that is, and sends nothing. Proving one of the caller's own identifiers
+	// that was never proved makes it proved. A use other than a sign-in asks for a session.
+	// A code or a link that is sent says what it is for, what asked for it, and never to pass it on.
+	// FAILED_PRECONDITION with AddressUnreachableDetails for an address whose mailbox refused a message, until the
+	// pause ends.
+	StartProof(context.Context, *StartProofRequest) (*StartProofResponse, error)
+	// FinishProof takes the answer. A sign-in gets a session, or the next step. The same answer sent again within a
+	// minute, by the app that holds the proof_id, gets the same session with a second refresh token, and the first
+	// ends when the second is first used. So a lost reply costs nothing, a reply that did arrive is not cut off, and a
+	// copy of the answer opens nothing. With start in place of a proof_id it does both steps for a password.
+	// A phone or an address that signs in to more than one account is answered with AccountPick, and the caller names
+	// one. An attached one opens the account it is attached to and no other, and no call that changes the ways in takes
+	// it as the recent proof it asks for.
+	FinishProof(context.Context, *FinishProofRequest) (*FinishProofResponse, error)
+	// ListIdentifiers lists everything that signs in to the caller's account, and what a tenant took back from it, with
+	// taken_back_at.
+	ListIdentifiers(context.Context, *ListIdentifiersRequest) (*ListIdentifiersResponse, error)
+	// AddIdentifier adds what a finished proof proved to the caller's account, and tells every other address and number
+	// it has: one no tenant controls is told which address, and one a tenant controls only that the ways in changed. So
+	// an address the person added to an account that a tenant holds hears of the next one added. A proof finished
+	// before the address was last taken back proves nothing. ALREADY_EXISTS with IdentifierHeldDetails when another
+	// account has it: the same proof can merge the two. Sent again with the same proof, it answers as the first time.
+	// In an account a person made whose every way is one tenant's, what is added counts as that tenant's way too
+	// (Identifier.under_tenant_id): whoever runs that tenant's mail could have added it. So such an account gains no
+	// way of its own by itself, and goes with the tenant's address. ReleaseAccount is how it becomes the person's.
+	// To an account a tenant made, only a phone or an address proved by a code is added, and only where that tenant's
+	// rule allows it: FAILED_PRECONDITION otherwise. It is attached (Identifier.attached): it signs in to that account
+	// beside the tenant's address and is no way of the person's own. Another account of theirs may hold the same one,
+	// and no merge is offered. ALREADY_EXISTS when another account the same tenant made has it. An address on a domain
+	// any tenant verified is refused. The session needs the tenant's own way within recent_seconds, never an attached
+	// one, and the tenant's address is told.
+	AddIdentifier(context.Context, *AddIdentifierRequest) (*AddIdentifierResponse, error)
+	// UpdateIdentifier makes an address the main one, keeps it for recovery only, takes one a tenant offered, or asks
+	// the tenant that holds the account to let it go by this address. That ask, and taking it back, are for a session
+	// that proved this very address within recent_seconds: nobody who only opens the account by the tenant's ways
+	// withdraws another's ask. Several addresses of one account may ask, and every address the account has is told of
+	// each ask.
+	UpdateIdentifier(context.Context, *UpdateIdentifierRequest) (*UpdateIdentifierResponse, error)
+	// RemoveIdentifier takes one off the caller's account, or declines one that was offered. The last way in is
+	// FAILED_PRECONDITION. So is an address a place hangs on: the place moves to another address first
+	// (SetMembershipAddress), or ends. An address that asked for the account to be let go is removed only by a session
+	// that proved it within recent_seconds.
+	RemoveIdentifier(context.Context, *RemoveIdentifierRequest) (*RemoveIdentifierResponse, error)
+	// GetTenantRule reads how a tenant lets people in, and which ways its project allows. Owners and admins, and the
+	// product's staff.
+	GetTenantRule(context.Context, *GetTenantRuleRequest) (*GetTenantRuleResponse, error)
+	// SetTenantRule replaces it. The caller is an owner or admin inside the tenant, with two steps within
+	// recent_seconds: one that this tenant's rule takes, and beside it a passkey or an authenticator of theirs, whether
+	// the rule takes those or not. An unlocked passkey that the rule takes is both. They must pass the new rule themselves, or it is refused with
+	// the steps they lack, and they change only the fields admins_may_change names. Only owners send
+	// set_break_glass_user_ids, and only the product's staff set_admins_may_change. An owner named there who cannot
+	// enter, such as when the tenant's own sign-in is down, comes in with RefreshTokenRequest.break_glass and saves
+	// from inside: that token counts as recent here. The product's staff may save any field and need not pass it: it
+	// must leave an owner able to, and every owner and admin is told. A rule that would shut people out says how many
+	// here. Of other tenants it says only how many of this tenant's addresses are in use elsewhere, never where, and
+	// those tenants are told when it is saved. With unless_shut_out it is saved only when nobody is shut out, so one
+	// call tries and saves. A try is noted in the tenant's audit list, and only so many are answered in a day. ABORTED
+	// when somebody saved first. The rule that is saved now, sent again, answers as saved whatever expected_version
+	// says, so a repeat after a lost answer is no error.
+	SetTenantRule(context.Context, *SetTenantRuleRequest) (*SetTenantRuleResponse, error)
+	// ListTenantAddresses lists the addresses on the tenant's verified domains that are in use in the project, and
+	// nothing else about the people who use them. Owners and admins.
+	ListTenantAddresses(context.Context, *ListTenantAddressesRequest) (*ListTenantAddressesResponse, error)
+	// TakeBackAddress takes back an address on the tenant's domains from whoever holds or names it: its holder's
+	// email identifier, and every provider or tenant sign-in in the project that last named it. Open invitations to it
+	// are revoked, unfinished and unused proofs of it are void, and its app passwords end. A passkey, password or
+	// authenticator on that account that counted as this tenant's way is deleted with it, never made the person's own.
+	// An account left with no way in at all is closed. A joiner the directory had waiting for the address gets the
+	// tenant's account at once. RemoveTenantMember does the same for every address a member has on the tenant's
+	// domains. Sent again with the same client_request_id, it answers as the first time and changes nothing, so a
+	// repeat never reaches whoever was given the address next. INVALID_ARGUMENT without one, and ALREADY_EXISTS for
+	// one that was used for another address. An address nobody holds answers the same, with zeros.
+	// Owners and admins. An address whose holder stands above the caller is refused.
+	TakeBackAddress(context.Context, *TakeBackAddressRequest) (*TakeBackAddressResponse, error)
+	// RemoveAttachedLogin takes a phone or an address its holder attached off an account the tenant made
+	// (TenantAddress.attached), such as when the phone was lost. The sessions it alone opened end, and the holder is
+	// told at the tenant's address. The holder removes one with RemoveIdentifier. Sent again, it answers the same.
+	// NOT_FOUND for an account the tenant did not make. Owners and admins, as ReleaseAccount asks.
+	RemoveAttachedLogin(context.Context, *RemoveAttachedLoginRequest) (*RemoveAttachedLoginResponse, error)
+	// SetDomainAlias makes one of the tenant's verified domains an alias of another, or ends that. An account that
+	// held the same name on both now holds one identifier. FAILED_PRECONDITION with DomainAliasRefusedDetails when two
+	// different accounts hold the same name on the two, naming them: one must be taken back first. A domain that has
+	// aliases cannot become one: swap changes which of the two is the main one instead, and every address keeps its
+	// holder. Ending it leaves each person the address they gave, and frees the other. Owners and admins, with a
+	// passkey or two steps within recent_seconds.
+	SetDomainAlias(context.Context, *SetDomainAliasRequest) (*SetDomainAliasResponse, error)
+	// SetDomainMailboxes says whether the mailboxes on one of the tenant's verified domains open with this login
+	// (Domain.mailboxes_here), as where the product runs the tenant's mail. While it is on, nothing is proved by mail
+	// there: no code and no link goes to an address on the domain, not to sign in, to add or to recover something, to set
+	// a password or as a second step, none of these is offered, and one sent before counts no more. People come in with a
+	// password, a passkey or the tenant's own sign-in, and an admin helps whoever lost theirs (ResetManagedAccount with
+	// hand_over). Notices still go there. An alias domain is set by itself.
+	// With try_only nothing changes. Either way it answers how many people have no way in left, or would have none.
+	// The product's mail service with the project credential "mail_host" (X-Mail-Host-Key), the product's staff, or an
+	// owner or an admin with the duty security, with a passkey or two steps within recent_seconds. What the product said,
+	// a tenant does not take back: PERMISSION_DENIED (mailboxes_not_yours). FAILED_PRECONDITION while the domain is not
+	// verified. Asked for what is set already, it answers the same and records nothing.
+	SetDomainMailboxes(context.Context, *SetDomainMailboxesRequest) (*SetDomainMailboxesResponse, error)
+	// RemoveDomain gives a domain up. FAILED_PRECONDITION with DomainInUseDetails while anybody belongs to the tenant
+	// by an address on it: they move to another address first (SetMembershipAddress), or are removed. Every other
+	// address on it is taken back, so whoever has the domain next starts with nothing. Its aliases end first. Owners
+	// only, with a passkey or two steps within recent_seconds. Sent again, it answers as the first time.
+	// The product's mail service takes back a domain it gave (verification_method "product") with the project credential
+	// "mail_host", and no other. Nobody else removes such a one.
+	RemoveDomain(context.Context, *RemoveDomainRequest) (*RemoveDomainResponse, error)
+	// GiveAddress offers a member an address on one of the tenant's verified domains, with no code: the tenant speaks
+	// for its own domains, as its sign-in and its directory do. Nothing signs in by it until the member takes it from
+	// their own space (UpdateIdentifier), so a tenant adds no way in to a person's account by itself. With move_place
+	// their place moves to it when they do. An account the tenant made has it at once. So has a caller who gives one
+	// to themself from a session that has their own space open. ALREADY_EXISTS when somebody else holds it. Sent again
+	// for the same member, it answers as the first time. Owners and admins, or the product's staff. Nobody gives one
+	// to a person who stands above them: an address on an account the tenant made is a way in to it.
+	// An address its holder had before the tenant did (TenantAddress.from_before) is confirmed by it: from then on it
+	// counts by the tenant's word, as one the tenant gave, and they have nothing to take.
+	// Given to a non-human identity of the tenant, it is that one's name and no way in (IDENTIFIER_USE_NAME): it has it
+	// at once, LookupUsers answers with it, no code is ever sent there, and TakeBackAddress frees it. One on each domain.
+	// FAILED_PRECONDITION (address_kept) for an address kept for nobody.
+	GiveAddress(context.Context, *GiveAddressRequest) (*GiveAddressResponse, error)
+	// KeepAddress keeps an address on one of the tenant's verified domains for nobody, such as support@ or noreply@,
+	// which several people read or none does. Nobody proves it, adds it, signs up with it, is given it or accepts an
+	// invitation to it, at any tenant of the project. Whoever types it on a page is answered as for any address, and the
+	// mail that goes there says it is shared and opens nothing, with no code. ALREADY_EXISTS (address_held) while somebody
+	// has it: take it back first. Kept again it answers the same, with the new note. Owners and admins, the product's
+	// staff, or its mail service with the project credential "mail_host", for a mailbox that several people share.
+	KeepAddress(context.Context, *KeepAddressRequest) (*KeepAddressResponse, error)
+	// FreeAddress ends that: from then on the address is given, proved and invited like any other. One that is not kept
+	// answers the same. Whoever may call KeepAddress.
+	FreeAddress(context.Context, *FreeAddressRequest) (*FreeAddressResponse, error)
+	// ReleaseAccount lets go of an account that only this tenant's ways could open, whether it was made before the
+	// tenant came or after, and whether or not its holder has a place here. identifier_id is the address of their own
+	// that they asked by (UpdateIdentifierRequest.ask_release), as the caller was shown it
+	// (TenantAddress.release_asks). It becomes the account's own way, and from then on nothing of the tenant's opens
+	// their own space. Every session of the account ends, and every address it has is told. The tenant keeps its
+	// addresses. A passkey or password added meanwhile stays the tenant's way until the person adds it again, and any
+	// other address added meanwhile is removed: only the one named is theirs. It is how somebody who signed up with a
+	// work address keeps one account: an owner or admin, who knows them, says which address is the person's.
+	// An account the tenant made is not let go: that one is the tenant's.
+	// FAILED_PRECONDITION when that address is not asking now. It checks and writes in one transaction: of two yeses at
+	// the same moment one wins, and the other is refused, as the address it named asks no longer. Sent again, it answers
+	// as the first time. Owners and admins, with a passkey or two steps within recent_seconds.
+	ReleaseAccount(context.Context, *ReleaseAccountRequest) (*ReleaseAccountResponse, error)
+	// SetMembershipAddress moves the caller's place in a tenant to another address of theirs: from a personal address
+	// to one on the tenant's domain, or back. It needs a session that opens the caller's own space, as it names another
+	// of their addresses to the tenant. FAILED_PRECONDITION when the tenant's rule does not take that address, and
+	// when the rule is ADDRESS_RULE_THE_ONE_THEY_BELONG_BY: there an owner or admin offers or invites the new address,
+	// and taking it moves the place. On a place that is paused it only asks, whatever the rule: an owner or admin says
+	// yes with RestoreTenantMember, and the rule is checked then. A tenant's last active owner needs nobody's yes, so
+	// no tenant is left without one.
+	SetMembershipAddress(context.Context, *SetMembershipAddressRequest) (*SetMembershipAddressResponse, error)
+	// SetSignInConnection creates or changes a tenant's own identity provider. Owners only, with a passkey or two
+	// steps within recent_seconds, or the product's staff. Every owner and admin is told. A new one is a draft, and
+	// signs nobody in until an owner, or the member an owner named, has tried it. A change to one that is on is a
+	// draft beside it, which takes its place once tried. Turning one off is refused as RemoveSignInConnection is.
+	// Sent again unchanged, it answers as the first time.
+	// Sent again with the same client_request_id, it answers with the draft it made.
+	SetSignInConnection(context.Context, *SetSignInConnectionRequest) (*SetSignInConnectionResponse, error)
+	ListSignInConnections(context.Context, *ListSignInConnectionsRequest) (*ListSignInConnectionsResponse, error)
+	// RemoveSignInConnection is FAILED_PRECONDITION while somebody could enter the tenant no other way. Owners only.
+	RemoveSignInConnection(context.Context, *RemoveSignInConnectionRequest) (*RemoveSignInConnectionResponse, error)
+	// RotateDirectoryToken returns the token the tenant's directory sends its joiners and leavers with (SCIM), once.
+	// Owners only, or the product's staff. What the directory may then do is on Directory.
+	RotateDirectoryToken(context.Context, *RotateDirectoryTokenRequest) (*RotateDirectoryTokenResponse, error)
+	RevokeDirectoryToken(context.Context, *RevokeDirectoryTokenRequest) (*RevokeDirectoryTokenResponse, error)
+	// GetDirectory says when the directory was last heard from, and what it keeps.
+	GetDirectory(context.Context, *GetDirectoryRequest) (*GetDirectoryResponse, error)
+	// SetDirectory sets how many people the directory may take out at once, and lets go or keeps those who are
+	// waiting because it asked for more. Owners and admins.
+	SetDirectory(context.Context, *SetDirectoryRequest) (*SetDirectoryResponse, error)
+	// EndTenantVisits makes everybody, or one member, meet the tenant's rule afresh before they enter again: signed
+	// out of the tenant now, and of nothing else. A token already out lives its few minutes. Owners and admins.
+	EndTenantVisits(context.Context, *EndTenantVisitsRequest) (*EndTenantVisitsResponse, error)
+	// SetMembershipEnd says when a place ends by itself, or that it does not. A place that ended is paused, and comes
+	// back with RestoreTenantMember. Owners and admins.
+	SetMembershipEnd(context.Context, *SetMembershipEndRequest) (*SetMembershipEndResponse, error)
+	// ListTenantAuditEvents lists what happened at the tenant's door and to its settings: who entered, who was refused
+	// and why, and every change to its rule, its sign-in, its directory, its domains and its people. A person is named
+	// by the address they belong by. Nothing of their own space or of another tenant is in it. Owners and admins.
+	ListTenantAuditEvents(context.Context, *ListTenantAuditEventsRequest) (*ListTenantAuditEventsResponse, error)
+	// DescribeProjectSettings is AdminDescribeProjectSettings for the project's own owners and admins: everything
+	// their settings can hold, with each value's type, what it may be and what it starts as.
+	DescribeProjectSettings(context.Context, *DescribeProjectSettingsRequest) (*DescribeProjectSettingsResponse, error)
+	// CreateAppPassword makes a password for one app that knows only an address and a password, such as a mail app.
+	// It is returned once, and opens nothing but the resource it was made for.
+	CreateAppPassword(context.Context, *CreateAppPasswordRequest) (*CreateAppPasswordResponse, error)
+	ListAppPasswords(context.Context, *ListAppPasswordsRequest) (*ListAppPasswordsResponse, error)
+	RevokeAppPassword(context.Context, *RevokeAppPasswordRequest) (*RevokeAppPasswordResponse, error)
+	// CheckAppPassword says whose address and password these are. Only a resource server of the project may ask, and
+	// only about passwords made for it. Where the project lets a password of the account serve too, only one that
+	// counts as the way of the tenant whose address it is does: never a password of the person's own.
+	// Wrong answers count against the address as wrong passwords at sign-in do, and lock it the same way. Until the lock
+	// is over a password of the account is refused, also the right one. One made for an app, which nobody guesses, opens.
+	CheckAppPassword(context.Context, *CheckAppPasswordRequest) (*CheckAppPasswordResponse, error)
+	// GetLook says what to show of a project, and of one tenant: a name, a mark, a colour and where to ask for help.
+	// Anybody may ask, as a sign-in page shows it before anybody is known. The answer is the same for every asker.
+	GetLook(context.Context, *GetLookRequest) (*GetLookResponse, error)
+	// SetTenantLook sets a tenant's mark, who its people ask, and its language. Owners, and admins with the security
+	// duty, as what it sets is shown at the tenant's own sign-in page. The product's staff may clear one.
+	SetTenantLook(context.Context, *SetTenantLookRequest) (*SetTenantLookResponse, error)
+	// ListMessageKinds lists every message a person can get from this service for the project: what sends it, which
+	// address gets it, the values its words may use, the words in use, and whether the project may stop it.
+	ListMessageKinds(context.Context, *ListMessageKindsRequest) (*ListMessageKindsResponse, error)
+	// SetMessageWords writes the project's own words for one kind in one language. INVALID_ARGUMENT for words that
+	// leave out a required value, name a value the kind has not, or hold the address of a page. ABORTED when somebody
+	// saved first.
+	SetMessageWords(context.Context, *SetMessageWordsRequest) (*SetMessageWordsResponse, error)
+	// GetMessagePreview draws one kind as a person would get it, with example values, and sends nothing.
+	GetMessagePreview(context.Context, *GetMessagePreviewRequest) (*GetMessagePreviewResponse, error)
+	// SendTestMessage sends one kind, with example values and a subject marked as a test, to an address of the
+	// caller's own. The code in it opens nothing. At most 20 an hour for a project.
+	SendTestMessage(context.Context, *SendTestMessageRequest) (*SendTestMessageResponse, error)
+	// CheckSender looks up the records of the domain the project's mail comes from, now, and says what is missing.
+	// The project's own address is used only while the answer is "ready". It is looked up again each day by itself,
+	// and at most once a minute when asked.
+	CheckSender(context.Context, *CheckSenderRequest) (*CheckSenderResponse, error)
+	// ListSurfaces lists every place where a person sees a name, with what it shows today and whose value that is.
+	// A row whose state is "host" shows the server's name to the project's people. One that is "missing" does not
+	// work.
+	ListSurfaces(context.Context, *ListSurfacesRequest) (*ListSurfacesResponse, error)
+	// ReportDelivery says a message bounced, or was marked as unwanted. Only the credential the mail relay holds for
+	// the project may say so. A bounce stops codes to that address for a day, and for 30 days after the third. A
+	// mark as unwanted stops the kinds a project may stop, and nothing a person asked for. The same report again
+	// changes nothing.
+	ReportDelivery(context.Context, *ReportDeliveryRequest) (*ReportDeliveryResponse, error)
+	// ReportInvitation says an invitation was not expected. Whoever holds its mail may say so, signed in or not. The
+	// invitation ends, and that tenant invites that address no more for 30 days. A tenant with as many reports as the
+	// project allows sends no invitation until they have grown old, and the product's staff are told. The same report
+	// again changes nothing.
+	ReportInvitation(context.Context, *ReportInvitationRequest) (*ReportInvitationResponse, error)
+	// ListMyApps lists every app the caller's login opens: the product's, and those of each tenant they have a place
+	// in, with the role they would have there. An app that no line of access lets them into is not listed, and neither
+	// is one with no launch_url. For one this session does not open yet, steps say what would. A session that opens
+	// only tenants is told of the apps of those tenants, and of no other.
+	ListMyApps(context.Context, *ListMyAppsRequest) (*ListMyAppsResponse, error)
+	// SetTenantApp adds an app of the tenant's own, or changes one. Owners, and admins with the security duty, with a
+	// passkey or two steps within recent_seconds. FAILED_PRECONDITION when the project lets its tenants add none, or
+	// no more (tenant_apps). A line of access names only the tenant's own groups and people: INVALID_ARGUMENT for any
+	// other. A change ends the app's sessions, and each opens again by itself where it still may. The secret of a new
+	// confidential app is in the answer once. Sent again with the same client_request_id, it answers with the app it
+	// made and no secret: new_secret gives another. ABORTED when expected_revision is not the app's.
+	SetTenantApp(context.Context, *SetTenantAppRequest) (*SetTenantAppResponse, error)
+	// ListTenantApps lists the tenant's own apps, each with how it learns that a session ended. Owners, and admins
+	// with the security duty.
+	ListTenantApps(context.Context, *ListTenantAppsRequest) (*ListTenantAppsResponse, error)
+	// RemoveTenantApp removes an app of the tenant's own and ends its sessions. NOT_FOUND for an app that is not this
+	// tenant's, a product's too. Sent again, it answers as the first time. Owners, admins with the security duty, and
+	// the product's staff.
+	RemoveTenantApp(context.Context, *RemoveTenantAppRequest) (*RemoveTenantAppResponse, error)
+	// CheckAppAccess says whether one app session is open. Only a confidential app itself may ask, with its client id and secret
+	// as it shows them at the token endpoint, and only about its own sessions: one that ended, one that never was and
+	// one of another app answer alike. A gate asks before it lets a request through, and uses an answer for
+	// ask_again_seconds at most. Wrong secrets are counted against the network they come from, never against the app:
+	// nobody locks an app out by guessing at its secret. A client_address that is no IP address is INVALID_ARGUMENT.
+	CheckAppAccess(context.Context, *CheckAppAccessRequest) (*CheckAppAccessResponse, error)
+	// GetAskingProgram says what a program asks for, so that a page can show it: the program and how much of what it says
+	// of itself is proved, the service, each thing it wants to do in plain words, and every place it may act in with what
+	// that place still asks. The first account that reads a request has it: for any other it is NOT_FOUND, as is one that
+	// was answered or ran out. A code is typed by the person and never taken from a link. Wrong ones are counted.
+	GetAskingProgram(context.Context, *GetAskingProgramRequest) (*GetAskingProgramResponse, error)
+	// AnswerProgram says yes or no to a program. A yes is for one place, for the things the person left it, and until the
+	// time they chose. FAILED_PRECONDITION with MoreProofNeededDetails when that place asks this session for more first,
+	// and FAILED_PRECONDITION when an admin has to allow the program. ABORTED when the request is not at
+	// expected_revision. The same answer again gives the same kind of result with a new code.
+	AnswerProgram(context.Context, *AnswerProgramRequest) (*AnswerProgramResponse, error)
+	// AskTenantForProgram asks a tenant's owners and admins to allow the program that asks. They are mailed once a day at
+	// most, however many people ask. Asking twice is asking once.
+	AskTenantForProgram(context.Context, *AskTenantForProgramRequest) (*AskTenantForProgramResponse, error)
+	// ListMyPrograms lists every program that acts for the caller, with where, for what, and when it was last used. A
+	// session that opens only tenants is told of the programs in those tenants, and of no other.
+	ListMyPrograms(context.Context, *ListMyProgramsRequest) (*ListMyProgramsResponse, error)
+	// EndMyPrograms ends programs of the caller: one yes, everything one program was given, or all of them. Their tokens
+	// stop at once wherever a service asks, and within token_seconds anywhere else.
+	EndMyPrograms(context.Context, *EndMyProgramsRequest) (*EndMyProgramsResponse, error)
+	// ListProgramServices lists the services a program can act in, with what each lets it do. It is what a page needs to
+	// make a token by hand.
+	ListProgramServices(context.Context, *ListProgramServicesRequest) (*ListProgramServicesResponse, error)
+	// CreateProgramToken makes a token by hand, for a program that has no browser, where the project and the tenant's
+	// rule let people make one. It asks what the place asks of whoever comes in, and a passkey or two steps within
+	// recent_seconds: FAILED_PRECONDITION with MoreProofNeededDetails. The token is in the answer once. Sent again with
+	// the same client_request_id, it answers with what it made and no token.
+	CreateProgramToken(context.Context, *CreateProgramTokenRequest) (*CreateProgramTokenResponse, error)
+	// SetTenantProgram allows a program in a tenant, or refuses it, or takes either word back. Refusing it ends what it
+	// was given there. Owners, and admins with the security duty, with a passkey or two steps within recent_seconds. Only
+	// a program known by its address and an app can be named: one that registers itself has another id every time.
+	// Whoever asked for it is told the answer. ABORTED when expected_revision is not the word's.
+	SetTenantProgram(context.Context, *SetTenantProgramRequest) (*SetTenantProgramResponse, error)
+	// ListTenantPrograms lists the programs that act in a tenant, those it has a word on, and those somebody asked for.
+	// Owners, and admins with the security duty.
+	ListTenantPrograms(context.Context, *ListTenantProgramsRequest) (*ListTenantProgramsResponse, error)
+	// ListTenantProgramGrants lists whom a program acts for in a tenant, or which programs act for one person there.
+	ListTenantProgramGrants(context.Context, *ListTenantProgramGrantsRequest) (*ListTenantProgramGrantsResponse, error)
+	// EndTenantPrograms ends programs in a tenant: one yes, one program, those of one person, or all. The people they
+	// acted for are told. It reaches nothing in anybody's own space or in another tenant.
+	EndTenantPrograms(context.Context, *EndTenantProgramsRequest) (*EndTenantProgramsResponse, error)
+	// SetProjectProgram says that the product's staff stand for a program, with the name and the mark they give it, or
+	// that nobody here may use it, or takes either word back. Refusing it ends it for everybody at once.
+	SetProjectProgram(context.Context, *SetProjectProgramRequest) (*SetProjectProgramResponse, error)
+	// ListProjectPrograms lists the programs known in a project, with how many people each acts for.
+	ListProjectPrograms(context.Context, *ListProjectProgramsRequest) (*ListProjectProgramsResponse, error)
+	// EndProjectPrograms ends programs anywhere in a project: one yes, one program, or those of one person.
+	EndProjectPrograms(context.Context, *EndProjectProgramsRequest) (*EndProjectProgramsResponse, error)
+	// UpdateProjectResourceServer replaces what a service says of itself: its name, what a program can be let do there,
+	// and where. Something that is left out is taken from every program at once, and something new is given to none until
+	// its person says yes again. ABORTED when expected_revision is not the service's.
+	UpdateProjectResourceServer(context.Context, *UpdateProjectResourceServerRequest) (*UpdateProjectResourceServerResponse, error)
+	// AdminUpdateResourceServer is UpdateProjectResourceServer for any project, by the host's staff.
+	AdminUpdateResourceServer(context.Context, *AdminUpdateResourceServerRequest) (*AdminUpdateResourceServerResponse, error)
+	// SetTenantGroup makes a group, or changes its name and description. Among the groups made here a name is taken once in
+	// a tenant: ALREADY_EXISTS. FAILED_PRECONDITION for one the directory sends.
+	SetTenantGroup(context.Context, *SetTenantGroupRequest) (*SetTenantGroupResponse, error)
+	// RemoveTenantGroup removes a group. FAILED_PRECONDITION while an app or the rule names it (group_in_rule for one that
+	// has a rule of its own, TenantRule.groups), with what does, and for one the directory sends. Where the directory
+	// itself takes one away, an app that named it lets nobody in by it any more, and the group's own rule goes with it:
+	// the audit list names both, and its people are asked again what the rest of the rule asks. Sent again, it answers as
+	// the first time.
+	RemoveTenantGroup(context.Context, *RemoveTenantGroupRequest) (*RemoveTenantGroupResponse, error)
+	// ListTenantGroups lists a tenant's groups, or those one person is in.
+	ListTenantGroups(context.Context, *ListTenantGroupsRequest) (*ListTenantGroupsResponse, error)
+	// ChangeTenantGroupMembers puts people into a group and takes people out, in one step. Everybody named has a place in
+	// the tenant: INVALID_ARGUMENT for any other. Whoever is in already, or out already, is no error. What the group
+	// opened to somebody who leaves it ends at once. Where an app or the rule names the group, being in it opens
+	// something: then only a person with the security duty changes who is in. Where the rule names it, whoever moves has
+	// another rule from then on, so the call asks what SetTenantRule asks: whoever makes it can come in afterwards, and
+	// one owner can (FAILED_PRECONDITION).
+	ChangeTenantGroupMembers(context.Context, *ChangeTenantGroupMembersRequest) (*ChangeTenantGroupMembersResponse, error)
+	// ListTenantGroupMembers lists who is in a group.
+	ListTenantGroupMembers(context.Context, *ListTenantGroupMembersRequest) (*ListTenantGroupMembersResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
 }
 
@@ -6156,30 +7778,6 @@ type IdentityServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedIdentityServiceServer struct{}
 
-func (UnimplementedIdentityServiceServer) GetNonHumanIdentityAuthorization(context.Context, *GetNonHumanIdentityAuthorizationRequest) (*GetNonHumanIdentityAuthorizationResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetNonHumanIdentityAuthorization not implemented")
-}
-func (UnimplementedIdentityServiceServer) DecideNonHumanIdentityAuthorization(context.Context, *DecideNonHumanIdentityAuthorizationRequest) (*DecideNonHumanIdentityAuthorizationResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DecideNonHumanIdentityAuthorization not implemented")
-}
-func (UnimplementedIdentityServiceServer) ListNonHumanIdentityDelegations(context.Context, *ListNonHumanIdentityDelegationsRequest) (*ListNonHumanIdentityDelegationsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListNonHumanIdentityDelegations not implemented")
-}
-func (UnimplementedIdentityServiceServer) RevokeNonHumanIdentityDelegation(context.Context, *RevokeNonHumanIdentityDelegationRequest) (*RevokeNonHumanIdentityDelegationResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RevokeNonHumanIdentityDelegation not implemented")
-}
-func (UnimplementedIdentityServiceServer) CreateOAuthClient(context.Context, *CreateOAuthClientRequest) (*CreateOAuthClientResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CreateOAuthClient not implemented")
-}
-func (UnimplementedIdentityServiceServer) GetOAuthClient(context.Context, *GetOAuthClientRequest) (*GetOAuthClientResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetOAuthClient not implemented")
-}
-func (UnimplementedIdentityServiceServer) UpdateOAuthClient(context.Context, *UpdateOAuthClientRequest) (*UpdateOAuthClientResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateOAuthClient not implemented")
-}
-func (UnimplementedIdentityServiceServer) ListOAuthClients(context.Context, *ListOAuthClientsRequest) (*ListOAuthClientsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListOAuthClients not implemented")
-}
 func (UnimplementedIdentityServiceServer) BeginOAuthLogin(context.Context, *BeginOAuthLoginRequest) (*BeginOAuthLoginResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method BeginOAuthLogin not implemented")
 }
@@ -6215,12 +7813,6 @@ func (UnimplementedIdentityServiceServer) RequestEmailLoginCode(context.Context,
 }
 func (UnimplementedIdentityServiceServer) VerifyEmailLoginCode(context.Context, *VerifyEmailLoginCodeRequest) (*VerifyEmailLoginCodeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VerifyEmailLoginCode not implemented")
-}
-func (UnimplementedIdentityServiceServer) RequestMagicLink(context.Context, *RequestMagicLinkRequest) (*RequestMagicLinkResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RequestMagicLink not implemented")
-}
-func (UnimplementedIdentityServiceServer) RedeemMagicLink(context.Context, *RedeemMagicLinkRequest) (*RedeemMagicLinkResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RedeemMagicLink not implemented")
 }
 func (UnimplementedIdentityServiceServer) CreateAssuranceChallenge(context.Context, *CreateAssuranceChallengeRequest) (*CreateAssuranceChallengeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateAssuranceChallenge not implemented")
@@ -6338,6 +7930,24 @@ func (UnimplementedIdentityServiceServer) ReactivateManagedChildAccount(context.
 }
 func (UnimplementedIdentityServiceServer) DeleteManagedChildAccount(context.Context, *DeleteManagedChildAccountRequest) (*DeleteManagedChildAccountResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteManagedChildAccount not implemented")
+}
+func (UnimplementedIdentityServiceServer) ResetManagedChildPasskeys(context.Context, *ResetManagedChildPasskeysRequest) (*ResetManagedChildPasskeysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResetManagedChildPasskeys not implemented")
+}
+func (UnimplementedIdentityServiceServer) InviteGuardian(context.Context, *InviteGuardianRequest) (*InviteGuardianResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method InviteGuardian not implemented")
+}
+func (UnimplementedIdentityServiceServer) CancelGuardianInvitation(context.Context, *CancelGuardianInvitationRequest) (*CancelGuardianInvitationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CancelGuardianInvitation not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetGuardianInvitation(context.Context, *GetGuardianInvitationRequest) (*GetGuardianInvitationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetGuardianInvitation not implemented")
+}
+func (UnimplementedIdentityServiceServer) AcceptGuardianInvitation(context.Context, *AcceptGuardianInvitationRequest) (*AcceptGuardianInvitationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AcceptGuardianInvitation not implemented")
+}
+func (UnimplementedIdentityServiceServer) RemoveGuardian(context.Context, *RemoveGuardianRequest) (*RemoveGuardianResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveGuardian not implemented")
 }
 func (UnimplementedIdentityServiceServer) CreateNonHumanIdentity(context.Context, *CreateNonHumanIdentityRequest) (*CreateNonHumanIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateNonHumanIdentity not implemented")
@@ -6585,6 +8195,9 @@ func (UnimplementedIdentityServiceServer) SetDomainJoin(context.Context, *SetDom
 func (UnimplementedIdentityServiceServer) CreateTenantInvitation(context.Context, *CreateTenantInvitationRequest) (*CreateTenantInvitationResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateTenantInvitation not implemented")
 }
+func (UnimplementedIdentityServiceServer) CreateTenantInvitations(context.Context, *CreateTenantInvitationsRequest) (*CreateTenantInvitationsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateTenantInvitations not implemented")
+}
 func (UnimplementedIdentityServiceServer) GetTenantInvitation(context.Context, *GetTenantInvitationRequest) (*GetTenantInvitationResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetTenantInvitation not implemented")
 }
@@ -6638,9 +8251,6 @@ func (UnimplementedIdentityServiceServer) JoinTenantByDomain(context.Context, *J
 }
 func (UnimplementedIdentityServiceServer) InviteUser(context.Context, *InviteUserRequest) (*InviteUserResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method InviteUser not implemented")
-}
-func (UnimplementedIdentityServiceServer) MergeUsers(context.Context, *MergeUsersRequest) (*MergeUsersResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method MergeUsers not implemented")
 }
 func (UnimplementedIdentityServiceServer) AcceptInvitation(context.Context, *AcceptInvitationRequest) (*AcceptInvitationResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AcceptInvitation not implemented")
@@ -6737,15 +8347,6 @@ func (UnimplementedIdentityServiceServer) LinkIdentity(context.Context, *LinkIde
 }
 func (UnimplementedIdentityServiceServer) UnlinkIdentity(context.Context, *UnlinkIdentityRequest) (*UnlinkIdentityResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UnlinkIdentity not implemented")
-}
-func (UnimplementedIdentityServiceServer) UpsertLoginPolicy(context.Context, *UpsertLoginPolicyRequest) (*UpsertLoginPolicyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method UpsertLoginPolicy not implemented")
-}
-func (UnimplementedIdentityServiceServer) GetLoginPolicy(context.Context, *GetLoginPolicyRequest) (*GetLoginPolicyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetLoginPolicy not implemented")
-}
-func (UnimplementedIdentityServiceServer) DeleteLoginPolicy(context.Context, *DeleteLoginPolicyRequest) (*DeleteLoginPolicyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeleteLoginPolicy not implemented")
 }
 func (UnimplementedIdentityServiceServer) UpsertProjectConfig(context.Context, *UpsertProjectConfigRequest) (*UpsertProjectConfigResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpsertProjectConfig not implemented")
@@ -7023,6 +8624,219 @@ func (UnimplementedIdentityServiceServer) DeleteProjectResourceServer(context.Co
 func (UnimplementedIdentityServiceServer) RotateProjectResourceServerSecret(context.Context, *RotateProjectResourceServerSecretRequest) (*RotateProjectResourceServerSecretResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RotateProjectResourceServerSecret not implemented")
 }
+func (UnimplementedIdentityServiceServer) FindWays(context.Context, *FindWaysRequest) (*FindWaysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FindWays not implemented")
+}
+func (UnimplementedIdentityServiceServer) StartProof(context.Context, *StartProofRequest) (*StartProofResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartProof not implemented")
+}
+func (UnimplementedIdentityServiceServer) FinishProof(context.Context, *FinishProofRequest) (*FinishProofResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FinishProof not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListIdentifiers(context.Context, *ListIdentifiersRequest) (*ListIdentifiersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListIdentifiers not implemented")
+}
+func (UnimplementedIdentityServiceServer) AddIdentifier(context.Context, *AddIdentifierRequest) (*AddIdentifierResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddIdentifier not implemented")
+}
+func (UnimplementedIdentityServiceServer) UpdateIdentifier(context.Context, *UpdateIdentifierRequest) (*UpdateIdentifierResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateIdentifier not implemented")
+}
+func (UnimplementedIdentityServiceServer) RemoveIdentifier(context.Context, *RemoveIdentifierRequest) (*RemoveIdentifierResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveIdentifier not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetTenantRule(context.Context, *GetTenantRuleRequest) (*GetTenantRuleResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetTenantRule not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetTenantRule(context.Context, *SetTenantRuleRequest) (*SetTenantRuleResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetTenantRule not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListTenantAddresses(context.Context, *ListTenantAddressesRequest) (*ListTenantAddressesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListTenantAddresses not implemented")
+}
+func (UnimplementedIdentityServiceServer) TakeBackAddress(context.Context, *TakeBackAddressRequest) (*TakeBackAddressResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TakeBackAddress not implemented")
+}
+func (UnimplementedIdentityServiceServer) RemoveAttachedLogin(context.Context, *RemoveAttachedLoginRequest) (*RemoveAttachedLoginResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveAttachedLogin not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetDomainAlias(context.Context, *SetDomainAliasRequest) (*SetDomainAliasResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetDomainAlias not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetDomainMailboxes(context.Context, *SetDomainMailboxesRequest) (*SetDomainMailboxesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetDomainMailboxes not implemented")
+}
+func (UnimplementedIdentityServiceServer) RemoveDomain(context.Context, *RemoveDomainRequest) (*RemoveDomainResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveDomain not implemented")
+}
+func (UnimplementedIdentityServiceServer) GiveAddress(context.Context, *GiveAddressRequest) (*GiveAddressResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GiveAddress not implemented")
+}
+func (UnimplementedIdentityServiceServer) KeepAddress(context.Context, *KeepAddressRequest) (*KeepAddressResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method KeepAddress not implemented")
+}
+func (UnimplementedIdentityServiceServer) FreeAddress(context.Context, *FreeAddressRequest) (*FreeAddressResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FreeAddress not implemented")
+}
+func (UnimplementedIdentityServiceServer) ReleaseAccount(context.Context, *ReleaseAccountRequest) (*ReleaseAccountResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReleaseAccount not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetMembershipAddress(context.Context, *SetMembershipAddressRequest) (*SetMembershipAddressResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetMembershipAddress not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetSignInConnection(context.Context, *SetSignInConnectionRequest) (*SetSignInConnectionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetSignInConnection not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListSignInConnections(context.Context, *ListSignInConnectionsRequest) (*ListSignInConnectionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSignInConnections not implemented")
+}
+func (UnimplementedIdentityServiceServer) RemoveSignInConnection(context.Context, *RemoveSignInConnectionRequest) (*RemoveSignInConnectionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveSignInConnection not implemented")
+}
+func (UnimplementedIdentityServiceServer) RotateDirectoryToken(context.Context, *RotateDirectoryTokenRequest) (*RotateDirectoryTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RotateDirectoryToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) RevokeDirectoryToken(context.Context, *RevokeDirectoryTokenRequest) (*RevokeDirectoryTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeDirectoryToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetDirectory(context.Context, *GetDirectoryRequest) (*GetDirectoryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetDirectory not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetDirectory(context.Context, *SetDirectoryRequest) (*SetDirectoryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetDirectory not implemented")
+}
+func (UnimplementedIdentityServiceServer) EndTenantVisits(context.Context, *EndTenantVisitsRequest) (*EndTenantVisitsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method EndTenantVisits not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetMembershipEnd(context.Context, *SetMembershipEndRequest) (*SetMembershipEndResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetMembershipEnd not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListTenantAuditEvents(context.Context, *ListTenantAuditEventsRequest) (*ListTenantAuditEventsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListTenantAuditEvents not implemented")
+}
+func (UnimplementedIdentityServiceServer) DescribeProjectSettings(context.Context, *DescribeProjectSettingsRequest) (*DescribeProjectSettingsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DescribeProjectSettings not implemented")
+}
+func (UnimplementedIdentityServiceServer) CreateAppPassword(context.Context, *CreateAppPasswordRequest) (*CreateAppPasswordResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateAppPassword not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListAppPasswords(context.Context, *ListAppPasswordsRequest) (*ListAppPasswordsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListAppPasswords not implemented")
+}
+func (UnimplementedIdentityServiceServer) RevokeAppPassword(context.Context, *RevokeAppPasswordRequest) (*RevokeAppPasswordResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeAppPassword not implemented")
+}
+func (UnimplementedIdentityServiceServer) CheckAppPassword(context.Context, *CheckAppPasswordRequest) (*CheckAppPasswordResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckAppPassword not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetLook(context.Context, *GetLookRequest) (*GetLookResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetLook not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetTenantLook(context.Context, *SetTenantLookRequest) (*SetTenantLookResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetTenantLook not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListMessageKinds(context.Context, *ListMessageKindsRequest) (*ListMessageKindsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListMessageKinds not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetMessageWords(context.Context, *SetMessageWordsRequest) (*SetMessageWordsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetMessageWords not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetMessagePreview(context.Context, *GetMessagePreviewRequest) (*GetMessagePreviewResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetMessagePreview not implemented")
+}
+func (UnimplementedIdentityServiceServer) SendTestMessage(context.Context, *SendTestMessageRequest) (*SendTestMessageResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SendTestMessage not implemented")
+}
+func (UnimplementedIdentityServiceServer) CheckSender(context.Context, *CheckSenderRequest) (*CheckSenderResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckSender not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListSurfaces(context.Context, *ListSurfacesRequest) (*ListSurfacesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSurfaces not implemented")
+}
+func (UnimplementedIdentityServiceServer) ReportDelivery(context.Context, *ReportDeliveryRequest) (*ReportDeliveryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportDelivery not implemented")
+}
+func (UnimplementedIdentityServiceServer) ReportInvitation(context.Context, *ReportInvitationRequest) (*ReportInvitationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportInvitation not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListMyApps(context.Context, *ListMyAppsRequest) (*ListMyAppsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListMyApps not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetTenantApp(context.Context, *SetTenantAppRequest) (*SetTenantAppResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetTenantApp not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListTenantApps(context.Context, *ListTenantAppsRequest) (*ListTenantAppsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListTenantApps not implemented")
+}
+func (UnimplementedIdentityServiceServer) RemoveTenantApp(context.Context, *RemoveTenantAppRequest) (*RemoveTenantAppResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveTenantApp not implemented")
+}
+func (UnimplementedIdentityServiceServer) CheckAppAccess(context.Context, *CheckAppAccessRequest) (*CheckAppAccessResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckAppAccess not implemented")
+}
+func (UnimplementedIdentityServiceServer) GetAskingProgram(context.Context, *GetAskingProgramRequest) (*GetAskingProgramResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetAskingProgram not implemented")
+}
+func (UnimplementedIdentityServiceServer) AnswerProgram(context.Context, *AnswerProgramRequest) (*AnswerProgramResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AnswerProgram not implemented")
+}
+func (UnimplementedIdentityServiceServer) AskTenantForProgram(context.Context, *AskTenantForProgramRequest) (*AskTenantForProgramResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AskTenantForProgram not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListMyPrograms(context.Context, *ListMyProgramsRequest) (*ListMyProgramsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListMyPrograms not implemented")
+}
+func (UnimplementedIdentityServiceServer) EndMyPrograms(context.Context, *EndMyProgramsRequest) (*EndMyProgramsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method EndMyPrograms not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProgramServices(context.Context, *ListProgramServicesRequest) (*ListProgramServicesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProgramServices not implemented")
+}
+func (UnimplementedIdentityServiceServer) CreateProgramToken(context.Context, *CreateProgramTokenRequest) (*CreateProgramTokenResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateProgramToken not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetTenantProgram(context.Context, *SetTenantProgramRequest) (*SetTenantProgramResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetTenantProgram not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListTenantPrograms(context.Context, *ListTenantProgramsRequest) (*ListTenantProgramsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListTenantPrograms not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListTenantProgramGrants(context.Context, *ListTenantProgramGrantsRequest) (*ListTenantProgramGrantsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListTenantProgramGrants not implemented")
+}
+func (UnimplementedIdentityServiceServer) EndTenantPrograms(context.Context, *EndTenantProgramsRequest) (*EndTenantProgramsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method EndTenantPrograms not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetProjectProgram(context.Context, *SetProjectProgramRequest) (*SetProjectProgramResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetProjectProgram not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListProjectPrograms(context.Context, *ListProjectProgramsRequest) (*ListProjectProgramsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProjectPrograms not implemented")
+}
+func (UnimplementedIdentityServiceServer) EndProjectPrograms(context.Context, *EndProjectProgramsRequest) (*EndProjectProgramsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method EndProjectPrograms not implemented")
+}
+func (UnimplementedIdentityServiceServer) UpdateProjectResourceServer(context.Context, *UpdateProjectResourceServerRequest) (*UpdateProjectResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateProjectResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) AdminUpdateResourceServer(context.Context, *AdminUpdateResourceServerRequest) (*AdminUpdateResourceServerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdminUpdateResourceServer not implemented")
+}
+func (UnimplementedIdentityServiceServer) SetTenantGroup(context.Context, *SetTenantGroupRequest) (*SetTenantGroupResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetTenantGroup not implemented")
+}
+func (UnimplementedIdentityServiceServer) RemoveTenantGroup(context.Context, *RemoveTenantGroupRequest) (*RemoveTenantGroupResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveTenantGroup not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListTenantGroups(context.Context, *ListTenantGroupsRequest) (*ListTenantGroupsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListTenantGroups not implemented")
+}
+func (UnimplementedIdentityServiceServer) ChangeTenantGroupMembers(context.Context, *ChangeTenantGroupMembersRequest) (*ChangeTenantGroupMembersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ChangeTenantGroupMembers not implemented")
+}
+func (UnimplementedIdentityServiceServer) ListTenantGroupMembers(context.Context, *ListTenantGroupMembersRequest) (*ListTenantGroupMembersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListTenantGroupMembers not implemented")
+}
 func (UnimplementedIdentityServiceServer) mustEmbedUnimplementedIdentityServiceServer() {}
 func (UnimplementedIdentityServiceServer) testEmbeddedByValue()                         {}
 
@@ -7042,150 +8856,6 @@ func RegisterIdentityServiceServer(s grpc.ServiceRegistrar, srv IdentityServiceS
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&IdentityService_ServiceDesc, srv)
-}
-
-func _IdentityService_GetNonHumanIdentityAuthorization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetNonHumanIdentityAuthorizationRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).GetNonHumanIdentityAuthorization(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_GetNonHumanIdentityAuthorization_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).GetNonHumanIdentityAuthorization(ctx, req.(*GetNonHumanIdentityAuthorizationRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_DecideNonHumanIdentityAuthorization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DecideNonHumanIdentityAuthorizationRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).DecideNonHumanIdentityAuthorization(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_DecideNonHumanIdentityAuthorization_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).DecideNonHumanIdentityAuthorization(ctx, req.(*DecideNonHumanIdentityAuthorizationRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_ListNonHumanIdentityDelegations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListNonHumanIdentityDelegationsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).ListNonHumanIdentityDelegations(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_ListNonHumanIdentityDelegations_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).ListNonHumanIdentityDelegations(ctx, req.(*ListNonHumanIdentityDelegationsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_RevokeNonHumanIdentityDelegation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RevokeNonHumanIdentityDelegationRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).RevokeNonHumanIdentityDelegation(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_RevokeNonHumanIdentityDelegation_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).RevokeNonHumanIdentityDelegation(ctx, req.(*RevokeNonHumanIdentityDelegationRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_CreateOAuthClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CreateOAuthClientRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).CreateOAuthClient(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_CreateOAuthClient_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).CreateOAuthClient(ctx, req.(*CreateOAuthClientRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_GetOAuthClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetOAuthClientRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).GetOAuthClient(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_GetOAuthClient_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).GetOAuthClient(ctx, req.(*GetOAuthClientRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_UpdateOAuthClient_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateOAuthClientRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).UpdateOAuthClient(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_UpdateOAuthClient_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).UpdateOAuthClient(ctx, req.(*UpdateOAuthClientRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_ListOAuthClients_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListOAuthClientsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).ListOAuthClients(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_ListOAuthClients_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).ListOAuthClients(ctx, req.(*ListOAuthClientsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
 }
 
 func _IdentityService_BeginOAuthLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -7400,42 +9070,6 @@ func _IdentityService_VerifyEmailLoginCode_Handler(srv interface{}, ctx context.
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IdentityServiceServer).VerifyEmailLoginCode(ctx, req.(*VerifyEmailLoginCodeRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_RequestMagicLink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RequestMagicLinkRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).RequestMagicLink(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_RequestMagicLink_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).RequestMagicLink(ctx, req.(*RequestMagicLinkRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_RedeemMagicLink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RedeemMagicLinkRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).RedeemMagicLink(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_RedeemMagicLink_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).RedeemMagicLink(ctx, req.(*RedeemMagicLinkRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -8138,6 +9772,114 @@ func _IdentityService_DeleteManagedChildAccount_Handler(srv interface{}, ctx con
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IdentityServiceServer).DeleteManagedChildAccount(ctx, req.(*DeleteManagedChildAccountRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ResetManagedChildPasskeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResetManagedChildPasskeysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ResetManagedChildPasskeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ResetManagedChildPasskeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ResetManagedChildPasskeys(ctx, req.(*ResetManagedChildPasskeysRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_InviteGuardian_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(InviteGuardianRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).InviteGuardian(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_InviteGuardian_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).InviteGuardian(ctx, req.(*InviteGuardianRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_CancelGuardianInvitation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelGuardianInvitationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CancelGuardianInvitation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CancelGuardianInvitation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CancelGuardianInvitation(ctx, req.(*CancelGuardianInvitationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GetGuardianInvitation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetGuardianInvitationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetGuardianInvitation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetGuardianInvitation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetGuardianInvitation(ctx, req.(*GetGuardianInvitationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AcceptGuardianInvitation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AcceptGuardianInvitationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AcceptGuardianInvitation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AcceptGuardianInvitation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AcceptGuardianInvitation(ctx, req.(*AcceptGuardianInvitationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RemoveGuardian_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveGuardianRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RemoveGuardian(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RemoveGuardian_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RemoveGuardian(ctx, req.(*RemoveGuardianRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -9618,6 +11360,24 @@ func _IdentityService_CreateTenantInvitation_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_CreateTenantInvitations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateTenantInvitationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CreateTenantInvitations(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CreateTenantInvitations_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CreateTenantInvitations(ctx, req.(*CreateTenantInvitationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IdentityService_GetTenantInvitation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetTenantInvitationRequest)
 	if err := dec(in); err != nil {
@@ -9938,24 +11698,6 @@ func _IdentityService_InviteUser_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IdentityServiceServer).InviteUser(ctx, req.(*InviteUserRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_MergeUsers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MergeUsersRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).MergeUsers(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_MergeUsers_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).MergeUsers(ctx, req.(*MergeUsersRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -10532,60 +12274,6 @@ func _IdentityService_UnlinkIdentity_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IdentityServiceServer).UnlinkIdentity(ctx, req.(*UnlinkIdentityRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_UpsertLoginPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpsertLoginPolicyRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).UpsertLoginPolicy(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_UpsertLoginPolicy_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).UpsertLoginPolicy(ctx, req.(*UpsertLoginPolicyRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_GetLoginPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetLoginPolicyRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).GetLoginPolicy(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_GetLoginPolicy_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).GetLoginPolicy(ctx, req.(*GetLoginPolicyRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _IdentityService_DeleteLoginPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeleteLoginPolicyRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IdentityServiceServer).DeleteLoginPolicy(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IdentityService_DeleteLoginPolicy_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IdentityServiceServer).DeleteLoginPolicy(ctx, req.(*DeleteLoginPolicyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -12246,6 +13934,1284 @@ func _IdentityService_RotateProjectResourceServerSecret_Handler(srv interface{},
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityService_FindWays_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FindWaysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).FindWays(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_FindWays_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).FindWays(ctx, req.(*FindWaysRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_StartProof_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartProofRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).StartProof(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_StartProof_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).StartProof(ctx, req.(*StartProofRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_FinishProof_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FinishProofRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).FinishProof(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_FinishProof_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).FinishProof(ctx, req.(*FinishProofRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListIdentifiers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListIdentifiersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListIdentifiers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListIdentifiers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListIdentifiers(ctx, req.(*ListIdentifiersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AddIdentifier_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddIdentifierRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AddIdentifier(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AddIdentifier_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AddIdentifier(ctx, req.(*AddIdentifierRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_UpdateIdentifier_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateIdentifierRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).UpdateIdentifier(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_UpdateIdentifier_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).UpdateIdentifier(ctx, req.(*UpdateIdentifierRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RemoveIdentifier_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveIdentifierRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RemoveIdentifier(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RemoveIdentifier_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RemoveIdentifier(ctx, req.(*RemoveIdentifierRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GetTenantRule_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTenantRuleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetTenantRule(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetTenantRule_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetTenantRule(ctx, req.(*GetTenantRuleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetTenantRule_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetTenantRuleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetTenantRule(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetTenantRule_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetTenantRule(ctx, req.(*SetTenantRuleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListTenantAddresses_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTenantAddressesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListTenantAddresses(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListTenantAddresses_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListTenantAddresses(ctx, req.(*ListTenantAddressesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_TakeBackAddress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TakeBackAddressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).TakeBackAddress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_TakeBackAddress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).TakeBackAddress(ctx, req.(*TakeBackAddressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RemoveAttachedLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveAttachedLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RemoveAttachedLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RemoveAttachedLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RemoveAttachedLogin(ctx, req.(*RemoveAttachedLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetDomainAlias_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetDomainAliasRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetDomainAlias(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetDomainAlias_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetDomainAlias(ctx, req.(*SetDomainAliasRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetDomainMailboxes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetDomainMailboxesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetDomainMailboxes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetDomainMailboxes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetDomainMailboxes(ctx, req.(*SetDomainMailboxesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RemoveDomain_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveDomainRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RemoveDomain(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RemoveDomain_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RemoveDomain(ctx, req.(*RemoveDomainRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GiveAddress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GiveAddressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GiveAddress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GiveAddress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GiveAddress(ctx, req.(*GiveAddressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_KeepAddress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(KeepAddressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).KeepAddress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_KeepAddress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).KeepAddress(ctx, req.(*KeepAddressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_FreeAddress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FreeAddressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).FreeAddress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_FreeAddress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).FreeAddress(ctx, req.(*FreeAddressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ReleaseAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReleaseAccountRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ReleaseAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ReleaseAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ReleaseAccount(ctx, req.(*ReleaseAccountRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetMembershipAddress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetMembershipAddressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetMembershipAddress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetMembershipAddress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetMembershipAddress(ctx, req.(*SetMembershipAddressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetSignInConnection_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetSignInConnectionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetSignInConnection(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetSignInConnection_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetSignInConnection(ctx, req.(*SetSignInConnectionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListSignInConnections_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSignInConnectionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListSignInConnections(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListSignInConnections_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListSignInConnections(ctx, req.(*ListSignInConnectionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RemoveSignInConnection_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveSignInConnectionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RemoveSignInConnection(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RemoveSignInConnection_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RemoveSignInConnection(ctx, req.(*RemoveSignInConnectionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RotateDirectoryToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateDirectoryTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RotateDirectoryToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RotateDirectoryToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RotateDirectoryToken(ctx, req.(*RotateDirectoryTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RevokeDirectoryToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeDirectoryTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RevokeDirectoryToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RevokeDirectoryToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RevokeDirectoryToken(ctx, req.(*RevokeDirectoryTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GetDirectory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDirectoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetDirectory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetDirectory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetDirectory(ctx, req.(*GetDirectoryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetDirectory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetDirectoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetDirectory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetDirectory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetDirectory(ctx, req.(*SetDirectoryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_EndTenantVisits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EndTenantVisitsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).EndTenantVisits(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_EndTenantVisits_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).EndTenantVisits(ctx, req.(*EndTenantVisitsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetMembershipEnd_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetMembershipEndRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetMembershipEnd(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetMembershipEnd_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetMembershipEnd(ctx, req.(*SetMembershipEndRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListTenantAuditEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTenantAuditEventsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListTenantAuditEvents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListTenantAuditEvents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListTenantAuditEvents(ctx, req.(*ListTenantAuditEventsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_DescribeProjectSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DescribeProjectSettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).DescribeProjectSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_DescribeProjectSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).DescribeProjectSettings(ctx, req.(*DescribeProjectSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_CreateAppPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateAppPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CreateAppPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CreateAppPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CreateAppPassword(ctx, req.(*CreateAppPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListAppPasswords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAppPasswordsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListAppPasswords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListAppPasswords_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListAppPasswords(ctx, req.(*ListAppPasswordsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RevokeAppPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeAppPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RevokeAppPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RevokeAppPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RevokeAppPassword(ctx, req.(*RevokeAppPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_CheckAppPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckAppPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CheckAppPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CheckAppPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CheckAppPassword(ctx, req.(*CheckAppPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GetLook_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLookRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetLook(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetLook_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetLook(ctx, req.(*GetLookRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetTenantLook_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetTenantLookRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetTenantLook(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetTenantLook_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetTenantLook(ctx, req.(*SetTenantLookRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListMessageKinds_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListMessageKindsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListMessageKinds(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListMessageKinds_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListMessageKinds(ctx, req.(*ListMessageKindsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetMessageWords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetMessageWordsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetMessageWords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetMessageWords_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetMessageWords(ctx, req.(*SetMessageWordsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GetMessagePreview_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetMessagePreviewRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetMessagePreview(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetMessagePreview_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetMessagePreview(ctx, req.(*GetMessagePreviewRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SendTestMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SendTestMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SendTestMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SendTestMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SendTestMessage(ctx, req.(*SendTestMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_CheckSender_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckSenderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CheckSender(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CheckSender_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CheckSender(ctx, req.(*CheckSenderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListSurfaces_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSurfacesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListSurfaces(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListSurfaces_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListSurfaces(ctx, req.(*ListSurfacesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ReportDelivery_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportDeliveryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ReportDelivery(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ReportDelivery_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ReportDelivery(ctx, req.(*ReportDeliveryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ReportInvitation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportInvitationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ReportInvitation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ReportInvitation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ReportInvitation(ctx, req.(*ReportInvitationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListMyApps_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListMyAppsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListMyApps(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListMyApps_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListMyApps(ctx, req.(*ListMyAppsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetTenantApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetTenantAppRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetTenantApp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetTenantApp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetTenantApp(ctx, req.(*SetTenantAppRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListTenantApps_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTenantAppsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListTenantApps(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListTenantApps_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListTenantApps(ctx, req.(*ListTenantAppsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RemoveTenantApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveTenantAppRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RemoveTenantApp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RemoveTenantApp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RemoveTenantApp(ctx, req.(*RemoveTenantAppRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_CheckAppAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckAppAccessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CheckAppAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CheckAppAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CheckAppAccess(ctx, req.(*CheckAppAccessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_GetAskingProgram_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAskingProgramRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).GetAskingProgram(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_GetAskingProgram_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).GetAskingProgram(ctx, req.(*GetAskingProgramRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AnswerProgram_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AnswerProgramRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AnswerProgram(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AnswerProgram_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AnswerProgram(ctx, req.(*AnswerProgramRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AskTenantForProgram_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AskTenantForProgramRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AskTenantForProgram(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AskTenantForProgram_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AskTenantForProgram(ctx, req.(*AskTenantForProgramRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListMyPrograms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListMyProgramsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListMyPrograms(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListMyPrograms_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListMyPrograms(ctx, req.(*ListMyProgramsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_EndMyPrograms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EndMyProgramsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).EndMyPrograms(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_EndMyPrograms_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).EndMyPrograms(ctx, req.(*EndMyProgramsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListProgramServices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProgramServicesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProgramServices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProgramServices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProgramServices(ctx, req.(*ListProgramServicesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_CreateProgramToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateProgramTokenRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).CreateProgramToken(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_CreateProgramToken_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).CreateProgramToken(ctx, req.(*CreateProgramTokenRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetTenantProgram_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetTenantProgramRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetTenantProgram(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetTenantProgram_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetTenantProgram(ctx, req.(*SetTenantProgramRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListTenantPrograms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTenantProgramsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListTenantPrograms(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListTenantPrograms_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListTenantPrograms(ctx, req.(*ListTenantProgramsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListTenantProgramGrants_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTenantProgramGrantsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListTenantProgramGrants(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListTenantProgramGrants_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListTenantProgramGrants(ctx, req.(*ListTenantProgramGrantsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_EndTenantPrograms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EndTenantProgramsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).EndTenantPrograms(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_EndTenantPrograms_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).EndTenantPrograms(ctx, req.(*EndTenantProgramsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetProjectProgram_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetProjectProgramRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetProjectProgram(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetProjectProgram_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetProjectProgram(ctx, req.(*SetProjectProgramRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListProjectPrograms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListProjectProgramsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListProjectPrograms(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListProjectPrograms_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListProjectPrograms(ctx, req.(*ListProjectProgramsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_EndProjectPrograms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EndProjectProgramsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).EndProjectPrograms(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_EndProjectPrograms_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).EndProjectPrograms(ctx, req.(*EndProjectProgramsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_UpdateProjectResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateProjectResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).UpdateProjectResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_UpdateProjectResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).UpdateProjectResourceServer(ctx, req.(*UpdateProjectResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_AdminUpdateResourceServer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminUpdateResourceServerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).AdminUpdateResourceServer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_AdminUpdateResourceServer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).AdminUpdateResourceServer(ctx, req.(*AdminUpdateResourceServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_SetTenantGroup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetTenantGroupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).SetTenantGroup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_SetTenantGroup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).SetTenantGroup(ctx, req.(*SetTenantGroupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_RemoveTenantGroup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveTenantGroupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).RemoveTenantGroup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_RemoveTenantGroup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).RemoveTenantGroup(ctx, req.(*RemoveTenantGroupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListTenantGroups_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTenantGroupsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListTenantGroups(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListTenantGroups_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListTenantGroups(ctx, req.(*ListTenantGroupsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ChangeTenantGroupMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ChangeTenantGroupMembersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ChangeTenantGroupMembers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ChangeTenantGroupMembers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ChangeTenantGroupMembers(ctx, req.(*ChangeTenantGroupMembersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityService_ListTenantGroupMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTenantGroupMembersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityServiceServer).ListTenantGroupMembers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityService_ListTenantGroupMembers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityServiceServer).ListTenantGroupMembers(ctx, req.(*ListTenantGroupMembersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IdentityService_ServiceDesc is the grpc.ServiceDesc for IdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -12253,38 +15219,6 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "identity.v1.IdentityService",
 	HandlerType: (*IdentityServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "GetNonHumanIdentityAuthorization",
-			Handler:    _IdentityService_GetNonHumanIdentityAuthorization_Handler,
-		},
-		{
-			MethodName: "DecideNonHumanIdentityAuthorization",
-			Handler:    _IdentityService_DecideNonHumanIdentityAuthorization_Handler,
-		},
-		{
-			MethodName: "ListNonHumanIdentityDelegations",
-			Handler:    _IdentityService_ListNonHumanIdentityDelegations_Handler,
-		},
-		{
-			MethodName: "RevokeNonHumanIdentityDelegation",
-			Handler:    _IdentityService_RevokeNonHumanIdentityDelegation_Handler,
-		},
-		{
-			MethodName: "CreateOAuthClient",
-			Handler:    _IdentityService_CreateOAuthClient_Handler,
-		},
-		{
-			MethodName: "GetOAuthClient",
-			Handler:    _IdentityService_GetOAuthClient_Handler,
-		},
-		{
-			MethodName: "UpdateOAuthClient",
-			Handler:    _IdentityService_UpdateOAuthClient_Handler,
-		},
-		{
-			MethodName: "ListOAuthClients",
-			Handler:    _IdentityService_ListOAuthClients_Handler,
-		},
 		{
 			MethodName: "BeginOAuthLogin",
 			Handler:    _IdentityService_BeginOAuthLogin_Handler,
@@ -12332,14 +15266,6 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VerifyEmailLoginCode",
 			Handler:    _IdentityService_VerifyEmailLoginCode_Handler,
-		},
-		{
-			MethodName: "RequestMagicLink",
-			Handler:    _IdentityService_RequestMagicLink_Handler,
-		},
-		{
-			MethodName: "RedeemMagicLink",
-			Handler:    _IdentityService_RedeemMagicLink_Handler,
 		},
 		{
 			MethodName: "CreateAssuranceChallenge",
@@ -12496,6 +15422,30 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteManagedChildAccount",
 			Handler:    _IdentityService_DeleteManagedChildAccount_Handler,
+		},
+		{
+			MethodName: "ResetManagedChildPasskeys",
+			Handler:    _IdentityService_ResetManagedChildPasskeys_Handler,
+		},
+		{
+			MethodName: "InviteGuardian",
+			Handler:    _IdentityService_InviteGuardian_Handler,
+		},
+		{
+			MethodName: "CancelGuardianInvitation",
+			Handler:    _IdentityService_CancelGuardianInvitation_Handler,
+		},
+		{
+			MethodName: "GetGuardianInvitation",
+			Handler:    _IdentityService_GetGuardianInvitation_Handler,
+		},
+		{
+			MethodName: "AcceptGuardianInvitation",
+			Handler:    _IdentityService_AcceptGuardianInvitation_Handler,
+		},
+		{
+			MethodName: "RemoveGuardian",
+			Handler:    _IdentityService_RemoveGuardian_Handler,
 		},
 		{
 			MethodName: "CreateNonHumanIdentity",
@@ -12826,6 +15776,10 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IdentityService_CreateTenantInvitation_Handler,
 		},
 		{
+			MethodName: "CreateTenantInvitations",
+			Handler:    _IdentityService_CreateTenantInvitations_Handler,
+		},
+		{
 			MethodName: "GetTenantInvitation",
 			Handler:    _IdentityService_GetTenantInvitation_Handler,
 		},
@@ -12896,10 +15850,6 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "InviteUser",
 			Handler:    _IdentityService_InviteUser_Handler,
-		},
-		{
-			MethodName: "MergeUsers",
-			Handler:    _IdentityService_MergeUsers_Handler,
 		},
 		{
 			MethodName: "AcceptInvitation",
@@ -13028,18 +15978,6 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UnlinkIdentity",
 			Handler:    _IdentityService_UnlinkIdentity_Handler,
-		},
-		{
-			MethodName: "UpsertLoginPolicy",
-			Handler:    _IdentityService_UpsertLoginPolicy_Handler,
-		},
-		{
-			MethodName: "GetLoginPolicy",
-			Handler:    _IdentityService_GetLoginPolicy_Handler,
-		},
-		{
-			MethodName: "DeleteLoginPolicy",
-			Handler:    _IdentityService_DeleteLoginPolicy_Handler,
 		},
 		{
 			MethodName: "UpsertProjectConfig",
@@ -13408,6 +16346,290 @@ var IdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RotateProjectResourceServerSecret",
 			Handler:    _IdentityService_RotateProjectResourceServerSecret_Handler,
+		},
+		{
+			MethodName: "FindWays",
+			Handler:    _IdentityService_FindWays_Handler,
+		},
+		{
+			MethodName: "StartProof",
+			Handler:    _IdentityService_StartProof_Handler,
+		},
+		{
+			MethodName: "FinishProof",
+			Handler:    _IdentityService_FinishProof_Handler,
+		},
+		{
+			MethodName: "ListIdentifiers",
+			Handler:    _IdentityService_ListIdentifiers_Handler,
+		},
+		{
+			MethodName: "AddIdentifier",
+			Handler:    _IdentityService_AddIdentifier_Handler,
+		},
+		{
+			MethodName: "UpdateIdentifier",
+			Handler:    _IdentityService_UpdateIdentifier_Handler,
+		},
+		{
+			MethodName: "RemoveIdentifier",
+			Handler:    _IdentityService_RemoveIdentifier_Handler,
+		},
+		{
+			MethodName: "GetTenantRule",
+			Handler:    _IdentityService_GetTenantRule_Handler,
+		},
+		{
+			MethodName: "SetTenantRule",
+			Handler:    _IdentityService_SetTenantRule_Handler,
+		},
+		{
+			MethodName: "ListTenantAddresses",
+			Handler:    _IdentityService_ListTenantAddresses_Handler,
+		},
+		{
+			MethodName: "TakeBackAddress",
+			Handler:    _IdentityService_TakeBackAddress_Handler,
+		},
+		{
+			MethodName: "RemoveAttachedLogin",
+			Handler:    _IdentityService_RemoveAttachedLogin_Handler,
+		},
+		{
+			MethodName: "SetDomainAlias",
+			Handler:    _IdentityService_SetDomainAlias_Handler,
+		},
+		{
+			MethodName: "SetDomainMailboxes",
+			Handler:    _IdentityService_SetDomainMailboxes_Handler,
+		},
+		{
+			MethodName: "RemoveDomain",
+			Handler:    _IdentityService_RemoveDomain_Handler,
+		},
+		{
+			MethodName: "GiveAddress",
+			Handler:    _IdentityService_GiveAddress_Handler,
+		},
+		{
+			MethodName: "KeepAddress",
+			Handler:    _IdentityService_KeepAddress_Handler,
+		},
+		{
+			MethodName: "FreeAddress",
+			Handler:    _IdentityService_FreeAddress_Handler,
+		},
+		{
+			MethodName: "ReleaseAccount",
+			Handler:    _IdentityService_ReleaseAccount_Handler,
+		},
+		{
+			MethodName: "SetMembershipAddress",
+			Handler:    _IdentityService_SetMembershipAddress_Handler,
+		},
+		{
+			MethodName: "SetSignInConnection",
+			Handler:    _IdentityService_SetSignInConnection_Handler,
+		},
+		{
+			MethodName: "ListSignInConnections",
+			Handler:    _IdentityService_ListSignInConnections_Handler,
+		},
+		{
+			MethodName: "RemoveSignInConnection",
+			Handler:    _IdentityService_RemoveSignInConnection_Handler,
+		},
+		{
+			MethodName: "RotateDirectoryToken",
+			Handler:    _IdentityService_RotateDirectoryToken_Handler,
+		},
+		{
+			MethodName: "RevokeDirectoryToken",
+			Handler:    _IdentityService_RevokeDirectoryToken_Handler,
+		},
+		{
+			MethodName: "GetDirectory",
+			Handler:    _IdentityService_GetDirectory_Handler,
+		},
+		{
+			MethodName: "SetDirectory",
+			Handler:    _IdentityService_SetDirectory_Handler,
+		},
+		{
+			MethodName: "EndTenantVisits",
+			Handler:    _IdentityService_EndTenantVisits_Handler,
+		},
+		{
+			MethodName: "SetMembershipEnd",
+			Handler:    _IdentityService_SetMembershipEnd_Handler,
+		},
+		{
+			MethodName: "ListTenantAuditEvents",
+			Handler:    _IdentityService_ListTenantAuditEvents_Handler,
+		},
+		{
+			MethodName: "DescribeProjectSettings",
+			Handler:    _IdentityService_DescribeProjectSettings_Handler,
+		},
+		{
+			MethodName: "CreateAppPassword",
+			Handler:    _IdentityService_CreateAppPassword_Handler,
+		},
+		{
+			MethodName: "ListAppPasswords",
+			Handler:    _IdentityService_ListAppPasswords_Handler,
+		},
+		{
+			MethodName: "RevokeAppPassword",
+			Handler:    _IdentityService_RevokeAppPassword_Handler,
+		},
+		{
+			MethodName: "CheckAppPassword",
+			Handler:    _IdentityService_CheckAppPassword_Handler,
+		},
+		{
+			MethodName: "GetLook",
+			Handler:    _IdentityService_GetLook_Handler,
+		},
+		{
+			MethodName: "SetTenantLook",
+			Handler:    _IdentityService_SetTenantLook_Handler,
+		},
+		{
+			MethodName: "ListMessageKinds",
+			Handler:    _IdentityService_ListMessageKinds_Handler,
+		},
+		{
+			MethodName: "SetMessageWords",
+			Handler:    _IdentityService_SetMessageWords_Handler,
+		},
+		{
+			MethodName: "GetMessagePreview",
+			Handler:    _IdentityService_GetMessagePreview_Handler,
+		},
+		{
+			MethodName: "SendTestMessage",
+			Handler:    _IdentityService_SendTestMessage_Handler,
+		},
+		{
+			MethodName: "CheckSender",
+			Handler:    _IdentityService_CheckSender_Handler,
+		},
+		{
+			MethodName: "ListSurfaces",
+			Handler:    _IdentityService_ListSurfaces_Handler,
+		},
+		{
+			MethodName: "ReportDelivery",
+			Handler:    _IdentityService_ReportDelivery_Handler,
+		},
+		{
+			MethodName: "ReportInvitation",
+			Handler:    _IdentityService_ReportInvitation_Handler,
+		},
+		{
+			MethodName: "ListMyApps",
+			Handler:    _IdentityService_ListMyApps_Handler,
+		},
+		{
+			MethodName: "SetTenantApp",
+			Handler:    _IdentityService_SetTenantApp_Handler,
+		},
+		{
+			MethodName: "ListTenantApps",
+			Handler:    _IdentityService_ListTenantApps_Handler,
+		},
+		{
+			MethodName: "RemoveTenantApp",
+			Handler:    _IdentityService_RemoveTenantApp_Handler,
+		},
+		{
+			MethodName: "CheckAppAccess",
+			Handler:    _IdentityService_CheckAppAccess_Handler,
+		},
+		{
+			MethodName: "GetAskingProgram",
+			Handler:    _IdentityService_GetAskingProgram_Handler,
+		},
+		{
+			MethodName: "AnswerProgram",
+			Handler:    _IdentityService_AnswerProgram_Handler,
+		},
+		{
+			MethodName: "AskTenantForProgram",
+			Handler:    _IdentityService_AskTenantForProgram_Handler,
+		},
+		{
+			MethodName: "ListMyPrograms",
+			Handler:    _IdentityService_ListMyPrograms_Handler,
+		},
+		{
+			MethodName: "EndMyPrograms",
+			Handler:    _IdentityService_EndMyPrograms_Handler,
+		},
+		{
+			MethodName: "ListProgramServices",
+			Handler:    _IdentityService_ListProgramServices_Handler,
+		},
+		{
+			MethodName: "CreateProgramToken",
+			Handler:    _IdentityService_CreateProgramToken_Handler,
+		},
+		{
+			MethodName: "SetTenantProgram",
+			Handler:    _IdentityService_SetTenantProgram_Handler,
+		},
+		{
+			MethodName: "ListTenantPrograms",
+			Handler:    _IdentityService_ListTenantPrograms_Handler,
+		},
+		{
+			MethodName: "ListTenantProgramGrants",
+			Handler:    _IdentityService_ListTenantProgramGrants_Handler,
+		},
+		{
+			MethodName: "EndTenantPrograms",
+			Handler:    _IdentityService_EndTenantPrograms_Handler,
+		},
+		{
+			MethodName: "SetProjectProgram",
+			Handler:    _IdentityService_SetProjectProgram_Handler,
+		},
+		{
+			MethodName: "ListProjectPrograms",
+			Handler:    _IdentityService_ListProjectPrograms_Handler,
+		},
+		{
+			MethodName: "EndProjectPrograms",
+			Handler:    _IdentityService_EndProjectPrograms_Handler,
+		},
+		{
+			MethodName: "UpdateProjectResourceServer",
+			Handler:    _IdentityService_UpdateProjectResourceServer_Handler,
+		},
+		{
+			MethodName: "AdminUpdateResourceServer",
+			Handler:    _IdentityService_AdminUpdateResourceServer_Handler,
+		},
+		{
+			MethodName: "SetTenantGroup",
+			Handler:    _IdentityService_SetTenantGroup_Handler,
+		},
+		{
+			MethodName: "RemoveTenantGroup",
+			Handler:    _IdentityService_RemoveTenantGroup_Handler,
+		},
+		{
+			MethodName: "ListTenantGroups",
+			Handler:    _IdentityService_ListTenantGroups_Handler,
+		},
+		{
+			MethodName: "ChangeTenantGroupMembers",
+			Handler:    _IdentityService_ChangeTenantGroupMembers_Handler,
+		},
+		{
+			MethodName: "ListTenantGroupMembers",
+			Handler:    _IdentityService_ListTenantGroupMembers_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

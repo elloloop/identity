@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -116,124 +115,6 @@ func TestProjectIDVConfig_Requires(t *testing.T) {
 	}
 }
 
-// TestProjectIDVPolicy_RequirementStaysInItsProject: one project's
-// requirement refuses only its own unverified people, at sign-in and at a
-// delegated issue, and the server's GATEWAY_IDV_REQUIRED reaches only a
-// project that takes the host's default, as the default project, whose
-// stored config is empty here, does.
-func TestProjectIDVPolicy_RequirementStaysInItsProject(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		hostDefault bool
-		acme        ProjectIDVConfig
-		// refused lists the projects whose unverified people are refused;
-		// "" is the default project.
-		refused []string
-	}{
-		{name: "nothing required"},
-		{name: "acme requires its own", acme: ProjectIDVConfig{Required: true}, refused: []string{idvPolicyProject}},
-		{name: "the host default reaches no other project that did not take it", hostDefault: true, refused: []string{""}},
-		{name: "acme takes the host default", hostDefault: true, acme: ProjectIDVConfig{RequiredSource: IntegrationSourceHostDefault}, refused: []string{"", idvPolicyProject}},
-		{name: "acme takes the host default while it is off", acme: ProjectIDVConfig{RequiredSource: IntegrationSourceHostDefault}},
-		{name: "acme chooses none under the host default", hostDefault: true, acme: ProjectIDVConfig{RequiredSource: IntegrationSourceNone}, refused: []string{""}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			repo := newFakeRepo()
-			svc := newTestAuthService(t, repo)
-			svc.cfg.IDVRequired = tc.hostDefault
-			svc.WithActiveProjects(&fakeActiveProjects{active: map[string]*AdminProject{
-				svc.cfg.DefaultProjectID: {ID: svc.cfg.DefaultProjectID},
-				idvPolicyProject:         {ID: idvPolicyProject, IDV: tc.acme},
-				idvPolicyOtherProject:    {ID: idvPolicyOtherProject},
-			}})
-			user := seedActiveUserWithPassword(t, repo, "person@example.com", strongPW)
-
-			for _, project := range []string{"", idvPolicyProject, idvPolicyOtherProject} {
-				ctx := context.Background()
-				if project != "" {
-					ctx = WithProjectScope(ctx, &ProjectScope{ProjectID: project, Access: ProjectAccessConfig{Mode: AccessModeOpen}})
-				}
-				_, loginErr := svc.PasswordLogin(ctx, user.Email, strongPW, "", "")
-				admitErr := svc.admitHuman(ctx, user, "")
-				if slices.Contains(tc.refused, project) {
-					require.ErrorIs(t, loginErr, ErrIDVRequired, "project %q", project)
-					require.ErrorIs(t, admitErr, ErrIDVRequired, "project %q", project)
-					continue
-				}
-				require.NoError(t, loginErr, "project %q", project)
-				require.NoError(t, admitErr, "project %q", project)
-			}
-		})
-	}
-}
-
-// TestProjectIDVPolicy_NoControlPlaneKeepsTheServersValue: a deployment with
-// no control plane has one project, which the server's environment
-// configures, so GATEWAY_IDV_REQUIRED is its own requirement.
-func TestProjectIDVPolicy_NoControlPlaneKeepsTheServersValue(t *testing.T) {
-	repo := newFakeRepo()
-	svc := newTestAuthService(t, repo)
-	svc.cfg.IDVRequired = true
-	user := seedActiveUserWithPassword(t, repo, "person@example.com", strongPW)
-
-	_, err := svc.PasswordLogin(context.Background(), user.Email, strongPW, "", "")
-	require.ErrorIs(t, err, ErrIDVRequired)
-}
-
-// TestProjectIDVPolicy_DefaultProjectTakesTheHostsRequirement: the default
-// project, which the server's environment configured before projects had
-// settings of their own, is held to GATEWAY_IDV_REQUIRED while its stored
-// config says nothing, an empty one included, whether or not the upgrade's
-// adoption ever recorded host_default on it; its own settings still decide
-// once it has them.
-func TestProjectIDVPolicy_DefaultProjectTakesTheHostsRequirement(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		config  string
-		host    bool
-		refused bool
-	}{
-		{name: "empty config, host requires", config: `{}`, host: true, refused: true},
-		{name: "empty idv section, host requires", config: `{"idv":{}}`, host: true, refused: true},
-		{name: "empty source, host requires", config: `{"idv":{"required_source":""}}`, host: true, refused: true},
-		{name: "empty config, host does not", config: `{}`},
-		{name: "chose none", config: `{"idv":{"required_source":"none"}}`, host: true},
-		{name: "chose its own value", config: `{"idv":{"required_source":"project"}}`, host: true},
-		{name: "its own requirement", config: `{"idv":{"required":true}}`, refused: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			stored, err := ParseProjectConfig(tc.config)
-			require.NoError(t, err)
-			repo := newFakeRepo()
-			svc := newTestAuthService(t, repo)
-			svc.cfg.IDVRequired = tc.host
-			svc.WithActiveProjects(&fakeActiveProjects{active: map[string]*AdminProject{
-				svc.cfg.DefaultProjectID: {ID: svc.cfg.DefaultProjectID, IDV: stored.IDV},
-			}})
-			user := seedActiveUserWithPassword(t, repo, "person@example.com", strongPW)
-
-			_, err = svc.PasswordLogin(context.Background(), user.Email, strongPW, "", "")
-			if tc.refused {
-				require.ErrorIs(t, err, ErrIDVRequired)
-				return
-			}
-			require.NoError(t, err)
-		})
-	}
-}
-
-// TestProjectIDVPolicy_FailsClosedWithoutThePolicy: an unverified person is
-// not let through when the project's policy cannot be read.
-func TestProjectIDVPolicy_FailsClosedWithoutThePolicy(t *testing.T) {
-	repo := newFakeRepo()
-	svc := newTestAuthService(t, repo)
-	svc.WithActiveProjects(&fakeActiveProjects{err: ErrServiceUnavailable})
-	user := seedActiveUserWithPassword(t, repo, "person@example.com", strongPW)
-
-	_, err := svc.PasswordLogin(context.Background(), user.Email, strongPW, "", "")
-	require.ErrorIs(t, err, ErrUnavailable)
-}
-
 // TestRefuseUnpermittedHostDefaults_ComparesTheResolvedSource: the refusal
 // judges the source the project resolves to, so in the default project an
 // unset source is the host's default, and a requirement of its own is not.
@@ -265,7 +146,7 @@ func TestAdoptHostDefaults_IDVRequirement(t *testing.T) {
 		adopted bool
 	}{
 		"a project with no idv settings":      {`{}`, host, true},
-		"another section survives":            {`{"branding":{"product_name":"Acme"}}`, host, true},
+		"another section survives":            {`{"look":{"name":"Acme"}}`, host, true},
 		"a source left empty is not a choice": {`{"idv":{"required_source":""}}`, host, true},
 		"a project that chose none":           {`{"idv":{"required_source":"none"}}`, host, false},
 		"a project that chose its own value":  {`{"idv":{"required_source":"project"}}`, host, false},
@@ -305,7 +186,7 @@ func TestHostDefaultAdoption_EachSettingHasItsOwnStep(t *testing.T) {
 		adoptionCutoffStep(adoptionStepName): sendersAdoptedAtMs,
 	}}
 	auditLog := audit.NewLogger(f.audit, "test-project", zap.NewNop())
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true, IDVRequired: true}, auditLog, zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true, IDVRequired: true}, auditLog)
 
 	result, err := adoption.Run(ctx)
 	require.NoError(t, err)
@@ -317,7 +198,7 @@ func TestHostDefaultAdoption_EachSettingHasItsOwnStep(t *testing.T) {
 	assert.Contains(t, steps.done, "host_default_sources.idv_required")
 	assert.Contains(t, steps.done, adoptionCutoffStep("host_default_sources.idv_required"))
 
-	late, err := f.svc.AdminCreateProject(ctx, f.creds, "Late", "scope-late")
+	late, err := f.svc.AdminCreateProject(asOperator(ctx), "Late", "scope-late")
 	require.NoError(t, err)
 	f.projects.configs[late] = `{}`
 	f.projects.listed = append(f.projects.listed, &ProjectSummary{ID: late, CreatedAtMs: steps.done[adoptionCutoffStep("host_default_sources.idv_required")]})

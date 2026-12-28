@@ -1,0 +1,12 @@
+Subject: Some guests cannot come in to {tenant} for now
+
+Hello {name},
+
+Some guests cannot come in to {tenant} in {product} for now, because their email address may not be used there any more.
+
+How many: {count}
+When: {asked_at}
+
+They can come in again when that address may be used, or when you invite them at another one.
+
+Open {product} and look at the people of {tenant} to see who they are.

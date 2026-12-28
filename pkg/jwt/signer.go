@@ -67,6 +67,10 @@ func (k PublicKey) IsActive(now time.Time) bool {
 
 // KeyProvider exposes the public-key view of a signer's key store. It
 // is the surface used by the verifier and by the JWKS HTTP handler.
+//
+// A provider that also has a method Now() time.Time keeps the clock its
+// tokens are dated by, and they are checked on it. The tokens of any other
+// are checked on the machine's clock.
 type KeyProvider interface {
 	// Keys returns every public key the provider currently advertises,
 	// including keys past their ExpiresAt (so in-flight tokens still
@@ -108,11 +112,4 @@ type Signer interface {
 	// Claim names follow the standard JWT/JWS conventions ("iat",
 	// "exp", custom names).
 	SignClaims(ctx context.Context, claims map[string]any) (string, error)
-}
-
-// DelegatedSigner supports the distinct OAuth access-token signing profile.
-// Ordinary session signers need this capability only when delegation is enabled.
-type DelegatedSigner interface {
-	Signer
-	SignDelegatedAccessToken(context.Context, DelegatedAccessClaims) (string, error)
 }

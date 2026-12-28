@@ -2,8 +2,6 @@ package middleware
 
 import (
 	"context"
-	"errors"
-	"net/http"
 	"sync"
 	"time"
 
@@ -13,9 +11,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/elloloop/identity/internal/observability"
-	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/internal/service"
-	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 )
 
 // sessionMetricName is the histogram identifier deployers wire into
@@ -47,12 +43,6 @@ var cacheLookupBuckets = []float64{
 type SessionMetrics struct {
 	lookupDuration     *prometheus.HistogramVec
 	otelLookupDuration metric.Float64Histogram
-}
-
-// NewSessionMetrics registers the metric handles with reg using the global
-// OpenTelemetry MeterProvider for OTLP push.
-func NewSessionMetrics(reg prometheus.Registerer) (*SessionMetrics, error) {
-	return NewSessionMetricsWithMeter(reg, nil)
 }
 
 // NewSessionMetricsWithMeter registers the Prometheus session lookup histogram
@@ -124,8 +114,9 @@ type cacheEntry struct {
 }
 
 // NewSessionCache constructs a cache. When ttl <= 0 the cache is in
-// strict mode and every lookup goes through to source.
-func NewSessionCache(source SessionSource, ttl time.Duration, metrics *SessionMetrics) *SessionCache {
+// strict mode and every lookup goes through to source. now is the clock an
+// answer is fresh by.
+func NewSessionCache(source SessionSource, ttl time.Duration, now func() time.Time, metrics *SessionMetrics) *SessionCache {
 	if source == nil {
 		return nil
 	}
@@ -133,7 +124,7 @@ func NewSessionCache(source SessionSource, ttl time.Duration, metrics *SessionMe
 		source:  source,
 		ttl:     ttl,
 		metrics: metrics,
-		now:     time.Now,
+		now:     now,
 	}
 }
 
@@ -171,13 +162,13 @@ func (c *SessionCache) Lookup(ctx context.Context, sid string) (SessionState, er
 		span.End()
 	}()
 	project := requestProject(ctx)
-	start := c.now()
+	watch := observability.StartStopwatch()
 	if c.ttl <= 0 {
 		state, err := c.read(ctx, project, sid)
-		c.observe(start, state, err)
+		c.observe(ctx, watch, state, err)
 		return state, err
 	}
-	now := start
+	now := c.now()
 
 	// Fast path: cache hit served lock-free per sid. The entry's mu
 	// protects the project + deadline + payload triple; sync.Map handles
@@ -189,7 +180,7 @@ func (c *SessionCache) Lookup(ctx context.Context, sid string) (SessionState, er
 			state := stateFromEntry(entry)
 			entry.mu.Unlock()
 			hit = true
-			c.observeHit(start, state)
+			c.observeHit(ctx, watch, state)
 			return state, nil
 		}
 		entry.mu.Unlock()
@@ -205,7 +196,7 @@ func (c *SessionCache) Lookup(ctx context.Context, sid string) (SessionState, er
 	if entry.fresh(project, c.now()) {
 		state := stateFromEntry(entry)
 		hit = true
-		c.observeHit(start, state)
+		c.observeHit(ctx, watch, state)
 		return state, nil
 	}
 
@@ -213,7 +204,7 @@ func (c *SessionCache) Lookup(ctx context.Context, sid string) (SessionState, er
 	if err != nil {
 		// Don't cache transient errors — the next request retries the
 		// repo. Cache poisoning would block legitimate users until TTL.
-		c.observe(start, state, err)
+		c.observe(ctx, watch, state, err)
 		return state, err
 	}
 	// Cache only the minimal state required to answer subsequent reads.
@@ -232,7 +223,7 @@ func (c *SessionCache) Lookup(ctx context.Context, sid string) (SessionState, er
 		entry.missing = true
 	}
 	entry.deadline = c.now().Add(c.ttl)
-	c.observe(start, state, nil)
+	c.observe(ctx, watch, state, nil)
 	return state, nil
 }
 
@@ -279,22 +270,22 @@ func stateFromEntry(e *cacheEntry) SessionState {
 	return SessionStateActive
 }
 
-func (c *SessionCache) observe(start time.Time, state SessionState, err error) {
-	c.recordOutcome(start, outcomeLabel(state, err, false))
+func (c *SessionCache) observe(ctx context.Context, watch observability.Stopwatch, state SessionState, err error) {
+	c.recordOutcome(ctx, watch, outcomeLabel(state, err, false))
 }
 
-func (c *SessionCache) observeHit(start time.Time, state SessionState) {
-	c.recordOutcome(start, outcomeLabel(state, nil, true))
+func (c *SessionCache) observeHit(ctx context.Context, watch observability.Stopwatch, state SessionState) {
+	c.recordOutcome(ctx, watch, outcomeLabel(state, nil, true))
 }
 
-func (c *SessionCache) recordOutcome(start time.Time, outcome string) {
+func (c *SessionCache) recordOutcome(ctx context.Context, watch observability.Stopwatch, outcome string) {
 	if c.metrics == nil {
 		return
 	}
-	elapsed := time.Since(start).Seconds()
+	elapsed := watch.Elapsed().Seconds()
 	c.metrics.lookupDuration.WithLabelValues(outcome).Observe(elapsed)
 	if c.metrics.otelLookupDuration != nil {
-		c.metrics.otelLookupDuration.Record(context.Background(), elapsed, metric.WithAttributes(attribute.String("outcome", outcome)))
+		c.metrics.otelLookupDuration.Record(ctx, elapsed, metric.WithAttributes(attribute.String("outcome", outcome)))
 	}
 }
 
@@ -321,287 +312,10 @@ func outcomeLabel(state SessionState, err error, hit bool) string {
 }
 
 // Invalidate drops cached state for sid, whichever project it was read
-// in. Called from RevokingSessionRepository so a same-process revoke is
-// visible on the very next request.
+// in, so that the end of a session shows on this server's very next request.
 func (c *SessionCache) Invalidate(sid string) {
 	if c == nil {
 		return
 	}
 	c.entries.Delete(sid)
-}
-
-// InvalidateAll clears every cached entry. Used wherever a write ends
-// sessions it does not name one by one, because we don't index entries by
-// user id — those writes are rare enough that an O(n) Range is cheaper
-// than maintaining a second index on the hot path.
-func (c *SessionCache) InvalidateAll() {
-	if c == nil {
-		return
-	}
-	c.entries.Range(func(k, _ any) bool {
-		c.entries.Delete(k)
-		return true
-	})
-}
-
-// RevokingSessionRepository wraps a service.Repository so that every
-// call that ends sessions also invalidates the in-process cache. Wiring
-// sits in internal/app/app.go so the wrap only happens in `mode=session`.
-//
-// Each call invalidates after the write returns: a lookup that misses the
-// cache while the write is in flight may read the row before the write
-// commits, and an entry invalidated before the write would then be
-// refilled as active for a whole TTL. A lookup still filling when the
-// invalidation lands writes into an entry the map no longer holds, so the
-// next request reads the store. A write that failed may still have
-// committed, so it invalidates too; one the driver refused before writing
-// anything (an address the account does not hold, a merge that conflicts
-// or would pass the cap) ended no session and does not. That matters for
-// the calls that clear the whole cache: a refusal anyone can repeat must
-// not empty it and send every other session to the store.
-type RevokingSessionRepository struct {
-	service.Repository
-	cache *SessionCache
-}
-
-// WithProject binds the wrapped repository to projectID and re-wraps it,
-// so a project-scoped caller both reads only that project and still
-// invalidates the cache when it revokes.
-func (r *RevokingSessionRepository) WithProject(projectID string) service.Repository {
-	return &RevokingSessionRepository{Repository: r.Repository.WithProject(projectID), cache: r.cache}
-}
-
-// WrapSessionRepository returns a Repository that invalidates the
-// cache synchronously on session revocation. The wrapped Repository
-// keeps all of its other behaviour intact.
-func WrapSessionRepository(repo service.Repository, cache *SessionCache) service.Repository {
-	if cache == nil {
-		return repo
-	}
-	return &RevokingSessionRepository{Repository: repo, cache: cache}
-}
-
-// RevokeSession revokes sid and drops its cache entry.
-func (r *RevokingSessionRepository) RevokeSession(ctx context.Context, sid string, atMs int64) error {
-	defer r.cache.Invalidate(sid)
-	return r.Repository.RevokeSession(ctx, sid, atMs)
-}
-
-// RevokeSessionsForUser revokes every session of userID and drops every
-// cached entry (see InvalidateAll).
-func (r *RevokingSessionRepository) RevokeSessionsForUser(ctx context.Context, userID string, atMs int64) error {
-	defer r.cache.InvalidateAll()
-	return r.Repository.RevokeSessionsForUser(ctx, userID, atMs)
-}
-
-// RemoveRecoveryEmail revokes the sessions the address opened along with
-// it, inside the driver's transaction, so it drops every cached entry,
-// unless the account holds no such address and nothing was written.
-func (r *RevokingSessionRepository) RemoveRecoveryEmail(ctx context.Context, userID, email string, atMs int64) (int, error) {
-	ended, err := r.Repository.RemoveRecoveryEmail(ctx, userID, email, atMs)
-	if !errors.Is(err, service.ErrNotFound) {
-		r.cache.InvalidateAll()
-	}
-	return ended, err
-}
-
-// ApplyAccountMerge revokes the retired account's sessions inside the
-// driver's transaction, so it drops every cached entry, unless the driver
-// refused the merge (ErrMergeConflict, ErrRecoveryEmailLimit) and nothing
-// was written.
-func (r *RevokingSessionRepository) ApplyAccountMerge(ctx context.Context, m service.AccountMerge) error {
-	err := r.Repository.ApplyAccountMerge(ctx, m)
-	if !errors.Is(err, service.ErrMergeConflict) && !errors.Is(err, service.ErrRecoveryEmailLimit) {
-		r.cache.InvalidateAll()
-	}
-	return err
-}
-
-// SettleNonHumanIdentityTransfer ends the identity's sessions in the driver's
-// transaction when the transfer is accepted, so it drops every cached entry
-// unless nothing was written.
-func (r *RevokingSessionRepository) SettleNonHumanIdentityTransfer(ctx context.Context, nonHumanIdentityID, pendingOwnerID string, accept bool, atMs int64) (bool, []string, error) {
-	settled, revoked, err := r.Repository.SettleNonHumanIdentityTransfer(ctx, nonHumanIdentityID, pendingOwnerID, accept, atMs)
-	if settled || err != nil {
-		r.cache.InvalidateAll()
-	}
-	return settled, revoked, err
-}
-
-// SetNonHumanIdentityOwnership ends the identity's sessions in the driver's
-// transaction when the write changes its owner, so it drops every cached
-// entry unless nothing was written.
-func (r *RevokingSessionRepository) SetNonHumanIdentityOwnership(ctx context.Context, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID string, atMs int64) (bool, []string, error) {
-	written, revoked, err := r.Repository.SetNonHumanIdentityOwnership(ctx, nonHumanIdentityID, expectedOwnerID, ownerID, pendingOwnerID, atMs)
-	if written || err != nil {
-		r.cache.InvalidateAll()
-	}
-	return written, revoked, err
-}
-
-// refusedBeforeWriting reports whether a non-human identity store refused a
-// call before it wrote anything, so it ended no session.
-func refusedBeforeWriting(err error) bool {
-	return errors.Is(err, service.ErrNotFound) || errors.Is(err, service.ErrInvalidArgument)
-}
-
-// invalidateEnded drops the cached state of the sessions a call ended, or
-// every entry when the call failed after it may have written.
-func (r *RevokingSessionRepository) invalidateEnded(sids []string, err error) {
-	switch {
-	case err == nil:
-		for _, sid := range sids {
-			r.cache.Invalidate(sid)
-		}
-	case !refusedBeforeWriting(err):
-		r.cache.InvalidateAll()
-	}
-}
-
-// RevokeNonHumanIdentityKey ends the sessions the key opened with it, so it
-// drops their cache entries.
-func (r *RevokingSessionRepository) RevokeNonHumanIdentityKey(ctx context.Context, identityID, keyID, reason string) (service.NonHumanIdentityKeyRevocation, error) {
-	out, err := r.Repository.RevokeNonHumanIdentityKey(ctx, identityID, keyID, reason)
-	r.invalidateEnded(out.EndedSessions, err)
-	return out, err
-}
-
-// RevokeNonHumanIdentitySessions drops the cache entries of the sessions it
-// ended.
-func (r *RevokingSessionRepository) RevokeNonHumanIdentitySessions(ctx context.Context, identityID, sid string) ([]string, error) {
-	ended, err := r.Repository.RevokeNonHumanIdentitySessions(ctx, identityID, sid)
-	r.invalidateEnded(ended, err)
-	return ended, err
-}
-
-// SuspendNonHumanIdentities ends every session of the identities it
-// suspends, which it does not name one by one, so it drops every cached
-// entry when it suspended any.
-func (r *RevokingSessionRepository) SuspendNonHumanIdentities(ctx context.Context, ownerUserID string, by service.NonHumanIdentityAuthority) ([]string, error) {
-	ids, err := r.Repository.SuspendNonHumanIdentities(ctx, ownerUserID, by)
-	if len(ids) > 0 || err != nil {
-		r.cache.InvalidateAll()
-	}
-	return ids, err
-}
-
-// SuspendNonHumanIdentity ends every session of the identity it suspends,
-// which it does not name, so it drops every cached entry.
-func (r *RevokingSessionRepository) SuspendNonHumanIdentity(ctx context.Context, identityID string, by service.NonHumanIdentityAuthority) (bool, error) {
-	changed, err := r.Repository.SuspendNonHumanIdentity(ctx, identityID, by)
-	if changed || err != nil {
-		r.cache.InvalidateAll()
-	}
-	return changed, err
-}
-
-// SweepNonHumanIdentities ends the sessions of the identities it suspends
-// and deletes the session records of ended sessions, neither named one by
-// one, so it drops every cached entry unless it refused its arguments.
-func (r *RevokingSessionRepository) SweepNonHumanIdentities(ctx context.Context, policy service.NonHumanIdentitySweepPolicy, limit int) (service.NonHumanIdentitySweep, error) {
-	swept, err := r.Repository.SweepNonHumanIdentities(ctx, policy, limit)
-	if !refusedBeforeWriting(err) {
-		r.cache.InvalidateAll()
-	}
-	return swept, err
-}
-
-// SessionAuthMiddleware verifies JWT Bearer tokens AND consults the
-// session cache when the token carries a `sid` claim. This is the
-// drop-in replacement for AuthMiddleware when mode=session is on.
-//
-// When the cache is nil (mode=ttl) the behaviour is identical to
-// AuthMiddleware. When the cache is non-nil:
-//
-//   - Tokens without a sid claim are still accepted, so an upgrade
-//     deployment that ships verifiers ahead of issuers does not lock
-//     out in-flight tokens. The hot path stays the same for these.
-//   - Tokens with a sid claim are rejected when the cached/refreshed
-//     state is anything other than Active.
-func SessionAuthMiddleware(kp jwtpkg.KeyProvider, tenants TokenTenants, expectedAudience string, requireAudience bool, cache *SessionCache) func(http.Handler) http.Handler {
-	if cache == nil {
-		// mode=ttl path: identical to AuthMiddleware. Returning the
-		// same function avoids a wrapper layer on the zero-cost path.
-		return AuthMiddleware(kp, tenants, expectedAudience, requireAudience)
-	}
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			path := r.URL.Path
-			// Strip any client-supplied identity headers so a caller can
-			// never spoof the values the middleware injects downstream.
-			clearAuthHeaders(r)
-			if isAuthExempt(path) {
-				// Even on exempt paths we parse a present token so the
-				// downstream handler can read X-Authenticated-User-Id.
-				// When the token carries a sid claim AND we're in
-				// mode=session, the session lookup applies — otherwise
-				// a revoked session would still get the "I'm signed in"
-				// view on endpoints like GetCurrentUser.
-				// A token whose selected tenant could not be read may be
-				// good, so the request is answered unavailable rather than
-				// served as signed out.
-				if token := extractBearerToken(r); token != "" {
-					claims, err := verifyRequestToken(r.Context(), token, kp, tenants, expectedAudience, requireAudience)
-					if errors.Is(err, errTokenTenantLookup) {
-						refuseToken(w, r, tenants.Logger, claims, err)
-						return
-					}
-					if err == nil {
-						if claims.SID != "" {
-							state, lookupErr := cache.Lookup(r.Context(), claims.SID)
-							if lookupErr == nil && state == SessionStateActive {
-								setAuthHeaders(r, claims)
-								observability.RecordVerifiedJWTCaller(r.Context(), claims)
-								r = withVerifiedCaller(r, claims)
-							}
-							// On lookup error / revoked / missing: do
-							// NOT set the user-id header; the handler
-							// then treats the request as unauthenticated
-							// without the middleware needing to reject
-							// (preserves the existing exempt-path contract
-							// for unauthenticated callers).
-						} else {
-							setAuthHeaders(r, claims)
-							observability.RecordVerifiedJWTCaller(r.Context(), claims)
-							r = withVerifiedCaller(r, claims)
-						}
-					}
-				}
-				next.ServeHTTP(w, r)
-				return
-			}
-			token := extractBearerToken(r)
-			if token == "" {
-				refuseMissingBearer(w, r, tenants.Logger)
-				return
-			}
-			claims, err := verifyRequestToken(r.Context(), token, kp, tenants, expectedAudience, requireAudience)
-			if err != nil {
-				refuseToken(w, r, tenants.Logger, claims, err)
-				return
-			}
-			// A purpose token never authenticates a request:
-			// jwtpkg.VerifyAccessToken refuses one, so it lands in the branch
-			// above and is indistinguishable from a bad token.
-			if claims.SID != "" {
-				state, lookupErr := cache.Lookup(r.Context(), claims.SID)
-				if lookupErr != nil {
-					logRefused(r, tenants.Logger, refusal.SessionUnavailable, claims)
-					w.Header().Set("Content-Type", "application/json")
-					http.Error(w, `{"code":"unavailable","message":"Session lookup failed"}`, http.StatusServiceUnavailable)
-					return
-				}
-				if state != SessionStateActive {
-					logRefused(r, tenants.Logger, refusal.SessionRevoked, claims)
-					w.Header().Set("Content-Type", "application/json")
-					http.Error(w, `{"code":"unauthenticated","message":"Session revoked"}`, http.StatusUnauthorized)
-					return
-				}
-			}
-			setAuthHeaders(r, claims)
-			observability.RecordVerifiedJWTCaller(r.Context(), claims)
-			r = withVerifiedCaller(r, claims)
-			next.ServeHTTP(w, r)
-		})
-	}
 }

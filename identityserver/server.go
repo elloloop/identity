@@ -2,8 +2,8 @@
 // Go program import identity and mount it into an existing server
 // instead of running the dedicated container.
 //
-// Two mount surfaces are exposed, both backed by one service-layer
-// wiring:
+// Two mount surfaces are exposed, and a call meets the same handler by
+// either:
 //
 //	srv, err := identityserver.New(ctx, identityserver.OptionsFromEnv())
 //	mux.Handle("/", srv.Handler())   // Connect (gRPC, gRPC-Web, Connect)
@@ -13,9 +13,10 @@
 //
 // Handler returns the full middleware chain (CORS, auth, rate-limit,
 // metrics, health, JWKS) wrapping the Connect handler — mount it on any
-// HTTP/2 (or h2c) server. RegisterGRPC bridges identity's Connect
-// service implementation onto a host *grpc.Server; the host owns the
-// listener and any gRPC-side auth interceptors.
+// HTTP/2 (or h2c) server. RegisterGRPC hands each call of a host's
+// *grpc.Server to that handler inside the process. The host owns the
+// listener, and a call says who makes it by its own bearer token: nothing
+// that an interceptor of the host adds stands for one.
 //
 // cmd/identity is a thin shim over this package: it calls New with
 // OptionsFromEnv and serves Handler, so the container behaves
@@ -24,6 +25,7 @@ package identityserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -33,6 +35,7 @@ import (
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	"github.com/elloloop/identity/internal/app"
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/repo"
 	"github.com/elloloop/identity/internal/service"
@@ -44,9 +47,8 @@ import (
 // New, expose it via Handler and/or RegisterGRPC, run its background
 // workers with Start, and tear everything down with Shutdown.
 type Server struct {
-	built     *app.Built
-	logger    *zap.Logger
-	grpcTrust grpcTrust
+	built  *app.Built
+	logger *zap.Logger
 
 	// shutdownFns run in Shutdown, in reverse construction order, to
 	// release everything New acquired (signer watcher,
@@ -69,10 +71,16 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		logger = zap.NewNop()
 	}
 	cfg := opts.Config
+	if cfg.DefaultProjectID == "" {
+		// app.New does the same, but the database is bound to the project before that.
+		cfg.DefaultProjectID = config.DefaultProjectIDFallback
+	}
 
-	s := &Server{logger: logger, grpcTrust: grpcTrust{
-		authTime: opts.GRPCTrustAuthTime, amr: opts.GRPCTrustAMR, sessionID: opts.GRPCTrustSessionID,
-	}}
+	now := opts.Clock
+	if now == nil {
+		now = time.Now
+	}
+	s := &Server{logger: logger}
 
 	localLogger := opts.LocalLogger
 	if localLogger == nil {
@@ -98,7 +106,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	if signer == nil {
 		var stopSigner func()
 		var err error
-		signer, stopSigner, err = buildSigner(ctx, &cfg, logger)
+		signer, stopSigner, err = buildSigner(ctx, &cfg, now, logger)
 		if err != nil {
 			s.cleanupOnError(ctx)
 			return nil, fmt.Errorf("jwt signer: %w", err)
@@ -108,7 +116,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 			return nil
 		})
 	}
-	if err := jwtpkg.AssertJWKSIncludesActiveKIDs(signer, time.Now().UTC()); err != nil {
+	if err := jwtpkg.AssertJWKSIncludesActiveKIDs(signer, now().UTC()); err != nil {
 		s.cleanupOnError(ctx)
 		return nil, fmt.Errorf("jwks active kid drift: %w", err)
 	}
@@ -139,120 +147,62 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		return nil, err
 	}
 
-	authRepo, dbAdapter := opts.Repo, opts.DB
-	var projectResolver service.ProjectResolver
-	var tenantAutoFormer service.TenantAutoFormStore
-	var domainStore service.DomainStore
-	var tenantStore service.TenantStore
-	var membershipStore service.MembershipStore
-	var invitationStore service.InvitationStore
-	var managedSetups service.ManagedSetupStore
-	var managedMembers service.ManagedMemberStore
-	var managedHelp service.ManagedHelpStore
-	var controlPlaneStore service.ControlPlaneProjectStore
-	var upgradeSteps service.UpgradeStepStore
-	var webhookSubscriptions service.WebhookSubscriptionStore
-	var scimTokens service.SCIMTokenStore
-	var resourceServers service.ResourceServerStore
-	var nativeProducts service.NativeProductStore
-	var activeProjects service.ActiveProjectStore
-	var projectLister service.ProjectLister
-	var directoryCredentials service.DirectoryCredentialStore
-	var platformAdminStore service.PlatformAdminStore
-	var projectMembers service.ProjectMemberStore
-	var projectScopes service.ProjectScopeReader
-	var loginPolicyStore service.LoginPolicyStore
-	var loginGovernance *service.LoginGovernance
-	if authRepo == nil || dbAdapter == nil {
-		built, buildErr := repo.Build(ctx, repo.Config{
-			Driver: repo.Driver(cfg.RepoDriver),
-			// The boot-default Repository/DB binds to the default project
-			// (ADR-0002): the Project is the storage shard, so the data-plane
-			// partition is DefaultProjectID, NOT the DefaultTenantID storage
-			// scope. ensureDefaultProject (below) seeds a Project row whose id
-			// equals DefaultProjectID so rows written under this binding are
-			// readable and the FK to projects(id) is satisfied.
-			ProjectID:                 cfg.DefaultProjectID,
-			PostgresDSN:               cfg.PostgresDSN,
-			PostgresMaxConns:          cfg.PostgresMaxConns,
-			PostgresConnTimeoutMs:     cfg.PostgresConnTimeoutMs,
-			PostgresAutoMigrate:       cfg.PostgresAutoMigrate,
-			SQLitePath:                cfg.SQLitePath,
-			SQLiteMaxConns:            cfg.SQLiteMaxConns,
-			RequireVerifiedAuthDomain: cfg.RequireVerifiedAuthDomain,
-		}, logger)
-		if buildErr != nil {
-			s.cleanupOnError(ctx)
-			return nil, fmt.Errorf("repo build: %w", buildErr)
-		}
-		authRepo, dbAdapter = built.Repository, built.DB
-		// A repository New built is New's to release: Shutdown closes its
-		// connection pool, or a process that builds and shuts down servers
-		// (tests, an embedder that restarts identity) leaks one pool each.
-		// One the embedder supplied is the embedder's.
-		if closer, ok := built.Repository.(interface{ Close() }); ok {
-			s.shutdownFns = append(s.shutdownFns, func(context.Context) error {
-				closer.Close()
-				return nil
-			})
-		}
-		projectResolver = built.ProjectResolver()
-		tenantAutoFormer = built.TenantAutoFormer()
-		domainStore = built.DomainStoreIface()
-		tenantStore = built.TenantStoreIface()
-		membershipStore = built.MembershipStoreIface()
-		invitationStore = built.InvitationStoreIface()
-		managedSetups = built.ManagedSetupStore()
-		managedMembers = built.ManagedMemberStore()
-		managedHelp = built.ManagedHelpStore()
-		controlPlaneStore = built.ControlPlaneStore()
-		upgradeSteps = built.UpgradeSteps()
-		webhookSubscriptions = built.WebhookSubscriptionStore()
-		scimTokens = built.SCIMTokenStore()
-		resourceServers = built.ResourceServerStore()
-		nativeProducts = built.NativeProducts()
-		activeProjects = built.ActiveProjects()
-		projectLister = built.ProjectLister()
-		directoryCredentials = built.DirectoryCredentialStore()
-		platformAdminStore = built.PlatformAdminStoreIface()
-		projectMembers = built.ProjectMembers()
-		projectScopes = built.ProjectScopes()
-		loginPolicyStore = built.LoginPolicyStoreIface()
-		loginGovernance = built.LoginGovernance()
+	built, err := repo.Build(ctx, repo.Config{
+		// The repository binds to the default project (ADR-0002): the Project
+		// is the storage shard, so the data-plane partition is
+		// DefaultProjectID, NOT the DefaultTenantID storage scope.
+		// ensureDefaultProject (below) seeds a Project row whose id equals
+		// DefaultProjectID so rows written under this binding are readable and
+		// the FK to projects(id) is satisfied.
+		ProjectID:                 cfg.DefaultProjectID,
+		PostgresDSN:               cfg.PostgresDSN,
+		PostgresMaxConns:          cfg.PostgresMaxConns,
+		PostgresConnTimeoutMs:     cfg.PostgresConnTimeoutMs,
+		PostgresAutoMigrate:       cfg.PostgresAutoMigrate,
+		RequireVerifiedAuthDomain: cfg.RequireVerifiedAuthDomain,
+		DatabasePool:              opts.DatabasePool,
+	}, logger)
+	if err != nil {
+		s.cleanupOnError(ctx)
+		return nil, fmt.Errorf("repo build: %w", err)
+	}
+	// Shutdown closes the connection pool, or a process that builds and shuts
+	// down servers (tests, an embedder that restarts identity) leaks one each.
+	s.shutdownFns = append(s.shutdownFns, func(context.Context) error {
+		built.Close()
+		return nil
+	})
 
-		// Seed the control-plane default project (postgres only; the
-		// memory driver has no control plane, so built.ProjectStore is nil). The
-		// project is the zero-config isolation entity later slices pin
-		// requests to, and maps onto the DefaultTenantID storage scope. Its
-		// table comes from migration 0013, so a postgres deployment must
-		// have run `identity migrate` (or set GATEWAY_POSTGRES_AUTO_MIGRATE)
-		// before first boot — surfaced fail-fast below rather than as a
-		// confusing error on the first request.
-		if err := ensureDefaultProject(ctx, built, &cfg, logger); err != nil {
-			s.cleanupOnError(ctx)
-			return nil, err
-		}
-		if err := ensureStaffProject(ctx, built, &cfg, logger); err != nil {
-			s.cleanupOnError(ctx)
-			return nil, err
-		}
-
-		// Seed the project console accounts belong to
-		// (GATEWAY_DEVELOPER_PROJECT_ID), beside the default project.
-		if err := ensureDeveloperProject(ctx, built, &cfg, logger); err != nil {
-			s.cleanupOnError(ctx)
-			return nil, err
-		}
-
-		// Seed the default project's branded serving hostnames from config
-		// (GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS) so the Host→project resolver
-		// maps them to the default project. Deployer-owned, so seeded verified.
-		if err := ensureProjectAuthDomains(ctx, built, &cfg, logger); err != nil {
-			s.cleanupOnError(ctx)
-			return nil, err
-		}
+	// Seed the default project. The project is the zero-config isolation
+	// entity later slices pin requests to, and maps onto the
+	// DefaultTenantID storage scope. Its table comes from migration 0013,
+	// so a deployment must
+	// have run `identity migrate` (or set GATEWAY_POSTGRES_AUTO_MIGRATE)
+	// before first boot: surfaced fail-fast below rather than as a
+	// confusing error on the first request.
+	if err := ensureDefaultProject(ctx, built, &cfg, logger); err != nil {
+		s.cleanupOnError(ctx)
+		return nil, err
+	}
+	if err := ensureStaffProject(ctx, built, &cfg, logger); err != nil {
+		s.cleanupOnError(ctx)
+		return nil, err
 	}
 
+	// Seed the project console accounts belong to
+	// (GATEWAY_DEVELOPER_PROJECT_ID), beside the default project.
+	if err := ensureDeveloperProject(ctx, built, &cfg, logger); err != nil {
+		s.cleanupOnError(ctx)
+		return nil, err
+	}
+
+	// Seed the default project's branded serving hostnames from config
+	// (GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS) so the Host→project resolver
+	// maps them to the default project. Deployer-owned, so seeded verified.
+	if err := ensureProjectAuthDomains(ctx, built, &cfg, now, logger); err != nil {
+		s.cleanupOnError(ctx)
+		return nil, err
+	}
 	idvProvider := opts.IDVProvider
 	if idvProvider == nil {
 		idvProvider, err = buildIDVProvider(&cfg, logger)
@@ -262,15 +212,11 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		}
 	}
 
-	// app.New starts no goroutines; its background workers (sweeper, audit
-	// flusher) own their root context, created and cancelled by
-	// Start/Shutdown, not the construction ctx.
-	built, err := app.New(app.Deps{ //nolint:contextcheck // workers own their context, not New's ctx
+	deps := app.Deps{
 		Config:                &cfg,
 		Logger:                logger,
 		Signer:                signer,
-		Repo:                  authRepo,
-		DB:                    dbAdapter,
+		Repo:                  built.Repository,
 		Passkeys:              webauthnSvc,
 		TOTPKey:               totpKey,
 		TOTPRecoveryPepper:    totpRecoveryPepper,
@@ -282,40 +228,26 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		IDVProvider:           idvProvider,
 		AssuranceWebVerifier:  opts.AssuranceWebVerifier,
 		MetricsRegistry:       opts.MetricsRegistry,
-		ProjectResolver:       projectResolver,
-		TenantAutoFormer:      tenantAutoFormer,
-		DomainStore:           domainStore,
-		TenantStore:           tenantStore,
-		MembershipStore:       membershipStore,
-		InvitationStore:       invitationStore,
-		ManagedSetups:         managedSetups,
-		ManagedMembers:        managedMembers,
-		ManagedHelp:           managedHelp,
-		ControlPlaneStore:     controlPlaneStore,
-		UpgradeSteps:          upgradeSteps,
-		WebhookSubscriptions:  webhookSubscriptions,
-		SCIMTokens:            scimTokens,
-		ResourceServers:       resourceServers,
-		NativeProducts:        nativeProducts,
-		ActiveProjects:        activeProjects,
-		Projects:              projectLister,
-		DirectoryCredentials:  directoryCredentials,
-		PlatformAdminStore:    platformAdminStore,
-		ProjectMemberStore:    projectMembers,
-		ProjectScopes:         projectScopes,
-		LoginPolicyStore:      loginPolicyStore,
-		LoginGovernance:       loginGovernance,
+		ProjectResolver:       built.ProjectStore,
+		TenantStore:           built.TenantStore,
+		ControlPlaneStore:     built.ProjectStore,
+		UpgradeSteps:          built.ProjectStore,
+		NativeProducts:        built.ProjectStore,
+		ActiveProjects:        built.ProjectStore,
+		DirectoryCredentials:  built.ProjectStore,
+		ProjectMemberStore:    built.ProjectStore,
+		ProjectScopes:         built.ProjectStore,
 		DNSResolver:           opts.DNSResolver,
-		SynchronousEmailSend:  opts.SynchronousEmailSend,
-		Clock:                 opts.Clock,
 		TracerProvider:        tp,
 		MeterProvider:         mp,
-	})
+	}
+	opts.handTo(&deps)
+	served, err := app.New(ctx, deps)
 	if err != nil {
 		s.cleanupOnError(ctx)
 		return nil, err
 	}
-	s.built = built
+	s.built = served
 	return s, nil
 }
 
@@ -324,14 +256,13 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 const defaultProjectName = "Default Project"
 
 // ensureDefaultProject idempotently seeds the control-plane default
-// project when identity built a postgres-backed repository. It is a no-op
-// for memory (built.ProjectStore is nil) and when
-// DefaultProjectID is explicitly blank. The project's id is
+// project. It is a no-op when DefaultProjectID is explicitly blank. The
+// project's id is
 // DefaultProjectID; it maps onto the DefaultTenantID storage scope. Any
 // error fails boot (fail-fast) with a hint to run migrations, since a
 // missing projects table means migration 0013 was never applied.
 func ensureDefaultProject(ctx context.Context, built *repo.Built, cfg *Config, logger *zap.Logger) error {
-	if built.ProjectStore == nil || cfg.DefaultProjectID == "" {
+	if cfg.DefaultProjectID == "" {
 		return nil
 	}
 	proj, err := built.ProjectStore.EnsureDefaultProject(
@@ -353,10 +284,8 @@ func ensureDefaultProject(ctx context.Context, built *repo.Built, cfg *Config, l
 // project when the server creates it.
 const developerProjectName = "Developers"
 
-// ensureDeveloperProject idempotently seeds the project whose accounts are
-// console accounts when GATEWAY_DEVELOPER_PROJECT_ID names one and identity
-// built a postgres-backed repository. It is a no-op for memory (no control
-// plane) and when no developer project is configured.
+// ensureDeveloperProject seeds the project console accounts belong to
+// (GATEWAY_DEVELOPER_PROJECT_ID). It is a no-op when none is configured.
 //
 // A project that already has the id is adopted unchanged, so a host can
 // point the setting at a project it already runs. A new one is its own
@@ -366,7 +295,7 @@ const developerProjectName = "Developers"
 // storage scope by that name that another project holds fails boot, like any
 // other error here.
 func ensureDeveloperProject(ctx context.Context, built *repo.Built, cfg *Config, logger *zap.Logger) error {
-	if built.ProjectStore == nil || cfg.DeveloperProjectID == "" {
+	if cfg.DeveloperProjectID == "" {
 		return nil
 	}
 	proj, err := built.ProjectStore.EnsureDeveloperProject(
@@ -391,26 +320,23 @@ func ensureDeveloperProject(ctx context.Context, built *repo.Built, cfg *Config,
 	return nil
 }
 
-// staffProjectName is the name stamped on a staff project the server
-// creates.
-const staffProjectName = "Staff"
-
 // ensureStaffProject creates the staff project (GATEWAY_STAFF_PROJECT_ID,
 // ADR-0023) at boot when no project has that id, signing up by invitation
 // only. A project that already has the id is left exactly as it is, so a host
-// may point the setting at a project of its own. A no-op without a control
-// plane or with the setting unset; any error fails boot.
+// may point the setting at a project of its own. A no-op with the setting
+// unset; any error fails boot.
 func ensureStaffProject(ctx context.Context, built *repo.Built, cfg *Config, logger *zap.Logger) error {
-	if built.ProjectStore == nil || cfg.StaffProjectID == "" {
+	if cfg.StaffProjectID == "" {
 		return nil
 	}
-	proj, created, err := built.ProjectStore.EnsureStaffProject(ctx, cfg.StaffProjectID, staffProjectName)
+	_, created, err := built.ProjectStore.EnsureStaffProject(ctx, cfg.StaffProjectID, app.StaffProjectName)
 	if err != nil {
 		return fmt.Errorf("staff project bootstrap: %w", err)
 	}
-	logger.Info("staff_project_ensured",
-		zap.String("project_id", proj.ID),
-		zap.Bool("created", created))
+	if created {
+		// Its key is said once the project has one: staff_project_ensured, when the server is put together.
+		logger.Info("staff_project_created", zap.String("project_id", cfg.StaffProjectID))
+	}
 	return nil
 }
 
@@ -419,17 +345,17 @@ func ensureStaffProject(ctx context.Context, built *repo.Built, cfg *Config, log
 // entry is the primary (drives branded link/cookie building), the rest are
 // additional serving hosts. All are seeded VERIFIED: they are deployer-owned
 // (a customer-supplied custom domain goes through DNS verification instead).
-// A no-op when there is no control plane, no default project, or no domains
-// configured. Any error fails boot, like the project bootstrap.
-func ensureProjectAuthDomains(ctx context.Context, built *repo.Built, cfg *Config, logger *zap.Logger) error {
-	if built.ProjectStore == nil || cfg.DefaultProjectID == "" {
+// A no-op when there is no default project, or no domains are configured. Any
+// error fails boot, like the project bootstrap.
+func ensureProjectAuthDomains(ctx context.Context, built *repo.Built, cfg *Config, now func() time.Time, logger *zap.Logger) error {
+	if cfg.DefaultProjectID == "" {
 		return nil
 	}
 	hosts := cfg.DefaultProjectAuthDomainList()
 	if len(hosts) == 0 {
 		return nil
 	}
-	verifiedAt := time.Now().UnixMilli()
+	verifiedAt := now().UnixMilli()
 	for i, host := range hosts {
 		isPrimary := i == 0
 		if err := built.ProjectStore.EnsureAuthDomain(ctx, cfg.DefaultProjectID, host, isPrimary, verifiedAt); err != nil {
@@ -453,49 +379,38 @@ func (s *Server) Handler() http.Handler {
 
 // RegisterGRPC registers identity onto an existing *grpc.Server (any
 // grpc.ServiceRegistrar). The host owns the listener and any gRPC-side
-// interceptors. The registered service delegates to the same Connect
-// service implementation Handler serves, so both surfaces share one
-// wiring.
+// interceptors.
 //
-// Note: the HTTP middleware chain (CORS, rate-limit, the JWT auth
-// middleware that populates X-Authenticated-User-Id, health, JWKS) is
-// HTTP-only. Over native gRPC the host is responsible for authentication
-// — supply a server interceptor that verifies the bearer token and
-// forwards identity's expected metadata (see docs/embedding.md) — and for
-// every per-IP limit except those of the calls a machine credential makes
-// (the directory reads, the tenant operations and the account proofs),
-// which the bridge enforces from the same budgets as the HTTP surface.
+// Each call is handed to Handler inside the process, so it meets what a call
+// over HTTP meets: the project of its key, the limits of the address it comes
+// from, the bearer token in its authorization, and the gate. A host's
+// interceptor vouches for nobody: no x-authenticated-… key is read, whoever
+// set it.
 //
 // A panic in a handler is answered with codes.Internal and logged, not
 // propagated into the host's process.
 func (s *Server) RegisterGRPC(reg grpc.ServiceRegistrar) {
-	if (s.grpcTrust.authTime || s.grpcTrust.sessionID) && !s.grpcTrust.amr {
-		s.logger.Warn("grpc_amr_not_trusted",
-			zap.String("hint", "the interceptor forwards the verified token's other keys but GRPCTrustAMR is unset, "+
-				"so every native-gRPC session is treated as one a recovery email may have opened; "+
-				"forward the token's amr as x-authenticated-amr and its recovery_email_id as "+
-				"x-authenticated-recovery-email-id and set GRPCTrustAMR (see the embedding guide)"))
-	}
-	identitypb.RegisterIdentityServiceServer(recoveringRegistrar{ServiceRegistrar: reg, logger: s.logger}, newGRPCBridge(s.built, s.logger, s.grpcTrust))
+	recoveringRegistrar{ServiceRegistrar: reg, logger: s.logger}.
+		RegisterService(newGRPCBridge(s.built.Handler).service(), identitypb.UnimplementedIdentityServiceServer{})
 }
 
-// Start launches the background workers: the async audit flusher, the
-// expired-row sweeper, and (for the file signer) SIGHUP-driven key
-// reload. It is idempotent. ctx is accepted for symmetry and future use;
-// the workers manage their own lifetimes and stop on Shutdown.
+// Start begins the timers: what is due by the clock is done from here on, and
+// for the file signer SIGHUP reads its key again. It is idempotent, and does
+// nothing after Shutdown or with Options.ByHand. ctx is accepted for symmetry;
+// what Start begins ends with Shutdown.
 func (s *Server) Start(_ context.Context) error {
-	s.built.Start()
+	s.built.Start() //nolint:contextcheck // what this begins ends with Shutdown, not with ctx
 	return nil
 }
 
-// Shutdown drains the background workers and releases every resource New
-// acquired (signer watcher, OTel exporter), in reverse
-// order. It is safe to call without a preceding Start and safe to call
-// more than once. The first non-nil release error is returned after all
-// releases run.
+// Shutdown ends the timers, waits for what is under way, and then releases
+// every resource New acquired (signer watcher, OTel exporter, the database),
+// in reverse order. Call it after the last request was answered: what a call
+// left to be done after its answer, a message above all, is done before the
+// database closes. When ctx ends first, the error names what is left. It is
+// safe to call without a preceding Start and safe to call more than once.
 func (s *Server) Shutdown(ctx context.Context) error {
-	s.built.Stop()
-	return s.runShutdownFns(ctx)
+	return errors.Join(s.built.Stop(ctx), s.runShutdownFns(ctx))
 }
 
 // cleanupOnError releases whatever New already acquired when a later

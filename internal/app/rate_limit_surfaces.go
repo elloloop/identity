@@ -25,7 +25,10 @@ var rateLimitSurfaces = map[string]service.RateLimitSurface{
 	"native_oauth":               service.RateLimitSurfaceLogin,
 	"passkey_begin":              service.RateLimitSurfaceLogin,
 	"qr_initiate":                service.RateLimitSurfaceLogin,
-	"totp_verify":                service.RateLimitSurfaceLogin,
+	"ways_find":                  service.RateLimitSurfaceLogin,
+	"proof_begin":                service.RateLimitSurfaceLogin,
+	"oauth_finish":               service.RateLimitSurfaceLogin,
+	"passkey_finish":             service.RateLimitSurfaceLogin,
 
 	"signup":                    service.RateLimitSurfaceSignup,
 	"passkey_signup":            service.RateLimitSurfaceSignup,
@@ -35,6 +38,8 @@ var rateLimitSurfaces = map[string]service.RateLimitSurface{
 	"non_human_identity_create": service.RateLimitSurfaceSignup,
 	"tenant_create":             service.RateLimitSurfaceSignup,
 	"project_create":            service.RateLimitSurfaceSignup,
+	"passkey_signup_finish":     service.RateLimitSurfaceSignup,
+	"program_token_create":      service.RateLimitSurfaceSignup,
 
 	"reset":              service.RateLimitSurfaceReset,
 	"project_user_reset": service.RateLimitSurfaceReset,
@@ -43,8 +48,7 @@ var rateLimitSurfaces = map[string]service.RateLimitSurface{
 	"project_email_delivery": service.RateLimitSurfaceVerify,
 	"tenant_invitation_read": service.RateLimitSurfaceVerify,
 
-	"passwordless_code":     service.RateLimitSurfacePasswordless,
-	"passwordless_link":     service.RateLimitSurfacePasswordless,
+	"program_ask":           service.RateLimitSurfacePasswordless,
 	"recovery_email":        service.RateLimitSurfacePasswordless,
 	"recovery_email_verify": service.RateLimitSurfacePasswordless,
 	"admin_help":            service.RateLimitSurfacePasswordless,

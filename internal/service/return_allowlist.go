@@ -138,31 +138,6 @@ func parseReturnPattern(raw string) (returnEntry, error) {
 // Enabled reports whether any usable allowlist entry is configured.
 func (a ReturnAllowlist) Enabled() bool { return len(a.entries) > 0 }
 
-// Entries returns the usable exact and path-prefix entries as configured (for
-// startup logging).
-func (a ReturnAllowlist) Entries() []string {
-	var out []string
-	for _, e := range a.entries {
-		if e.pattern == nil {
-			out = append(out, e.raw)
-		}
-	}
-	return out
-}
-
-// Patterns returns the wildcard entries in canonical form — the pattern as
-// origin.Pattern.String renders it (the same form the CORS allow-list logs)
-// followed by the entry's path prefix — for startup logging.
-func (a ReturnAllowlist) Patterns() []string {
-	var out []string
-	for _, e := range a.entries {
-		if e.pattern != nil {
-			out = append(out, e.pattern.String()+e.url.EscapedPath())
-		}
-	}
-	return out
-}
-
 // Ignored returns the malformed non-wildcard entries that admit nothing, with
 // any credentials redacted (origin.Redact), for a startup warning.
 func (a ReturnAllowlist) Ignored() []string { return slices.Clone(a.ignored) }

@@ -4,122 +4,230 @@ import { Code } from "astro-expressive-code/components";
 ---
 
 <DocsLayout title="Multi-App SSO">
-  <h1>Multi-App SSO with One Identity Container</h1>
+  <h1>Multi-App SSO</h1>
   <p>
-    A common shape is "one product, several services" — a web app, a
-    background worker, and an internal admin tool, all owned by the same
-    company, all needing to authenticate the same users. Identity is
-    designed for exactly this.
+    One login opens three apps. Two belong to the product, and one to Acme, a tenant
+    of it. This page registers each, says who opens it, checks what the app gets, and
+    follows Alice out of all three.
+  </p>
+  <table>
+    <tr><th>App</th><th>Whose</th><th>What it is</th><th>Who opens it</th></tr>
+    <tr><td>Dashboards</td><td>The product's</td><td>A web app with a server</td><td>Everyone. Admins of the project may edit.</td></tr>
+    <tr><td>Desktop</td><td>The product's</td><td>A program on people's own machines, which can keep no secret</td><td>Everyone</td></tr>
+    <tr><td>Payroll</td><td>Acme's</td><td>A web app of Acme's own</td><td>Acme's members, and not its guests</td></tr>
+  </table>
+  <p>
+    The project has <a href="/identity/docs/auth/single-sign-on#enable">single sign-on
+    turned on</a>, and its issuer is <code>https://id.example.com/oidc</code>.
   </p>
 
-  <h2>The plan</h2>
+  <h2 id="dashboards">Dashboards, a web app of the product</h2>
+  <p>
+    An admin of the project registers it, after a recent passkey or two steps. The
+    first line of <code>access</code> that fits decides, so the strongest role comes
+    first:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://id.example.com/identity.v1.IdentityService/CreateProjectOIDCClient \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ADMIN_TOKEN" \\
+  -d '{
+    "projectId": "example",
+    "type": "OIDC_CLIENT_TYPE_CONFIDENTIAL",
+    "settings": {
+      "name": "Dashboards",
+      "redirectUris": ["https://dashboards.example.com/callback"],
+      "scopes": ["openid", "profile", "email"],
+      "requirePkce": true,
+      "app": {
+        "kind": "APP_KIND_OIDC",
+        "launchUrl": "https://dashboards.example.com/",
+        "signOutUrl": "https://dashboards.example.com/signed-out",
+        "access": [
+          { "leastRole": "admin", "appRole": "Editor" },
+          { "everyone": true, "appRole": "Viewer" }
+        ]
+      }
+    }
+  }'
+# -> { "client": { "clientId": "oidc_d1", ... }, "clientSecret": "..." }`}
+  />
+  <p>
+    The secret is shown this once. <code>signOutUrl</code> is where Dashboards is told
+    that somebody's session ended.
+  </p>
+
+  <h2 id="desktop">Desktop, a program that keeps no secret</h2>
+  <p>
+    A secret in a program is no secret, so this one is public and has to use PKCE. It
+    has no address that could be told anything. So it gets a refresh token, and its
+    access tokens last five minutes at most:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://id.example.com/identity.v1.IdentityService/CreateProjectOIDCClient \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ADMIN_TOKEN" \\
+  -d '{
+    "projectId": "example",
+    "type": "OIDC_CLIENT_TYPE_PUBLIC",
+    "settings": {
+      "name": "Desktop",
+      "redirectUris": ["http://127.0.0.1:8976/callback"],
+      "scopes": ["openid", "profile"],
+      "requirePkce": true,
+      "app": { "kind": "APP_KIND_OIDC", "access": [ { "everyone": true } ] }
+    }
+  }'
+# -> { "client": { "clientId": "oidc_d2", ... } }`}
+  />
+
+  <h2 id="payroll">Payroll, an app of Acme</h2>
+  <p>
+    Acme adds this one itself, and nobody at the product has to. An owner does it, or
+    an admin with the <code>security</code> duty. <code>member</code> is the least
+    role that opens it, so a guest does not:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://id.example.com/identity.v1.IdentityService/SetTenantApp \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACME_OWNER_TOKEN" \\
+  -d '{
+    "tenantId": "3f9c",
+    "clientRequestId": "b0c4",
+    "type": "OIDC_CLIENT_TYPE_CONFIDENTIAL",
+    "settings": {
+      "name": "Payroll",
+      "redirectUris": ["https://payroll.acme.example/callback"],
+      "scopes": ["openid", "email", "roles"],
+      "requirePkce": true,
+      "app": {
+        "kind": "APP_KIND_OIDC",
+        "launchUrl": "https://payroll.acme.example/",
+        "access": [ { "leastRole": "member" } ]
+      }
+    }
+  }'
+# -> { "client": { "clientId": "oidc_p1", "tenantId": "3f9c", ... }, "clientSecret": "..." }`}
+  />
+  <p>
+    It opens through Acme's door, so Acme's{" "}
+    <a href="/identity/docs/tenants/rule">rule</a> holds there too: a rule that asks
+    for two steps asks for them before Payroll.
+  </p>
+
+  <h2 id="opening">Alice opens them</h2>
+  <p>
+    Alice is a member of Acme, and signed in with a passkey a moment ago. Your page
+    of apps asks what that opens:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://id.example.com/identity.v1.IdentityService/ListMyApps \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" -d '{}'
+# -> { "apps": [
+#      { "name": "Dashboards", "launchUrl": "https://dashboards.example.com/", "appRole": "Viewer", ... },
+#      { "name": "Payroll", "tenantName": "Acme", "launchUrl": "https://payroll.acme.example/", ... } ] }`}
+  />
+  <p>
+    Desktop is not in the list, as it has no <code>launchUrl</code>. Alice follows a
+    link, the app sends the browser to <code>/oidc/authorize</code>, and they are in
+    without typing anything. Where <code>steps</code> are set on an app, the page asks
+    for those first. It asks for a new sign-in where this one is older than the
+    project's <code>oidc_provider.sign_in_max_age_seconds</code>, five minutes at
+    first.
+  </p>
+
+  <h2 id="checking">Checking the token</h2>
+  <p>
+    Each app trades its code at <code>/oidc/token</code> and gets an ID token. This is
+    what Payroll reads in Alice's:
+  </p>
+  <Code
+    lang="json"
+    code={`{
+  "iss": "https://id.example.com/oidc",
+  "aud": "oidc_p1",
+  "sub": "7c10",
+  "sid": "as_51",
+  "nonce": "n-4Zq",
+  "email": "alice@acme.example",
+  "email_verified": true,
+  "role": "member",
+  "tenant": "3f9c",
+  "amr": ["swk", "user", "mfa"],
+  "auth_time": 1772445480,
+  "iat": 1772445600,
+  "exp": 1772445900
+}`}
+  />
+  <p>Any OpenID Connect library checks it. It has to look at these:</p>
   <ul>
-    <li><strong>One Identity deployment.</strong> One container, one user pool, one JWKS endpoint.</li>
-    <li><strong>One front-end domain</strong> (e.g. <code>auth.acme.com</code>) hosting the login pages and calling Identity directly via Connect-Web.</li>
-    <li><strong>N services</strong> each verifying access tokens locally against the same JWKS.</li>
+    <li>The signature, with the key of that <code>kid</code> from <code>https://id.example.com/.well-known/jwks.json</code>.</li>
+    <li><code>iss</code> is this issuer, and <code>aud</code> is this app's own client id.</li>
+    <li><code>nonce</code> is the one the app sent, and <code>exp</code> is not past.</li>
   </ul>
-
-  <h2>Identity deployment</h2>
-  <Code code={`# In a shared "auth" cluster
-docker run -d --name identity \\
-  -p 80:80 -p 9090:9090 \\
-  -e GATEWAY_REPO_DRIVER=postgres \\
-  -e GATEWAY_POSTGRES_DSN=postgres://identity:secret@postgres.svc:5432/identity \\
-  -e GATEWAY_DEFAULT_PROJECT_ID=proj_acme \\
-  -e GATEWAY_PASSKEY_RP_ID=acme.com \\
-  -e GATEWAY_PASSKEY_ORIGIN=https://app.acme.com \\
-  -e GATEWAY_ALLOWED_ORIGINS="https://app.acme.com,https://admin.acme.com,https://auth.acme.com" \\
-  -v $(pwd)/keys.json:/etc/identity/keys.json:ro \\
-  -e GATEWAY_JWT_SIGNER=file -e GATEWAY_JWT_KEYS_FILE=/etc/identity/keys.json \\
-  -e GATEWAY_TOTP_ENCRYPTION_KEY="$(openssl rand -base64 32)" \\
-  ghcr.io/elloloop/identity:1.2.0`} lang="bash" title="identity (auth cluster)" />
   <p>
-    Note <code>GATEWAY_PASSKEY_RP_ID</code> is the parent domain
-    (<code>acme.com</code>): passkeys registered on
-    <code>app.acme.com</code> are usable on <code>admin.acme.com</code>.
-    Same domain rule applies to your front-end origins.
-  </p>
-
-  <h2>Front-end (Connect-Web)</h2>
-  <Code code={`import { createPromiseClient } from "@connectrpc/connect";
-import { createConnectTransport } from "@connectrpc/connect-web";
-import { IdentityService } from "./gen/identity_connect";
-
-const client = createPromiseClient(IdentityService, createConnectTransport({
-  baseUrl: "https://auth.acme.com",
-}));
-
-const { accessToken, refreshToken, user } = await client.passwordLogin({
-  email,
-  password,
-});
-
-// Persist tokens in your preferred way (HttpOnly cookies on auth.acme.com,
-// or in-memory + refresh on focus). Pass accessToken on subsequent calls
-// to other services as Authorization: Bearer ...`} lang="typescript" />
-
-  <h2>Service-side verification</h2>
-  <p>
-    Every service in the constellation verifies tokens against
-    <code>https://auth.acme.com/.well-known/jwks.json</code>. There is no
-    need to call Identity to check a token.
-  </p>
-  <Code code={`package authn
-
-import (
-    "context"
-    "net/http"
-
-    "github.com/MicahParks/keyfunc/v2"
-    "github.com/golang-jwt/jwt/v5"
-)
-
-var jwks *keyfunc.JWKS
-
-func Init(ctx context.Context) error {
-    var err error
-    jwks, err = keyfunc.Get("https://auth.acme.com/.well-known/jwks.json", keyfunc.Options{
-        Ctx:             ctx,
-        RefreshInterval: 12 * time.Hour,
-    })
-    return err
-}
-
-func Authenticate(r *http.Request) (string, string, error) {
-    raw := r.Header.Get("Authorization")
-    if !strings.HasPrefix(raw, "Bearer ") {
-        return "", "", errors.New("no bearer token")
-    }
-    parsed, err := jwt.Parse(raw[7:], jwks.Keyfunc, jwt.WithIssuer("identity"))
-    if err != nil {
-        return "", "", err
-    }
-    claims := parsed.Claims.(jwt.MapClaims)
-    return claims["sub"].(string), claims["role"].(string), nil
-}`} lang="go" />
-
-  <h2>Logout everywhere</h2>
-  <p>
-    A user pressing "sign out everywhere" calls
-    <code>SignOutEverywhere</code> on Identity, which revokes every
-    refresh token. Existing access tokens stay valid until
-    <code>exp</code> — typically 15 minutes. If your threat model needs
-    instant kill, lower <code>GATEWAY_JWT_EXPIRY_SECONDS</code>.
-  </p>
-
-  <h2>Per-service authorization</h2>
-  <p>
-    Identity issues a coarse <code>role</code> claim
-    (<code>admin</code> / <code>member</code> / <code>guest</code>).
-    Per-resource authorization belongs to each service: the admin app
-    might require <code>role=admin</code>, while the public app accepts
-    any authenticated user.
+    Know Alice by <code>sub</code>, which is the same in all three apps. The address
+    is not: Payroll is told the one they belong to Acme by, and Dashboards their main
+    one. None of them learns what else Alice belongs to.
   </p>
   <p>
-    The same boundary applies to groups: Identity can be the source of
-    truth for group and membership data, but checks like "user must be in
-    group X to access resource Y" still belong in the calling service or
-    a separate permissions layer. Identity does not evaluate or encode
-    those app-specific ACLs for you.
+    An ID token is for the app it names, and for nothing else. A service of the
+    product that people call with this server's own access token{" "}
+    <a href="/identity/docs/concepts/auth-model#checking-a-token">checks that one</a>{" "}
+    instead.
+  </p>
+
+  <h2 id="leaving">When somebody leaves</h2>
+  <p>
+    An app closes when what it opened by is gone, and each learns of it in its own
+    way:
+  </p>
+  <table>
+    <tr><th>What happens</th><th>Dashboards</th><th>Desktop</th><th>Payroll</th></tr>
+    <tr><td>An admin of the project becomes a member</td><td>Closes, and opens again as <code>Viewer</code></td><td>Stays open</td><td>Stays open</td></tr>
+    <tr><td>Acme removes Alice</td><td>Stays open</td><td>Stays open</td><td>Closes</td></tr>
+    <tr><td>Alice signs out everywhere</td><td>Closes</td><td>Closes</td><td>Closes</td></tr>
+    <tr><td><strong>How it learns</strong></td><td>It is told at <code>signOutUrl</code>, within seconds</td><td>Its next renewal is refused, within five minutes</td><td>It asks, within a minute</td></tr>
+  </table>
+  <p>
+    Payroll keeps no refresh token. It asks about each session it has, by the{" "}
+    <code>sid</code> of the ID token, and uses the answer for{" "}
+    <code>askAgainSeconds</code>:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://id.example.com/identity.v1.IdentityService/CheckAppAccess \\
+  -H 'Content-Type: application/json' \\
+  -u "$PAYROLL_CLIENT_ID:$PAYROLL_CLIENT_SECRET" \\
+  -d '{ "appSessionId": "as_51", "clientAddress": "203.0.113.7" }'
+# -> { "open": true, "userId": "7c10", "address": "alice@acme.example", "askAgainSeconds": 60, ... }
+# after Alice has gone:
+# -> { "open": false }`}
+  />
+  <p>
+    Alice left a laptop on a train, and signs out everywhere from the phone. Whoever
+    has no password proves a way of their own a moment before, and leaves the field
+    out:
+  </p>
+  <Code
+    lang="bash"
+    code={`curl -sX POST https://id.example.com/identity.v1.IdentityService/RevokeAllSessions \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "password": "their password" }'
+# -> { "revokedCount": 3 }`}
+  />
+  <p>
+    All three apps are closed, on the laptop and everywhere else. An app that does
+    none of the three keeps people inside until its own session ends. The list of apps
+    shows that as an empty <code>closes_by</code>: put such an app{" "}
+    <a href="/identity/docs/deployment/gate">behind a gate</a>.{" "}
+    <a href="/identity/docs/auth/single-sign-on">Single Sign-On</a> has everything
+    else an app may be asked or told.
   </p>
 </DocsLayout>

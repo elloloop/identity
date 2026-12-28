@@ -1,0 +1,16 @@
+Subject: A child's account in {product} has changed
+
+Hello {name},
+
+Somebody who looks after a child with you changed the child's account in {product}.
+
+What changed: {what}
+Who: {guardian}
+The child: {child}
+When: {asked_at}
+
+Whoever looks after a child can say how the child signs in, and can switch off or delete the child's account.
+
+If you did not expect this, talk to them first. While the account is there, you can take away anybody who came to look after the child after you.
+
+If you need help, ask {support}.

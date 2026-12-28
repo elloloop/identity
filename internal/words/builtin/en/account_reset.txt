@@ -1,0 +1,11 @@
+Subject: {tenant} reset your account in {product}
+
+Hello {name},
+
+{tenant} reset the account it made for you in {product}. You were signed out everywhere, and none of your ways to sign in work any more.
+
+When: {asked_at}
+
+To use the account again, set it up as you did the first time. {tenant} gives you a link or a code for that.
+
+If you did not expect this, ask an admin of {tenant}.

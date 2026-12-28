@@ -49,7 +49,7 @@ func TestHostDefaultAdoption_IDVRequirement(t *testing.T) {
 	own := create("scope-initech", `{"idv":{"required":true}}`)
 
 	adoption := service.NewHostDefaultAdoption(store, store, service.HostDefaults{IDVRequired: true},
-		audit.NewLogger(nil, "test-project", zap.NewNop()), zap.NewNop())
+		audit.NewLogger(nil, "test-project", zap.NewNop()))
 	result, err := adoption.Run(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Adopted)

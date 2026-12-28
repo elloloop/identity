@@ -13,7 +13,6 @@ Highlights for quick recall:
 - **No half-finished implementations.** Land complete features
   (impl + tests + wiring) or split along feature boundaries.
 - **Tests are part of the change.** Bug fixes get regression tests.
-  Conformance suites get extended, not bypassed.
 - **Clean commit messages.** Imperative mood, no AI attribution, no
   references to inaccessible context.
 - **PR review gate is optional (single review when requested).** Never run
@@ -87,7 +86,7 @@ values, a test covers it, and the analyzer/formatter are clean.
 - **Test command (single):** `go test -run '^TestName$' ./internal/path/to/pkg`
 - **Format command:** `gofumpt` (enforced via golangci-lint `formatters`); run `golangci-lint run --fix` or `gofumpt -w .`
 - **Run an app:** `go build ./...` then run `cmd/identity`; or `docker compose up` (postgres + identity)
-- **Repo layout:** `cmd/identity` (main), `internal/` (app, config, connect, middleware, observability, repo, service), `pkg/` (audit, email, idv, jwt, oauth, passkeys, passwords, totp), `proto/` + `gen/go` (proto + generated), `identityserver/` (mountable server), `tests/` (e2e, integration, load, policy, smoke)
-- **State management / data layer conventions:** `internal/repo` drivers (postgres, memory) behind `service.Repository`; both drivers must satisfy `internal/repo/conformance` identically (same uniqueness/ordering/error semantics); Postgres is the primary datastore and the only driver with a control plane (memory pins every request to the default project)
+- **Repo layout:** `cmd/identity` (main), `internal/` (app, config, connect, middleware, observability, repo, service), `pkg/` (audit, email, idv, jwt, oauth, passkeys, passwords, totp), `proto/` + `gen/go` (proto + generated), `identityserver/` (mountable server), `tests/` (arch, browsere2e, docs, policy, redteam, smoke, ways: the journeys)
+- **State management / data layer conventions:** Postgres is the one database. `internal/store` holds the statements, each part of the server behind an interface of its own (`internal/app/README.md` says which); `internal/repo/postgres` holds the migrations and what the older calls still read
 - **Generated files NOT to hand-edit:** `gen/go/**` (buf-generated from `proto/`, regenerate via buf.gen.yaml — pinned plugins)
-- **Other gotchas worth recording:** pin every external version exactly (no floating tags — see AGENTS.md §10); config is env-only (`internal/config/config.go`, `GATEWAY_*` vars); conformance suite must stay green across all drivers; `go.mod`/`go.sum` must be tidy (`make tidy-check`)
+- **Other gotchas worth recording:** pin every external version exactly (no floating tags — see AGENTS.md §10); config is env-only (`internal/config/config.go`, `GATEWAY_*` vars); `go.mod`/`go.sum` must be tidy (`make tidy-check`)

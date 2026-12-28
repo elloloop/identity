@@ -3,7 +3,6 @@ package config
 import (
 	"encoding/base64"
 	"os"
-	"strings"
 	"testing"
 	"time"
 )
@@ -21,9 +20,6 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 	if cfg.MetricsPort != 9090 {
 		t.Errorf("MetricsPort: want 9090, got %d", cfg.MetricsPort)
-	}
-	if cfg.RepoDriver != "postgres" {
-		t.Errorf("RepoDriver: want postgres, got %q", cfg.RepoDriver)
 	}
 	if cfg.DefaultTenantID != "local" {
 		t.Errorf("DefaultTenantID: want local, got %q", cfg.DefaultTenantID)
@@ -79,35 +75,14 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.AuthAllowLocal != true {
 		t.Errorf("AuthAllowLocal: want true, got %v", cfg.AuthAllowLocal)
 	}
-	if cfg.TOTPIssuer != "Identity" {
-		t.Errorf("TOTPIssuer: want 'Identity', got %q", cfg.TOTPIssuer)
-	}
 	if cfg.PasskeyRPID != "localhost" {
 		t.Errorf("PasskeyRPID: want localhost, got %q", cfg.PasskeyRPID)
-	}
-	if cfg.CookieSameSite != "Lax" {
-		t.Errorf("CookieSameSite: want Lax, got %q", cfg.CookieSameSite)
 	}
 	if cfg.PostgresMaxConns != 25 {
 		t.Errorf("PostgresMaxConns: want 25, got %d", cfg.PostgresMaxConns)
 	}
 	if cfg.PostgresConnTimeoutMs != DefaultPostgresConnTimeoutMs {
 		t.Errorf("PostgresConnTimeoutMs: want %d, got %d", DefaultPostgresConnTimeoutMs, cfg.PostgresConnTimeoutMs)
-	}
-	if cfg.SweeperIntervalSeconds != 300 {
-		t.Errorf("SweeperIntervalSeconds: want 300, got %d", cfg.SweeperIntervalSeconds)
-	}
-	if cfg.SweeperBatchSize != 500 {
-		t.Errorf("SweeperBatchSize: want 500, got %d", cfg.SweeperBatchSize)
-	}
-	if cfg.SweeperGraceSeconds != 60 {
-		t.Errorf("SweeperGraceSeconds: want 60, got %d", cfg.SweeperGraceSeconds)
-	}
-	if cfg.AuditRetentionDays != DefaultAuditRetentionDays {
-		t.Errorf("AuditRetentionDays: want %d (24 months), got %d", DefaultAuditRetentionDays, cfg.AuditRetentionDays)
-	}
-	if DefaultAuditRetentionDays != 730 {
-		t.Errorf("DefaultAuditRetentionDays: want 730, got %d", DefaultAuditRetentionDays)
 	}
 	if cfg.AppleClientID != "" {
 		t.Errorf("AppleClientID: want empty default, got %q", cfg.AppleClientID)
@@ -123,52 +98,10 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 }
 
-// TestLoad_SweeperDisabledWhenIntervalZero asserts the documented
-// behaviour: setting GATEWAY_SWEEPER_INTERVAL_SECONDS=0 in the
-// environment loads as 0 (which app.New uses to skip starting the
-// sweeper goroutine).
-func TestLoad_SweeperDisabledWhenIntervalZero(t *testing.T) {
-	clearGatewayEnv(t)
-	t.Setenv("GATEWAY_SWEEPER_INTERVAL_SECONDS", "0")
-
-	cfg := Load()
-	if cfg.SweeperIntervalSeconds != 0 {
-		t.Errorf("SweeperIntervalSeconds: want 0, got %d", cfg.SweeperIntervalSeconds)
-	}
-}
-
-// TestLoad_AuditRetentionDays covers the audit-log retention knob: a positive
-// override is honoured, and 0 / a negative value load through as-is so the
-// sweeper reads them as "retention disabled" (keep the trail forever).
-func TestLoad_AuditRetentionDays(t *testing.T) {
-	t.Run("override", func(t *testing.T) {
-		clearGatewayEnv(t)
-		t.Setenv("GATEWAY_AUDIT_RETENTION_DAYS", "365")
-		if got := Load().AuditRetentionDays; got != 365 {
-			t.Errorf("AuditRetentionDays: want 365, got %d", got)
-		}
-	})
-	t.Run("zero disables", func(t *testing.T) {
-		clearGatewayEnv(t)
-		t.Setenv("GATEWAY_AUDIT_RETENTION_DAYS", "0")
-		if got := Load().AuditRetentionDays; got != 0 {
-			t.Errorf("AuditRetentionDays: want 0 (disabled), got %d", got)
-		}
-	})
-	t.Run("negative disables", func(t *testing.T) {
-		clearGatewayEnv(t)
-		t.Setenv("GATEWAY_AUDIT_RETENTION_DAYS", "-1")
-		if got := Load().AuditRetentionDays; got > 0 {
-			t.Errorf("AuditRetentionDays: want <= 0 (disabled), got %d", got)
-		}
-	})
-}
-
 // TestLoad_OverrideFromEnv verifies that environment variables override defaults.
 func TestLoad_OverrideFromEnv(t *testing.T) {
 	clearGatewayEnv(t)
 	t.Setenv("GATEWAY_CONNECT_PORT", "9999")
-	t.Setenv("GATEWAY_REPO_DRIVER", "memory")
 	t.Setenv("GATEWAY_DEFAULT_TENANT_ID", "prod-tenant")
 	t.Setenv("GATEWAY_DEFAULT_PROJECT_ID", "prod-project")
 	t.Setenv("GATEWAY_DEFAULT_PRODUCT", "product-b")
@@ -180,7 +113,6 @@ func TestLoad_OverrideFromEnv(t *testing.T) {
 	t.Setenv("GATEWAY_PASSWORD_RESET_ENABLED", "false")
 	t.Setenv("GATEWAY_LOGIN_MAX_FAILED_ATTEMPTS", "10")
 	t.Setenv("GATEWAY_POSTGRES_CONN_TIMEOUT_MS", "2500")
-	t.Setenv("GATEWAY_TOTP_ISSUER", "My Corp")
 	t.Setenv("GATEWAY_OAUTH_APPLE_CLIENT_ID", "apple-client")
 	t.Setenv("GATEWAY_OAUTH_APPLE_TEAM_ID", "apple-team")
 	t.Setenv("GATEWAY_OAUTH_APPLE_KEY_ID", "apple-key")
@@ -192,9 +124,6 @@ func TestLoad_OverrideFromEnv(t *testing.T) {
 
 	if cfg.ConnectPort != 9999 {
 		t.Errorf("ConnectPort: want 9999, got %d", cfg.ConnectPort)
-	}
-	if cfg.RepoDriver != "memory" {
-		t.Errorf("RepoDriver: want memory, got %q", cfg.RepoDriver)
 	}
 	if cfg.DefaultTenantID != "prod-tenant" {
 		t.Errorf("DefaultTenantID: want prod-tenant, got %q", cfg.DefaultTenantID)
@@ -234,9 +163,6 @@ func TestLoad_OverrideFromEnv(t *testing.T) {
 	}
 	if cfg.PostgresConnTimeoutMs != 2500 {
 		t.Errorf("PostgresConnTimeoutMs: want 2500, got %d", cfg.PostgresConnTimeoutMs)
-	}
-	if cfg.TOTPIssuer != "My Corp" {
-		t.Errorf("TOTPIssuer: want 'My Corp', got %q", cfg.TOTPIssuer)
 	}
 	if cfg.AppleClientID != "apple-client" {
 		t.Errorf("AppleClientID: want apple-client, got %q", cfg.AppleClientID)
@@ -289,7 +215,7 @@ func TestLoad_GenericOIDC_Overrides(t *testing.T) {
 	if len(scopes) != 3 || scopes[2] != "groups" {
 		t.Errorf("OIDCScopeList wrong: %v", scopes)
 	}
-	if err := cfg.Validate(); err != nil {
+	if err := validated(cfg); err != nil {
 		t.Errorf("valid generic OIDC config should pass Validate: %v", err)
 	}
 }
@@ -306,7 +232,7 @@ func TestLoad_GenericOIDC_NormalizesProviderKey(t *testing.T) {
 	if cfg.OIDCProviderKey != "okta" {
 		t.Errorf("provider key = %q, want normalized %q", cfg.OIDCProviderKey, "okta")
 	}
-	if err := cfg.Validate(); err != nil {
+	if err := validated(cfg); err != nil {
 		t.Errorf("normalized config should validate: %v", err)
 	}
 }
@@ -364,95 +290,6 @@ func TestValidate_GenericOIDC_Invariants(t *testing.T) {
 			t.Errorf("disabled OIDC should never error: %v", err)
 		}
 	})
-}
-
-// The URLs emailed links are built on, the email-link base and the tenant
-// invitation and members pages, are validated alike: absolute https (http only for a
-// loopback host), with no userinfo, query, fragment or character a URL must
-// percent-encode, never echoing a password.
-func TestValidate_EmailedLinkURLs(t *testing.T) {
-	for _, v := range []struct {
-		name string
-		set  func(*Config, string)
-	}{
-		{"GATEWAY_EMAIL_LINK_BASE_URL", func(c *Config, s string) { c.EmailLinkBaseURL = s }},
-		{"GATEWAY_TENANT_INVITATION_PAGE_URL", func(c *Config, s string) { c.TenantInvitationPageURL = s }},
-		{"GATEWAY_TENANT_MEMBERS_PAGE_URL", func(c *Config, s string) { c.TenantMembersPageURL = s }},
-	} {
-		t.Run(v.name, func(t *testing.T) { validateEmailedLinkURLCases(t, v.name, v.set) })
-	}
-}
-
-// validateEmailedLinkURLCases is the accept and refuse table every variable
-// holding the page an emailed link opens on shares.
-func validateEmailedLinkURLCases(t *testing.T, name string, set func(*Config, string)) {
-	t.Helper()
-	for _, base := range []string{
-		"",
-		"https://signin.example.com",
-		"https://signin.example.com/",
-		"https://example.com/account",
-		"https://signin.example.com:8443",
-		"https://signin.example.com:1",
-		"https://signin.example.com:65535",
-		"http://localhost:3000",
-		"http://127.0.0.1:3000/hub",
-		"http://[::1]:3000",
-		"https://example.com/team%20invitations/",
-		"https://example.com/invitations/accept/~new",
-		"https://b\u00fccher.example/invitations/",
-	} {
-		c := &Config{}
-		set(c, base)
-		if err := c.Validate(); err != nil {
-			t.Errorf("Validate with %s=%q: %v", name, base, err)
-		}
-	}
-
-	for _, tc := range []struct{ base, want string }{
-		{"http://signin.example.com", "must use https"},
-		{"ftp://signin.example.com", "must use https"},
-		{"signin.example.com", "must be absolute"},
-		{"/reset", "must be absolute"},
-		{"https://signin.example.com?product=x", "must not carry"},
-		{"https://signin.example.com?", "must not carry"},
-		{"https://signin.example.com#top", "must not carry"},
-		{"https://signin.example.com#", "must not carry"},
-		{"https://signin.example.com/#", "must not carry"},
-		{"https://:443", "has no host name"},
-		{"https://signin.example.com:0", "port must be a number from 1 to 65535"},
-		{"https://signin.example.com:65536", "port must be a number from 1 to 65535"},
-		{"https://admin:hunter2@signin.example.com:99999", "port must be a number from 1 to 65535"},
-		{"https://admin:hunter2@signin.example.com", "must not carry"},
-		{"http://admin:hunter2@signin.example.com", "must use https"},
-		{"https://signin.example.com/%zz", "not a valid URL"},
-		{"https://signin.example.com/team invitations/", "must percent-encode"},
-		{"https://signin.example.com/accept ", "must percent-encode"},
-		{"https://signin.example.com/a|b", "must percent-encode"},
-		{"https://signin.example.com/\"accept\"", "must percent-encode"},
-		{"https://signin.example.com/{page}", "must percent-encode"},
-		{"https://signin.example.com/a<b", "must percent-encode"},
-		{"https://signin.example.com/a>b", "must percent-encode"},
-		{"https://signin.example.com/a\\b", "must percent-encode"},
-		{"https://signin.example.com/a^b", "must percent-encode"},
-		{"https://signin.example.com/a`b", "must percent-encode"},
-		{"https://signin.example.com/a}b", "must percent-encode"},
-	} {
-		c := &Config{}
-		set(c, tc.base)
-		err := c.Validate()
-		if err == nil {
-			t.Errorf("Validate with %s=%q: want error", name, tc.base)
-			continue
-		}
-		msg := err.Error()
-		if !strings.Contains(msg, name) || !strings.Contains(msg, tc.want) {
-			t.Errorf("Validate with %s=%q: %q, want it to name the variable and contain %q", name, tc.base, msg, tc.want)
-		}
-		if strings.Contains(msg, "hunter2") {
-			t.Errorf("Validate with %s=%q leaked the password: %q", name, tc.base, msg)
-		}
-	}
 }
 
 // TestEnvStr_Default verifies envStr returns the default for unset vars.

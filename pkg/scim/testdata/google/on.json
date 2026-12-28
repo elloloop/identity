@@ -1,0 +1,11 @@
+{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+  "externalId": "108204268033311374519",
+  "userName": "alice.jones@acme.example",
+  "name": { "givenName": "Alice", "familyName": "Jones" },
+  "displayName": "Alice Jones",
+  "emails": [
+    { "value": "alice.jones@acme.example", "type": "work", "primary": true }
+  ],
+  "active": true
+}

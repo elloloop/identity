@@ -1,5 +1,682 @@
 # Upgrade guide
 
+## Next — v8.0.0: one account with many ways in, a rule for each tenant, a look and a list of ways for each project (migrations `0099_add_identifiers_doors_and_apps`, `0100_copy_names_and_rules`, `0101_add_programs` and `0102_add_shared_mail_and_group_rules`, schema 102; Postgres is the one database, those in a SQLite file and in memory are gone; **the way back is a copy of the database**; `GATEWAY_PROJECT_WAYS` and `GATEWAY_PROJECT_LOOK` replace 24 variables; the admin secret opens one call; fourteen calls gone, 24 calls older; delegated access gives way to programs)
+
+An account no longer is its email. It has any number of addresses, phone
+numbers, provider accounts and passkeys, and any of them signs in. A tenant
+says for itself what somebody has to prove to enter it. The decision is
+[ADR-0028](adr/0028-one-account-many-ways-in.md); the pages to begin with are
+[signing in](https://elloloop.github.io/identity/docs/auth/signing-in),
+[ways in](https://elloloop.github.io/identity/docs/users/ways-in) and
+[a tenant's rule](https://elloloop.github.io/identity/docs/tenants/rule).
+
+One migration moves every account at once, and nothing goes back to the older
+tables after it. Read the whole entry before you begin, and do it on a copy of
+your database first.
+
+- **You must be on schema 98**, which v6.2.0 brought. A server on an earlier
+  one goes there first: steps that v6.2.0 takes at its start are not in this
+  release.
+- **Postgres is the one database.** Those in a SQLite file and in memory are
+  gone, and with them `GATEWAY_REPO_DRIVER`, `GATEWAY_SQLITE_PATH` and
+  `GATEWAY_SQLITE_MAX_CONNS`. Nothing carries a SQLite file over: such a server
+  begins again with an empty Postgres. The compose file of the
+  [quick start](https://elloloop.github.io/identity/docs/quickstart) runs one
+  beside it.
+
+### Before you upgrade
+
+**1. Look at what the move would meet.** `identity migrate check` of the new
+release reads the database and writes nothing, so it may run against the one
+that serves. It needs the variables the new server will have, as part of what
+a project shows comes from them:
+
+```sh
+identity migrate check
+```
+
+It prints how many of each kind there are in each project, with the ids of
+the accounts and tenants and never an address, and ends with 1 when something
+has to be put right first. Do that until it ends with 0. A setting is named one
+at a time.
+
+The seven kinds below stop the move. Each has the statement that puts one
+right: `<project>` is the project of the line, and `<id>` the id under it. The
+tables are under row security, so a session names its project first:
+
+```sql
+SELECT set_config('app.current_project_id', '<project>', false);
+```
+
+#### `address_unreadable`
+
+An account with an address no rule reads: two `@`, no domain, or a domain
+with letters outside ASCII that is not in punycode. It is in `users.email`, in
+`users.recovery_email` or in `user_recovery_emails.email`. Correct it, or take
+it off the account: `''` in `users`, no row in the other table. For many, `identity repair-emails --apply`
+of the release you have now corrects those whose spelling it knows; the command
+is gone from this one.
+
+```sql
+UPDATE users SET email = 'alice@xn--bro-hoa.example' WHERE project_id = '<project>' AND id = '<id>';
+```
+
+#### `phone_unreadable`
+
+An account with a number that is not `+` and 8 to 15 digits. Correct it, or
+take it off the account by storing `''`.
+
+```sql
+UPDATE users SET phone_number = '+12025550103' WHERE project_id = '<project>' AND id = '<id>';
+```
+
+#### `company_rule_unreadable`
+
+A tenant whose login policy has a word in `allowed_methods` that is no way in,
+or has only commas there. The words are `password`, `email_otp`, `passkey`,
+`oauth` and `sso`.
+
+```sql
+UPDATE login_policies SET allowed_methods = 'password' WHERE project_id = '<project>' AND tenant_id = '<id>';
+```
+
+#### `company_sign_in_not_tied`
+
+A tenant's own sign-in at an issuer that many organizations share, with nothing
+that says which of them is the tenant's. Anybody at that issuer could enter.
+Name the claim and its value: `hd` with the domain at Google, for example.
+Where the sign-in stands under `oidc`, the path is `{oidc,must_match}`.
+
+```sql
+UPDATE login_policies SET sso_connection_json = jsonb_set(sso_connection_json, '{must_match}', '{"org":"acme-1"}') WHERE project_id = '<project>' AND tenant_id = '<id>';
+```
+
+#### `company_sign_in_unknown`
+
+A tenant's own sign-in that can be read neither as OpenID Connect nor as SAML.
+Correct it, or take it out; the owner enters it again afterwards.
+
+```sql
+UPDATE login_policies SET sso_connection_json = '{}' WHERE project_id = '<project>' AND tenant_id = '<id>';
+```
+
+#### `company_nobody_could_enter`
+
+A tenant with members whose policy nobody could meet: most often one that takes
+only its own sign-in, which arrives as a draft (see _After_). Agree with its
+owner on another way for the first day, such as a code to their address.
+
+```sql
+UPDATE login_policies SET sso_required = false, allowed_methods = '' WHERE project_id = '<project>' AND tenant_id = '<id>';
+```
+
+#### `project_setting_to_change`
+
+A setting no project may have any more, most often a value outside its bounds.
+It is named by the path it has afterwards; the table says where it is now.
+Change it with `AdminUpdateProjectConfig`, or take it out:
+
+```sql
+UPDATE projects SET config_json = config_json #- '{non_human_identities,key_max_lifetime_days}' WHERE id = '<project>';
+```
+
+| Named as | Set today as |
+| --- | --- |
+| `ways.allowed` | `login.allowed_methods` |
+| `ways.max_emails` | `recovery_emails.max` |
+| `ways.times.recovery_hold_days` | `recovery_emails.hold_seconds` |
+| `ways.times.tenant_account_token_seconds` | `sessions.managed_access_token_seconds` |
+| `ways.non_human_key_max_age_seconds` | `non_human_identities.key_max_lifetime_days` |
+| `look.name`, `look.logo_url`, `look.color` | `branding.product_name`, `.logo_url`, `.primary_color` |
+| `look.support`, `look.terms_url`, `look.privacy_url` | `branding.support_email`, `.terms_url`, `.privacy_url` |
+| `look.sender_address`, `look.sender_name` | `branding.email_from` or `email_delivery.smtp.from`, `branding.email_from_name` |
+| `look.link_base` | `branding.email_link_base_url` or `links.app_base_url`; for the console's project the console itself |
+| `look.authenticator_name` | `branding.totp_issuer` |
+
+`look.sender_address` is also named where its domain is not one the project has
+verified, as the new server sends nothing from such an address. Add the domain
+with `AdminAddProjectAuthDomain`. A finding without a path says that the
+settings are not one JSON object, or that a value is of another kind than it
+must be.
+
+**The other twelve kinds stop nothing.** The migration settles them as said here,
+and the list is for whoever answers people's questions:
+
+| Kind | What it is, and what becomes of it |
+| --- | --- |
+| `name_without_account` | A name or a provider link of an account that is not there. It is left out. |
+| `address_of_two` | Two accounts have one address, in another spelling. The one it was proved for keeps it, and of two the one that proved it first. Where nobody proved it, an account that a tenant, an admin or a directory made keeps it before one whose holder typed it. The other is told. |
+| `phone_of_two` | Two accounts have one number. The one that claimed it keeps it, and then the one that proved it last. The other is told. |
+| `username_of_two` | Two accounts have one username. The older account keeps it. The other is told. |
+| `account_invited_twice` | An account with more than one open invitation to set it up. The newest stays, and the others are taken back. |
+| `account_without_a_way` | An account nothing signs in to once each name has one holder. Only the project's staff can help its holder: give it an address with `UpdateUser`. |
+| `member_from_before` | A member whose address was proved before the tenant verified its domain, or never. They prove it once more, at their first entry. |
+| `place_without_a_name` | A member with neither an address nor a username. The place hangs on the account alone. |
+| `directory_account_unknown` | An account a directory may have made, with no record that says so. The directory does not find it any more. Remove it from the directory and add it again. |
+| `app_open_to_everybody` | An app that everybody of the project can open, or let act for them, as today. It stays so until its owner says who may. |
+| `project_setting_not_kept` | A setting that says nothing from now on: see the list below. |
+| `project_without_a_name` | A project that shows no name. Its mail had neutral words until now. From now on it sends no code, no link and no news until it has a name, and refuses with `look_name_missing`. Give it `branding.product_name` before the upgrade, or a name in its look right after. A staff project of its own is called Staff until you do. |
+
+These say nothing any more: `branding.list_unsubscribe`,
+`links.tenant_invitation_page_url` and `links.tenant_members_page_url` where
+the page is not under the project's own link address,
+`phone.reassign_after_seconds`, `phone.unique` set to `false`,
+`recovery_emails.reauth_max_age_seconds`, and a `products.<name>.branding` that
+differs from the project's. A code and a link last one time now,
+`ways.times.proof_seconds`. It becomes the shortest that the project had set of
+`lifetimes.email_code_seconds`, `lifetimes.phone_code_seconds`,
+`lifetimes.email_token_seconds` and `lifetimes.magic_link_seconds`, where a
+link's time never makes a code last longer; those of the four that said another
+time are in the list.
+
+**What a project's owners may change by themselves** follows the names. In
+`console.owner_editable_settings` of the console's project, `branding` and
+`links` become `look`, and `recovery_emails` goes. The part of `lifetimes`,
+`login`, `non_human_identities`, `phone`, `recovery_emails`, `sessions` and
+`tenants` that is said in `ways` now is no longer the owners' to change, until
+you add `ways` to that list. It holds who may sign in and how as well, so the
+move does not add it. A list that named one of the seven is reported under
+`project_setting_not_kept`.
+
+**An invitation to a project that its owner sent from the console** and that
+nobody has accepted yet is refused after the upgrade, with the reason
+`invitation_inviter_gone`: it names somebody of the console's project, who has
+no account in this one. This counts those of a project that are still open. Its
+owner sends them once more afterwards, and an account is not made twice by that:
+
+```sql
+SELECT count(*) FROM user_invitations i WHERE project_id = '<project>' AND accepted_at_ms = 0 AND expires_at_ms > extract(epoch FROM now()) * 1000 AND invited_by NOT IN ('', 'system:owner_admission') AND NOT EXISTS (SELECT FROM users u WHERE u.project_id = i.project_id AND u.id = i.invited_by);
+```
+
+**2. Change the server's variables.** A server that still has one of the names
+on the left does not start, and names it. What each project had set is carried
+by the server itself, once, at its first start; only the server's own variables
+are yours to change.
+
+| Goes | Where it is said now |
+| --- | --- |
+| `GATEWAY_EMAIL_BRAND_PRODUCT_NAME` | `name` in `GATEWAY_PROJECT_LOOK` |
+| `GATEWAY_EMAIL_BRAND_FROM` | `sender_address` in `GATEWAY_PROJECT_LOOK` |
+| `GATEWAY_EMAIL_BRAND_FROM_NAME` | `sender_name` in `GATEWAY_PROJECT_LOOK` |
+| `GATEWAY_EMAIL_BRAND_LOGO_URL` | `logo_url` and `logo_hosts` in `GATEWAY_PROJECT_LOOK` |
+| `GATEWAY_EMAIL_BRAND_PRIMARY_COLOR` | `color` in `GATEWAY_PROJECT_LOOK` |
+| `GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL` | `support` in `GATEWAY_PROJECT_LOOK` |
+| `GATEWAY_EMAIL_LINK_BASE_URL` | `link_base` in `GATEWAY_PROJECT_LOOK` |
+| `GATEWAY_APP_BASE_URL` | `link_base` in `GATEWAY_PROJECT_LOOK` |
+| `GATEWAY_TOTP_ISSUER` | `authenticator_name` in `GATEWAY_PROJECT_LOOK` |
+| `GATEWAY_TENANT_INVITATION_PAGE_URL` | nowhere: the page is under `link_base` |
+| `GATEWAY_TENANT_MEMBERS_PAGE_URL` | nowhere: the page is under `link_base` |
+| `GATEWAY_EMAIL_LIST_UNSUBSCRIBE` | nowhere: a message says itself whether it can be stopped |
+| `GATEWAY_BRANDING_OWNERS_MAY_CHOOSE_HOST_DEFAULT` | `GATEWAY_LOOK_OWNERS_MAY_CHOOSE_HOST_DEFAULT`, which is `false` at first |
+| `GATEWAY_LINKS_OWNERS_MAY_CHOOSE_HOST_DEFAULT` | `GATEWAY_LOOK_OWNERS_MAY_CHOOSE_HOST_DEFAULT` |
+| `GATEWAY_SELF_SERVICE_TENANTS_ENABLED` | `companies` in `GATEWAY_PROJECT_WAYS`: `people` where it was `true`, else `staff` |
+| `GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS` | `times.tenant_account_token_seconds` in `GATEWAY_PROJECT_WAYS` |
+| `GATEWAY_ACCOUNT_MERGE_ENABLED` | `merge_accounts` in `GATEWAY_PROJECT_WAYS` |
+| `GATEWAY_ACCOUNT_MERGE_REAUTH_MAX_AGE_SECONDS` | `times.recent_seconds` in `GATEWAY_PROJECT_WAYS` |
+| `GATEWAY_PASSWORDLESS_CODE_TTL_SECONDS` | `times.proof_seconds` in `GATEWAY_PROJECT_WAYS` |
+| `GATEWAY_PASSWORDLESS_MAGIC_LINK_TTL_SECONDS` | `times.proof_seconds` in `GATEWAY_PROJECT_WAYS` |
+| `GATEWAY_PHONE_CODE_TTL_SECONDS` | `times.proof_seconds` in `GATEWAY_PROJECT_WAYS` |
+| `GATEWAY_EMAIL_TOKEN_EXPIRY_SECONDS` | `times.proof_seconds` in `GATEWAY_PROJECT_WAYS` |
+| `GATEWAY_LOGIN_CHALLENGE_EXPIRY_SECONDS` | `times.proof_seconds` in `GATEWAY_PROJECT_WAYS` |
+| `GATEWAY_PASSKEY_CHALLENGE_EXPIRY_SECONDS` | `times.proof_seconds` in `GATEWAY_PROJECT_WAYS` |
+| `GATEWAY_REPO_DRIVER` | nowhere: `GATEWAY_POSTGRES_DSN` names the one database |
+| `GATEWAY_SQLITE_PATH` | nowhere: `GATEWAY_POSTGRES_DSN` names the one database |
+| `GATEWAY_SQLITE_MAX_CONNS` | nowhere: `GATEWAY_POSTGRES_MAX_CONNS` is the limit of the one database |
+
+Each of the two is one JSON object, for example:
+
+```sh
+GATEWAY_PROJECT_WAYS='{"companies":"people","merge_accounts":true}'
+GATEWAY_PROJECT_LOOK='{"name":"Acme","sender_address":"hello@acme.example","link_base":"https://acme.example"}'
+```
+
+`GATEWAY_PROJECT_WAYS` is what a **new** project starts with. A project that is
+there takes from it only what it could not say for itself until now, such as
+`merge_accounts` and `times.recent_seconds`. The rest stays as the project had
+it: the ways it offers, two steps, who makes a tenant, and how many addresses
+an account may have.
+
+`GATEWAY_SELF_SERVICE_TENANTS_ENABLED` spoke for the default project alone. So
+that project, and no other that is there, takes `companies` from
+`GATEWAY_PROJECT_WAYS` at the first start, unless its own
+`tenants.self_service` lets people make tenants already. New projects begin
+with the same word. If they should begin with another, change the variable once
+the first server has started.
+
+`GATEWAY_PROJECT_LOOK` is shown only by a project whose `look.source` is
+`host_default`.
+
+**A provider of `GATEWAY_OAUTH_*` on a private network** has to be in
+`GATEWAY_OUTBOUND_ALLOW_CIDRS` now, or nobody signs in with it. The server calls
+its own providers by the rules for those of a project: at a public address or
+one of that list, with no redirect followed and without the machine's proxy
+settings. The older releases know the variable too, so it can be set before the
+upgrade.
+
+Nine more say nothing any more. A server that still has one of them starts, and
+warns of each by its name. Take them out:
+
+| Says nothing | What holds now |
+| --- | --- |
+| `GATEWAY_AUDIT_RETENTION_DAYS` | each project has `ways.times.audit_kept_days` |
+| `GATEWAY_WEBHOOKS_MAX_ATTEMPTS` | an event is tried until it is taken |
+| `GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS` | `ways.times.recent_seconds` of the project the staff sign in to |
+| `GATEWAY_COOKIE_DOMAIN`, `GATEWAY_COOKIE_SAMESITE`, `GATEWAY_COOKIE_SECURE` | every cookie is `Secure` and for its own host only |
+| `GATEWAY_SWEEPER_BATCH_SIZE`, `GATEWAY_SWEEPER_GRACE_SECONDS`, `GATEWAY_SWEEPER_INTERVAL_SECONDS` | the server times its own clean-ups |
+
+The project setting `console.reauthentication_max_age_seconds` is gone as well:
+`ways.times.recent_seconds` of the project the console's people sign in to.
+
+**Delegated access is now programs.** Each of these stops the start. Take them
+out, and say the same where it is said now (the older names
+`GATEWAY_AGENT_OAUTH_…` stand for the same):
+
+| `GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_…` | What says it now |
+| --- | --- |
+| `…_ENABLED` | the project setting `ways.programs.on` |
+| `…_ACCESS_SECONDS` | the project setting `ways.programs.token_seconds` |
+| `…_CONSENT_SECONDS` | the project setting `ways.programs.longest_days` |
+| `…_REFRESH_IDLE_SECONDS` | the project setting `ways.programs.unused_days` |
+| `…_PROTOCOL_PER_IP` | `GATEWAY_OIDC_PROVIDER_TOKEN_PER_IP`, `GATEWAY_OIDC_PROVIDER_PER_IP` and `GATEWAY_RATE_LIMIT_SIGNUP_PER_IP` |
+| `…_INTROSPECTION_PER_IP` | nothing: the server holds how often a service may ask |
+| `…_RESOURCE_CREDENTIALS_JSON` | the call `RegisterProjectResourceServer`; a deployment whose services were never imported starts the release that imports them first |
+
+The setting `non_human_identities.delegation_reauth_max_age_seconds` is gone.
+A service registered before takes no program until its owner says what a
+program can do there. See
+[programs](https://elloloop.github.io/identity/docs/auth/programs).
+
+**A listener of `GATEWAY_WEBHOOK_SUBSCRIPTIONS` must be `https://`.** The
+first start takes each into its project's own list, and one that is not stops
+it.
+
+**Tokens for a tenant are on** where `GATEWAY_TENANT_SELECTION_ENABLED` is not
+set: `RefreshToken` and a sign-in may put a tenant of the person's in the
+`tenant` claim. A service that checks the claim has to take it. Set `false` to
+keep them off; no sign-in and no refresh then gives one.
+
+**3. Make yourself a platform admin.** The server's admin secret now opens
+`CreateFirstPlatformAdmin` and nothing else. Whatever calls the operator's
+calls with `X-Admin-Secret` has to change before the upgrade: a person signs in
+to the staff project, and a program has a credential of its own. See
+[platform admins](https://elloloop.github.io/identity/docs/operations/platform-admins#programs).
+
+**4. Build the indexes of the large tables by hand,** where a table has more
+than a few million rows. The migration builds them as well, and writes to the
+table wait for it meanwhile. With the columns and the indexes there, it does
+nothing in their place. None of these may run inside a transaction:
+
+```sql
+ALTER TABLE tenant_memberships ADD COLUMN IF NOT EXISTS identifier_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE tenant_memberships ADD COLUMN IF NOT EXISTS ends_at_ms BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT '';
+CREATE INDEX CONCURRENTLY IF NOT EXISTS refresh_tokens_project_sid_idx ON refresh_tokens (project_id, sid);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS refresh_tokens_project_expires_idx ON refresh_tokens (project_id, expires_at_ms);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS sessions_project_live_idx ON sessions (project_id, created_at_ms) WHERE revoked_at_ms = 0;
+CREATE INDEX CONCURRENTLY IF NOT EXISTS sessions_project_ended_idx ON sessions (project_id, revoked_at_ms) WHERE revoked_at_ms > 0;
+CREATE INDEX CONCURRENTLY IF NOT EXISTS tenant_memberships_by_identifier ON tenant_memberships (project_id, identifier_id) WHERE identifier_id <> '';
+CREATE INDEX CONCURRENTLY IF NOT EXISTS tenant_memberships_ending ON tenant_memberships (project_id, ends_at_ms) WHERE ends_at_ms > 0 AND status = 'active';
+CREATE INDEX CONCURRENTLY IF NOT EXISTS audit_events_by_tenant ON audit_events (project_id, tenant_id, occurred_at_ms DESC) WHERE tenant_id <> '';
+```
+
+An index whose building was broken off stays there and is not valid. This must
+answer nothing before you go on; drop what it names and build it again:
+
+```sql
+SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
+```
+
+**5. Try it on a copy.** Take a copy of the database, put it back somewhere
+else, and run the whole upgrade there. You see how long it takes, what the check
+and the migration say, and that your copies can be put back. The copy of the day
+itself is taken later, just before the switch.
+
+### Upgrading
+
+1. Stop the older servers. Once the migration is done the database refuses the
+   names and rules an older server still writes.
+2. Copy the database now, with nothing writing to it. **This copy is the only
+   way back.** Keep it, and the older release beside it, until you are sure.
+3. Run `identity migrate` of the new release.
+4. Start the new servers. The first one carries the settings of every project,
+   all or none, before it listens. Where one does not fit it stops and names
+   the project and the setting, which `identity migrate check` had named. If
+   somebody changes a project's settings in that moment it stops as well, and
+   carries them when it is started again.
+
+`0099_add_identifiers_doors_and_apps` only adds, and takes back the older
+invitations of `account_invited_twice`. It holds `sessions`,
+`tenant_memberships`, `users`, `domains`, `tenant_invitations` and
+`audit_events` against every other statement until it ends.
+`0100_copy_names_and_rules` fills the new tables. Meanwhile people are read and
+not written: whoever writes to an account, a session, a tenant or a project
+waits. It takes one pass over each table: 28 seconds for a project of 100,000
+accounts and a little over four minutes for one of a million, on a machine that
+did much else at the time. That is about one and a half times what writing the
+same rows took there. What it takes on your machine you know from the copy.
+`0101_add_programs` adds the tables for programs that act for a person,
+and what a tenant's own groups need. It copies each client of
+`CreateOAuthClient` to the list of apps, and says how many in a notice. It holds
+`groups`, `project_resource_servers`, `apps`, `tenant_rules` and both tables of
+clients, each for a moment.
+`0102_add_shared_mail_and_group_rules` adds what a tenant needs whose mailboxes
+open with this login, a rule for one of its groups, and a child's second
+guardian. It reads `identifiers` once, a few million rows in about a second,
+and holds it, `domains`, `tenant_rules`, `tenant_memberships`,
+`tenant_member_removals` and `project_credentials` until it ends.
+
+Each waits at most 10 seconds for a lock. A statement that holds one longer,
+such as a backup or a report that is still running, ends the migration. So does
+a finding that was not put right. Nothing is left of the file then, and the
+version stays marked as failed. End what held the lock, say which version the
+database is at, and go on:
+
+```sh
+identity migrate force 99
+identity migrate
+```
+
+That is for `0100_copy_names_and_rules`. When it was the file before, whose
+work is only the columns and the indexes, it is `identity migrate force 98`.
+When it was `0101_add_programs` it is `identity migrate force 100`, and when it
+was `0102_add_shared_mail_and_group_rules`, `identity migrate force 101`. The
+error says which.
+
+### After
+
+- **Whoever lost a name is told,** once, after the first start: by a mail to
+  the address the account has left, by an entry `identity_unlinked` in the
+  audit list and by the event `user.updated`. Accounts of a suspended project
+  are not told.
+- **A tenant's own sign-in is a draft.** Its client secret was readable in the
+  older table, so it was not carried. The tenant's owner types it, tries it and
+  turns it on. Until then the tenant takes the other ways of its rule. See
+  [sign-in connections](https://elloloop.github.io/identity/docs/tenants/sign-in-connections).
+- **Some members prove their address once more.** An address that was proved
+  before its tenant verified the domain says nothing of who has it now. They
+  are asked at their next entry, and not again. The code from the mail is not
+  enough there: they give their password, a passkey or an account at a provider
+  as well. A password counts as the tenant's, and not as theirs, where no
+  address of the account was proved before the tenant verified its domain.
+- **An address nobody proved** stays with the account a tenant, an admin or a
+  directory made for its holder: whoever proves it signs in to that account.
+  One that somebody typed at their own sign-up goes to whoever proves it, and
+  the account that had it keeps its password and everything else. Until now
+  both signed in to the account that was there.
+- **An account that a project's directory switched off** is `suspended` now,
+  and the directory can bring it back. One that staff, a tenant or a guardian
+  switched off as well stays `deactivated`, and so does one of which no record
+  says who did it. The migration says in a notice how many there are of each.
+  An account that is `deactivated` when the migration runs gets no address,
+  phone number or username in the new tables: if you bring it back with
+  `ReactivateUser`, give it its address again with `UpdateUser`.
+- **Every app is open to everybody of its project,** by a line of its own, as
+  it was until now. The app's owner replaces the line with the groups or people
+  who may open it. An app registered from now on opens for nobody until its
+  owner writes one. See
+  [who opens an app](https://elloloop.github.io/identity/docs/auth/single-sign-on#who-opens-it).
+- **A client that acts for people is an app of its own.** Each client of
+  `CreateOAuthClient` is in the list of apps with its name, its addresses, and
+  the services and scopes it may ask for. It signs nobody in, as before. One
+  registered without a scope, or without the grant `authorization_code`, may ask
+  for nothing until its owner gives it a service. Where an app had the same id
+  already, the client is not copied: register it again under another.
+- **Sessions go on.** Each has one proof of an earlier way, which is one step
+  and is not recent. A rule or an app that asks for more asks for it once.
+- **The new calls share the limits of the older ones,** by network.
+  `StartProof` counts with `RequestEmailLoginCode` and `RequestEmailChange`
+  against `GATEWAY_RATE_LIMIT_LOGIN_PER_IP`, which starts as 30 a minute, and
+  `FinishProof` with `PasswordLogin` against as many again. Raise it where many
+  people sign in from behind one address. The codes that go out count apart from
+  that, whichever call sends them, against
+  `GATEWAY_RATE_LIMIT_PASSWORDLESS_PER_IP`, which starts as 5 a minute. And
+  `ConfirmPasswordReset` with `RequestPasswordReset` against
+  `GATEWAY_RATE_LIMIT_RESET_PER_IP`. `RequestAdminHelp` always has its limit,
+  and not only where accounts are managed.
+- **A code to a phone signs in** wherever a project has phones on. Until now it
+  was only a second step. A project that does not want it takes `phone_code`
+  out of `ways.allowed`.
+- **A ticket for a child's passkey** that was given out before the upgrade serves
+  no more. It was good for 15 minutes. `ResetManagedChildPasskeys` gives a new one.
+- **Every change in the console asks for a passkey, or for two steps, of the
+  last minutes:** `ways.times.recent_seconds` of the project the console's
+  people sign in to. Its page asks for them itself: whoever has only a password
+  adds an authenticator app there at their first change, and nobody signs in
+  again. A page of your own answers `MoreProofNeededDetails` with `StartProof`
+  and `FinishProof`, or `BeginTotpSetup` where a step names no way, and sends the
+  call again. A change of the staff to a tenant asks for a `reason`.
+- A new secret of an OAuth client stops the older one at once.
+- **The pages of a sign-in at a provider are always served:** `/oauth/start/{provider}`,
+  its callback and `/auth/code`. A `return_to` that nothing admits is refused, so
+  with no address allowed they lead nowhere. The lines `oauth_hosted_flow_enabled`
+  and `oauth_hosted_flow_disabled` are no longer written. An entry of
+  `GATEWAY_OAUTH_ALLOWED_RETURN_URLS` that admits nothing is named at the start
+  as before, by `oauth_allowed_return_url_ignored`.
+- In the logs, `passkey_relying_party_unavailable` is `passkeys_unavailable`.
+  The lines and the span of a mail that is sent have its id and kind and no
+  subject, as a code may be in it. `identity_older_calls_total` counts the older calls by
+  name and project: when it stays at 0 you do not need them any more.
+- **A tenant sees in its own audit list that somebody asked it for help:**
+  `managed_account_help_requested`, with nothing of whoever asked but the reason
+  they typed. Its `outcome` is `told` where it was `notify`.
+  `identity_help_requests_total` counts each request once by its `outcome`, and
+  takes the place of `identity_managed_help_limited_total`.
+- **Staff give no place in a tenant to themselves.** `AdminAddTenantAdmin`,
+  `AdminAddTenantMember` and `AdminRecoverTenantOwnership` refuse an account that
+  signs in with an address or a number the caller proved at the console:
+  `PERMISSION_DENIED`, `caller_names_themself`. Somebody else on the staff does it.
+- **Whoever deletes their account is told at once,** at every address, and until
+  when they can still change their mind (the mail `account_closing`). When the
+  account is gone, `account_closed` follows. A project can write both in its own
+  words.
+
+### For an app
+
+Everything an app of v6 does goes on, but for this:
+
+- **A fault that passes is `UNAVAILABLE`.** Where the database is away for a
+  moment, a call answers `UNAVAILABLE` and may be sent again. It was `INTERNAL`.
+- **An OAuth client of a tenant gets nobody before they are known.** A wrong
+  request, one with `prompt=none` that is not in a frame, and a sign-out of
+  somebody who is not signed in to it end on a page of the service
+  (`app_request_invalid`), and no longer at the client's address. A client of
+  the project itself is answered as before.
+- **The last platform admin stays.** `DeactivateUser`, `DeleteUser` and
+  `DeleteMyAccount` refuse the last person who has the role:
+  `FAILED_PRECONDITION`, `platform_admin_last`.
+- **Six calls are gone.** `RequestMagicLink` and `RedeemMagicLink`: the mail of
+  a code has a link as well, so `StartProof` and `FinishProof` do both.
+  `UpsertLoginPolicy`, `GetLoginPolicy` and `DeleteLoginPolicy`: `SetTenantRule`
+  and `GetTenantRule`, and `SetSignInConnection` for the tenant's own sign-in.
+  `MergeUsers`: nobody but the person joins two accounts, with `MergeAccounts`,
+  in a project that has `ways.merge_accounts` on.
+- **Eight calls of delegated access are gone.**
+  `GetNonHumanIdentityAuthorization`, `DecideNonHumanIdentityAuthorization`,
+  `ListNonHumanIdentityDelegations`, `RevokeNonHumanIdentityDelegation`,
+  `CreateOAuthClient`, `GetOAuthClient`, `UpdateOAuthClient` and
+  `ListOAuthClients`. A client is an app, and a person sees and ends what
+  programs do for them with the calls of
+  [programs](https://elloloop.github.io/identity/docs/auth/programs). No older
+  code, access token or refresh token of a client is good any more: each person
+  is asked once more, at the addresses the client already had.
+- **The only owner of a tenant stays as well.** `DeleteMyAccount` refuses them
+  until somebody else is an owner: `FAILED_PRECONDITION`, `member_last_owner`. An
+  owner whose own account waits to be deleted does not count as another.
+- **A child changes no address.** `RequestEmailChange` is `PERMISSION_DENIED`
+  with `caller_is_child`, as their guardian decides on it.
+- **24 calls are older ones.** They stay for now and go in a later release:
+  `PasswordLogin`, `VerifyTotp`, `BeginPasskeyLogin`, `CompletePasskeyLogin`,
+  `BeginOAuthLogin`, `OAuthLogin`, `RedeemOAuthCode`, `NativeOAuthLogin`,
+  `RequestEmailLoginCode`, `VerifyEmailLoginCode`, `SendEmailVerification`,
+  `VerifyEmail`, `RequestEmailChange`, `ConfirmEmailChange`,
+  `RequestPhoneVerification`, `VerifyPhoneCode`, `RemovePhone`,
+  `RequestRecoveryEmail`, `VerifyRecoveryEmail`, `ListRecoveryEmails`,
+  `RemoveRecoveryEmail`, `LinkIdentity`, `ListLinkedIdentities` and
+  `UnlinkIdentity`. [The older calls](https://elloloop.github.io/identity/docs/auth/signing-in#older-calls)
+  has what takes the place of each.
+- **`email`, `phone_number` and `username` of a `User` are for showing.** None
+  of them finds an account, and each may be empty. `ListIdentifiers` has the
+  account's names. Keep the account's `id`, never an address.
+- **A call may ask for more first.** It answers `FAILED_PRECONDITION` with
+  `MoreProofNeededDetails`, which has the steps that are missing: prove one with
+  `StartProof` and `FinishProof` and send the call again as it was.
+  `RefreshToken` for a tenant answers with `TenantSelectionRefusedDetails`,
+  whose `MORE_PROOF_NEEDED` has the same steps.
+- **A second step the older calls have no field for** is
+  `FAILED_PRECONDITION` with a sentence that can be shown. Only `PasswordLogin`
+  and `VerifyEmailLoginCode` answer `totp_required`.
+- **What the older calls no longer do.** `BeginPasskeyLogin` does not list the
+  passkeys of an address. Only the link of the newest mail serves.
+  `VerifyEmail` and `ConfirmEmailChange` need the account signed in that asked.
+  That an address is taken is said at the end, to whoever proved it. A changed
+  address ends only the sessions it had opened. `tenant` and `code_verifier` of
+  `BeginOAuthLogin` say nothing. `LinkIdentity` takes only what the same session
+  began with `BeginOAuthLogin`, so send the access token with both calls. A
+  number does not go to another account after a time.
+- **A guardian can ask the other parent in,** with `InviteGuardian`. The mail
+  opens your page `/guardian-invitation` under `look.link_base`, which calls
+  `GetGuardianInvitation` and `AcceptGuardianInvitation`. `RemoveGuardian` ends
+  somebody's care of a child, and `ResetManagedChildPasskeys` is for a lost
+  tablet. With a passkey these acts are `guardian.invite_guardian`,
+  `guardian.accept_invitation`, `guardian.remove_guardian` and
+  `guardian.reset_child_passkeys`. The audit list has two new types,
+  `guardian_changed` and `guardian_child_passkeys_reset`. See
+  [two parents](https://elloloop.github.io/identity/docs/users/managed-minors#two-guardians).
+- **A guardian who was put out comes back only by an invitation.** Their
+  `GrantParentalConsent` is `PERMISSION_DENIED` with `guardian_was_removed`:
+  tell them to ask the other parent.
+- **A child is not left with nobody in charge.** When a guardian's account is
+  deleted, a child whom no other guardian looks after waits for a consent
+  again, as after `RevokeParentalConsent`.
+- **The other parent is told** when a guardian sets a child's password or
+  username, takes its passkeys away, or switches off, switches on or deletes
+  the account. The new mail is `child_changed`.
+- **An access token says what it opens,** in `opens`: `account` or `tenants`.
+  One without it is refused as run out, so the app renews it.
+- **A tenant's own SAML app has addresses of its own.** Give it
+  `/saml/metadata/<client_id>`: that is also the issuer it is answered by, and
+  it names `/saml/sso/<client_id>` and `/saml/slo/<client_id>`. It is signed
+  with a certificate of the tenant's own, which
+  `AdminRotateProjectSAMLKey` renews when it is given the `tenant_id`. The
+  project's own apps keep the plain three addresses and the project's key.
+- **Over a limit a Connect client sees `resource_exhausted`,** no longer
+  `unavailable`.
+- **A native gRPC call without a project key is of the server's own project,**
+  as over HTTP.
+- **A call that names no project is held to everything the settings of the
+  server's own project say.** Only who may enter comes from the environment.
+- **An app is told the role only under the scope `roles`,** and an app of the
+  project itself is told only the role of the project's admins.
+- **A sign-in by a provider that does not call the address verified makes an
+  account without it.** The app asks for one (`needs_address`).
+
+### Rolling back
+
+Only by putting back the copy taken just before the switch, with the older
+servers. What was written since is lost: accounts, passwords, places. So decide
+in the first hour.
+
+`0100_copy_names_and_rules` has a down migration. It empties the new tables, and
+is for tests and for a database nobody has signed in to since. The one of
+`0101_add_programs` deletes every tenant's groups, every program's access and
+the apps that were copied from clients.
+
+### Go API
+
+- `identityserver.Config` loses `RepoDriver`, `SQLitePath` and
+  `SQLiteMaxConns`: `PostgresDSN` names the one database.
+- `identityserver.Options` loses `Repo` and `DB`. The server opens Postgres
+  itself, by `Config.PostgresDSN`, and `DatabasePool` changes the settings of
+  its pool. A repository of your own cannot be passed any more: what keeps two
+  requests from taking one name is the database.
+- It loses `GRPCTrustAuthTime`, `GRPCTrustAMR` and `GRPCTrustSessionID`. The
+  native gRPC server verifies the bearer token in `authorization` itself and
+  reads no `x-authenticated-…` metadata, whoever set it. Take your own
+  interceptor out, and pass the token on.
+- It loses `SynchronousEmailSend`. A call writes its mail in the transaction of
+  its change and never waits for it to be sent: a test calls `Server.Work`,
+  with `ByHand` set.
+- It gains `Outside` (private networks, certificates, names and providers the
+  server may reach), `Clock` and `ByHand`, with `Server.Work`.
+- `Server.RepairStoredEmails` and its three types are gone.
+  `identityserver.CheckMove` is `identity migrate check`.
+- A `Signer` of your own signs that a session ended, and the tokens of
+  programs, as well. It has
+  `SignLogoutToken(ctx context.Context, claims map[string]any) (string, error)`
+  and `SignProgramToken` of the same shape, or the server does not start.
+
+What changed in the packages that a program outside this repository may use:
+
+- **`pkg/email`.** `ErrNoMailbox` is a mailbox that is not there. It is wrapped
+  beside `ErrTransport`, and trying again does not help. `Chain.Send` does not
+  ask the next provider after it, and counts under `attempts` those it asked.
+  The transport of `NewSMTP` gives no error once the relay has taken the
+  message, also when the connection ends badly after that. `Message` has `ID`,
+  `Kind` and `Language`, which go into headers, and `Message.Validate` checks
+  them; its errors no longer repeat an address. A name in From or Reply-To
+  leaves quoted or encoded, and so does a subject that is not ASCII. Both bodies
+  leave as `quoted-printable`, so whatever reads a raw mail, such as a test, has
+  to decode them. No log line
+  has the subject any more, neither `Chain`'s nor that of `NewLogOnly`. The
+  package sends mail and writes none: `Render` with its `Template…` names and
+  files, `ValidateListUnsubscribe`, `MaxListUnsubscribeLen`,
+  `Message.ListUnsubscribe` and `NewMessage` are gone, and so is
+  `ContextWithLogFields`, as the lines about a mail name its `ID` and `Kind`.
+- **`pkg/oauth`.** `ExchangeParams.AllowUnverifiedEmail` and
+  `NativeVerifyParams.AllowUnverifiedEmail` return an account whose address the
+  provider does not vouch for, or that has none. Then `Identity.EmailVerified`
+  is false and `Identity.Email` may be empty. Whoever does not set them gets the
+  error they had. `Identity.OrganisationDomain` is new.
+  `NativeVerifyParams.NonceSHA256` is a nonce to be found in the token as it is,
+  for every provider. `ErrUnreachable`, `ErrClientRefused` and `ErrExpired` say
+  why, beside `ErrCodeExchangeFailed` and `ErrIdentityVerification`, and no
+  error holds what the provider wrote or an address. `NewX` signs in with X.
+  `NewIssuers` speaks with any OpenID Connect provider by its issuer: `Page`,
+  `Redeem` and `Reach`. `Endpoints` and `AppleConfig.AuthorizationURL` set other
+  addresses of a provider. The server keeps what a sign-in began with, so
+  `IssueStateToken`, `VerifyStateToken` and `StateClaims` are gone, with
+  `IssueHostedStateToken`, `VerifyHostedStateToken` and `HostedStateClaims`.
+- **`pkg/jwt`.** `Claims` has `Opens`, `TenantRole`, `TenantDuties`,
+  `BreakGlass`, `Child` and `Carried`, with `Claims.Subject` and
+  `Claims.ServesOwn`. `VerifyAccessToken` refuses a token in which one of them
+  has the wrong form, and an `opens` that is neither `account` nor `tenants`.
+  `VerifyRequestToken` takes a token to pick a tenant as well. Every check of a
+  token reads the clock of its `KeyProvider` where that has a `Now`, as the
+  signers of `pkg/jwt/file`, `pkg/jwt/kmsaws` and `pkg/jwt/jwttest` do.
+  `LogoutTokenSigner` signs that a session ended. `jwttest.NewSigner` takes
+  `Options`. What an ID token says is the server's own: `IDTokenClaims` and the
+  `OIDC…Claims` in it are gone.
+- **`pkg/totp`.** `StepOf` says which 30 seconds a code was for, so that a
+  caller can refuse one that was used, and `StepStart` when they began.
+  `VerifyCode` and `VerifyRecoveryCode` are gone: ask `StepOf`, and compare what
+  is kept with `HashRecoveryCode`.
+- **`pkg/passkeys`.** `WebAuthnService.Assert` checks an answer against a passkey
+  as it was `Kept`, and returns as `Asserted` what is to be kept for the next
+  one, the backup state among it. A counter that did not move on is `ErrCopied`.
+  `CompleteAuthentication` and its two sisters are gone.
+- **`pkg/passwords`.** `ValidateStrength` is gone. `ValidateStrengthWithPolicy`
+  with an empty `StrengthPolicy` says the same.
+- **`pkg/agegate`** has one judge, `NewThreshold`. `Determiner`,
+  `NoopDeterminer` and `NewNoop` are gone, and so are the methods `Name` and
+  `Enabled`.
+- **`pkg/samlidp`** holds the keys a project signs with: `KeyPair` with its
+  `Check`, `GenerateKeyPair`, `CertificateFingerprint`, `CertificateNotAfter`
+  and `MetadataPath`. Reading the requests of service providers and answering
+  them is the server's own, so everything else of the package is gone.
+- **`pkg/scim`.** An attribute that is not modelled is left out and not refused.
+  A body that does not say `active` is of somebody who is in; `User.ActiveSaid`
+  and `User.EmailSaid` tell what the body said itself, and `ListFilter.Filtered`
+  that there was a filter. A store may answer `ErrTooMany`, which is 429 with
+  `Retry-After`. A body too long is 413.
+- **`pkg/events`** is what a subscriber receives and the signed delivery of it,
+  and has `EventTypes`. The outbox is the server's own: `Publisher`, `Discard`,
+  `OutboxPublisher`, `OutboxStore`, `MemoryOutbox`, `Worker`, `RetryPolicy`,
+  `Subscriptions`, `DeliveryStatus`, `FailureHook`, `IDFunc` and
+  `ErrDeliveryExists` are gone, and `Delivery` keeps `EventID`, `ProjectID`,
+  `SubscriptionID` and `Payload`.
+- **`pkg/audit`** has `EventTypes` and `EventType.Valid`, and
+  **`pkg/netguard`** has `Policy.Allowing` and `Dialer.HTTPClientTrusting`.
+
 ## Next — `TransferTenantOwnership` works in every project again (postgres; no migration; no configuration)
 
 Since v6.0.0, on postgres with a role bound by row-level security (which
@@ -1300,7 +1977,7 @@ What changes for a project that does **not** take the host default:
   whether it comes from the operator or from the console. A stored block that no longer
   holds (for example after a domain is removed, or after another project
   verifies a domain under the `rp_id`) gives the project no passkeys at the
-  next ceremony. That is logged as `passkey_relying_party_unavailable` at warn
+  next ceremony. That is logged as `passkeys_unavailable` at warn
   level; a project that never set a relying party is logged at debug level. A
   `host_default` project cannot also set `rp_id` or `origin`. Each replica
   caches a project for `GATEWAY_PROJECT_RESOLUTION_CACHE_TTL_SECONDS` (default
@@ -1504,9 +2181,9 @@ loopback, private (RFC 1918, unique-local), link-local (including the
 `169.254.169.254` metadata address), carrier-grade NAT, multicast,
 unspecified, documentation and reserved ranges, and IPv6 forms wrapping those
 (IPv4-mapped, NAT64, 6to4). The client follows no redirects and ignores the
-environment's proxy settings. Endpoints set in the server's own environment
-(`GATEWAY_OAUTH_*`, the server's own SMTP relay) are the operator's and are
-not guarded. Webhook deliveries are guarded too, from v6.2.0 (see the webhook
+environment's proxy settings. Endpoints set in the server's own environment are
+the operator's and are not guarded: the server's own SMTP relay, and until
+v8.0.0 the providers of `GATEWAY_OAUTH_*` too. Webhook deliveries are guarded too, from v6.2.0 (see the webhook
 entry above).
 
 **If a project's provider is on a private network** (a self-hosted identity
@@ -5740,7 +6417,7 @@ users moved to one register a new passkey there.
 
 The key is the `Host` header as received, not `X-Forwarded-Host`, so a proxy must
 preserve the public host. A refused host logs
-`passkey_relying_party_unavailable`, and boot logs the configured hosts. A complete
+`passkeys_unavailable`, and boot logs the configured hosts. A complete
 project block names `rp_id` and `origin`. An Apple native app needs
 `https://<rp_id>` among the origins; an Android native app's origin form is not
 accepted yet. Passkey ceremonies through native gRPC (`RegisterGRPC`) are refused

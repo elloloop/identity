@@ -1,0 +1,16 @@
+Subject: An invitation to {product}
+Button: Open the invitation
+
+You are invited to have an account in {product}.
+
+Invited by: {inviter}
+
+You will own the project {project}.
+
+Open the invitation and choose how you want to sign in.
+
+{link}
+
+The invitation works for {expires_in}.
+
+If you do not want an account, you do not have to do anything.

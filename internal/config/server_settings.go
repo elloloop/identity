@@ -72,8 +72,7 @@ type ServerSetting struct {
 // is one of:
 //
 //   - a selector from a documented set of values;
-//   - something the server itself gives out: a token claim, a cookie
-//     attribute, a CORS origin, a WebAuthn relying party, an OAuth client id,
+//   - something the server itself gives out: a token claim, a CORS origin, a WebAuthn relying party, an OAuth client id,
 //     a URL placed in an email, a QR code or published metadata, email
 //     branding;
 //   - the default project's policy, whose config_json counterpart
@@ -91,11 +90,9 @@ var publicServerSettings = []string{
 	// Selectors.
 	"GATEWAY_ASSURANCE_IOS_ENV",
 	"GATEWAY_ASSURANCE_WEB_PROVIDER",
-	"GATEWAY_COOKIE_SAMESITE",
 	"GATEWAY_IDV_PROVIDER",
 	"GATEWAY_JWT_SIGNER",
 	"GATEWAY_OAUTH_PROMPT",
-	"GATEWAY_REPO_DRIVER",
 	"GATEWAY_REVOCATION_MODE",
 	"GATEWAY_SMS_PROVIDER",
 	"GATEWAY_TEMPLATEMSG_PROVIDER",
@@ -103,34 +100,20 @@ var publicServerSettings = []string{
 	// Numbers.
 	"GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD",
 
-	// Given out by the server: token claims, cookies, CORS, passkeys.
+	// Given out by the server: token claims, CORS, passkeys.
 	"GATEWAY_ALLOWED_ORIGINS",
-	"GATEWAY_COOKIE_DOMAIN",
 	"GATEWAY_JWT_AUDIENCE",
 	"GATEWAY_JWT_ISSUER",
 	"GATEWAY_PASSKEY_ORIGIN",
 	"GATEWAY_PASSKEY_RELYING_PARTIES",
 	"GATEWAY_PASSKEY_RP_ID",
 	"GATEWAY_PASSKEY_RP_NAME",
-	"GATEWAY_TOTP_ISSUER",
 	"GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY",
 
 	// Given out by the server: URLs in emails, QR codes and redirects.
-	"GATEWAY_APP_BASE_URL",
-	"GATEWAY_EMAIL_LINK_BASE_URL",
 	"GATEWAY_OAUTH_ALLOWED_RETURN_URLS",
 
-	"GATEWAY_TENANT_INVITATION_PAGE_URL",
-	"GATEWAY_TENANT_MEMBERS_PAGE_URL",
-
 	// Given out by the server: what its email and text messages show.
-	"GATEWAY_EMAIL_BRAND_FROM",
-	"GATEWAY_EMAIL_BRAND_FROM_NAME",
-	"GATEWAY_EMAIL_BRAND_LOGO_URL",
-	"GATEWAY_EMAIL_BRAND_PRIMARY_COLOR",
-	"GATEWAY_EMAIL_BRAND_PRODUCT_NAME",
-	"GATEWAY_EMAIL_BRAND_SUPPORT_EMAIL",
-	"GATEWAY_EMAIL_LIST_UNSUBSCRIBE",
 	"GATEWAY_SMTP_FROM",
 	"GATEWAY_SMS_AWS_SENDER_ID",
 	"GATEWAY_SMS_AZURE_FROM",
@@ -160,6 +143,7 @@ var publicServerSettings = []string{
 	"GATEWAY_OAUTH_OIDC_ISSUER",
 	"GATEWAY_OAUTH_OIDC_PROVIDER_KEY",
 	"GATEWAY_OAUTH_OIDC_SCOPES",
+	"GATEWAY_OAUTH_X_CLIENT_ID",
 
 	// The default project's access, account and assurance policy, as
 	// GetProjectConfig and AdminGetProjectAssurance show any other project's.

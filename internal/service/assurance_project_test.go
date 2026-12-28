@@ -25,7 +25,6 @@ import (
 const (
 	testWebSiteKey      = "0x4AAAAAAAacme"
 	testHostWebSiteKey  = "0x4AAAAAAAhost"
-	testHostWebSecret   = "HOST-CAPTCHA-SECRET-must-not-be-used"
 	testWebCaptchaToken = "captcha-solution"
 )
 

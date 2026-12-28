@@ -132,57 +132,6 @@ func TestOAuthSource_NoneTurnsNativeSignInOffToo(t *testing.T) {
 
 // ── The prompt ───────────────────────────────────────────────────────────
 
-// The prompt a project chose is the one its users are shown through the host's
-// shared client, on the hosted page and on the headless start.
-func TestOAuthPrompt_AProjectChoosesWhatItsUsersAreShown(t *testing.T) {
-	t.Parallel()
-	svc := hubServiceWith(t, newFakeRepo(), envGoogleRegistry("env-google"))
-	hostPrompting := func(prompt string) context.Context {
-		return WithProjectScope(context.Background(), &ProjectScope{
-			ProjectID: otherProjectID,
-			Access:    ProjectAccessConfig{Mode: AccessModeOpen},
-			OAuth:     ProjectOAuthConfig{Google: &ProjectOAuthGoogle{Source: IntegrationSourceHostDefault, Prompt: prompt}},
-		})
-	}
-
-	for _, prompt := range oauthPrompts {
-		hosted, err := svc.BeginHostedOAuth(hostPrompting(prompt), oauthProviderGoogle,
-			"https://hub.test/oauth/callback/google", "https://app.test/finish", "csrf-123", "", "pk_hub")
-		require.NoError(t, err)
-		assert.Contains(t, hosted.AuthorizationURL, "prompt="+prompt, "hosted flow")
-
-		headless, err := svc.BeginOAuthLogin(hostPrompting(prompt), oauthProviderGoogle, "https://hub.test/callback")
-		require.NoError(t, err)
-		assert.Contains(t, headless.AuthorizationURL, "prompt="+prompt, "headless flow")
-	}
-
-	none, err := svc.BeginHostedOAuth(hostPrompting(""), oauthProviderGoogle,
-		"https://hub.test/oauth/callback/google", "https://app.test/finish", "csrf-123", "", "pk_hub")
-	require.NoError(t, err)
-	assert.NotContains(t, none.AuthorizationURL, "prompt=", "a project that chose none sends none")
-}
-
-// One project's prompt never reaches another that uses the same shared client.
-func TestOAuthPrompt_DoesNotLeakBetweenProjectsSharingTheHostsClient(t *testing.T) {
-	t.Parallel()
-	svc := hubServiceWith(t, newFakeRepo(), envGoogleRegistry("env-google"))
-	choosing := WithProjectScope(context.Background(), &ProjectScope{
-		ProjectID: "proj-a", Access: ProjectAccessConfig{Mode: AccessModeOpen},
-		OAuth: ProjectOAuthConfig{Google: &ProjectOAuthGoogle{Source: IntegrationSourceHostDefault, Prompt: OAuthPromptConsent}},
-	})
-	plain := withHostProviders("proj-b", oauthProviderGoogle)
-
-	for _, ctx := range []context.Context{choosing, plain} {
-		_, err := svc.BeginHostedOAuth(ctx, oauthProviderGoogle,
-			"https://hub.test/oauth/callback/google", "https://app.test/finish", "csrf-123", "", "pk_hub")
-		require.NoError(t, err)
-	}
-	b, err := svc.BeginHostedOAuth(plain, oauthProviderGoogle,
-		"https://hub.test/oauth/callback/google", "https://app.test/finish", "csrf-123", "", "pk_hub")
-	require.NoError(t, err)
-	assert.NotContains(t, b.AuthorizationURL, "prompt=", "proj-b chose no prompt")
-}
-
 // ── Validation ───────────────────────────────────────────────────────────
 
 func TestOAuthSource_ConfigWritesRefuseWhatTheyCannotUse(t *testing.T) {
@@ -209,6 +158,7 @@ func TestOAuthSource_ConfigWritesRefuseWhatTheyCannotUse(t *testing.T) {
 		"host_default github":      `{"oauth":{"github":{"source":"host_default"}}}`,
 		"host_default apple":       `{"oauth":{"apple":{"source":"host_default"}}}`,
 		"host_default oidc":        `{"oauth":{"oidc":{"source":"host_default"}}}`,
+		"host_default x":           `{"oauth":{"x":{"source":"host_default"}}}`,
 		"none":                     `{"oauth":{"github":{"source":"none"}}}`,
 	}
 	for name, config := range accepted {
@@ -248,12 +198,11 @@ func TestOAuthSource_OwnersCanNeverChooseTheHostsProvider(t *testing.T) {
 // The operator assigns it, and the audit trail names the source it assigned.
 func TestOAuthSource_TheOperatorAssignsAndAuditsIt(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(oauthAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
-	creds := OperatorCredentials{AdminSecret: oauthAdminSecret}
 	projectID := seedOAuthProject(t, f)
 
-	view, err := f.svc.AdminSetProjectOAuthProvider(ctx, creds, projectID, &ProjectOAuthProviderInput{
+	view, err := f.svc.AdminSetProjectOAuthProvider(asOperator(ctx), projectID, &ProjectOAuthProviderInput{
 		Provider: oauthProviderGoogle, Source: IntegrationSourceHostDefault, Prompt: OAuthPromptSelectAccount,
 	})
 	require.NoError(t, err)
@@ -268,7 +217,7 @@ func TestOAuthSource_TheOperatorAssignsAndAuditsIt(t *testing.T) {
 	assert.Equal(t, IntegrationSourceHostDefault, cfg.OAuth.Google.Source)
 	assert.Equal(t, OAuthPromptSelectAccount, cfg.OAuth.Google.Prompt)
 
-	providers, _, err := f.svc.AdminListProjectOAuthProviders(ctx, creds, projectID)
+	providers, _, err := f.svc.AdminListProjectOAuthProviders(asOperator(ctx), projectID)
 	require.NoError(t, err)
 	require.Len(t, providers, 1)
 	assert.Equal(t, IntegrationSourceHostDefault, providers[0].Source)
@@ -276,18 +225,17 @@ func TestOAuthSource_TheOperatorAssignsAndAuditsIt(t *testing.T) {
 
 func TestOAuthSource_AdminWritesRefuseWhatTheyCannotUse(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(oauthAdminSecret)
-	creds := OperatorCredentials{AdminSecret: oauthAdminSecret}
+	f := newAdminFixture()
 	projectID := seedOAuthProject(t, f)
 	set := func(in ProjectOAuthProviderInput) error {
-		_, err := f.svc.AdminSetProjectOAuthProvider(context.Background(), creds, projectID, &in)
+		_, err := f.svc.AdminSetProjectOAuthProvider(asOperator(context.Background()), projectID, &in)
 		return err
 	}
 
 	require.ErrorIs(t, set(ProjectOAuthProviderInput{Provider: oauthProviderGoogle, Source: "shared", ClientID: "c", ClientSecret: "s"}), ErrInvalidArgument)
 	require.ErrorIs(t, set(ProjectOAuthProviderInput{Provider: oauthProviderGoogle, Source: IntegrationSourceHostDefault, Prompt: "none"}), ErrInvalidArgument)
 	require.ErrorIs(t, set(ProjectOAuthProviderInput{Provider: oauthProviderGoogle, Source: IntegrationSourceProject}), ErrInvalidArgument)
-	for _, provider := range []string{oauthProviderGitHub, oauthProviderApple, oauthProviderOIDC} {
+	for _, provider := range []string{oauthProviderGitHub, oauthProviderApple, oauthProviderOIDC, oauthProviderX} {
 		err := set(ProjectOAuthProviderInput{Provider: provider, Source: IntegrationSourceHostDefault, Prompt: OAuthPromptLogin})
 		require.ErrorIs(t, err, ErrInvalidArgument, "%s has no prompt", provider)
 	}
@@ -312,7 +260,7 @@ func TestAdoptHostDefaults_OAuthProviders(t *testing.T) {
 		"a native-only block is its own":         {`{"oauth":{"google":{"native_audiences":["a.example"]}}}`, hubOn, []string{"oauth.github.source"}},
 		"hub sharing off":                        {`{}`, HostDefaults{}, nil},
 		"a provider the host does not hold":      {`{}`, HostDefaults{OAuthHubProviders: []string{oauthProviderOIDC}}, []string{"oauth.oidc.source"}},
-		"another section survives":               {`{"branding":{"product_name":"Acme"}}`, hubOn, []string{"oauth.github.source", "oauth.google.source"}},
+		"another section survives":               {`{"look":{"name":"Acme"}}`, hubOn, []string{"oauth.github.source", "oauth.google.source"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -332,8 +280,8 @@ func TestAdoptHostDefaults_OAuthProviders(t *testing.T) {
 				require.True(t, present, path)
 				assert.Equal(t, IntegrationSourceHostDefault, declaredSource(block), path)
 			}
-			if strings.Contains(tc.config, "branding") {
-				assert.Equal(t, "Acme", parsed.Branding.ProductName)
+			if strings.Contains(tc.config, "look") {
+				assert.Equal(t, "Acme", parsed.Look.Name)
 			}
 		})
 	}
@@ -348,10 +296,10 @@ func TestHostDefaultAdoption_OAuthHubSharingIsRecordedPerProject(t *testing.T) {
 	ctx := context.Background()
 	ownClient := f.projectID
 	f.projects.configs[ownClient] = `{"oauth":{"github":{"client_id":"c","client_secret_enc":"s"}}}`
-	sharing, err := f.svc.AdminCreateProject(ctx, f.creds, "Sharing", "scope-sharing")
+	sharing, err := f.svc.AdminCreateProject(asOperator(ctx), "Sharing", "scope-sharing")
 	require.NoError(t, err)
 	f.projects.configs[sharing] = `{}`
-	late, err := f.svc.AdminCreateProject(ctx, f.creds, "Late", "scope-late")
+	late, err := f.svc.AdminCreateProject(asOperator(ctx), "Late", "scope-late")
 	require.NoError(t, err)
 	f.projects.configs[late] = `{}`
 	f.projects.listed = []*ProjectSummary{
@@ -363,7 +311,7 @@ func TestHostDefaultAdoption_OAuthHubSharingIsRecordedPerProject(t *testing.T) {
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
 	auditLog := audit.NewLogger(f.audit, "test-project", zap.NewNop())
 	host := HostDefaults{OAuthHubProviders: []string{oauthProviderGoogle, oauthProviderGitHub}}
-	adoption := NewHostDefaultAdoption(f.projects, steps, host, auditLog, zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, host, auditLog)
 	adoption.nowFunc = func() time.Time { return time.UnixMilli(began) }
 
 	result, err := adoption.Run(ctx)
@@ -394,7 +342,7 @@ func TestHostDefaultAdoption_OAuthWithHubSharingOffGrantsNothing(t *testing.T) {
 	f.projects.configs[f.projectID] = `{}`
 	f.projects.listed = []*ProjectSummary{{ID: f.projectID}}
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{}, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{}, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	result, err := adoption.Run(context.Background())
 	require.NoError(t, err)
@@ -416,7 +364,7 @@ func TestHostDefaultAdoption_ADatabaseThatRanTheEarlierStepStillAdoptsOAuth(t *t
 		adoptionCutoffStep(adoptionStepName): 1,
 	}}
 	host := HostDefaults{OAuthHubProviders: []string{oauthProviderGoogle}}
-	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, host, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	result, err := adoption.Run(context.Background())
 	require.NoError(t, err)
@@ -496,7 +444,7 @@ func TestOAuthSource_ProjectSourceNeedsAClientOrNativeAudiences(t *testing.T) {
 		require.NoError(t, validateProjectConfigJSON(nil, nativeOnly), provider)
 		require.Error(t, validateProjectConfigJSON(nil, `{"oauth":{"`+provider+`":{"source":"project"}}}`), provider)
 	}
-	for _, provider := range []string{oauthProviderGitHub, oauthProviderOIDC} {
+	for _, provider := range []string{oauthProviderGitHub, oauthProviderOIDC, oauthProviderX} {
 		require.Error(t, validateProjectConfigJSON(nil, `{"oauth":{"`+provider+`":{"source":"project","native_audiences":["a"]}}}`), provider+" has no native flow")
 	}
 

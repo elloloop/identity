@@ -1,0 +1,12 @@
+Subject: Somebody did not expect an invitation to {tenant}
+
+Hello {name},
+
+Somebody who was invited to {tenant} in {product} said that they did not expect it.
+
+Address: {address}
+When: {asked_at}
+
+That invitation has ended, and {tenant} cannot invite this address again for 30 days.
+
+If many people say so, no invitations to {tenant} go out for a while. Tell people first that an invitation is coming.

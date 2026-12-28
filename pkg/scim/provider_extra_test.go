@@ -217,9 +217,9 @@ func TestToUserPatch(t *testing.T) {
 	if _, err := (PatchRequest{Operations: []Operation{{Op: "remove", Path: "active"}}}).toUserPatch(); err == nil {
 		t.Fatal("remove active must error")
 	}
-	// Unmodelled attribute → error.
-	if _, err := (PatchRequest{Operations: []Operation{{Op: "replace", Path: "title", Value: []byte(`"Dr"`)}}}).toUserPatch(); err == nil {
-		t.Fatal("unmodelled attribute must error")
+	// An attribute that is not modelled is left out.
+	if p, err := (PatchRequest{Operations: []Operation{{Op: "replace", Path: "title", Value: []byte(`"Dr"`)}}}).toUserPatch(); err != nil || p != (UserPatch{}) {
+		t.Fatalf("an attribute that is not modelled: %+v err=%v", p, err)
 	}
 	// Empty patch → errNoSupportedPatch.
 	if _, err := (PatchRequest{}).toUserPatch(); err == nil {

@@ -12,21 +12,6 @@ func dobYearsAgo(years, monthsOffset int) int64 {
 	return t.UnixMilli()
 }
 
-func TestNoop_AlwaysAdultNonMinor(t *testing.T) {
-	d := NewNoop()
-	if d.Enabled() {
-		t.Fatal("noop must be disabled")
-	}
-	if d.Name() != "noop" {
-		t.Fatalf("name = %q", d.Name())
-	}
-	// Even a 5-year-old DOB classifies as unknown/non-minor under noop.
-	dec := d.Determine(new(dobYearsAgo(5, 0)), refNow)
-	if dec.IsMinor || dec.HasDOB || dec.Band != BandUnknown {
-		t.Fatalf("noop decision = %+v", dec)
-	}
-}
-
 func TestThreshold_InvalidConfig(t *testing.T) {
 	if _, err := NewThreshold(-1, 18); err == nil {
 		t.Fatal("expected error for negative childMaxAge")
@@ -43,9 +28,6 @@ func TestThreshold_Bands(t *testing.T) {
 	d, err := NewThreshold(12, 18)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !d.Enabled() || d.Name() != "threshold" {
-		t.Fatalf("enabled/name wrong: %v %q", d.Enabled(), d.Name())
 	}
 
 	cases := []struct {

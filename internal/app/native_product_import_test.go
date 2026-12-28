@@ -67,9 +67,3 @@ func TestImportNativeProducts_ClaimsTheMapAtTheFirstBootOnly(t *testing.T) {
 	require.NoError(t, importNativeProducts(deps, auditLog, zap.NewNop()))
 	assert.NotContains(t, claims.claims, "later", "the map is read once")
 }
-
-// Without a control plane there is nowhere to claim; the boot goes on.
-func TestImportNativeProducts_NoControlPlaneImportsNothing(t *testing.T) {
-	deps := Deps{Config: &config.Config{NativeOAuthProductProjects: "acme=proj-a"}}
-	require.NoError(t, importNativeProducts(deps, audit.NewLogger(nil, "test", nil), zap.NewNop()))
-}

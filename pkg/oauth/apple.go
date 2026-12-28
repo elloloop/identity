@@ -31,9 +31,10 @@ type AppleConfig struct {
 	KeyID      string
 	PrivateKey string
 
-	TokenURL string
-	JWKSURL  string
-	Issuer   string
+	AuthorizationURL string
+	TokenURL         string
+	JWKSURL          string
+	Issuer           string
 
 	HTTPClient   *http.Client
 	JWKSCacheTTL time.Duration
@@ -61,6 +62,9 @@ func NewApple(cfg AppleConfig) Exchanger {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.AuthorizationURL == "" {
+		cfg.AuthorizationURL = appleAuthorizationURL
 	}
 	if cfg.TokenURL == "" {
 		cfg.TokenURL = appleTokenURL
@@ -131,7 +135,7 @@ func (a *appleExchanger) clientSecret() (string, error) {
 
 func (a *appleExchanger) AuthorizationURL(ctx context.Context, redirectURI, state, codeChallenge string) (string, error) {
 	if a.cfg.ClientID == "" {
-		return "", fmt.Errorf("%w: client credentials not configured", ErrCodeExchangeFailed)
+		return "", errNoClient
 	}
 
 	params := url.Values{}
@@ -143,12 +147,13 @@ func (a *appleExchanger) AuthorizationURL(ctx context.Context, redirectURI, stat
 	if err := addPKCEParams(params, state, codeChallenge); err != nil {
 		return "", err
 	}
-	return buildAuthorizationURL(appleAuthorizationURL, params)
+	params.Set("nonce", codeChallenge)
+	return buildAuthorizationURL(a.cfg.AuthorizationURL, params)
 }
 
 func (a *appleExchanger) Exchange(ctx context.Context, params ExchangeParams) (*Identity, error) {
 	if a.cfg.ClientID == "" || a.cfg.PrivateKey == "" {
-		return nil, fmt.Errorf("%w: client credentials not configured", ErrCodeExchangeFailed)
+		return nil, errNoClient
 	}
 
 	// Apple's client_secret is a short-lived ES256 JWT the exchanger mints
@@ -156,7 +161,7 @@ func (a *appleExchanger) Exchange(ctx context.Context, params ExchangeParams) (*
 	// grant.
 	secret, err := a.clientSecret()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCodeExchangeFailed, err)
+		return nil, fmt.Errorf("%w: %w: %w", ErrCodeExchangeFailed, ErrClientRefused, err)
 	}
 
 	tr, err := oidcTokenExchange(ctx, a.client, a.cfg.TokenURL, codeExchangeForm(a.cfg.ClientID, secret, params))
@@ -168,15 +173,15 @@ func (a *appleExchanger) Exchange(ctx context.Context, params ExchangeParams) (*
 	if err != nil {
 		return nil, err
 	}
-
-	// verifyIDToken has already established a present, verified email; here
-	// we only normalize it and (optionally) enrich the display name.
-	email := strings.ToLower(strings.TrimSpace(claims.Email))
-	if email == "" {
-		return nil, fmt.Errorf("%w: missing email", ErrIdentityVerification)
+	if !claims.holdsNonce(params.CodeVerifier) {
+		return nil, errOtherSignIn
 	}
 
-	name := claims.Name
+	id := claims.identity()
+	if err := refuseUnvouched(params.AllowUnverifiedEmail, id.Email, id.EmailVerified); err != nil {
+		return nil, err
+	}
+
 	if params.AppleUserPayload != "" {
 		var appleUser struct {
 			Name struct {
@@ -188,19 +193,11 @@ func (a *appleExchanger) Exchange(ctx context.Context, params ExchangeParams) (*
 			first := strings.TrimSpace(appleUser.Name.FirstName)
 			last := strings.TrimSpace(appleUser.Name.LastName)
 			if first != "" || last != "" {
-				name = strings.TrimSpace(first + " " + last)
+				id.Name = strings.TrimSpace(first + " " + last)
 			}
 		}
 	}
-
-	return &Identity{
-		ProviderUserID: claims.Sub,
-		Email:          email,
-		EmailVerified:  true,
-		Name:           name,
-		AvatarURL:      "",
-		Provider:       "apple",
-	}, nil
+	return id, nil
 }
 
 type appleIDClaims struct {
@@ -208,6 +205,33 @@ type appleIDClaims struct {
 	Email         string      `json:"email"`
 	EmailVerified interface{} `json:"email_verified"`
 	Name          string      `json:"name"`
+	Nonce         string      `json:"nonce"`
+
+	// NonceSupported says that a nonce that was asked for is in the token.
+	NonceSupported interface{} `json:"nonce_supported"`
+}
+
+// holdsNonce is holdsNonce for Apple, which says where it had to leave out a nonce it was asked for. Where it did not,
+// the token was asked for without one, and so not by AuthorizationURL.
+// https://developer.apple.com/documentation/signinwithapplejs/authorizationi/id_token
+func (c *appleIDClaims) holdsNonce(verifier string) bool {
+	if c.Nonce == "" && verifier != "" {
+		return !claimIsTrue(c.NonceSupported)
+	}
+	return holdsNonce(c.Nonce, verifier)
+}
+
+// identity is who the claims are about, the same for the page and for the kit. Apple leaves the address out for some
+// accounts after their first sign-in. One it hides the person's own behind is verified like any other.
+func (c *appleIDClaims) identity() *Identity {
+	email := normalEmail(c.Email)
+	return &Identity{
+		ProviderUserID: c.Sub,
+		Email:          email,
+		EmailVerified:  email != "" && claimIsTrue(c.EmailVerified),
+		Name:           c.Name,
+		Provider:       "apple",
+	}
 }
 
 func (a *appleExchanger) verifyIDToken(ctx context.Context, raw string) (*appleIDClaims, error) {
@@ -227,18 +251,11 @@ func (a *appleExchanger) verifyIDToken(ctx context.Context, raw string) (*appleI
 	}
 
 	var claims appleIDClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return nil, fmt.Errorf("%w: decode claims: %w", ErrIdentityVerification, err)
+	if err := decodeClaims(payload, &claims); err != nil {
+		return nil, err
 	}
 	if claims.Sub == "" {
 		return nil, fmt.Errorf("%w: missing sub", ErrIdentityVerification)
 	}
-	if claims.Email == "" {
-		return nil, fmt.Errorf("%w: missing email", ErrIdentityVerification)
-	}
-	if !claimIsTrue(claims.EmailVerified) {
-		return nil, fmt.Errorf("%w: email not verified: %s", ErrEmailNotVerified, claims.Email)
-	}
-
 	return &claims, nil
 }

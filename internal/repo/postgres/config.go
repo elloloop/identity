@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Config controls how the postgres repository connects to its database.
@@ -34,12 +36,19 @@ import (
 // deployments derive a per-request scope via WithProject; the common
 // zero-config single-project boot plumbs cfg.DefaultProjectID straight
 // through.
+//
+// DatabasePool changes the settings of the pool right before it is opened,
+// when every setting has its value; what it sets wins. nil leaves them as they
+// are. PrepareConn holds every connection to the project that asked for it, so
+// a hook that sets one of its own calls the one it finds.
 type Config struct {
 	DSN         string
 	MaxConns    int32
 	ConnTimeout time.Duration
 	AutoMigrate bool
 	ProjectID   string
+
+	DatabasePool func(*pgxpool.Config)
 }
 
 // DefaultMaxConns is used when Config.MaxConns is zero.

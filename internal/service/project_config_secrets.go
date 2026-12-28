@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/elloloop/identity/internal/settings"
 )
 
 // The settings the catalog marks secret (ciphertexts of OAuth client secrets,
@@ -78,6 +80,51 @@ func keepConfigSecrets(current, next string) (string, error) {
 		}
 	}
 	return encodeJSONObject(written)
+}
+
+// addressKeysSection is the section that holds the keys a project makes the
+// digests of its people's addresses with.
+const addressKeysSection = "address_keys"
+
+// addressKeyFields are the fields of the section that hold a key, encrypted.
+var addressKeyFields = []string{"key_enc", "before_key_enc"}
+
+// refuseAddressKeysIn refuses a config that carries an address key. The server
+// makes a key itself, and one of anybody's choosing would let them look for
+// people by the digests of their addresses.
+func refuseAddressKeysIn(config map[string]json.RawMessage) error {
+	for _, field := range addressKeyFields {
+		path := addressKeysSection + settingPathSeparator + field
+		_, found, err := lookupConfigPath(config, path)
+		if err != nil {
+			return fmt.Errorf("%w: config_json: %s", ErrInvalidArgument, err.Error())
+		}
+		if found {
+			return fmt.Errorf("%w: %s is write-only and is made by the server: ask for a new one with %s as %q",
+				ErrInvalidArgument, path, rpcSetProjectSecret, settings.SecretAddressKey)
+		}
+	}
+	return nil
+}
+
+// keepAddressKeys returns next with the address keys current holds, whatever
+// next says about them, and with none where current has none. The version and
+// the time beside a key are the server's own, like the key: with another
+// version the key in use could not be opened.
+func keepAddressKeys(current, next string) (string, error) {
+	stored, err := decodeJSONObject(current)
+	if err != nil {
+		return "", fmt.Errorf("stored project config: %w", err)
+	}
+	root, err := decodeJSONObject(next)
+	if err != nil {
+		return "", err
+	}
+	deleteFold(root, addressKeysSection)
+	if spellings := foldedKeys(stored, addressKeysSection); len(spellings) > 0 {
+		root[addressKeysSection] = stored[spellings[len(spellings)-1]]
+	}
+	return encodeJSONObject(root)
 }
 
 // removeAtPath deletes, from object, every value at path.

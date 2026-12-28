@@ -1,0 +1,5 @@
+// The page that a program's request leads to: the id is in its own address, and is taken out of it.
+asking.begin(() => {
+  const requestId = asking.arrive();
+  return requestId ? { requestId } : null;
+}).catch(asking.fail);

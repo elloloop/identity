@@ -1,7 +1,7 @@
 // Package audit provides best-effort audit event logging to the datastore.
 //
-// Audit writes MUST NOT block the user flow or propagate errors — an
-// A datastore outage must not break login. All failures are caught and logged
+// Audit writes MUST NOT block the user flow or propagate errors: a
+// datastore outage must not break login. All failures are caught and logged
 // via zap, never returned to callers.
 //
 // Usage:
@@ -28,62 +28,47 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/elloloop/identity/internal/graph"
 	"go.uber.org/zap"
 )
 
-// auditEventTypeID is the graph type_id for AuditEvent nodes.
-const auditEventTypeID = 26
-
-// auditWriteActor is the system actor recorded for audit-event writes. Audit
-// rows are written by the service itself, not on behalf of the acting user
-// (the acting user is captured in the actor/target fields), so every write
-// uses this fixed system identity.
-const auditWriteActor = "system:admin"
-
-// AuditEvent field IDs from schema.yaml (type_id 26).
-// Data keys on the wire are field IDs as decimal strings.
-const (
-	fieldEventType    = "1" // enum (string on the wire)
-	fieldActorUserID  = "2" // str
-	fieldTargetUserID = "3" // str
-	fieldIPAddress    = "4" // str
-	fieldUserAgent    = "5" // str
-	fieldSuccess      = "6" // bool
-	fieldDetails      = "7" // str (JSON-encoded)
-	fieldCreatedAt    = "8" // timestamp (ms)
-)
-
-// NodeWriter is the subset of datastore operations needed by the audit
-// logger. Accepting an interface rather than *graph.DbClient makes
-// the logger testable without a live gRPC connection.
-type NodeWriter interface {
-	ExecuteAtomic(
-		ctx context.Context,
-		tenantID, actor string,
-		ops []graph.Operation,
-	) (*graph.CommitResult, error)
+// Record is one audit event as it is kept.
+type Record struct {
+	ProjectID    string
+	Event        EventType
+	ActorUserID  string
+	TargetUserID string
+	IPAddress    string
+	UserAgent    string
+	Success      bool
+	// Details is a JSON object with its keys in order.
+	Details string
+	// AtMs is when it happened, in milliseconds since 1970.
+	AtMs int64
 }
 
-// ProjectScoper resolves the project an audit write must land under, from
-// the request context. It returns the project-bound writer and the project
-// id (ADR-0002: the Project is the data-plane shard). The two outputs cover
-// both backend shapes the identity service ships:
-//
-//   - the graph DB keys on the per-call tenant argument, so the returned project id
-//     becomes that argument and selects the partition;
-//   - postgres ignores that argument and filters on the project its writer was
-//     bound to, so the returned writer is the project-bound sibling.
-//
-// internal/app wires this to service.ScopedDB so an audit write lands under
-// the SAME project the request resolved to. When no scoper is injected the
-// logger falls back to its boot-default writer and project, preserving the
-// zero-config single-project behaviour.
-type ProjectScoper func(ctx context.Context) (writer NodeWriter, projectID string)
+// Writer keeps audit events, each in the project its record names.
+type Writer interface {
+	WriteAudit(ctx context.Context, record Record) error
+}
+
+// ProjectScoper returns the project an event logged under ctx belongs to. An
+// empty answer leaves it with the logger's own project.
+type ProjectScoper func(ctx context.Context) string
+
+// Deferral calls write once what the event tells of is kept, and not at all
+// where it is undone. The event is written with the context it hands on, which
+// is inside no transaction.
+type Deferral func(ctx context.Context, write func(ctx context.Context))
 
 // EventType enumerates all auditable events. Values MUST stay in sync
 // with schema.yaml AuditEvent enum_values.
 type EventType string
+
+// Valid says whether t is an event type this package knows.
+func (t EventType) Valid() bool {
+	_, ok := validEventTypes[t]
+	return ok
+}
 
 const (
 	EventLoginSuccess               EventType = "login_success"
@@ -353,15 +338,8 @@ const (
 	EventWebhookSubscriptionSecretRotated EventType = "webhook_subscription_secret_rotated" // #nosec G101 -- public audit event name, not a credential.
 	EventWebhookSubscriptionsImported     EventType = "webhook_subscriptions_imported"
 
-	// EventResourceServerRegistered / Deleted / SecretRotated record the
-	// operator or a project's owner or admin changing one of the resource
-	// servers registered with the project for delegated non-human identity
-	// OAuth; the target is the resource server's credential id and the
-	// details carry the project id and the resource, never the secret or its
-	// digest. EventResourceServersImported records the boot that moved
-	// GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON into the
-	// project's registrations (actor "system:upgrade"), one per project,
-	// naming the credential ids.
+	// Nothing writes these four any more: a change of a service is written as program_service_changed. They stay, so that
+	// the lines written before can still be read. The target of such a line is the service's credential id.
 	EventResourceServerRegistered    EventType = "resource_server_registered"
 	EventResourceServerDeleted       EventType = "resource_server_deleted"
 	EventResourceServerSecretRotated EventType = "resource_server_secret_rotated" // #nosec G101 -- public audit event name, not a credential.
@@ -417,17 +395,14 @@ const (
 	EventGuardianChildPasswordSet     EventType = "guardian_child_password_set"
 	EventGuardianChildUsernameChanged EventType = "guardian_child_username_changed"
 	EventGuardianChildSessionsRevoked EventType = "guardian_child_sessions_revoked"
+	EventGuardianChildPasskeysReset   EventType = "guardian_child_passkeys_reset"
 	EventGuardianChildDeactivated     EventType = "guardian_child_deactivated"
 	EventGuardianChildReactivated     EventType = "guardian_child_reactivated"
 	EventGuardianChildDeleted         EventType = "guardian_child_deleted"
 
-	// A project settings or login-policy change that ends an approved grant is
-	// recorded by the database itself under
-	// non_human_identity_delegation_revoked, with actor
-	// "system:non_human_identity_delegation_authority" and details cause
-	// ("project_settings", "login_policy"), owner_id and, for project
-	// settings, changed (the names of the settings that changed, with "status"
-	// when the project's status did).
+	// The service writes none of these five any more. They stay, so that the lines written before can still be read. The
+	// database still writes non_human_identity_delegation_revoked where a change of a project's settings or of a tenant's
+	// rule ends a grant that was approved before, under the actor "system:non_human_identity_delegation_authority".
 	EventNonHumanIdentityDelegationConsent EventType = "non_human_identity_delegation_consent"
 	EventNonHumanIdentityDelegationIssued  EventType = "non_human_identity_delegation_issued"
 	EventNonHumanIdentityDelegationRevoked EventType = "non_human_identity_delegation_revoked"
@@ -672,12 +647,13 @@ const (
 
 	// EventManagedAccountHelpRequested records a help request
 	// (RequestAdminHelp) about an account a tenant manages, which goes to
-	// that tenant's owners and admins: target the account, the requester's
-	// IP address and user agent, and the tenant id, the outcome ("notify",
-	// or "tenant_limited" or "source_limited", unsuccessful, when a daily cap
-	// kept the tenant from being told) and the number of recipients in the
-	// details. A request within a day of a notice about the same account
-	// records nothing.
+	// that tenant's owners and admins and stands on that tenant's own list:
+	// target the account, and in the details the tenant id, the outcome
+	// ("told", or "tenant_limited" or "source_limited", unsuccessful, when a
+	// daily cap kept the tenant from being told), the number of recipients
+	// and the reason given. It names no IP address and no user agent, as the
+	// tenant may not learn a stranger's. A request within a day of a notice
+	// about the same account records nothing.
 	EventManagedAccountHelpRequested EventType = "managed_account_help_requested"
 
 	// EventTenantInvitationRevoked records a tenant owner or admin revoking a
@@ -818,6 +794,7 @@ var validEventTypes = map[EventType]struct{}{
 	EventGuardianChildPasswordSet:                 {},
 	EventGuardianChildUsernameChanged:             {},
 	EventGuardianChildSessionsRevoked:             {},
+	EventGuardianChildPasskeysReset:               {},
 	EventGuardianChildDeactivated:                 {},
 	EventGuardianChildReactivated:                 {},
 	EventGuardianChildDeleted:                     {},
@@ -950,17 +927,17 @@ func WithDetails(details map[string]any) Option {
 // queue, so the auth hot path is not gated on datastore latency. Drops
 // when the queue is full are counted and visible via DroppedCount.
 type Logger struct {
-	// writer and defaultProjectID are the boot-default binding: the writer
-	// bound to defaultProjectID's storage partition. They are used verbatim
-	// when no per-request ProjectScoper is injected, and as the fallback the
-	// scoper itself returns for requests that resolved no project.
-	writer           NodeWriter
+	writer Writer
+	// defaultProjectID is the project of an event logged under a request that
+	// resolved none.
 	defaultProjectID string
 	logger           *zap.Logger
-	// scoper, when non-nil, resolves the per-request project (writer + id) at
-	// Log time so a write lands under the request's project, not the boot
-	// default. nil in zero-config / tests that don't exercise multi-project.
+	// scoper, when non-nil, resolves the project of the request at Log time,
+	// so a write lands under it and not the boot default.
 	scoper ProjectScoper
+	// deferral says when an event is written: at once, unless a host says
+	// otherwise.
+	deferral Deferral
 	// nowFunc is overridable for testing.
 	nowFunc func() time.Time
 
@@ -975,17 +952,12 @@ type Logger struct {
 	flushersWG sync.WaitGroup
 }
 
-// asyncOp is the value enqueued by Log when async mode is enabled. The
-// project (writer + id) is resolved at Log time and carried on the op so the
-// background flusher writes under the request's project, not a per-logger
-// field — the resolution must happen on the request goroutine that still
-// holds the project scope, before the context is detached for the queue.
+// asyncOp is the value enqueued by Log when async mode is enabled. The record
+// is complete: the project was resolved on the request's goroutine, which
+// still held its scope.
 type asyncOp struct {
-	ctx       context.Context
-	writer    NodeWriter
-	projectID string
-	ops       []graph.Operation
-	event     EventType
+	ctx    context.Context
+	record Record
 }
 
 // NewLogger creates an audit Logger.
@@ -994,7 +966,7 @@ type asyncOp struct {
 // a warning, matching the best-effort contract. defaultProjectID is the
 // boot-default storage partition (ADR-0002); per-request scoping is layered
 // on via WithProjectScoper.
-func NewLogger(writer NodeWriter, defaultProjectID string, logger *zap.Logger) *Logger {
+func NewLogger(writer Writer, defaultProjectID string, logger *zap.Logger) *Logger {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
@@ -1002,6 +974,7 @@ func NewLogger(writer NodeWriter, defaultProjectID string, logger *zap.Logger) *
 		writer:           writer,
 		defaultProjectID: defaultProjectID,
 		logger:           logger,
+		deferral:         func(ctx context.Context, write func(ctx context.Context)) { write(ctx) },
 		nowFunc:          time.Now,
 	}
 }
@@ -1014,43 +987,32 @@ func (l *Logger) WithProjectScoper(scoper ProjectScoper) *Logger {
 	return l
 }
 
-// resolveProject returns the writer + project id an event logged under ctx
-// must use: the injected scoper's result when present and non-empty, else the
-// boot-default binding. A scoper that yields an empty project id or nil writer
-// falls back to the boot default field-by-field so a partial resolution never
-// produces an unpartitioned write.
-func (l *Logger) resolveProject(ctx context.Context) (NodeWriter, string) {
-	writer, projectID := l.writer, l.defaultProjectID
+// WithDeferral has every event written when d says so instead of at once, and
+// returns the receiver for chaining. A host whose requests write in a
+// transaction hands in one that waits until it is committed: a line about
+// something that was undone would tell of what never happened.
+func (l *Logger) WithDeferral(d Deferral) *Logger {
+	l.deferral = d
+	return l
+}
+
+// resolveProject returns the project an event logged under ctx belongs to:
+// the scoper's answer, or the boot default where it has none.
+func (l *Logger) resolveProject(ctx context.Context) string {
 	if l.scoper != nil {
-		if w, p := l.scoper(ctx); p != "" {
-			projectID = p
-			if w != nil {
-				writer = w
-			}
+		if projectID := l.scoper(ctx); projectID != "" {
+			return projectID
 		}
 	}
-	return writer, projectID
+	return l.defaultProjectID
 }
 
 // Log writes an audit event to the datastore. It never returns an error and
-// never panics — failures are logged via zap and silently dropped.
+// never panics: failures are logged via zap and silently dropped. The project
+// and the time are those of the call, whenever it is written.
 func (l *Logger) Log(ctx context.Context, event EventType, opts ...Option) {
-	// Recover from any panic — audit writes must never crash the caller.
-	defer func() {
-		if r := recover(); r != nil {
-			l.logger.Error(
-				"audit_log_panic",
-				zap.String("event_type", string(event)),
-				zap.Any("panic", r),
-			)
-		}
-	}()
-
-	// Resolve the request's project (writer + id) up front, on the calling
-	// goroutine that still holds the project scope — the async queue detaches
-	// the context, so resolution must not be deferred to the flusher.
-	writer, projectID := l.resolveProject(ctx)
-	if writer == nil {
+	defer l.caught(event)
+	if l.writer == nil {
 		l.logger.Warn(
 			"audit_log_skipped_nil_client",
 			zap.String("event_type", string(event)),
@@ -1059,16 +1021,14 @@ func (l *Logger) Log(ctx context.Context, event EventType, opts ...Option) {
 	}
 
 	// Warn on unknown event types but still write (defensive, don't break callers).
-	if _, ok := validEventTypes[event]; !ok {
+	if !event.Valid() {
 		l.logger.Warn(
 			"audit_unknown_event_type",
 			zap.String("event_type", string(event)),
 		)
 	}
 
-	cfg := eventConfig{
-		success: true, // default to true, matching Python
-	}
+	cfg := eventConfig{success: true}
 	for _, o := range opts {
 		o(&cfg)
 	}
@@ -1086,46 +1046,49 @@ func (l *Logger) Log(ctx context.Context, event EventType, opts ...Option) {
 		}
 	}
 
-	// Encode details as sorted JSON string, matching Python's sort_keys=True.
-	detailsJSON := "{}"
+	details := "{}"
 	if len(cfg.details) > 0 {
-		detailsJSON = sortedJSON(cfg.details)
+		details = sortedJSON(cfg.details)
 	}
 
-	nowMs := l.nowFunc().UnixMilli()
-
-	// Build the raw operation. Data keys are field IDs (decimal strings)
-	// as required by the graph wire format.
-	data := map[string]any{
-		fieldEventType:    string(event),
-		fieldActorUserID:  cfg.actorUserID,
-		fieldTargetUserID: targetUserID,
-		fieldIPAddress:    cfg.ipAddress,
-		fieldUserAgent:    cfg.userAgent,
-		fieldSuccess:      cfg.success,
-		fieldDetails:      detailsJSON,
-		fieldCreatedAt:    nowMs,
+	record := Record{
+		ProjectID:    l.resolveProject(ctx),
+		Event:        event,
+		ActorUserID:  cfg.actorUserID,
+		TargetUserID: targetUserID,
+		IPAddress:    cfg.ipAddress,
+		UserAgent:    cfg.userAgent,
+		Success:      cfg.success,
+		Details:      details,
+		AtMs:         l.nowFunc().UnixMilli(),
 	}
+	l.deferral(ctx, func(ctx context.Context) { l.keep(ctx, record) })
+}
 
-	ops := []graph.Operation{
-		{
-			Type:   graph.OpCreateNode,
-			TypeID: auditEventTypeID,
-			Data:   data,
-		},
-	}
-
+// keep hands a record to the queue, or writes it where there is none.
+func (l *Logger) keep(ctx context.Context, record Record) {
+	defer l.caught(record.Event)
 	if l.queueLive.Load() {
-		l.enqueueAsync(ctx, writer, projectID, event, ops)
+		l.enqueueAsync(ctx, record)
 		return
 	}
-
-	_, err := writer.ExecuteAtomic(ctx, projectID, auditWriteActor, ops)
-	if err != nil {
+	if err := l.writer.WriteAudit(ctx, record); err != nil {
 		l.logger.Error(
 			"audit_log_failed",
-			zap.String("event_type", string(event)),
+			zap.String("event_type", string(record.Event)),
 			zap.Error(err),
+		)
+	}
+}
+
+// caught logs a panic of the call it is deferred in and ends it there: an
+// audit write must never crash its caller.
+func (l *Logger) caught(event EventType) {
+	if r := recover(); r != nil {
+		l.logger.Error(
+			"audit_log_panic",
+			zap.String("event_type", string(event)),
+			zap.Any("panic", r),
 		)
 	}
 }
@@ -1174,14 +1137,8 @@ func (l *Logger) closeFn() func() {
 	}
 }
 
-func (l *Logger) enqueueAsync(ctx context.Context, writer NodeWriter, projectID string, event EventType, ops []graph.Operation) {
-	op := asyncOp{
-		ctx:       context.WithoutCancel(ctx),
-		writer:    writer,
-		projectID: projectID,
-		ops:       ops,
-		event:     event,
-	}
+func (l *Logger) enqueueAsync(ctx context.Context, record Record) {
+	op := asyncOp{ctx: context.WithoutCancel(ctx), record: record}
 	select {
 	case l.queue <- op:
 	default:
@@ -1191,7 +1148,7 @@ func (l *Logger) enqueueAsync(ctx context.Context, writer NodeWriter, projectID 
 		if n == 1 || n%1000 == 0 {
 			l.logger.Warn(
 				"audit_log_dropped_queue_full",
-				zap.String("event_type", string(event)),
+				zap.String("event_type", string(record.Event)),
 				zap.Uint64("total_dropped", n),
 			)
 		}
@@ -1226,16 +1183,15 @@ func (l *Logger) writeOne(op asyncOp) {
 		if r := recover(); r != nil {
 			l.logger.Error(
 				"audit_log_async_panic",
-				zap.String("event_type", string(op.event)),
+				zap.String("event_type", string(op.record.Event)),
 				zap.Any("panic", r),
 			)
 		}
 	}()
-	_, err := op.writer.ExecuteAtomic(op.ctx, op.projectID, auditWriteActor, op.ops)
-	if err != nil {
+	if err := l.writer.WriteAudit(op.ctx, op.record); err != nil {
 		l.logger.Error(
 			"audit_log_async_failed",
-			zap.String("event_type", string(op.event)),
+			zap.String("event_type", string(op.record.Event)),
 			zap.Error(err),
 		)
 	}

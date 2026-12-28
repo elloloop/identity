@@ -74,7 +74,7 @@ const PR_REVIEWER = {
 - security & auth: authn/authz checks, JWT minting/verification (claims, audience, issuer, expiry, alg), refresh rotation and session/token revocation, crypto/randomness/constant-time compares, single-use replay-bound challenges/nonces, secrets/keys (never logged; fail-closed config), injection/XSS/SSRF/open redirect, PII exposure, enumeration/timing oracles, rate limiting, pinned dependencies (AGENTS.md §10), project_id isolation & RLS.
 - disclosure, since everything published here is public: ${DISCLOSURE} ${UNDISCLOSED}
 - correctness: off-by-one, nil deref, inverted conditionals, races, resource leaks, overflow, swallowed errors, edge cases, broken invariants.
-- data and migrations: postgres/sqlite/memory driver parity and conformance tests, reversible migrations and indexes, claimed atomicity really atomic.
+- data and migrations: reversible migrations and indexes, claimed atomicity really atomic.
 - API and wire compatibility: no renumbered/reused proto tags, additive evolution, generated code up to date and not hand-edited, consistent Connect codes.
 - config and operability: new GATEWAY_* knobs loaded and validated fail-closed, safe defaults, breaking changes in UPGRADE.md, operable logs/metrics.
 - tests, maintainability, performance & docs: tests prove new behaviour (§6/§7), no shims or dead code (§1/§2), no N+1/blocking hot-path I/O, docs/accessibility aligned.

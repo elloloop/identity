@@ -1,0 +1,14 @@
+Subject: Your main address in {product} was changed
+
+Hello {name},
+
+The main address of your account in {product} is now {address}.
+
+When: {asked_at}
+Device: {asked_from}
+
+If this was you, you do not have to do anything.
+
+If it was not you, open {product} now, look at the ways into your account, and remove the ones that are not yours.
+
+If you need help, ask {support}.

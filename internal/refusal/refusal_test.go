@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +22,7 @@ func TestLog_WritesOneWarnLineWithTheReasonAndTheFieldsKnown(t *testing.T) {
 
 	refusal.Log(context.Background(), zap.New(core), refusal.MsgRPC, refusal.RefreshTokenReplay,
 		refusal.ProjectID("proj-1"), refusal.TenantID(""), refusal.UserID("user-1"), refusal.SessionID(""),
-		refusal.Gate("refresh"), refusal.Provider("google"), refusal.Path("/x"), refusal.TokenProjectID("proj-2"),
+		refusal.Provider("google"), refusal.Path("/x"), refusal.TokenProjectID("proj-2"),
 		zap.Int("attempts", 3))
 
 	entries := logs.All()
@@ -32,7 +31,7 @@ func TestLog_WritesOneWarnLineWithTheReasonAndTheFieldsKnown(t *testing.T) {
 	assert.Equal(t, "rpc_refused", entries[0].Message)
 	assert.Equal(t, map[string]any{
 		"reason": "refresh_token_replay", "project_id": "proj-1", "user_id": "user-1",
-		"gate": "refresh", "provider": "google", "path": "/x", "token_project_id": "proj-2", "attempts": int64(3),
+		"provider": "google", "path": "/x", "token_project_id": "proj-2", "attempts": int64(3),
 	}, entries[0].ContextMap(), "an empty identifier is left out, not written empty")
 }
 
@@ -77,15 +76,14 @@ func TestCatalog_EveryReasonIsStableAndDescribed(t *testing.T) {
 // log carries: these values are in audit events, and so are never changed.
 func TestCatalog_KeepsTheReasonsTheAuditTrailRecords(t *testing.T) {
 	for _, reason := range []refusal.Reason{
-		"refresh_token_replay", "refresh_token_expired", "session_timeout", "email_not_verified", "dob_required",
-		"account_locked", "account_not_active", "call_not_allowed", "code_exchange_failed",
-		"provider_address_is_a_recovery_email", "provider_address_does_not_prove_account",
+		"refresh_token_replay", "refresh_token_expired", "email_not_verified", "dob_required",
+		"account_locked", "account_not_active",
 		"malformed", "assertion_invalid", "network_not_allowed", "session_claim", "tenant_not_member",
-		"tenant_concurrent_change", "identity_not_active", "key_not_live", "session_ended", "rate_limited",
+		"tenant_concurrent_change", "session_ended", "rate_limited",
 		"new_key_invalid", "self_rotation_off", "key_unknown", "key_stopped", "identity_inactive",
 		"outside_window", "replayed", "rotated_recently", "key_limit", "key_exists",
-		"admin_roles_off", "non_human_credential", "non_human_domain", "non_human_ownership",
-		"non_human_grant", "non_human_target",
+		"admin_roles_off",
+		"non_human_grant",
 	} {
 		found := false
 		for _, e := range refusal.Catalog() {
@@ -100,10 +98,8 @@ var docRowRe = regexp.MustCompile(`<tr><td><code>([a-z_]+)</code></td><td><code>
 // The observability page documents every reason and no other: a code added
 // here without its row, or a row left after its code went, fails.
 func TestCatalog_MatchesTheObservabilityPage(t *testing.T) {
-	_, thisFile, _, ok := runtime.Caller(0)
-	require.True(t, ok)
-	page := filepath.Join(filepath.Dir(thisFile), "..", "..", "docs-site", "src", "pages", "docs", "operations", "observability.astro")
-	text, err := os.ReadFile(page)
+	// A test runs in the folder of its package.
+	text, err := os.ReadFile(filepath.Join("..", "..", "docs-site", "src", "pages", "docs", "operations", "observability.astro"))
 	require.NoError(t, err)
 
 	documented := map[string]string{}

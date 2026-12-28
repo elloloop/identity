@@ -18,6 +18,7 @@
   "email_unverified",
   "guardian_child_deactivated",
   "guardian_child_deleted",
+  "guardian_child_passkeys_reset",
   "guardian_child_password_set",
   "guardian_child_profile_viewed",
   "guardian_child_reactivated",

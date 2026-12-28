@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -189,6 +191,56 @@ func TestWrapMailer_SpanErrorCarriesNoAddress(t *testing.T) {
 					}
 				}
 			}
+		})
+	}
+}
+
+// A project may put the code into the subject, so the span has the message's
+// ID and kind instead.
+func TestTracedMailerSpanHasNoSubject(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithSyncer(exporter),
+		sdktrace.WithSampler(sdktrace.AlwaysSample()),
+	)
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	prevTP := otel.GetTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() { otel.SetTracerProvider(prevTP) })
+
+	const code = "731904"
+	named := map[string]string{"email.message_id": "message-1", "email.kind": "sign_in_code"}
+	for name, tc := range map[string]struct {
+		id, kind string
+		err      error
+		want     map[string]string
+	}{
+		"sent":                         {"message-1", "sign_in_code", nil, named},
+		"failed":                       {"message-1", "sign_in_code", email.ErrTransport, named},
+		"a message without the two":    {"", "", nil, map[string]string{}},
+		"a message with only its kind": {"", "sign_in_code", nil, map[string]string{"email.kind": "sign_in_code"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			exporter.Reset()
+			err := WrapMailer(&fakeMailer{err: tc.err}).Send(context.Background(), email.Message{
+				To: "alice@acme.example", Subject: code + " is your code", Text: "t", ID: tc.id, Kind: tc.kind,
+			})
+			require.ErrorIs(t, err, tc.err)
+
+			spans := exporter.GetSpans()
+			require.Len(t, spans, 1)
+			got := map[string]string{}
+			for _, attr := range spans[0].Attributes {
+				got[string(attr.Key)] = attr.Value.String()
+			}
+			assert.Equal(t, tc.want, got)
+			assert.NotContains(t, fmt.Sprint(got), code)
+			if tc.err == nil {
+				assert.Empty(t, spans[0].Events)
+				return
+			}
+			assert.Equal(t, tc.err.Error(), spans[0].Status.Description)
+			assert.NotEmpty(t, spans[0].Events, "an error is still recorded")
 		})
 	}
 }

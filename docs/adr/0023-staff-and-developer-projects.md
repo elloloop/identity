@@ -203,6 +203,7 @@ actor.
   effect on the next one.
 - **Recent sign-in for every change.** Any write needs a sign-in no older
   than `GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS` (default 900); reads do not.
+  Since v8.0.0 the staff project's `ways.times.recent_seconds` says it.
 - **One refusal.** Every failed check is the same `PERMISSION_DENIED`,
   audited in the staff project as `platform_admin_refused` with the reason.
 - **The admin secret is for machines.** Bootstrap, automation and

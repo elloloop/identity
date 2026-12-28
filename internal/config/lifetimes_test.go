@@ -20,8 +20,6 @@ func TestLifetimeGetters_UnsetIsTheDefault(t *testing.T) {
 		"access token":           {(*Config).JWTExpiry, seconds(DefaultJWTExpirySeconds)},
 		"refresh token":          {(*Config).RefreshExpiry, seconds(DefaultRefreshExpirySeconds)},
 		"password reset":         {(*Config).PasswordResetExpiry, seconds(DefaultPasswordResetExpirySeconds)},
-		"login challenge":        {(*Config).LoginChallengeExpiry, seconds(DefaultLoginChallengeExpirySeconds)},
-		"passkey challenge":      {(*Config).PasskeyChallengeExpiry, seconds(DefaultPasskeyChallengeExpirySeconds)},
 		"qr login":               {(*Config).QRLoginExpiry, seconds(DefaultQRLoginExpirySeconds)},
 		"login lockout duration": {(*Config).LoginLockout, seconds(DefaultLoginLockoutSeconds)},
 	} {
@@ -29,7 +27,7 @@ func TestLifetimeGetters_UnsetIsTheDefault(t *testing.T) {
 			for _, unset := range []int{0, -1} {
 				cfg := &Config{
 					RateLimitWindowSeconds: unset, JWTExpirySeconds: unset, RefreshExpirySeconds: unset, PasswordResetExpirySeconds: unset,
-					LoginChallengeExpirySeconds: unset, PasskeyChallengeExpirySeconds: unset, QRLoginExpirySeconds: unset, LoginLockoutSeconds: unset,
+					QRLoginExpirySeconds: unset, LoginLockoutSeconds: unset,
 				}
 				if got := tc.get(cfg); got != tc.want {
 					t.Fatalf("value %d = %v, want %v", unset, got, tc.want)
@@ -50,18 +48,16 @@ func TestLifetimeGetters_UnsetIsTheDefault(t *testing.T) {
 func TestLifetimeGetters_SetValueIsKept(t *testing.T) {
 	cfg := &Config{
 		RateLimitWindowSeconds: 90, JWTExpirySeconds: 120, RefreshExpirySeconds: 3600, PasswordResetExpirySeconds: 60,
-		LoginChallengeExpirySeconds: 30, PasskeyChallengeExpirySeconds: 45, QRLoginExpirySeconds: 50,
-		LoginLockoutSeconds: 10, LoginMaxFailedAttempts: 3, HTTPMaxBodyBytes: 2048,
+		QRLoginExpirySeconds: 50,
+		LoginLockoutSeconds:  10, LoginMaxFailedAttempts: 3, HTTPMaxBodyBytes: 2048,
 	}
 	for name, tc := range map[string]struct{ got, want time.Duration }{
-		"window":            {cfg.RateLimitWindow(), 90 * time.Second},
-		"jwt":               {cfg.JWTExpiry(), 120 * time.Second},
-		"refresh":           {cfg.RefreshExpiry(), time.Hour},
-		"reset":             {cfg.PasswordResetExpiry(), time.Minute},
-		"login challenge":   {cfg.LoginChallengeExpiry(), 30 * time.Second},
-		"passkey challenge": {cfg.PasskeyChallengeExpiry(), 45 * time.Second},
-		"qr":                {cfg.QRLoginExpiry(), 50 * time.Second},
-		"lockout":           {cfg.LoginLockout(), 10 * time.Second},
+		"window":  {cfg.RateLimitWindow(), 90 * time.Second},
+		"jwt":     {cfg.JWTExpiry(), 120 * time.Second},
+		"refresh": {cfg.RefreshExpiry(), time.Hour},
+		"reset":   {cfg.PasswordResetExpiry(), time.Minute},
+		"qr":      {cfg.QRLoginExpiry(), 50 * time.Second},
+		"lockout": {cfg.LoginLockout(), 10 * time.Second},
 	} {
 		if tc.got != tc.want {
 			t.Fatalf("%s = %v, want %v", name, tc.got, tc.want)
@@ -78,7 +74,7 @@ func TestLifetimeGetters_SetValueIsKept(t *testing.T) {
 func TestLifetimes_FromEnv(t *testing.T) {
 	refused := []string{
 		EnvRateLimitWindowSeconds, EnvJwtExpirySeconds, EnvRefreshExpirySeconds, EnvPasswordResetExpirySeconds,
-		EnvLoginChallengeExpirySeconds, EnvPasskeyChallengeExpirySeconds, EnvQrLoginExpirySeconds,
+		EnvQrLoginExpirySeconds,
 		EnvLoginMaxFailedAttempts, EnvLoginLockoutSeconds, EnvHttpMaxBodyBytes,
 		EnvEmailSendCooldownSeconds, EnvSignupEmailCooldownSeconds, EnvPhoneCodeCooldownSeconds,
 	}
@@ -106,7 +102,7 @@ func TestLifetimes_FromEnv(t *testing.T) {
 func TestRateLimitWindow_ZeroFromEnvIsTheDefaultMinute(t *testing.T) {
 	t.Setenv(EnvRateLimitWindowSeconds, "0")
 	cfg := Load()
-	if err := cfg.Validate(); err != nil {
+	if err := validated(cfg); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
 	if got := cfg.RateLimitWindow(); got != time.Minute {

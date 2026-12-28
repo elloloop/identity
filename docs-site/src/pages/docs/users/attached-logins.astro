@@ -1,0 +1,220 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Attached Logins">
+  <h1>Attached Logins</h1>
+  <p>
+    A tenant can <a href="/identity/docs/tenants/members#without-a-mailbox">make an
+    account</a> for somebody and give them an address on its domain. That person may
+    want to sign in with the phone they already have. Where the tenant allows it,
+    they attach the phone, or an address of their own, to that account. It is then
+    one more way into the account, and nothing else about the account changes: it is
+    still the tenant's.
+  </p>
+
+  <h2 id="who-may-attach-what">Who may attach what</h2>
+  <p>
+    Only the holder of an account a tenant made attaches something, and only what
+    they have proved with a code. On an account a person made, a phone or an address
+    is simply <a href="/identity/docs/users/ways-in#adding-one">one of its names</a>.
+  </p>
+  <p>
+    The tenant decides, with two settings of{" "}
+    <a href="/identity/docs/tenants/rule">its rule</a>. Both are off until an owner
+    or admin turns them on:
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it allows</th><th>Starts as</th></tr>
+    <tr><td><code>attached_phones_allowed</code></td><td>A phone number that proves itself with a code by text.</td><td>off</td></tr>
+    <tr><td><code>attached_addresses_allowed</code></td><td>An email address of the person's own, on no domain that any tenant has verified.</td><td>off</td></tr>
+  </table>
+  <p>
+    <code>SetTenantRule</code> replaces the whole rule, so read it first with{" "}
+    <code>GetTenantRule</code> and send it back with the change:
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetTenantRule \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{
+    "tenantId": "3f9c",
+    "expectedVersion": "4",
+    "unlessShutOut": true,
+    "rule": {
+      "tenantId": "3f9c",
+      "members": {
+        "ways": ["WAY_EMAIL_CODE", "WAY_PHONE_CODE", "WAY_PASSKEY", "WAY_AUTHENTICATOR"],
+        "twoSteps": true
+      },
+      "attachedPhonesAllowed": true
+    }
+  }'`}
+    lang="bash"
+  />
+  <ul>
+    <li>
+      A door of the tenant's own people has to take the way too: a rule that allows
+      phones while no door takes <code>WAY_PHONE_CODE</code> is{" "}
+      <code>INVALID_ARGUMENT</code>, as an attached phone would open nothing.
+    </li>
+    <li>
+      Ask for <code>two_steps</code> where phones are let in. A number can be moved
+      to another SIM card without its holder knowing, and is given to somebody else
+      once they stop paying for it.
+    </li>
+  </ul>
+
+  <h2 id="attaching-one">Attaching one</h2>
+  <p>
+    Alice is signed in to the account Acme made for them, and has proved Acme's own
+    way within the last few minutes, such as the address Acme gave or Acme's own
+    sign-in. A phone that is attached already does not count, so a stolen one cannot
+    attach another. Then it goes as for any name: a proof for one call, and{" "}
+    <code>AddIdentifier</code>.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "use": "PROOF_USE_ONE_CALL", "way": "WAY_PHONE_CODE", "address": "+15550100" }'
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "77ab", "code": "482913" }'
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/AddIdentifier \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "77ab" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "identifier": {
+    "id": "e6d2",
+    "kind": "IDENTIFIER_KIND_PHONE",
+    "value": "+15550100",
+    "use": "IDENTIFIER_USE_SIGN_IN",
+    "underTenantId": "3f9c",
+    "attached": true,
+    "addedAt": "2026-03-02T09:02:00Z",
+    "stopsAt": "2026-05-31T09:02:00Z"
+  }
+}`}
+    lang="json"
+  />
+  <p>
+    The phone now signs in to this account and to nothing else at Acme. Acme is told
+    at the address it gave Alice. At another tenant's door the phone counts for
+    nothing. It is never the main name of the account, nobody is found by it, and
+    it does not make the account Alice's own.
+  </p>
+  <p>
+    <strong><code>stops_at</code></strong> is when it stops signing in unless
+    somebody signs in with it before then. Every use moves the day. The project says
+    how long that is in <code>ways.attached_unused_days</code>, 90 days unless it is
+    changed. There is no never, as a number that nobody uses is soon somebody
+    else's.
+  </p>
+  <p>What <code>AddIdentifier</code> refuses here:</p>
+  <table>
+    <tr><th>Answer</th><th>Why</th></tr>
+    <tr><td><code>FAILED_PRECONDITION</code></td><td>The tenant does not allow this kind, the address is on a tenant's domain, it was not proved with a code, the session has no recent proof of the tenant's own way, or the account has as many as the project lets it (<code>ways.max_phones</code>, <code>ways.max_emails</code>).</td></tr>
+    <tr><td><code>ALREADY_EXISTS</code></td><td>Another account that the same tenant made has it. An admin can take it off there. It does not say which account.</td></tr>
+  </table>
+
+  <h2 id="one-phone-two-accounts">One phone, two accounts</h2>
+  <p>
+    The same phone may be on Alice's own account too, and on an account another
+    tenant made. So one code may open more than one account. The server asks which,
+    and only after the code was right: before that, nobody learns what a number
+    opens.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "d58e", "code": "305177" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "proofId": "d58e",
+  "pick": {
+    "useBefore": "2026-03-02T09:10:00Z",
+    "accounts": [
+      { "userId": "7c10", "name": "Alice" },
+      { "userId": "a210", "name": "Alice", "tenantId": "3f9c", "tenantName": "Acme" }
+    ]
+  }
+}`}
+    lang="json"
+  />
+  <p>
+    An account without a tenant is the person's own. The app shows both, and sends
+    the one they press with the same proof:
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "proofId": "d58e", "pickUserId": "a210" }'`}
+    lang="bash"
+  />
+  <Code
+    code={`{
+  "signedIn": {
+    "user": { "id": "a210", "name": "Alice", "email": "alice@acme.example", "status": "USER_STATUS_ACTIVE" },
+    "accessToken": "eyJhbGciOiJSUzI1NiJ9.example",
+    "refreshToken": "rt_example",
+    "expiresIn": 900,
+    "opens": "SESSION_OPENS_TENANTS",
+    "tenantId": "3f9c",
+    "heldByTenantId": "3f9c"
+  }
+}`}
+    lang="json"
+  />
+  <p>
+    One proof opens one of them. An account that asks for a second step answers{" "}
+    <code>next</code> here, as in any sign-in. When the phone opens only one account,
+    there is no question. A session that only the attached phone opened serves Acme,
+    and changes nothing about how the account is opened.
+  </p>
+
+  <h2 id="taking-one-off">Taking one off</h2>
+  <ul>
+    <li>
+      <strong>Its holder</strong> removes it with <code>RemoveIdentifier</code>, as
+      any other name.
+    </li>
+    <li>
+      <strong>An owner or admin of the tenant</strong> takes one off with{" "}
+      <code>RemoveAttachedLogin</code>, such as when the phone was lost. They need a
+      recent passkey or two steps, and reach nobody who stands above them.{" "}
+      <code>ListTenantAddresses</code> shows them what is attached to an account,
+      and of a number only its end.
+    </li>
+    <li>
+      <strong>The rule</strong> takes all of a kind off. Turning{" "}
+      <code>attached_phones_allowed</code> off deletes every phone attached in that
+      tenant in the same step, and turning it on again begins with none.{" "}
+      <code>SetTenantRule</code> with <code>tryOnly</code> says how many that would
+      be, in <code>attached_removed</code>.
+    </li>
+  </ul>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/RemoveAttachedLogin \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c", "userId": "a210", "attachedLoginId": "e6d2" }'`}
+    lang="bash"
+  />
+  <Code code={`{}`} lang="json" />
+  <p>
+    Each time, the sessions that only this phone or address had opened end.
+    Whoever holds the account still signs in with what the tenant gave them, and is
+    told at that address when one was taken off.
+  </p>
+</DocsLayout>

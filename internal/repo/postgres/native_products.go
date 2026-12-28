@@ -104,3 +104,7 @@ func (s *ProjectStore) ListNativeProducts(ctx context.Context, projectID string)
 	}
 	return products, wrapPgErr("ListNativeProducts", rows.Err())
 }
+
+// pgErrCodeForeignKeyViolation is the SQLSTATE of a row that names a project
+// nobody made.
+const pgErrCodeForeignKeyViolation = "23503"

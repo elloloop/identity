@@ -1,0 +1,13 @@
+Subject: {tenant} took back an email address of your account in {product}
+
+Hello {name},
+
+{tenant} took back an email address that belongs to it. That address does not open your account in {product} any more.
+
+When: {asked_at}
+
+Your account stays. Sign in with one of the other ways into it.
+
+If you think this is a mistake, ask an admin of {tenant}.
+
+If you cannot sign in, ask {support}.

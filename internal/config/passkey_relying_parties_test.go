@@ -87,7 +87,7 @@ func TestValidatePasskeyRelyingParties_Refuses(t *testing.T) {
 func TestValidate_RefusesABadPasskeyRelyingParty(t *testing.T) {
 	t.Parallel()
 	c := &Config{PasskeyRelyingPartiesJSON: `[{"host":"auth.acme.example","rp_id":"widgets.example","origins":["https://widgets.example"]}]`}
-	require.ErrorContains(t, c.Validate(), "GATEWAY_PASSKEY_RELYING_PARTIES")
+	require.ErrorContains(t, validated(c), "GATEWAY_PASSKEY_RELYING_PARTIES")
 }
 
 func TestPasskeyRelyingPartyHosts_Sorted(t *testing.T) {
@@ -158,7 +158,7 @@ func TestValidate_RefusesAPasskeyRPIDThatIsNotALowerCaseDNSName(t *testing.T) {
 			continue
 		}
 		require.ErrorContains(t, err, "GATEWAY_PASSKEY_RP_ID", name)
-		require.ErrorContains(t, (&Config{PasskeyRPID: tc.rpID}).Validate(), "GATEWAY_PASSKEY_RP_ID", name+" through Validate")
+		require.ErrorContains(t, validated(&Config{PasskeyRPID: tc.rpID}), "GATEWAY_PASSKEY_RP_ID", name+" through Validate")
 	}
 }
 

@@ -1,6 +1,6 @@
 <!--
 Thanks for contributing. Fill out the sections below before requesting review.
-The CI pipeline (lint + vuln + test + smoke + integration + realpostgres + fuzz + docker) must be green to merge.
+The CI pipeline (lint + vuln + test + smoke + journeys + fuzz + docker) must be green to merge.
 -->
 
 ## Summary
@@ -20,13 +20,13 @@ Closes #
 <!--
 How did you verify this works? Be specific.
 For bug fixes: include a regression test in the diff and reference it here.
-For features: list the tests you added (unit / integration / realpostgres).
+For features: list the tests you added (unit / with a database / journey).
 If none apply (docs/CI-only changes): leave the boxes unticked and write N/A with a reason.
 -->
 
 - [ ] Added or updated unit tests
-- [ ] Added or updated integration tests (`-tags=integration`)
-- [ ] Added or updated real-DB tests (`-tags=realpostgres`) if behavior depends on storage
+- [ ] Added or updated journeys (`tests/ways`, `-tags=e2e`) for what a caller can see
+- [ ] Added or updated tests with a database (`internal/store/storetest`) if behavior depends on storage
 - [ ] Documented public-facing changes in `docs-site/`
 
 ## Risk

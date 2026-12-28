@@ -2,6 +2,7 @@ package identityserver_test
 
 import (
 	"context"
+	"encoding/base64"
 	"net"
 	"net/http/httptest"
 	"testing"
@@ -17,14 +18,13 @@ import (
 	identityconnectgen "github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/identityserver"
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/repo/memory"
+	"github.com/elloloop/identity/internal/store/storetest"
 	"github.com/elloloop/identity/pkg/assurance"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 )
 
-// newTestServer builds a Server backed by an in-memory repository and a
-// test signer, so the mount tests run with no external datastore, file
-// signer, or OTel exporter. Workers are started and drained via t.Cleanup.
+// newTestServer builds a Server backed by a database of the test's own and a
+// test signer, so the mount tests run with no file signer or OTel exporter. Workers are started and drained via t.Cleanup.
 func newTestServer(t *testing.T) *identityserver.Server {
 	t.Helper()
 	return newTestServerWith(t, nil, nil)
@@ -36,29 +36,27 @@ func newTestServer(t *testing.T) *identityserver.Server {
 func newTestServerWith(t *testing.T, mutate func(*config.Config), decorate func(*identityserver.Options)) *identityserver.Server {
 	t.Helper()
 
-	repo := memory.New()
 	cfg := config.Config{ // #nosec G101 -- passkey relying-party settings are public WebAuthn metadata.
-		DefaultTenantID: "tenant",
+		PostgresMaxConns:  4,
+		ProjectSecretsKey: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		DefaultProjectID:  config.DefaultProjectIDFallback,
+		DefaultTenantID:   "tenant",
 		// Open the env default project so this mount test drives the handler chain,
 		// not the access gate (default-DENY requires an explicit mode).
-		DefaultProjectAccessMode:      "open",
-		AuthAllowLocal:                true,
-		PasswordSignupEnabled:         true,
-		PasswordResetEnabled:          true,
-		AllowedOrigins:                "http://localhost:9002",
-		JWTExpirySeconds:              900,
-		RefreshExpirySeconds:          604800,
-		LoginMaxFailedAttempts:        5,
-		LoginLockoutSeconds:           900,
-		LoginChallengeExpirySeconds:   300,
-		PasskeyRPID:                   "localhost",
-		PasskeyRPName:                 "MountTest",
-		PasskeyOrigin:                 "http://localhost:9002",
-		PasskeyChallengeExpirySeconds: 300,
-		AppBaseURL:                    "http://localhost:9002",
-		QRLoginExpirySeconds:          300,
-		TOTPIssuer:                    "MountTest",
-		PasswordResetExpirySeconds:    3600,
+		DefaultProjectAccessMode:   "open",
+		AuthAllowLocal:             true,
+		PasswordSignupEnabled:      true,
+		PasswordResetEnabled:       true,
+		AllowedOrigins:             "http://localhost:9002",
+		JWTExpirySeconds:           900,
+		RefreshExpirySeconds:       604800,
+		LoginMaxFailedAttempts:     5,
+		LoginLockoutSeconds:        900,
+		PasskeyRPID:                "localhost",
+		PasskeyRPName:              "MountTest",
+		PasskeyOrigin:              "http://localhost:9002",
+		QRLoginExpirySeconds:       300,
+		PasswordResetExpirySeconds: 3600,
 	}
 
 	if mutate != nil {
@@ -67,11 +65,13 @@ func newTestServerWith(t *testing.T, mutate func(*config.Config), decorate func(
 	opts := identityserver.Options{
 		Config: cfg,
 		Signer: jwttest.NewSigner(t, "mount-test"),
-		Repo:   repo,
-		DB:     repo,
 	}
 	if decorate != nil {
 		decorate(&opts)
+	}
+	// It opens a database of the test's own, unless the test named one.
+	if opts.Config.PostgresDSN == "" {
+		opts.Config.PostgresDSN = storetest.DSN(t)
 	}
 
 	srv, err := identityserver.New(context.Background(), opts)
@@ -161,13 +161,10 @@ func TestRegisterGRPCMount(t *testing.T) {
 		t.Fatalf("expected an access token, got empty")
 	}
 
-	// The gRPC bridge copies incoming metadata into the Connect request
-	// headers, so an authed RPC works when the host supplies the
-	// authenticated user id (the documented native-gRPC auth contract:
-	// the HTTP JWT middleware is bypassed, so the host's interceptor must
-	// populate it). Drive GetCurrentUser for the user just created.
+	// The bridge reads the token of a native call itself, as the server does over HTTP: the account that was just made is
+	// known by the token it was given.
 	authCtx := metadata.NewOutgoingContext(context.Background(),
-		metadata.Pairs("x-authenticated-user-id", resp.GetUser().GetId()))
+		metadata.Pairs("authorization", "Bearer "+resp.GetAccessToken()))
 	cur, err := client.GetCurrentUser(authCtx, &identitypb.GetCurrentUserRequest{})
 	if err != nil {
 		t.Fatalf("GetCurrentUser over *grpc.Server: %v", err)

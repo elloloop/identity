@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
-	"strings"
+	"slices"
 
 	"go.uber.org/zap"
+
+	"github.com/elloloop/identity/internal/identity"
 )
 
 // HostedUIProvider is one OAuth provider the hosted auth UI may offer.
@@ -27,14 +29,12 @@ type HostedUIProvider struct {
 
 // HostedUIOptions are the sign-in / sign-up capabilities the hosted auth UI
 // (/auth/) may offer for the request's resolved project. The page renders
-// ONLY what is enabled server-side; every method remains enforced by its
-// RPC/flow regardless (a stricter tenant LoginPolicy still applies at login
-// time).
+// ONLY what is enabled server-side; every way in remains enforced by its
+// RPC/flow regardless (a company may let its own accounts in by fewer ways).
 type HostedUIOptions struct {
 	// PasswordLoginEnabled reports whether the password form may render:
 	// local auth is enabled deployment-wide (GATEWAY_AUTH_ALLOW_LOCAL) and
-	// the project-wide AllowedMethods either impose no restriction or
-	// include "password".
+	// the project's ways.allowed has "password".
 	PasswordLoginEnabled bool
 	// PasswordSignupEnabled reports whether email sign-up may render:
 	// password login is allowed, the deployment enables password signup, and
@@ -55,7 +55,7 @@ type HostedUIOptions struct {
 	// OAuthProviders are the providers the page may offer buttons for,
 	// resolved with the same precedence a login attempt uses (project
 	// config, then the default registry for the default project or under
-	// hub sharing). Empty when the project disallows the oauth method.
+	// hub sharing). Empty when the project's ways.allowed has no "provider".
 	OAuthProviders []HostedUIProvider
 	// Captcha is the CAPTCHA widget the page renders for the project, and the
 	// endpoints it must present an assurance token on.
@@ -69,26 +69,21 @@ type HostedUIOptions struct {
 
 // HostedUIOptions resolves what the hosted auth UI served on pageOrigin may
 // offer for the request's project. It reads the same sources the login paths
-// enforce — project-wide AllowedMethods (login_policy_enforce), the
-// deployment's local-auth and password-signup flags, and the OAuth resolver's
-// provider precedence — so the page mirrors the project-wide policy. A
-// provider the project overrides for pageOrigin's host starts there, where its
-// client is registered.
+// enforce — the project's ways.allowed, the deployment's local-auth and
+// password-signup flags, and the OAuth resolver's provider precedence — so the
+// page mirrors the project-wide policy. A provider the project overrides for
+// pageOrigin's host starts there, where its client is registered.
 func (s *AuthService) HostedUIOptions(ctx context.Context, pageOrigin string) HostedUIOptions {
-	allowed := ""
+	allowed := identity.ProjectOf(ctx).Ways.Allowed
 	authDomain := ""
 	scope := ProjectScopeFromContext(ctx)
 	if scope != nil {
-		allowed = scope.LoginDefaults.AllowedMethods
 		authDomain = scope.PrimaryAuthDomain
-	}
-	methodAllowed := func(method string) bool {
-		return strings.TrimSpace(allowed) == "" || allowedMethodsContains(allowed, method)
 	}
 
 	policy := s.authPolicy(ctx)
 	opts := HostedUIOptions{
-		PasswordLoginEnabled: s.cfg.AuthAllowLocal && methodAllowed(LoginMethodPassword),
+		PasswordLoginEnabled: s.cfg.AuthAllowLocal && slices.Contains(allowed, identity.WayPassword),
 		Captcha:              s.HostedUICaptcha(ctx),
 		PasswordResetEnabled: policy.PasswordResetEnabled(),
 	}
@@ -107,7 +102,7 @@ func (s *AuthService) HostedUIOptions(ctx context.Context, pageOrigin string) Ho
 	}
 	opts.UsernameSignupEnabled = signupOn && usernameSelfSignupRefusal(scope) == nil
 	opts.UsernameLoginEnabled = opts.PasswordLoginEnabled && accounts.usernameSignup() != SignupOff
-	if methodAllowed(LoginMethodOAuth) {
+	if slices.Contains(allowed, identity.WayProvider) {
 		host := callbackHost(pageOrigin)
 		overridden := func(key string) bool {
 			if scope == nil {
@@ -147,4 +142,29 @@ func authDomainOrigin(hostname string) string {
 		return ""
 	}
 	return "https://" + hostname
+}
+
+// usernameSelfSignupRefusal is why the project lets nobody make a username
+// account of their own, or nil: accounts.username_signup must say self, the
+// access mode must be open, and there must be no deny layer, which a username
+// carries no email to clear. The sign-up and the page ask it alike, so the page
+// offers what the sign-up accepts.
+func usernameSelfSignupRefusal(scope *ProjectScope) error {
+	if err := selfSignupRefusal(accountsFor(scope).usernameSignup()); err != nil {
+		return err
+	}
+	if scope == nil {
+		return nil
+	}
+	switch scope.Access.mode() {
+	case AccessModeOpen:
+	case AccessModeInvite:
+		return ErrSignupByInvitationOnly
+	default:
+		return ErrAccessNotAllowed
+	}
+	if scope.Access.hasDenyLayer() {
+		return ErrAccessNotAllowed
+	}
+	return nil
 }

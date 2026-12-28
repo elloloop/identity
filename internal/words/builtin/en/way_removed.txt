@@ -1,0 +1,16 @@
+Subject: A way into your account in {product} was removed
+
+Hello {name},
+
+A way to sign in to your account in {product} was removed. It does not open your account any more.
+
+What was removed: {what}
+Which one: {which}
+When: {asked_at}
+Device: {asked_from}
+
+If this was you, you do not have to do anything.
+
+If it was not you, open {product} now and look at the ways into your account.
+
+If you need help, ask {support}.

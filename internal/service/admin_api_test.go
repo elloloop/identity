@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -295,75 +294,6 @@ var _ ControlPlaneProjectStore = (*fakeControlPlaneStore)(nil)
 
 var _ DirectoryCredentialStore = (*fakeControlPlaneStore)(nil)
 
-// fakeLoginPolicyStore is an in-memory LoginPolicyStore for the admin-policy
-// service tests: one policy per (projectID, tenantID), nil-on-miss.
-type fakeLoginPolicyStore struct {
-	policies map[string]*LoginPolicy // projectID|tenantID → policy
-	nextID   int
-	upErr    error
-	getErr   error
-	delErr   error
-}
-
-func newFakeLoginPolicyStore() *fakeLoginPolicyStore {
-	return &fakeLoginPolicyStore{policies: map[string]*LoginPolicy{}}
-}
-
-func lpKey(projectID, tenantID string) string { return projectID + "|" + tenantID }
-
-func (f *fakeLoginPolicyStore) UpsertLoginPolicy(_ context.Context, p *LoginPolicy) (string, error) {
-	if f.upErr != nil {
-		return "", f.upErr
-	}
-	if p == nil || p.ProjectID == "" || p.TenantID == "" {
-		return "", ErrInvalidArgument
-	}
-	k := lpKey(p.ProjectID, p.TenantID)
-	now := int64(1)
-	if existing, ok := f.policies[k]; ok {
-		p.ID = existing.ID
-		p.CreatedAtMs = existing.CreatedAtMs
-	} else {
-		f.nextID++
-		p.ID = "lp-" + itoa(f.nextID)
-		p.CreatedAtMs = now
-	}
-	p.UpdatedAtMs = now
-	if p.SSOConnectionJSON == "" {
-		p.SSOConnectionJSON = "{}"
-	}
-	cp := *p
-	f.policies[k] = &cp
-	return p.ID, nil
-}
-
-func (f *fakeLoginPolicyStore) GetLoginPolicy(_ context.Context, projectID, tenantID string) (*LoginPolicy, error) {
-	if f.getErr != nil {
-		return nil, f.getErr
-	}
-	if projectID == "" || tenantID == "" {
-		return nil, nil
-	}
-	if p, ok := f.policies[lpKey(projectID, tenantID)]; ok {
-		cp := *p
-		return &cp, nil
-	}
-	return nil, nil
-}
-
-func (f *fakeLoginPolicyStore) DeleteLoginPolicy(_ context.Context, projectID, tenantID string) error {
-	if f.delErr != nil {
-		return f.delErr
-	}
-	if projectID == "" || tenantID == "" {
-		return ErrInvalidArgument
-	}
-	delete(f.policies, lpKey(projectID, tenantID))
-	return nil
-}
-
-var _ LoginPolicyStore = (*fakeLoginPolicyStore)(nil)
-
 // itoa avoids importing strconv just for the fake's id minting.
 func itoa(n int) string {
 	if n == 0 {
@@ -377,116 +307,9 @@ func itoa(n int) string {
 	return string(b)
 }
 
-const testAdminSecret = "s3cr3t-operator-key"
-
-// fakePlatformAdminStore is an in-memory PlatformAdminStore. accounts says
-// which user ids are accounts of which staff project, standing in for the
-// postgres store's read of users; a mutex makes each first-only and last-grant
-// decision atomic, so concurrency tests exercise real serialization.
-type fakePlatformAdminStore struct {
-	mu       sync.Mutex
-	grants   []*PlatformAdminGrant
-	accounts map[string]string // user id → staff project id
-	// inProject, when set, answers whether userID is an account of
-	// projectID in place of accounts, so a fixture can point it at the
-	// repository its accounts are made in.
-	inProject func(projectID, userID string) bool
-	err       error
-}
-
-func newFakePlatformAdminStore() *fakePlatformAdminStore {
-	return &fakePlatformAdminStore{accounts: map[string]string{}}
-}
-
-func (f *fakePlatformAdminStore) GrantPlatformAdmin(_ context.Context, g PlatformAdminGrant, firstOnly bool) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return false, f.err
-	}
-	held := 0
-	for _, x := range f.grants {
-		if x.ProjectID == g.ProjectID {
-			held++
-			if x.UserID == g.UserID && !firstOnly {
-				return false, nil
-			}
-		}
-	}
-	if firstOnly && held > 0 {
-		return false, ErrPlatformAdminExists
-	}
-	member := f.accounts[g.UserID] == g.ProjectID
-	if f.inProject != nil {
-		member = f.inProject(g.ProjectID, g.UserID)
-	}
-	if !member {
-		return false, ErrNotFound
-	}
-	cp := g
-	f.grants = append(f.grants, &cp)
-	return true, nil
-}
-
-func (f *fakePlatformAdminStore) RevokePlatformAdmin(_ context.Context, staffProjectID, userID string, allowLast bool) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	held, at := 0, -1
-	for i, x := range f.grants {
-		if x.ProjectID == staffProjectID {
-			held++
-			if x.UserID == userID {
-				at = i
-			}
-		}
-	}
-	if at < 0 {
-		return false, nil
-	}
-	if held == 1 && !allowLast {
-		return false, ErrLastPlatformAdmin
-	}
-	f.grants = append(f.grants[:at], f.grants[at+1:]...)
-	return true, nil
-}
-
-func (f *fakePlatformAdminStore) IsPlatformAdmin(_ context.Context, staffProjectID, userID string) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return false, f.err
-	}
-	for _, x := range f.grants {
-		if x.ProjectID == staffProjectID && x.UserID == userID {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (f *fakePlatformAdminStore) ListPlatformAdmins(_ context.Context, staffProjectID string) ([]*PlatformAdminGrant, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []*PlatformAdminGrant
-	for _, x := range f.grants {
-		if x.ProjectID == staffProjectID {
-			cp := *x
-			out = append(out, &cp)
-		}
-	}
-	return out, nil
-}
-
-var _ PlatformAdminStore = (*fakePlatformAdminStore)(nil)
-
 type adminFixture struct {
 	svc      *ControlPlaneAdminService
 	projects *fakeControlPlaneStore
-	tenants  *fakeTenantStore
-	members  *fakeMembershipStore
-	users    *fakeUserDirectory
-	policies *fakeLoginPolicyStore
-	admins   *fakePlatformAdminStore
 	dns      *fakeDNSResolver
 	audit    *recordingAuditWriter
 }
@@ -502,44 +325,18 @@ func testAdminSecretsKey() []byte {
 	return key
 }
 
-func newAdminFixture(secret string) *adminFixture {
-	return newAdminFixtureWithKey(secret, testAdminSecretsKey())
+func newAdminFixture() *adminFixture {
+	return newAdminFixtureWithKey(testAdminSecretsKey())
 }
 
-func newAdminFixtureWithKey(secret string, secretsKey []byte) *adminFixture {
-	return newAdminFixtureFull(secret, false, secretsKey)
-}
-
-func newAdminFixtureFull(secret string, disableBootstrap bool, secretsKey []byte) *adminFixture {
-	return newAdminFixtureWithTenants(secret, disableBootstrap, secretsKey, nil)
-}
-
-// newAdminFixtureWithTenants builds the fixture with the service reading
-// tenants through wrap(fake) when wrap is set, so a test can put a store
-// between the service and the fake tenants it still seeds.
-func newAdminFixtureWithTenants(secret string, disableBootstrap bool, secretsKey []byte, wrap func(*fakeTenantStore) TenantStore) *adminFixture {
+func newAdminFixtureWithKey(secretsKey []byte) *adminFixture {
 	p := newFakeControlPlaneStore()
-	t := newFakeTenantStore()
-	var tenants TenantStore = t
-	if wrap != nil {
-		tenants = wrap(t)
-	}
-	m := newFakeMembershipStore()
-	u := newFakeUserDirectory()
-	m.accounts = u
-	lp := newFakeLoginPolicyStore()
-	a := newFakePlatformAdminStore()
 	dns := &fakeDNSResolver{records: map[string][]string{}}
 	auditWriter := newRecordingAuditWriter()
 	auditLog := audit.NewLogger(auditWriter, "test-project", zap.NewNop())
 	return &adminFixture{
-		svc:      NewControlPlaneAdminService(secret, disableBootstrap, secretsKey, p, tenants, m, u, lp, a, dns, auditLog, zap.NewNop()),
+		svc:      NewControlPlaneAdminService(secretsKey, p, dns, auditLog, zap.NewNop()),
 		projects: p,
-		tenants:  t,
-		members:  m,
-		users:    u,
-		policies: lp,
-		admins:   a,
 		dns:      dns,
 		audit:    auditWriter,
 	}
@@ -547,86 +344,16 @@ func newAdminFixtureWithTenants(secret string, disableBootstrap bool, secretsKey
 
 // ── secret empty → every RPC is Unimplemented ────────────────────────────
 
-func TestControlPlaneAdmin_DisabledWhenSecretEmpty(t *testing.T) {
-	t.Parallel()
-	f := newAdminFixture("")
-	ctx := context.Background()
-
-	if f.svc.Enabled() {
-		t.Fatal("Enabled() = true with empty secret, want false")
-	}
-
-	// Even presenting *some* secret cannot enable a disabled surface.
-	if _, err := f.svc.AdminCreateProject(ctx, OperatorCredentials{AdminSecret: "anything"}, "p", "scope"); !errors.Is(err, ErrUnimplemented) {
-		t.Fatalf("AdminCreateProject: err = %v, want ErrUnimplemented", err)
-	}
-	if _, err := f.svc.AdminCreateProjectCredential(ctx, OperatorCredentials{AdminSecret: "anything"}, "proj", CredentialKindSecret); !errors.Is(err, ErrUnimplemented) {
-		t.Fatalf("AdminCreateProjectCredential: err = %v, want ErrUnimplemented", err)
-	}
-	if err := f.svc.AdminAddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: "anything"}, "proj", "h.example.com", true); !errors.Is(err, ErrUnimplemented) {
-		t.Fatalf("AdminAddProjectAuthDomain: err = %v, want ErrUnimplemented", err)
-	}
-	if err := f.svc.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: "anything"}, "proj", "cred"); !errors.Is(err, ErrUnimplemented) {
-		t.Fatalf("AdminRevokeProjectCredential: err = %v, want ErrUnimplemented", err)
-	}
-	if _, err := f.svc.AdminCreateTenant(ctx, asAdmin("anything"), "proj", "Acme", "acme.com", "", ""); !errors.Is(err, ErrUnimplemented) {
-		t.Fatalf("AdminCreateTenant: err = %v, want ErrUnimplemented", err)
-	}
-	if _, err := f.svc.AdminAddTenantAdmin(ctx, asAdmin("anything"), "proj", "t", "u", RoleOwner, "", ""); !errors.Is(err, ErrUnimplemented) {
-		t.Fatalf("AdminAddTenantAdmin: err = %v, want ErrUnimplemented", err)
-	}
-
-	// Nothing must have been written.
-	if len(f.projects.projects) != 0 || len(f.tenants.byID) != 0 || len(f.members.byKey) != 0 {
-		t.Fatal("disabled surface must not write anything")
-	}
-}
-
 // ── wrong / missing secret → PermissionDenied ────────────────────────────
-
-func TestControlPlaneAdmin_WrongOrMissingSecretDenied(t *testing.T) {
-	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	ctx := context.Background()
-
-	if !f.svc.Enabled() {
-		t.Fatal("Enabled() = false with a configured secret, want true")
-	}
-
-	for _, presented := range []string{"", "wrong", testAdminSecret + "x", strings.ToUpper(testAdminSecret)} {
-		if _, err := f.svc.AdminCreateProject(ctx, OperatorCredentials{AdminSecret: presented}, "p", "scope"); !errors.Is(err, ErrPermissionDenied) {
-			t.Fatalf("AdminCreateProject(secret=%q): err = %v, want ErrPermissionDenied", presented, err)
-		}
-		if _, err := f.svc.AdminCreateProjectCredential(ctx, OperatorCredentials{AdminSecret: presented}, "proj", CredentialKindSecret); !errors.Is(err, ErrPermissionDenied) {
-			t.Fatalf("AdminCreateProjectCredential(secret=%q): err = %v, want ErrPermissionDenied", presented, err)
-		}
-		if err := f.svc.AdminAddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: presented}, "proj", "h.example.com", false); !errors.Is(err, ErrPermissionDenied) {
-			t.Fatalf("AdminAddProjectAuthDomain(secret=%q): err = %v, want ErrPermissionDenied", presented, err)
-		}
-		if err := f.svc.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: presented}, "proj", "cred"); !errors.Is(err, ErrPermissionDenied) {
-			t.Fatalf("AdminRevokeProjectCredential(secret=%q): err = %v, want ErrPermissionDenied", presented, err)
-		}
-		if _, err := f.svc.AdminCreateTenant(ctx, asAdmin(presented), "proj", "Acme", "acme.com", "", ""); !errors.Is(err, ErrPermissionDenied) {
-			t.Fatalf("AdminCreateTenant(secret=%q): err = %v, want ErrPermissionDenied", presented, err)
-		}
-		if _, err := f.svc.AdminAddTenantAdmin(ctx, asAdmin(presented), "proj", "t", "u", RoleOwner, "", ""); !errors.Is(err, ErrPermissionDenied) {
-			t.Fatalf("AdminAddTenantAdmin(secret=%q): err = %v, want ErrPermissionDenied", presented, err)
-		}
-	}
-
-	if len(f.projects.projects) != 0 || len(f.tenants.byID) != 0 || len(f.members.byKey) != 0 {
-		t.Fatal("denied calls must not write anything")
-	}
-}
 
 // ── correct secret → each RPC succeeds ───────────────────────────────────
 
 func TestControlPlaneAdmin_CreateProject(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
-	id, err := f.svc.AdminCreateProject(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "  Acme  ", "  scope-1  ")
+	id, err := f.svc.AdminCreateProject(asOperator(ctx), "  Acme  ", "  scope-1  ")
 	if err != nil {
 		t.Fatalf("AdminCreateProject: %v", err)
 	}
@@ -641,18 +368,18 @@ func TestControlPlaneAdmin_CreateProject(t *testing.T) {
 
 func TestControlPlaneAdmin_CreateProject_RequiresStorageScope(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	if _, err := f.svc.AdminCreateProject(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "Acme", "   "); !errors.Is(err, ErrInvalidArgument) {
+	f := newAdminFixture()
+	if _, err := f.svc.AdminCreateProject(asOperator(context.Background()), "Acme", "   "); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("blank storage scope: err = %v, want ErrInvalidArgument", err)
 	}
 }
 
 func TestControlPlaneAdmin_CreateSecretCredential_ReturnsRawKeyOnce(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
-	got, err := f.svc.AdminCreateProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", CredentialKindSecret)
+	got, err := f.svc.AdminCreateProjectCredential(asOperator(ctx), "proj-1", CredentialKindSecret)
 	if err != nil {
 		t.Fatalf("AdminCreateProjectCredential: %v", err)
 	}
@@ -686,11 +413,11 @@ func TestControlPlaneAdmin_CreateSecretCredential_ReturnsRawKeyOnce(t *testing.T
 
 func TestControlPlaneAdmin_CreatePublishableCredential_NoSecret(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
 	// Default (blank) kind is publishable.
-	got, err := f.svc.AdminCreateProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "")
+	got, err := f.svc.AdminCreateProjectCredential(asOperator(ctx), "proj-1", "")
 	if err != nil {
 		t.Fatalf("AdminCreateProjectCredential: %v", err)
 	}
@@ -708,10 +435,10 @@ func TestControlPlaneAdmin_CreatePublishableCredential_NoSecret(t *testing.T) {
 
 func TestControlPlaneAdmin_CreateDirectoryReaderCredential(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
-	got, err := f.svc.AdminCreateProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "  Directory_Reader ")
+	got, err := f.svc.AdminCreateProjectCredential(asOperator(ctx), "proj-1", "  Directory_Reader ")
 	if err != nil {
 		t.Fatalf("AdminCreateProjectCredential: %v", err)
 	}
@@ -744,24 +471,24 @@ func TestControlPlaneAdmin_CreateDirectoryReaderCredential(t *testing.T) {
 
 func TestControlPlaneAdmin_RevokeProjectCredential(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
-	minted, err := f.svc.AdminCreateProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", CredentialKindDirectoryReader)
+	minted, err := f.svc.AdminCreateProjectCredential(asOperator(ctx), "proj-1", CredentialKindDirectoryReader)
 	if err != nil {
 		t.Fatalf("mint: %v", err)
 	}
 
-	if err := f.svc.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "other-project", minted.ID); !errors.Is(err, ErrNotFound) {
+	if err := f.svc.AdminRevokeProjectCredential(asOperator(ctx), "other-project", minted.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("revoke through the wrong project: err = %v, want ErrNotFound", err)
 	}
 	if f.projects.credentials[minted.ID].Revoked {
 		t.Fatal("a refused revoke must not revoke")
 	}
-	if err := f.svc.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "no-such-cred"); !errors.Is(err, ErrNotFound) {
+	if err := f.svc.AdminRevokeProjectCredential(asOperator(ctx), "proj-1", "no-such-cred"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("revoke unknown credential: err = %v, want ErrNotFound", err)
 	}
 	for _, args := range [][2]string{{"", minted.ID}, {"proj-1", ""}, {"  ", "  "}} {
-		if err := f.svc.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, args[0], args[1]); !errors.Is(err, ErrInvalidArgument) {
+		if err := f.svc.AdminRevokeProjectCredential(asOperator(ctx), args[0], args[1]); !errors.Is(err, ErrInvalidArgument) {
 			t.Fatalf("revoke(%q, %q): err = %v, want ErrInvalidArgument", args[0], args[1], err)
 		}
 	}
@@ -769,13 +496,13 @@ func TestControlPlaneAdmin_RevokeProjectCredential(t *testing.T) {
 		t.Fatalf("refused revokes were audited as revocations: %d", n)
 	}
 
-	if err := f.svc.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, " proj-1 ", " "+minted.ID+" "); err != nil {
+	if err := f.svc.AdminRevokeProjectCredential(asOperator(ctx), " proj-1 ", " "+minted.ID+" "); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
 	if !f.projects.credentials[minted.ID].Revoked {
 		t.Fatal("credential not revoked")
 	}
-	if err := f.svc.AdminRevokeProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", minted.ID); err != nil {
+	if err := f.svc.AdminRevokeProjectCredential(asOperator(ctx), "proj-1", minted.ID); err != nil {
 		t.Fatalf("re-revoke must be idempotent: %v", err)
 	}
 	if n := f.audit.countByEventTypeAndDetail(string(audit.EventProjectCredentialRevoked), "credential_id", minted.ID); n != 2 {
@@ -785,27 +512,27 @@ func TestControlPlaneAdmin_RevokeProjectCredential(t *testing.T) {
 
 func TestControlPlaneAdmin_CreateCredential_UnknownKindRejected(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	if _, err := f.svc.AdminCreateProjectCredential(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "proj", "mtls"); !errors.Is(err, ErrInvalidArgument) {
+	f := newAdminFixture()
+	if _, err := f.svc.AdminCreateProjectCredential(asOperator(context.Background()), "proj", "mtls"); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("unknown kind: err = %v, want ErrInvalidArgument", err)
 	}
 }
 
 func TestControlPlaneAdmin_CreateCredential_RequiresProjectID(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	if _, err := f.svc.AdminCreateProjectCredential(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "  ", CredentialKindSecret); !errors.Is(err, ErrInvalidArgument) {
+	f := newAdminFixture()
+	if _, err := f.svc.AdminCreateProjectCredential(asOperator(context.Background()), "  ", CredentialKindSecret); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("blank project id: err = %v, want ErrInvalidArgument", err)
 	}
 }
 
 func TestControlPlaneAdmin_AddAuthDomain_SeededVerified(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
 	before := f.svc.nowFunc()
-	if err := f.svc.AdminAddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "  Auth.Acme.COM ", true); err != nil {
+	if err := f.svc.AdminAddProjectAuthDomain(asOperator(ctx), "proj-1", "  Auth.Acme.COM ", true); err != nil {
 		t.Fatalf("AdminAddProjectAuthDomain: %v", err)
 	}
 	d := f.projects.lastDomain
@@ -822,173 +549,17 @@ func TestControlPlaneAdmin_AddAuthDomain_SeededVerified(t *testing.T) {
 
 func TestControlPlaneAdmin_AddAuthDomain_RequiresHostname(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	if err := f.svc.AdminAddProjectAuthDomain(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "proj", "  ", false); !errors.Is(err, ErrInvalidArgument) {
+	f := newAdminFixture()
+	if err := f.svc.AdminAddProjectAuthDomain(asOperator(context.Background()), "proj", "  ", false); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("blank hostname: err = %v, want ErrInvalidArgument", err)
 	}
 }
 
 func TestControlPlaneAdmin_AddAuthDomain_RequiresProjectID(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	if err := f.svc.AdminAddProjectAuthDomain(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "   ", "h.example.com", false); !errors.Is(err, ErrInvalidArgument) {
+	f := newAdminFixture()
+	if err := f.svc.AdminAddProjectAuthDomain(asOperator(context.Background()), "   ", "h.example.com", false); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("blank project id: err = %v, want ErrInvalidArgument", err)
-	}
-}
-
-func TestControlPlaneAdmin_CreateTenant_ClaimedAndNormalized(t *testing.T) {
-	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	ctx := context.Background()
-
-	id, err := f.svc.AdminCreateTenant(ctx, asAdmin(testAdminSecret), "proj-1", "  Acme Inc  ", "  Acme.COM ", testOperatorIP, testOperatorUA)
-	if err != nil {
-		t.Fatalf("AdminCreateTenant: %v", err)
-	}
-	stored := f.tenants.byID["proj-1/"+id]
-	if stored == nil {
-		t.Fatalf("tenant %q not stored under project proj-1", id)
-	}
-	if stored.Status != TenantStatusClaimed {
-		t.Fatalf("operator-created tenant status = %q, want %q", stored.Status, TenantStatusClaimed)
-	}
-	if stored.Name != "Acme Inc" || stored.PrimaryDomain != "acme.com" {
-		t.Fatalf("tenant fields not normalized: %+v", stored)
-	}
-
-	// The admin secret names no actor; the operator's client is kept.
-	if n := f.audit.countByEventTypeActorTarget(string(audit.EventTenantCreated), "", ""); n != 1 {
-		t.Fatalf("tenant_created with no actor recorded %d times, want 1", n)
-	}
-	if got := f.audit.clientsOf(string(audit.EventTenantCreated)); !reflect.DeepEqual(got, [][2]string{{testOperatorIP, testOperatorUA}}) {
-		t.Fatalf("tenant_created clients = %v", got)
-	}
-	if got := f.audit.detailsOf(string(audit.EventTenantCreated)); !reflect.DeepEqual(got, []map[string]any{{"project_id": "proj-1", "tenant_id": id, "primary_domain": "acme.com"}}) {
-		t.Fatalf("tenant_created details = %v", got)
-	}
-}
-
-// A creation the store refuses records nothing.
-func TestControlPlaneAdmin_CreateTenant_StoreErrorRecordsNothing(t *testing.T) {
-	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	boom := errors.New("insert failed")
-	f.tenants.createErr = boom
-	if _, err := f.svc.AdminCreateTenant(context.Background(), asAdmin(testAdminSecret), "proj-1", "Acme", "acme.com", "", ""); !errors.Is(err, boom) {
-		t.Fatalf("err = %v, want %v", err, boom)
-	}
-	if n := f.audit.countByEventType(string(audit.EventTenantCreated)); n != 0 {
-		t.Fatalf("a failed creation recorded %d tenant_created", n)
-	}
-}
-
-func TestControlPlaneAdmin_CreateTenant_RequiresProjectID(t *testing.T) {
-	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	if _, err := f.svc.AdminCreateTenant(context.Background(), asAdmin(testAdminSecret), "  ", "Acme", "acme.com", "", ""); !errors.Is(err, ErrInvalidArgument) {
-		t.Fatalf("blank project id: err = %v, want ErrInvalidArgument", err)
-	}
-}
-
-// seedGrantTarget gives the fixture a claimed tenant and an active account of
-// projectID, which AdminAddTenantAdmin requires.
-func (f *adminFixture) seedGrantTarget(projectID, tenantID, userID string) {
-	f.tenants.ensure(projectID, tenantID)
-	f.users.set(projectID, &User{ID: userID, Email: userID + "@example.test", Status: StatusActive, EmailVerified: true})
-}
-
-func TestControlPlaneAdmin_AddTenantAdmin_DefaultsOwner(t *testing.T) {
-	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	ctx := context.Background()
-	f.seedGrantTarget("proj-1", "tenant-1", "user-1")
-
-	m, err := f.svc.AdminAddTenantAdmin(ctx, asAdmin(testAdminSecret), "proj-1", "tenant-1", "user-1", "", testOperatorIP, testOperatorUA)
-	if err != nil {
-		t.Fatalf("AdminAddTenantAdmin: %v", err)
-	}
-	if m.Role != RoleOwner || m.Source != MembershipSourceAdded || m.Status != MembershipStatusActive {
-		t.Fatalf("membership = %+v, want owner/added/active", m)
-	}
-	stored, _ := f.members.GetMembership(ctx, "proj-1", "tenant-1", "user-1")
-	if stored == nil || stored.Role != RoleOwner {
-		t.Fatalf("stored membership = %+v", stored)
-	}
-
-	// The admin secret names no actor; the target is the account granted.
-	if n := f.audit.countByEventTypeActorTarget(string(audit.EventTenantAdminAdded), "", "user-1"); n != 1 {
-		t.Fatalf("tenant_admin_added for user-1 with no actor recorded %d times, want 1", n)
-	}
-	if got := f.audit.clientsOf(string(audit.EventTenantAdminAdded)); !reflect.DeepEqual(got, [][2]string{{testOperatorIP, testOperatorUA}}) {
-		t.Fatalf("tenant_admin_added clients = %v", got)
-	}
-	want := []map[string]any{{"project_id": "proj-1", "tenant_id": "tenant-1", "role": RoleOwner}}
-	if got := f.audit.detailsOf(string(audit.EventTenantAdminAdded)); !reflect.DeepEqual(got, want) {
-		t.Fatalf("tenant_admin_added details = %v, want %v", got, want)
-	}
-}
-
-func TestControlPlaneAdmin_AddTenantAdmin_AdminRoleAllowed(t *testing.T) {
-	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	f.seedGrantTarget("p", "t", "u")
-	m, err := f.svc.AdminAddTenantAdmin(context.Background(), asAdmin(testAdminSecret), "p", "t", "u", "ADMIN", "", "")
-	if err != nil {
-		t.Fatalf("AdminAddTenantAdmin(admin): %v", err)
-	}
-	if m.Role != RoleAdmin {
-		t.Fatalf("role = %q, want %q", m.Role, RoleAdmin)
-	}
-}
-
-func TestControlPlaneAdmin_AddTenantAdmin_RejectsMemberRole(t *testing.T) {
-	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	if _, err := f.svc.AdminAddTenantAdmin(context.Background(), asAdmin(testAdminSecret), "p", "t", "u", RoleMember, "", ""); !errors.Is(err, ErrInvalidArgument) {
-		t.Fatalf("member role: err = %v, want ErrInvalidArgument (bootstraps administration only)", err)
-	}
-}
-
-// The tenant and the account must be the project's, whoever calls: a grant
-// naming another project's tenant or account, or one that does not exist,
-// is ErrNotFound and writes nothing.
-func TestControlPlaneAdmin_AddTenantAdmin_NamesTheProjectsTenantAndAccount(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	f := newAdminFixture(testAdminSecret)
-	f.seedGrantTarget("p", "t", "u")
-	f.seedGrantTarget("other", "t-other", "u-other")
-	for name, ref := range map[string]struct{ tenant, user string }{
-		"another project's tenant":  {"t-other", "u"},
-		"another project's account": {"t", "u-other"},
-		"no such tenant":            {"t-none", "u"},
-		"no such account":           {"t", "u-none"},
-	} {
-		if _, err := f.svc.AdminAddTenantAdmin(ctx, asAdmin(testAdminSecret), "p", ref.tenant, ref.user, RoleOwner, "", ""); !errors.Is(err, ErrNotFound) {
-			t.Fatalf("%s: err = %v, want ErrNotFound", name, err)
-		}
-		if m, _ := f.members.GetMembership(ctx, "p", ref.tenant, ref.user); m != nil {
-			t.Fatalf("%s: wrote %+v", name, m)
-		}
-	}
-	if n := f.audit.countByEventType(string(audit.EventTenantAdminAdded)); n != 0 {
-		t.Fatalf("refused grants recorded %d tenant_admin_added", n)
-	}
-}
-
-func TestControlPlaneAdmin_AddTenantAdmin_RequiresIDs(t *testing.T) {
-	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	ctx := context.Background()
-	cases := []struct{ projectID, tenantID, userID string }{
-		{"", "t", "u"},
-		{"p", "", "u"},
-		{"p", "t", ""},
-	}
-	for _, c := range cases {
-		if _, err := f.svc.AdminAddTenantAdmin(ctx, asAdmin(testAdminSecret), c.projectID, c.tenantID, c.userID, RoleOwner, "", ""); !errors.Is(err, ErrInvalidArgument) {
-			t.Fatalf("ids %+v: err = %v, want ErrInvalidArgument", c, err)
-		}
 	}
 }
 
@@ -996,10 +567,10 @@ func TestControlPlaneAdmin_AddTenantAdmin_RequiresIDs(t *testing.T) {
 
 func TestControlPlaneAdmin_AddCustomAuthDomain_Unverified(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
-	reg, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "  Auth.Customer.COM ", false)
+	reg, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "  Auth.Customer.COM ", false)
 	if err != nil {
 		t.Fatalf("AddProjectAuthDomain: %v", err)
 	}
@@ -1017,7 +588,7 @@ func TestControlPlaneAdmin_AddCustomAuthDomain_Unverified(t *testing.T) {
 		t.Fatalf("txt value %q lacks prefix %q", reg.TXTValue, authDomainVerifyTXTPrefix)
 	}
 	// Re-adding returns the SAME deterministic challenge, no conflict.
-	reg2, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com", false)
+	reg2, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com", false)
 	if err != nil {
 		t.Fatalf("re-add: %v", err)
 	}
@@ -1028,12 +599,12 @@ func TestControlPlaneAdmin_AddCustomAuthDomain_Unverified(t *testing.T) {
 
 func TestControlPlaneAdmin_AddCustomAuthDomain_Primary_Rejected(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
 	// Promoting a custom auth-domain to primary is a planned follow-up: a
 	// request with is_primary=true is rejected, and registers nothing.
-	if _, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com", true); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com", true); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("AddProjectAuthDomain(is_primary=true): err = %v, want ErrInvalidArgument", err)
 	}
 	d, err := f.projects.GetAuthDomain(ctx, "proj-1", "auth.customer.com")
@@ -1046,7 +617,7 @@ func TestControlPlaneAdmin_AddCustomAuthDomain_Primary_Rejected(t *testing.T) {
 
 	// The default (is_primary=false) still works end to end: add registers the
 	// domain NON-primary and unverified, verification flips verified_at_ms.
-	reg, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com", false)
+	reg, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com", false)
 	if err != nil {
 		t.Fatalf("AddProjectAuthDomain(is_primary=false): %v", err)
 	}
@@ -1057,7 +628,7 @@ func TestControlPlaneAdmin_AddCustomAuthDomain_Primary_Rejected(t *testing.T) {
 		t.Fatalf("must start unverified, got verified_at_ms=%d", reg.Domain.VerifiedAtMs)
 	}
 	f.dns.records["auth.customer.com"] = []string{reg.TXTValue}
-	verified, err := f.svc.VerifyProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com")
+	verified, err := f.svc.VerifyProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com")
 	if err != nil {
 		t.Fatalf("VerifyProjectAuthDomain: %v", err)
 	}
@@ -1068,16 +639,16 @@ func TestControlPlaneAdmin_AddCustomAuthDomain_Primary_Rejected(t *testing.T) {
 
 func TestControlPlaneAdmin_VerifyCustomAuthDomain_WrongOrMissingTXT_StaysUnverified(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
-	_, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com", false)
+	_, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com", false)
 	if err != nil {
 		t.Fatalf("add: %v", err)
 	}
 
 	// No TXT record at all → verification failure, domain stays unverified.
-	if _, err := f.svc.VerifyProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com"); !errors.Is(err, ErrPermissionDenied) {
+	if _, err := f.svc.VerifyProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com"); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("missing TXT: err = %v, want ErrPermissionDenied", err)
 	}
 	d, _ := f.projects.GetAuthDomain(ctx, "proj-1", "auth.customer.com")
@@ -1087,7 +658,7 @@ func TestControlPlaneAdmin_VerifyCustomAuthDomain_WrongOrMissingTXT_StaysUnverif
 
 	// A wrong TXT value → still fails.
 	f.dns.records["auth.customer.com"] = []string{"some-other-value", authDomainVerifyTXTPrefix + "deadbeef"}
-	if _, err := f.svc.VerifyProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com"); !errors.Is(err, ErrPermissionDenied) {
+	if _, err := f.svc.VerifyProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com"); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("wrong TXT: err = %v, want ErrPermissionDenied", err)
 	}
 	d, _ = f.projects.GetAuthDomain(ctx, "proj-1", "auth.customer.com")
@@ -1098,17 +669,17 @@ func TestControlPlaneAdmin_VerifyCustomAuthDomain_WrongOrMissingTXT_StaysUnverif
 
 func TestControlPlaneAdmin_VerifyCustomAuthDomain_CorrectTXT_FlipsVerified(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
-	reg, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com", false)
+	reg, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com", false)
 	if err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	// Publish the exact challenge.
 	f.dns.records["auth.customer.com"] = []string{"unrelated", reg.TXTValue}
 
-	d, err := f.svc.VerifyProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com")
+	d, err := f.svc.VerifyProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com")
 	if err != nil {
 		t.Fatalf("verify with correct TXT: %v", err)
 	}
@@ -1118,7 +689,7 @@ func TestControlPlaneAdmin_VerifyCustomAuthDomain_CorrectTXT_FlipsVerified(t *te
 
 	// Re-verify is idempotent and does not move the timestamp.
 	first := d.VerifiedAtMs
-	d2, err := f.svc.VerifyProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "auth.customer.com")
+	d2, err := f.svc.VerifyProjectAuthDomain(asOperator(ctx), "proj-1", "auth.customer.com")
 	if err != nil {
 		t.Fatalf("re-verify: %v", err)
 	}
@@ -1129,24 +700,24 @@ func TestControlPlaneAdmin_VerifyCustomAuthDomain_CorrectTXT_FlipsVerified(t *te
 
 func TestControlPlaneAdmin_VerifyCustomAuthDomain_UnknownHost_NotFound(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	if _, err := f.svc.VerifyProjectAuthDomain(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "never.added.com"); !errors.Is(err, ErrNotFound) {
+	f := newAdminFixture()
+	if _, err := f.svc.VerifyProjectAuthDomain(asOperator(context.Background()), "proj-1", "never.added.com"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("verify unknown host: err = %v, want ErrNotFound", err)
 	}
 }
 
 func TestControlPlaneAdmin_ListCustomAuthDomains(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
-	if _, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "a.customer.com", false); err != nil {
+	if _, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "a.customer.com", false); err != nil {
 		t.Fatalf("add a: %v", err)
 	}
-	if _, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "b.customer.com", false); err != nil {
+	if _, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "b.customer.com", false); err != nil {
 		t.Fatalf("add b: %v", err)
 	}
-	got, err := f.svc.ListProjectAuthDomains(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1")
+	got, err := f.svc.ListProjectAuthDomains(asOperator(ctx), "proj-1")
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -1157,21 +728,21 @@ func TestControlPlaneAdmin_ListCustomAuthDomains(t *testing.T) {
 
 func TestControlPlaneAdmin_SetPrimaryAuthDomain_PromotesVerifiedAndDemotesOld(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
 	// Seed an existing verified primary, then add+verify a second custom domain.
 	f.projects.putDomain("proj-1", "old.customer.com", true, 1)
-	reg, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "new.customer.com", false)
+	reg, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "new.customer.com", false)
 	if err != nil {
 		t.Fatalf("add new: %v", err)
 	}
 	f.dns.records["new.customer.com"] = []string{reg.TXTValue}
-	if _, err := f.svc.VerifyProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "new.customer.com"); err != nil {
+	if _, err := f.svc.VerifyProjectAuthDomain(asOperator(ctx), "proj-1", "new.customer.com"); err != nil {
 		t.Fatalf("verify new: %v", err)
 	}
 
-	promoted, err := f.svc.SetPrimaryAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "new.customer.com")
+	promoted, err := f.svc.SetPrimaryAuthDomain(asOperator(ctx), "proj-1", "new.customer.com")
 	if err != nil {
 		t.Fatalf("SetPrimaryAuthDomain: %v", err)
 	}
@@ -1186,131 +757,79 @@ func TestControlPlaneAdmin_SetPrimaryAuthDomain_PromotesVerifiedAndDemotesOld(t 
 
 func TestControlPlaneAdmin_SetPrimaryAuthDomain_UnverifiedRejected(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
-	if _, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "pending.customer.com", false); err != nil {
+	if _, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "proj-1", "pending.customer.com", false); err != nil {
 		t.Fatalf("add: %v", err)
 	}
-	if _, err := f.svc.SetPrimaryAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "pending.customer.com"); !errors.Is(err, ErrAuthDomainNotVerified) {
+	if _, err := f.svc.SetPrimaryAuthDomain(asOperator(ctx), "proj-1", "pending.customer.com"); !errors.Is(err, ErrAuthDomainNotVerified) {
 		t.Fatalf("promote unverified: err = %v, want ErrAuthDomainNotVerified", err)
 	}
 }
 
 func TestControlPlaneAdmin_SetPrimaryAuthDomain_UnknownHost_NotFound(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
-	if _, err := f.svc.SetPrimaryAuthDomain(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "never.added.com"); !errors.Is(err, ErrNotFound) {
+	f := newAdminFixture()
+	if _, err := f.svc.SetPrimaryAuthDomain(asOperator(context.Background()), "proj-1", "never.added.com"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("promote unknown: err = %v, want ErrNotFound", err)
 	}
 }
 
 func TestControlPlaneAdmin_SetPrimaryAuthDomain_ValidateArgsAndSecret(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
-	if _, err := f.svc.SetPrimaryAuthDomain(ctx, OperatorCredentials{AdminSecret: "wrong"}, "proj-1", "h.example.com"); !errors.Is(err, ErrPermissionDenied) {
+	if _, err := f.svc.SetPrimaryAuthDomain(ctx, "proj-1", "h.example.com"); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("wrong secret: err = %v, want ErrPermissionDenied", err)
 	}
-	if _, err := f.svc.SetPrimaryAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, " ", "h.example.com"); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.SetPrimaryAuthDomain(asOperator(ctx), " ", "h.example.com"); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("blank project id: err = %v, want ErrInvalidArgument", err)
 	}
-	if _, err := f.svc.SetPrimaryAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", "no-dot"); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.SetPrimaryAuthDomain(asOperator(ctx), "proj-1", "no-dot"); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("invalid hostname: err = %v, want ErrInvalidArgument", err)
 	}
 }
 
 func TestControlPlaneAdmin_CustomDomainRPCs_ValidateArgs(t *testing.T) {
 	t.Parallel()
-	f := newAdminFixture(testAdminSecret)
+	f := newAdminFixture()
 	ctx := context.Background()
 
-	if _, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "  ", "h.example.com", false); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "  ", "h.example.com", false); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("blank project id: err = %v, want ErrInvalidArgument", err)
 	}
-	if _, err := f.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "p", "no-dot", false); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.AddProjectAuthDomain(asOperator(ctx), "p", "no-dot", false); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("invalid hostname: err = %v, want ErrInvalidArgument", err)
 	}
-	if _, err := f.svc.VerifyProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "p", "  "); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.VerifyProjectAuthDomain(asOperator(ctx), "p", "  "); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("blank hostname: err = %v, want ErrInvalidArgument", err)
 	}
-	if _, err := f.svc.ListProjectAuthDomains(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, " "); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := f.svc.ListProjectAuthDomains(asOperator(ctx), " "); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("blank project id (list): err = %v, want ErrInvalidArgument", err)
 	}
 }
 
 func TestControlPlaneAdmin_CustomDomainRPCs_Gated(t *testing.T) {
 	t.Parallel()
-	// Disabled surface → Unimplemented.
-	dis := newAdminFixture("")
 	ctx := context.Background()
-	if _, err := dis.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: "x"}, "p", "h.example.com", false); !errors.Is(err, ErrUnimplemented) {
-		t.Fatalf("AddProjectAuthDomain disabled: err = %v, want ErrUnimplemented", err)
+	en := newAdminFixture()
+	if _, err := en.svc.AddProjectAuthDomain(ctx, "p", "h.example.com", false); !errors.Is(err, ErrPermissionDenied) {
+		t.Fatalf("AddProjectAuthDomain by nobody the gate found: err = %v, want ErrPermissionDenied", err)
 	}
-	if _, err := dis.svc.VerifyProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: "x"}, "p", "h.example.com"); !errors.Is(err, ErrUnimplemented) {
-		t.Fatalf("VerifyProjectAuthDomain disabled: err = %v, want ErrUnimplemented", err)
+	if _, err := en.svc.VerifyProjectAuthDomain(ctx, "p", "h.example.com"); !errors.Is(err, ErrPermissionDenied) {
+		t.Fatalf("VerifyProjectAuthDomain by nobody the gate found: err = %v, want ErrPermissionDenied", err)
 	}
-	if _, err := dis.svc.ListProjectAuthDomains(ctx, OperatorCredentials{AdminSecret: "x"}, "p"); !errors.Is(err, ErrUnimplemented) {
-		t.Fatalf("ListProjectAuthDomains disabled: err = %v, want ErrUnimplemented", err)
-	}
-
-	// Wrong secret → PermissionDenied.
-	en := newAdminFixture(testAdminSecret)
-	if _, err := en.svc.AddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: "wrong"}, "p", "h.example.com", false); !errors.Is(err, ErrPermissionDenied) {
-		t.Fatalf("AddProjectAuthDomain wrong secret: err = %v, want ErrPermissionDenied", err)
-	}
-	if _, err := en.svc.VerifyProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: "wrong"}, "p", "h.example.com"); !errors.Is(err, ErrPermissionDenied) {
-		t.Fatalf("VerifyProjectAuthDomain wrong secret: err = %v, want ErrPermissionDenied", err)
-	}
-	if _, err := en.svc.ListProjectAuthDomains(ctx, OperatorCredentials{AdminSecret: "wrong"}, "p"); !errors.Is(err, ErrPermissionDenied) {
-		t.Fatalf("ListProjectAuthDomains wrong secret: err = %v, want ErrPermissionDenied", err)
+	if _, err := en.svc.ListProjectAuthDomains(ctx, "p"); !errors.Is(err, ErrPermissionDenied) {
+		t.Fatalf("ListProjectAuthDomains by nobody the gate found: err = %v, want ErrPermissionDenied", err)
 	}
 }
 
 // ── store errors propagate (after a successful auth) ─────────────────────
 
-func TestControlPlaneAdmin_StoreErrorsPropagate(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	wantErr := errors.New("boom")
-
-	t.Run("create project", func(t *testing.T) {
-		f := newAdminFixture(testAdminSecret)
-		f.projects.createErr = wantErr
-		if _, err := f.svc.AdminCreateProject(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "n", "scope"); !errors.Is(err, wantErr) {
-			t.Fatalf("err = %v, want %v", err, wantErr)
-		}
-	})
-	t.Run("create credential", func(t *testing.T) {
-		f := newAdminFixture(testAdminSecret)
-		f.projects.credErr = wantErr
-		if _, err := f.svc.AdminCreateProjectCredential(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj", CredentialKindSecret); !errors.Is(err, wantErr) {
-			t.Fatalf("err = %v, want %v", err, wantErr)
-		}
-	})
-	t.Run("add auth domain", func(t *testing.T) {
-		f := newAdminFixture(testAdminSecret)
-		f.projects.domainErr = wantErr
-		if err := f.svc.AdminAddProjectAuthDomain(ctx, OperatorCredentials{AdminSecret: testAdminSecret}, "proj", "h.example.com", false); !errors.Is(err, wantErr) {
-			t.Fatalf("err = %v, want %v", err, wantErr)
-		}
-	})
-	t.Run("add tenant admin", func(t *testing.T) {
-		f := newAdminFixture(testAdminSecret)
-		f.seedGrantTarget("p", "t", "u")
-		f.members.upsertErr = wantErr
-		if _, err := f.svc.AdminAddTenantAdmin(ctx, asAdmin(testAdminSecret), "p", "t", "u", RoleOwner, "", ""); !errors.Is(err, wantErr) {
-			t.Fatalf("err = %v, want %v", err, wantErr)
-		}
-		if n := f.audit.countByEventType(string(audit.EventTenantAdminAdded)); n != 0 {
-			t.Fatalf("a failed grant recorded %d tenant_admin_added", n)
-		}
-	})
-}
-
 func TestControlPlaneAdmin_CreateManagedChildReaderCredential(t *testing.T) {
-	f := newAdminFixture(testAdminSecret)
-	minted, err := f.svc.AdminCreateProjectCredential(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", CredentialKindManagedChildReader)
+	f := newAdminFixture()
+	minted, err := f.svc.AdminCreateProjectCredential(asOperator(context.Background()), "proj-1", CredentialKindManagedChildReader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1330,8 +849,8 @@ func TestControlPlaneAdmin_CreateManagedChildReaderCredential(t *testing.T) {
 }
 
 func TestControlPlaneAdmin_CreateAccountClassifierCredential(t *testing.T) {
-	f := newAdminFixture(testAdminSecret)
-	minted, err := f.svc.AdminCreateProjectCredential(context.Background(), OperatorCredentials{AdminSecret: testAdminSecret}, "proj-1", CredentialKindAccountClassifier)
+	f := newAdminFixture()
+	minted, err := f.svc.AdminCreateProjectCredential(asOperator(context.Background()), "proj-1", CredentialKindAccountClassifier)
 	if err != nil {
 		t.Fatal(err)
 	}

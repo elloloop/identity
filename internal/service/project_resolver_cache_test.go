@@ -16,8 +16,10 @@ type countingResolver struct {
 	mu          sync.Mutex
 	byCred      map[string]*ResolvedProject
 	byHost      map[string]*ResolvedProject
+	byID        map[string]*ResolvedProject
 	credCalls   int
 	hostCalls   int
+	idCalls     int
 	credErr     error
 	hostErr     error
 	lastCredArg string
@@ -27,6 +29,7 @@ func newCountingResolver() *countingResolver {
 	return &countingResolver{
 		byCred: map[string]*ResolvedProject{},
 		byHost: map[string]*ResolvedProject{},
+		byID:   map[string]*ResolvedProject{},
 	}
 }
 
@@ -51,10 +54,15 @@ func (c *countingResolver) ResolveByHostname(_ context.Context, hostname string)
 	return c.byHost[hostname], nil
 }
 
+func (c *countingResolver) ResolveByID(_ context.Context, projectID string) (*ResolvedProject, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.idCalls++
+	return c.byID[projectID], nil
+}
+
 func newTestCache(inner ProjectResolver, ttl time.Duration, max int, now func() time.Time) *CachingProjectResolver {
-	c := NewCachingProjectResolver(inner, ttl, max).(*CachingProjectResolver)
-	c.now = now
-	return c
+	return NewCachingProjectResolver(inner, ttl, max).(*CachingProjectResolver).WithClock(now)
 }
 
 func TestCachingResolver_NilInnerReturnsNil(t *testing.T) {
@@ -199,6 +207,75 @@ func TestCachingResolver_NamespacesDoNotCollide(t *testing.T) {
 	}
 }
 
+func TestResolveByID(t *testing.T) {
+	t.Parallel()
+	const ttl = 30 * time.Second
+	resolve := func(t *testing.T, c ProjectResolver, id string) *ResolvedProject {
+		t.Helper()
+		rp, err := c.ResolveByID(t.Context(), id)
+		if err != nil {
+			t.Fatalf("resolving %q: %v", id, err)
+		}
+		return rp
+	}
+	t.Run("one that is found is asked for once until the entry is old", func(t *testing.T) {
+		t.Parallel()
+		inner := newCountingResolver()
+		inner.byID["project-acme"] = &ResolvedProject{ID: "project-acme"}
+		clock := time.Unix(0, 0)
+		c := newTestCache(inner, ttl, 10, func() time.Time { return clock })
+		for range 3 {
+			if rp := resolve(t, c, "project-acme"); rp == nil || rp.ID != "project-acme" || rp.Suspended {
+				t.Fatalf("got %+v", rp)
+			}
+		}
+		if inner.idCalls != 1 {
+			t.Fatalf("want 1 inner call, got %d", inner.idCalls)
+		}
+		clock = clock.Add(ttl + time.Second)
+		resolve(t, c, "project-acme")
+		if inner.idCalls != 2 {
+			t.Fatalf("past the TTL: want 2 inner calls, got %d", inner.idCalls)
+		}
+	})
+	t.Run("one that is not there is remembered as well", func(t *testing.T) {
+		t.Parallel()
+		inner := newCountingResolver()
+		c := newTestCache(inner, ttl, 10, func() time.Time { return time.Unix(0, 0) })
+		for range 3 {
+			if rp := resolve(t, c, "project-gone"); rp != nil {
+				t.Fatalf("want none, got %+v", rp)
+			}
+		}
+		if inner.idCalls != 1 {
+			t.Fatalf("want 1 inner call, got %d", inner.idCalls)
+		}
+	})
+	t.Run("a suspended one says so", func(t *testing.T) {
+		t.Parallel()
+		inner := newCountingResolver()
+		inner.byID["project-beta"] = &ResolvedProject{ID: "project-beta", Suspended: true}
+		c := newTestCache(inner, ttl, 10, func() time.Time { return time.Unix(0, 0) })
+		rp := resolve(t, c, "project-beta")
+		if rp == nil || !rp.Suspended || !rp.Scope().Suspended {
+			t.Fatalf("got %+v", rp)
+		}
+	})
+	t.Run("an id that is somebody's key or host too", func(t *testing.T) {
+		t.Parallel()
+		inner := newCountingResolver()
+		inner.byCred["same"] = &ResolvedProject{ID: "from-credential"}
+		inner.byHost["same"] = &ResolvedProject{ID: "from-host"}
+		inner.byID["same"] = &ResolvedProject{ID: "same"}
+		c := newTestCache(inner, ttl, 10, func() time.Time { return time.Unix(0, 0) })
+		cred, _ := c.ResolveByCredential(t.Context(), "same")
+		host, _ := c.ResolveByHostname(t.Context(), "same")
+		if rp := resolve(t, c, "same"); rp.ID != "same" || cred.ID != "from-credential" || host.ID != "from-host" {
+			t.Fatalf("by id %+v, by credential %+v, by host %+v", rp, cred, host)
+		}
+	})
+}
+
 // The LRU bound evicts the least-recently-used entry; an evicted key
 // re-reads the store on its next lookup.
 func TestCachingResolver_LRUEviction(t *testing.T) {
@@ -257,5 +334,81 @@ func TestCachingResolver_AnUnverifiedDomainLeavesTheScopeAfterTheTTL(t *testing.
 	clock = clock.Add(2 * time.Second)
 	if rp, _ = c.ResolveByHostname(context.Background(), "auth.acme.example"); len(rp.AuthDomains) != 0 {
 		t.Fatalf("past the TTL the project has no verified domains, got %+v", rp.AuthDomains)
+	}
+}
+
+func TestCachingResolver_ForgetsAProject(t *testing.T) {
+	t.Parallel()
+	const acme, beta = "project-acme", "project-beta"
+	inner := newCountingResolver()
+	says := func(suspended bool) {
+		for _, id := range []string{acme, beta} {
+			inner.byID[id] = &ResolvedProject{ID: id, Suspended: suspended}
+			inner.byCred["pk-"+id] = &ResolvedProject{ID: id, Suspended: suspended}
+			inner.byHost[id+".example"] = &ResolvedProject{ID: id, Suspended: suspended}
+		}
+	}
+	c := newTestCache(inner, time.Minute, 10, func() time.Time { return time.Unix(0, 0) })
+	suspended := func(id string) [3]bool {
+		t.Helper()
+		var said [3]bool
+		for i, ask := range []func() (*ResolvedProject, error){
+			func() (*ResolvedProject, error) { return c.ResolveByID(t.Context(), id) },
+			func() (*ResolvedProject, error) { return c.ResolveByCredential(t.Context(), "pk-"+id) },
+			func() (*ResolvedProject, error) { return c.ResolveByHostname(t.Context(), id+".example") },
+		} {
+			found, err := ask()
+			if err != nil || found == nil {
+				t.Fatalf("asked for %s: %+v, %v", id, found, err)
+			}
+			said[i] = found.Suspended
+		}
+		return said
+	}
+
+	says(false)
+	before := [2][3]bool{suspended(acme), suspended(beta)}
+	says(true)
+	if now := [2][3]bool{suspended(acme), suspended(beta)}; now != before {
+		t.Fatalf("what is remembered was read again: %v", now)
+	}
+	c.Forget(acme)
+	if got := suspended(acme); got != [3]bool{true, true, true} {
+		t.Errorf("after a write, by its id, a key and a host: %v", got)
+	}
+	if got := suspended(beta); got != before[1] {
+		t.Errorf("another project was forgotten too: %v", got)
+	}
+}
+
+// writingResolver has something written while a project is read by its id.
+type writingResolver struct {
+	ProjectResolver
+	meanwhile func()
+}
+
+func (w *writingResolver) ResolveByID(ctx context.Context, id string) (*ResolvedProject, error) {
+	found, err := w.ProjectResolver.ResolveByID(ctx, id)
+	w.meanwhile()
+	return found, err
+}
+
+func TestCachingResolver_WhatWasReadBeforeAWriteIsNotKept(t *testing.T) {
+	t.Parallel()
+	const acme = "project-acme"
+	inner := newCountingResolver()
+	inner.byID[acme] = &ResolvedProject{ID: acme}
+	writing := &writingResolver{ProjectResolver: inner}
+	c := newTestCache(writing, time.Minute, 10, func() time.Time { return time.Unix(0, 0) })
+	writing.meanwhile = func() {
+		writing.meanwhile = func() {}
+		inner.byID[acme] = &ResolvedProject{ID: acme, Suspended: true}
+		c.Forget(acme)
+	}
+	for i, want := range []bool{false, true} {
+		found, err := c.ResolveByID(t.Context(), acme)
+		if err != nil || found == nil || found.Suspended != want {
+			t.Fatalf("asked %d times: %+v, %v", i+1, found, err)
+		}
 	}
 }

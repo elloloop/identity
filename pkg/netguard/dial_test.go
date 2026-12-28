@@ -324,6 +324,30 @@ func TestHTTPClientReachesAllowedRange(t *testing.T) {
 	}
 }
 
+func TestHTTPClientRefusesHeadersWithoutEnd(t *testing.T) {
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		size := maxHeaderBytes / 2
+		if r.URL.Path == "/too-much" {
+			size = maxHeaderBytes * 2
+		}
+		w.Header().Set("X-Much", strings.Repeat("a", size))
+	}))
+	defer origin.Close()
+
+	client := loopbackPolicy(t).NewHTTPClient(testTimeout)
+	resp, err := client.Get(origin.URL)
+	if err != nil {
+		t.Fatalf("headers it may hold: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	resp, err = client.Get(origin.URL + "/too-much")
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("the client took more headers than it may hold")
+	}
+}
+
 func TestHTTPClientDoesNotFollowRedirects(t *testing.T) {
 	var targetHits atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { targetHits.Add(1) }))

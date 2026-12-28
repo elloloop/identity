@@ -10,4 +10,9 @@ var (
 
 	// ErrTransport is returned (wrapped) when an underlying transport fails.
 	ErrTransport = errors.New("email: transport failure")
+
+	// ErrNoMailbox is returned (wrapped, beside ErrTransport) when the server
+	// says that the recipient's address does not exist or takes no mail.
+	// Sending to it again, or through another provider, does not help.
+	ErrNoMailbox = errors.New("email: no such mailbox")
 )

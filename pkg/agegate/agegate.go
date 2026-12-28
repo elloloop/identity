@@ -1,17 +1,10 @@
-// Package agegate defines the pluggable age-determination provider used to
-// support COPPA-style age-gating at signup. A deployment that leaves
-// age-gating disabled gets the no-op provider, which classifies everyone as
-// an adult and never flags a minor — so signup behaves exactly as it did
-// before this package existed.
+// Package agegate says which side of the lines between ages somebody stands on:
+// a date of birth, the lines and the time now give an AgeBand, and whether they
+// are a minor.
 //
-// The interface is intentionally narrow: it maps a date of birth to an
-// AgeBand (and the derived minor flag) given a reference instant ("now").
-// The derived band/minor status are NOT persisted; they are recomputed from
-// the stored date of birth and the deployment's configured threshold, so the
-// threshold can change without a data backfill.
+// Neither is kept. Whoever asks works it out again from the date of birth, so
+// that the lines can move without any account being rewritten.
 package agegate
-
-import "time"
 
 // MaxRecordedAgeYears bounds plausible recorded dates of birth.
 const MaxRecordedAgeYears = 150
@@ -41,20 +34,4 @@ type Decision struct {
 	// HasDOB is false when no usable date of birth was supplied, in which
 	// case Band is BandUnknown and IsMinor is false.
 	HasDOB bool
-}
-
-// Determiner classifies a date of birth into an AgeBand. The service holds
-// exactly one Determiner for the lifetime of the process.
-type Determiner interface {
-	// Name returns the provider identifier ("noop" or "threshold").
-	Name() string
-
-	// Enabled reports whether age-gating is active. When false the service
-	// skips all age-band derivation and consent gating.
-	Enabled() bool
-
-	// Determine classifies dobMs (date of birth as epoch milliseconds; nil =
-	// unknown) relative to now. An absent or future dobMs yields BandUnknown /
-	// HasDOB=false.
-	Determine(dobMs *int64, now time.Time) Decision
 }

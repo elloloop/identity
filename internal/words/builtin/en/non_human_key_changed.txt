@@ -1,0 +1,16 @@
+Subject: A key of a program you look after in {product} was changed
+
+Hello {name},
+
+Something happened to a key of a program you look after in {product}.
+
+What happened: {what}
+Which one: {which}
+Company: {tenant}
+When: {asked_at}
+
+A key lets a program work in {product} without a person signing in. A program with no key that works stands still until you add a new one.
+
+If you did not expect this, open {product}, look at the program, and end the keys you do not know.
+
+If you need help, ask {support}.

@@ -51,25 +51,6 @@ func (b *probeBudget) limitWithin(chosen int) int {
 	}
 }
 
-// reserve takes one unit for key, or reports false when its budget for the
-// current window is spent. A disabled budget and an empty key always pass.
-func (b *probeBudget) reserve(key string, nowMs int64) bool {
-	return b.reserveUnits(key, 1, nowMs)
-}
-
-// reserveWithin is reserve under the stricter of the budget's limit and
-// chosen, the limit a project set for its own callers.
-func (b *probeBudget) reserveWithin(key string, chosen int, nowMs int64) bool {
-	return b.reserveUnitsWithin(key, 1, chosen, nowMs)
-}
-
-// reserveUnits takes n units for key at once, or none, reporting false, when
-// fewer than n are left in the current window. A disabled budget and an
-// empty key always pass.
-func (b *probeBudget) reserveUnits(key string, n int, nowMs int64) bool {
-	return b.reserveUnitsWithin(key, n, 0, nowMs)
-}
-
 // reserveUnitsWithin is reserveUnits under the stricter of the budget's limit
 // and chosen.
 func (b *probeBudget) reserveUnitsWithin(key string, n, chosen int, nowMs int64) bool {

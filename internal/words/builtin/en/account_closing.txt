@@ -1,0 +1,17 @@
+Subject: Your account in {product} will be deleted
+
+Hello {name},
+
+Somebody who is signed in to your account in {product} asked to have it deleted. Nobody can bring it back after the day below.
+
+It is deleted on: {until}
+When: {asked_at}
+Device: {asked_from}
+
+If this was you, you do not have to do anything.
+
+If you want to keep it, sign in to {product} before that day. That is all it takes.
+
+If this was not you, somebody else was in your account. Sign in now, and then change how you sign in.
+
+If you need help, ask {support}.

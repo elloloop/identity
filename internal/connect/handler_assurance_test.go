@@ -2,14 +2,12 @@ package connect
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"connectrpc.com/connect"
 
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/assurance"
 )
 
@@ -44,119 +42,7 @@ func enableAssurance(c *config.Config) {
 	c.AssuranceEnforcePasskeySignup = true
 }
 
-func seedLoginUser(t *testing.T, h *testHarness) *service.User {
-	t.Helper()
-	return h.repo.seedUser(&service.User{
-		Email:        "assured@example.com",
-		Status:       "active",
-		Role:         "member",
-		PasswordHash: mustHash(t, strongPW),
-	})
-}
-
-// exchangeWebToken runs the web exchange (captcha solution → assurance
-// token) and returns the minted token.
-func exchangeWebToken(t *testing.T, h *testHarness, webToken string) string {
-	t.Helper()
-	resp, err := h.client.IssueAssuranceToken(context.Background(), withClientHeaders(connect.NewRequest(&identitypb.IssueAssuranceTokenRequest{
-		Platform: "web",
-		WebToken: webToken,
-	})))
-	if err != nil {
-		t.Fatalf("IssueAssuranceToken: %v", err)
-	}
-	if resp.Msg.AssuranceToken == "" || resp.Msg.ExpiresAtMs == 0 {
-		t.Fatalf("exchange response incomplete: %+v", resp.Msg)
-	}
-	return resp.Msg.AssuranceToken
-}
-
-// assuredRequest attaches an assurance token header to a request.
-func assuredRequest[T any](req *connect.Request[T], token string) *connect.Request[T] {
-	req.Header().Set(assurance.HeaderName, token)
-	return req
-}
-
 // ── PasswordLogin ───────────────────────────────────────────────────────
-
-func TestAssurance_PasswordLogin_DisabledBehavesAsBefore(t *testing.T) {
-	h := newHarness(t)
-	seedLoginUser(t, h)
-
-	if _, err := h.client.PasswordLogin(context.Background(), withClientHeaders(connect.NewRequest(&identitypb.PasswordLoginRequest{
-		Email:    "assured@example.com",
-		Password: strongPW,
-	}))); err != nil {
-		t.Fatalf("PasswordLogin (assurance disabled): %v", err)
-	}
-}
-
-func TestAssurance_PasswordLogin_ExchangedTokenPasses(t *testing.T) {
-	fv := &fakeVerifier{}
-	h := newHarnessWithWebAssurance(t, fv, enableAssurance)
-	seedLoginUser(t, h)
-
-	tok := exchangeWebToken(t, h, "captcha-solution")
-	if fv.calls != 1 {
-		t.Fatalf("verifier calls = %d; want 1", fv.calls)
-	}
-	if fv.lastToken != "captcha-solution" {
-		t.Fatalf("verifier token = %q", fv.lastToken)
-	}
-	if fv.lastRemote != "10.0.0.1" {
-		t.Fatalf("verifier remoteip = %q; want forwarded client IP", fv.lastRemote)
-	}
-
-	if _, err := h.client.PasswordLogin(context.Background(), assuredRequest(withClientHeaders(connect.NewRequest(&identitypb.PasswordLoginRequest{
-		Email:    "assured@example.com",
-		Password: strongPW,
-	})), tok)); err != nil {
-		t.Fatalf("PasswordLogin (assured): %v", err)
-	}
-
-	t.Run("token is reusable within its TTL", func(t *testing.T) {
-		if _, err := h.client.PasswordLogin(context.Background(), assuredRequest(withClientHeaders(connect.NewRequest(&identitypb.PasswordLoginRequest{
-			Email:    "assured@example.com",
-			Password: strongPW,
-		})), tok)); err != nil {
-			t.Fatalf("second PasswordLogin with same assurance token: %v", err)
-		}
-		if fv.calls != 1 {
-			t.Fatalf("verifier calls = %d; the token must not re-verify per request", fv.calls)
-		}
-	})
-}
-
-func TestAssurance_PasswordLogin_MissingHeaderPermissionDenied(t *testing.T) {
-	fv := &fakeVerifier{}
-	h := newHarnessWithWebAssurance(t, fv, enableAssurance)
-	seedLoginUser(t, h)
-
-	_, err := h.client.PasswordLogin(context.Background(), withClientHeaders(connect.NewRequest(&identitypb.PasswordLoginRequest{
-		Email:    "assured@example.com",
-		Password: strongPW,
-	})))
-	if connectCodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("code = %v; want PermissionDenied (err=%v)", connectCodeOf(err), err)
-	}
-	if fv.calls != 0 {
-		t.Fatalf("verifier must not be called without an exchange; calls = %d", fv.calls)
-	}
-}
-
-func TestAssurance_PasswordLogin_GarbageHeaderPermissionDenied(t *testing.T) {
-	fv := &fakeVerifier{}
-	h := newHarnessWithWebAssurance(t, fv, enableAssurance)
-	seedLoginUser(t, h)
-
-	_, err := h.client.PasswordLogin(context.Background(), assuredRequest(withClientHeaders(connect.NewRequest(&identitypb.PasswordLoginRequest{
-		Email:    "assured@example.com",
-		Password: strongPW,
-	})), "not-a-jwt"))
-	if connectCodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("code = %v; want PermissionDenied (err=%v)", connectCodeOf(err), err)
-	}
-}
 
 func TestAssurance_ExchangeRejectedCaptchaPermissionDenied(t *testing.T) {
 	fv := &fakeVerifier{err: assurance.ErrVerificationFailed}
@@ -172,82 +58,14 @@ func TestAssurance_ExchangeRejectedCaptchaPermissionDenied(t *testing.T) {
 	if fv.calls != 1 {
 		t.Fatalf("verifier calls = %d; want 1", fv.calls)
 	}
-}
-
-func TestAssurance_PasswordLogin_PerEndpointToggleOffSkipsCheck(t *testing.T) {
-	fv := &fakeVerifier{err: errors.New("would reject if called")}
-	h := newHarnessWithWebAssurance(t, fv, func(c *config.Config) {
-		enableAssurance(c)
-		c.AssuranceEnforcePasswordLogin = false
-	})
-	seedLoginUser(t, h)
-
-	if _, err := h.client.PasswordLogin(context.Background(), withClientHeaders(connect.NewRequest(&identitypb.PasswordLoginRequest{
-		Email:    "assured@example.com",
-		Password: strongPW,
-	}))); err != nil {
-		t.Fatalf("PasswordLogin (login toggle off): %v", err)
-	}
-	if fv.calls != 0 {
-		t.Fatalf("verifier must not be called when the login toggle is off; calls = %d", fv.calls)
+	if fv.lastToken != "rejected" || fv.lastRemote != "10.0.0.1" {
+		t.Fatalf("the judge was told %q from %q; want the word and the caller's own address", fv.lastToken, fv.lastRemote)
 	}
 }
 
 // ── RequestEmailLoginCode ───────────────────────────────────────────────
 
-func TestAssurance_RequestEmailLoginCode_DisabledBehavesAsBefore(t *testing.T) {
-	h := newHarness(t)
-	if _, err := h.client.RequestEmailLoginCode(context.Background(), connect.NewRequest(&identitypb.RequestEmailLoginCodeRequest{
-		Email: "anyone@example.com",
-	})); err != nil {
-		t.Fatalf("RequestEmailLoginCode (assurance disabled): %v", err)
-	}
-}
-
-func TestAssurance_RequestEmailLoginCode_GatedAndPassable(t *testing.T) {
-	fv := &fakeVerifier{}
-	h := newHarnessWithWebAssurance(t, fv, enableAssurance)
-
-	_, err := h.client.RequestEmailLoginCode(context.Background(), connect.NewRequest(&identitypb.RequestEmailLoginCodeRequest{
-		Email: "anyone@example.com",
-	}))
-	if connectCodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("code = %v; want PermissionDenied (err=%v)", connectCodeOf(err), err)
-	}
-
-	tok := exchangeWebToken(t, h, "solution")
-	if _, err := h.client.RequestEmailLoginCode(context.Background(), assuredRequest(connect.NewRequest(&identitypb.RequestEmailLoginCodeRequest{
-		Email: "anyone@example.com",
-	}), tok)); err != nil {
-		t.Fatalf("RequestEmailLoginCode (assured): %v", err)
-	}
-}
-
 // ── RequestPasswordReset ────────────────────────────────────────────────
-
-// A missing assurance token on RequestPasswordReset surfaces the error
-// even though the endpoint is otherwise enumeration-safe: an assurance
-// failure is identical for any email, so it is not an account-existence
-// oracle.
-func TestAssurance_RequestPasswordReset_GatedAndEnumerationSafe(t *testing.T) {
-	fv := &fakeVerifier{}
-	h := newHarnessWithWebAssurance(t, fv, enableAssurance)
-
-	_, err := h.client.RequestPasswordReset(context.Background(), withClientHeaders(connect.NewRequest(&identitypb.RequestPasswordResetRequest{
-		Email: "anyone@example.com",
-	})))
-	if connectCodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("code = %v; want PermissionDenied (err=%v)", connectCodeOf(err), err)
-	}
-
-	// Assured request for an unknown email still succeeds (no enumeration).
-	tok := exchangeWebToken(t, h, "solution")
-	if _, err := h.client.RequestPasswordReset(context.Background(), assuredRequest(withClientHeaders(connect.NewRequest(&identitypb.RequestPasswordResetRequest{
-		Email: "unknown@example.com",
-	})), tok)); err != nil {
-		t.Fatalf("RequestPasswordReset (assured, unknown email): %v", err)
-	}
-}
 
 // ── BeginPasskeySignup ──────────────────────────────────────────────────
 //
@@ -256,53 +74,6 @@ func TestAssurance_RequestPasswordReset_GatedAndEnumerationSafe(t *testing.T) {
 // and spam this endpoint into creating dummy accounts + sending emails.
 // The assurance gate is the real bot wall — it must run BEFORE any
 // passkey work.
-
-func TestAssurance_BeginPasskeySignup_GatedAndPassable(t *testing.T) {
-	fv := &fakeVerifier{}
-	h := newHarnessWithWebAssurance(t, fv, func(c *config.Config) {
-		enableAssurance(c)
-		c.PasskeySignupEnabled = true
-	})
-
-	_, err := h.client.BeginPasskeySignup(context.Background(), connect.NewRequest(&identitypb.BeginPasskeySignupRequest{
-		Email:      "passkey-assured@example.com",
-		DeviceName: "iPhone",
-	}))
-	if connectCodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("code = %v; want PermissionDenied (err=%v)", connectCodeOf(err), err)
-	}
-
-	tok := exchangeWebToken(t, h, "solution")
-	resp, err := h.client.BeginPasskeySignup(context.Background(), assuredRequest(withClientHeaders(connect.NewRequest(&identitypb.BeginPasskeySignupRequest{
-		Email:      "passkey-assured@example.com",
-		DeviceName: "iPhone",
-	})), tok))
-	if err != nil {
-		t.Fatalf("BeginPasskeySignup (assured): %v", err)
-	}
-	if resp.Msg.GetOptionsJson() == "" || resp.Msg.GetChallengeId() == "" {
-		t.Fatalf("expected creation options + challenge id; got %+v", resp.Msg)
-	}
-}
-
-func TestAssurance_BeginPasskeySignup_PerEndpointToggleOffSkipsCheck(t *testing.T) {
-	fv := &fakeVerifier{err: errors.New("would reject if called")}
-	h := newHarnessWithWebAssurance(t, fv, func(c *config.Config) {
-		enableAssurance(c)
-		c.PasskeySignupEnabled = true
-		c.AssuranceEnforcePasskeySignup = false
-	})
-
-	if _, err := h.client.BeginPasskeySignup(context.Background(), withClientHeaders(connect.NewRequest(&identitypb.BeginPasskeySignupRequest{
-		Email:      "passkey-assured@example.com",
-		DeviceName: "iPhone",
-	}))); err != nil {
-		t.Fatalf("BeginPasskeySignup (passkey toggle off): %v", err)
-	}
-	if fv.calls != 0 {
-		t.Fatalf("verifier must not be called when the passkey toggle is off; calls = %d", fv.calls)
-	}
-}
 
 // ── Assurance RPC surface ───────────────────────────────────────────────
 

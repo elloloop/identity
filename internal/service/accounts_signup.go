@@ -64,6 +64,11 @@ func (a ProjectAccountsConfig) usernameSignup() string {
 	return SignupOff
 }
 
+// OwnUsernames reports whether people choose a username account of their own.
+func (a ProjectAccountsConfig) OwnUsernames() bool {
+	return a.usernameSignup() == SignupSelf
+}
+
 // accountsFor returns the request's project account policy, or the zero
 // policy (email self-signup, no usernames, no domain) when no project is in
 // scope — the same "no scope imposes no gate" rule as the access guard.

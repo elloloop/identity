@@ -18,14 +18,21 @@ package docs_test
 
 import (
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // allowedGatewayTokens is the small, intentional escape hatch for GATEWAY_*
@@ -33,116 +40,44 @@ import (
 // internal/config/config.go. Keep it tiny and keep every entry justified —
 // an unjustified entry defeats the whole guard.
 //
-// Two categories live here:
+// Three categories live here:
 //
-//  1. Removed/legacy env vars that the upgrade guide (docs/UPGRADE.md) names
-//     precisely so operators know what to delete. They MUST be documented even
-//     though — because — config.go no longer defines them.
-//  2. Test-harness env vars read by *_test.go (e.g. the dockerpostgres DSN),
+//  1. Settings that went before the server kept a list of what is gone
+//     (removedEnvVars in internal/config/config.go). Those on that list the
+//     upgrade guide may name without a line here, and no other page may.
+//  2. Settings that the record of a decision (docs/adr) names as it was made.
+//  3. Test-harness env vars read by *_test.go (e.g. the dockerpostgres DSN),
 //     not by the runtime config, but referenced in ops/testing docs.
 //
 // NOTE: a token ending in "_" is treated as a prefix glob (see isPrefixToken),
 // which already covers documented families like `GATEWAY_SMS_*` and prose that
 // line-wraps a long name; such tokens do not belong here.
 var allowedGatewayTokens = map[string]string{
-	// (1) Removed in v1.0 (Project/Tenant/Domain redesign, ADR-0002); the
-	// upgrade guide tells operators to unset them.
-	"GATEWAY_IDENTITY_MODE":             "removed in v1.0; documented in docs/UPGRADE.md as an env var to delete",
-	"GATEWAY_TENANT_HOST_BASE_DOMAIN":   "removed in v1.0; documented in docs/UPGRADE.md as an env var to delete",
-	"GATEWAY_TENANT_RESOLUTION_SOURCES": "removed in v1.0; documented in docs/UPGRADE.md as an env var to delete",
-
-	// Native OAuth per-product audience stopgap, superseded by per-project
-	// config_json oauth.<provider>.native_audiences; documented in
-	// docs/UPGRADE.md as removed env vars to migrate off.
+	// (1) Gone before the server began to refuse a start with the names that are gone. The upgrade guide tells
+	// operators to delete them.
+	"GATEWAY_IDENTITY_MODE":                            "removed in v1.0; documented in docs/UPGRADE.md as an env var to delete",
+	"GATEWAY_TENANT_HOST_BASE_DOMAIN":                  "removed in v1.0; documented in docs/UPGRADE.md as an env var to delete",
+	"GATEWAY_TENANT_RESOLUTION_SOURCES":                "removed in v1.0; documented in docs/UPGRADE.md as an env var to delete",
 	"GATEWAY_NATIVE_OAUTH_GOOGLE_AUDIENCES_BY_PRODUCT": "removed; migrate to per-project config_json native_audiences (docs/UPGRADE.md)",
 	"GATEWAY_NATIVE_OAUTH_APPLE_AUDIENCES_BY_PRODUCT":  "removed; migrate to per-project config_json native_audiences (docs/UPGRADE.md)",
+	"GATEWAY_QR_LOGIN_BASE_URL":                        "removed in v6.2; the QR login address follows the project's app base (docs/UPGRADE.md)",
+	"GATEWAY_GRPC_PORT":                                "removed, unused; named in docs/UPGRADE.md so operators can delete it",
+	"GATEWAY_EMAIL_SERVICE_HOST":                       "removed, unused; named in docs/UPGRADE.md so operators can delete it",
+	"GATEWAY_EMAIL_SERVICE_PORT":                       "removed, unused; named in docs/UPGRADE.md so operators can delete it",
 
-	// Removed in v6.2: the server-wide SAML entityID and endpoints, replaced by
-	// each project's own, derived from its origin; docs/UPGRADE.md names them
-	// so operators know what to delete.
-	"GATEWAY_SAML_ENTITY_ID": "removed in v6.2; derived per project from its origin (docs/UPGRADE.md)",
-	"GATEWAY_SAML_SSO_URL":   "removed in v6.2; derived per project from its origin (docs/UPGRADE.md)",
-	"GATEWAY_SAML_SLO_URL":   "removed in v6.2; derived per project from its origin (docs/UPGRADE.md)",
-	// Removed in v6.2: the QR login address follows the project's app base
-	// (links.app_base_url); documented in docs/UPGRADE.md as a variable to delete.
-	"GATEWAY_QR_LOGIN_BASE_URL": "removed in v6.2; the QR login address follows the project's app base (docs/UPGRADE.md)",
+	// (2) Named by the record of a decision, which says what was true when it was made.
+	"GATEWAY_CAPTCHA_":                                     "the family ADR-0012 removed",
+	"GATEWAY_AGENTS_ENABLED":                               "the switch ADR-0014 added",
+	"GATEWAY_AGENTS_MAX_PER_OWNER":                         "the cap ADR-0014 added",
+	"GATEWAY_AGENT_MACHINE_ENABLED":                        "the switch ADR-0017 added",
+	"GATEWAY_SELF_SERVICE_TENANTS_ENABLED":                 "the switch ADR-0018 added",
+	"GATEWAY_MANAGED_ACCESS_TOKEN_EXPIRY_SECONDS":          "the lifetime ADR-0021 added",
+	"GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED":        "never released: ADR-0022 decided it first, ADR-0023 made it console.self_service_projects",
+	"GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT":             "never released: ADR-0022 decided it first, ADR-0023 made it console.max_projects_per_account",
+	"GATEWAY_STAFF_REAUTH_MAX_AGE_SECONDS":                 "the limit ADR-0023 added",
+	"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS": "the lifetime ADR-0027 names",
 
-	// Removed in v4.0 (client-assurance layer, ADR-0012): the inline-CAPTCHA
-	// env surface, renamed to GATEWAY_ASSURANCE_*; the upgrade guide's
-	// rename table names the old vars so operators know what to replace.
-	"GATEWAY_CAPTCHA_ENABLED":                   "removed in v4.0; renamed to GATEWAY_ASSURANCE_ENABLED (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_PROVIDER":                  "removed in v4.0; renamed to GATEWAY_ASSURANCE_WEB_PROVIDER (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_TURNSTILE_SECRET":          "removed in v4.0; renamed to GATEWAY_ASSURANCE_TURNSTILE_SECRET (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_TURNSTILE_SITE_KEY":        "removed in v4.0; renamed to GATEWAY_ASSURANCE_TURNSTILE_SITE_KEY (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_RECAPTCHA_SECRET":          "removed in v4.0; renamed to GATEWAY_ASSURANCE_RECAPTCHA_SECRET (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_RECAPTCHA_SCORE_THRESHOLD": "removed in v4.0; renamed to GATEWAY_ASSURANCE_RECAPTCHA_SCORE_THRESHOLD (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_SIGNUP":   "removed in v4.0; renamed to GATEWAY_ASSURANCE_ENFORCE_PASSWORD_SIGNUP (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_LOGIN":    "removed in v4.0; renamed to GATEWAY_ASSURANCE_ENFORCE_PASSWORD_LOGIN (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_ENFORCE_PASSWORD_RESET":    "removed in v4.0; renamed to GATEWAY_ASSURANCE_ENFORCE_PASSWORD_RESET (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_ENFORCE_EMAIL_LOGIN_CODE":  "removed in v4.0; renamed to GATEWAY_ASSURANCE_ENFORCE_EMAIL_LOGIN_CODE (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_ENFORCE_MAGIC_LINK":        "removed in v4.0; renamed to GATEWAY_ASSURANCE_ENFORCE_MAGIC_LINK (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_ENFORCE_PASSKEY_SIGNUP":    "removed in v4.0; renamed to GATEWAY_ASSURANCE_ENFORCE_PASSKEY_SIGNUP (docs/UPGRADE.md)",
-	"GATEWAY_CAPTCHA_ENFORCE_":                  "prefix fragment of the removed v3.x enforce family named in the UPGRADE rename table",
-	"GATEWAY_CAPTCHA_":                          "prefix fragment of the removed v3.x captcha family named in ADR-0012 and the UPGRADE rename table",
-
-	// Removed in v5.0 (non-human identity keys, ADR-0024): the upgrade guide
-	// names the old switch so operators know what to replace, and its earlier
-	// entries are history.
-	"GATEWAY_TEAMMATE_KEYS_ENABLED": "removed in v5.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED (docs/UPGRADE.md)",
-
-	// Removed in v6.0 with machine registration (ADR-0025): the upgrade guide
-	// names both settings so operators know what to delete, ADR-0017 is the
-	// record of the decision that added them, and earlier entries of the
-	// guide are history.
-	"GATEWAY_AGENT_MACHINE_ENABLED":          "removed in v6.0 with machine registration (docs/UPGRADE.md)",
-	"GATEWAY_AGENT_MACHINE_CHALLENGE_PER_IP": "removed in v6.0 with machine registration (docs/UPGRADE.md)",
-
-	// Removed in v6.0 with non-human identities' own keys (ADR-0025): the
-	// upgrade guide and the identities page name the cap's old variable so
-	// operators know what replaces it, ADR-0014 is the record of the decision
-	// that added it, and the v5 switch is named where its entries are history.
-	"GATEWAY_AGENTS_MAX_PER_OWNER":            "removed in v6.0; the project setting non_human_identities.max_per_owner (docs/UPGRADE.md)",
-	"GATEWAY_NON_HUMAN_IDENTITY_KEYS_ENABLED": "removed in v6.0 with the v5 key-provisioning service (docs/UPGRADE.md)",
-
-	// Renamed in v6.0 with the non-human identity vocabulary (ADR-0025): the
-	// upgrade guide names the v5 variables so operators know what to rename,
-	// and ADR-0014 records the decision that added the switch.
-	"GATEWAY_AGENTS_ENABLED":                        "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITIES_ENABLED (docs/UPGRADE.md)",
-	"GATEWAY_AGENT_OAUTH_":                          "prefix fragment of the delegated-access variables v6.0 renamed, named in docs/UPGRADE.md",
-	"GATEWAY_AGENT_OAUTH_ENABLED":                   "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ENABLED (docs/UPGRADE.md)",
-	"GATEWAY_AGENT_OAUTH_ACCESS_SECONDS":            "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_ACCESS_SECONDS (docs/UPGRADE.md)",
-	"GATEWAY_AGENT_OAUTH_PROTOCOL_PER_IP":           "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_PROTOCOL_PER_IP (docs/UPGRADE.md)",
-	"GATEWAY_AGENT_OAUTH_INTROSPECTION_PER_IP":      "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_INTROSPECTION_PER_IP (docs/UPGRADE.md)",
-	"GATEWAY_AGENT_OAUTH_CONSENT_SECONDS":           "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_CONSENT_SECONDS (docs/UPGRADE.md)",
-	"GATEWAY_AGENT_OAUTH_REFRESH_IDLE_SECONDS":      "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_REFRESH_IDLE_SECONDS (docs/UPGRADE.md)",
-	"GATEWAY_AGENT_OAUTH_RESOURCE_CREDENTIALS_JSON": "removed in v6.0; renamed to GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON (docs/UPGRADE.md)",
-
-	// Removed without replacement: the server never opened a gRPC listener or
-	// called an email service. The upgrade guide names them so operators know
-	// they can delete them.
-	"GATEWAY_GRPC_PORT":          "removed, unused; named in docs/UPGRADE.md so operators can delete it",
-	"GATEWAY_EMAIL_SERVICE_HOST": "removed, unused; named in docs/UPGRADE.md so operators can delete it",
-	"GATEWAY_EMAIL_SERVICE_PORT": "removed, unused; named in docs/UPGRADE.md so operators can delete it",
-
-	// Never released: ADR-0022 records the console's creation settings as
-	// first decided, before ADR-0023 moved them into the developer project's
-	// config_json (the console section).
-	"GATEWAY_CONSOLE_SELF_SERVICE_PROJECTS_ENABLED": "never released; ADR-0022's first decision, now console.self_service_projects (ADR-0023)",
-	"GATEWAY_CONSOLE_MAX_PROJECTS_PER_ACCOUNT":      "never released; ADR-0022's first decision, now console.max_projects_per_account (ADR-0023)",
-
-	// Removed in favor of standard OTEL_* environment variables: older
-	// historical sections in docs/UPGRADE.md still name them.
-	"GATEWAY_OTEL_ENABLED":           "removed; use OTEL_EXPORTER_OTLP_ENDPOINT (docs/UPGRADE.md)",
-	"GATEWAY_OTEL_EXPORTER_ENDPOINT": "removed; use OTEL_EXPORTER_OTLP_ENDPOINT / OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-	"GATEWAY_OTEL_EXPORTER_PROTOCOL": "removed; use OTEL_EXPORTER_OTLP_PROTOCOL / OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
-	"GATEWAY_OTEL_SAMPLE_RATIO":      "removed; use OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG",
-	"GATEWAY_OTEL_DEPLOYMENT_ENV":    "removed; use OTEL_RESOURCE_ATTRIBUTES (docs/UPGRADE.md)",
-	"GATEWAY_OTEL_SERVICE_VERSION":   "removed; use OTEL_RESOURCE_ATTRIBUTES (docs/UPGRADE.md)",
-	"GATEWAY_OTEL_LOGS_ENABLED":      "removed; use OTEL_EXPORTER_OTLP_ENDPOINT / OTEL_EXPORTER_OTLP_LOGS_ENDPOINT (docs/UPGRADE.md)",
-	"GATEWAY_OTEL_LOGS_ENDPOINT":     "removed; use OTEL_EXPORTER_OTLP_LOGS_ENDPOINT (docs/UPGRADE.md)",
-
-	// (2) Test-harness only: read by internal/repo/postgres/*_test.go and the
-	// CI postgres legs, referenced in ops/testing docs (postgres-rls, redesign).
+	// (3) Read by the tests and their CI, and named by the pages about testing.
 	"GATEWAY_TEST_POSTGRES_DSN": "test-harness env var (read by *_test.go and CI), not a runtime config key",
 }
 
@@ -294,7 +229,36 @@ func TestDocsGatewayEnvVarsExist(t *testing.T) {
 	for _, v := range readGeneratedConfig(t, root) {
 		known[v.Name] = true
 	}
+	gone := append(wentSettings(t, root), unreadSettings(t, root)...)
 
+	reportViolations(t, "GATEWAY_ env var", gatewayViolations(collectDocs(t, root), known, gone))
+}
+
+// The upgrade page says which variables to take away, so it names ones that are gone. No other page may.
+func TestOnlyTheUpgradePageNamesVariablesThatAreGone(t *testing.T) {
+	root := repoRoot(t)
+	known := map[string]bool{}
+	for _, v := range readGeneratedConfig(t, root) {
+		known[v.Name] = true
+	}
+	removed, unread := wentSettings(t, root), unreadSettings(t, root)
+	gone := append(slices.Clone(removed), unread...)
+
+	for _, name := range []string{removed[0], unread[0], "GATEWAY_EMAIL_BRAND_"} { // The last is a family.
+		text := "Unset " + name + "."
+		if _, listed := allowedGatewayTokens[name]; listed || known[name] {
+			t.Fatalf("%s is no example of a variable that is gone", name)
+		}
+		assert.Empty(t, gatewayViolations([]docFile{{relPath: upgradeGuide, text: text}}, known, gone))
+		assert.Len(t, gatewayViolations([]docFile{{relPath: "docs/README.md", text: text}}, known, gone), 1)
+	}
+	never := []docFile{{relPath: upgradeGuide, text: "Unset GATEWAY_NEVER_WAS."}}
+	assert.Len(t, gatewayViolations(never, known, gone), 1, "a name that never was is wrong there too")
+}
+
+// gatewayViolations are the variables the pages name that the server does not read. gone are those it read once, which
+// the upgrade page alone may name.
+func gatewayViolations(pages []docFile, known map[string]bool, gone []string) []string {
 	hasPrefix := func(prefix string) bool {
 		for k := range known {
 			if strings.HasPrefix(k, prefix) {
@@ -305,7 +269,7 @@ func TestDocsGatewayEnvVarsExist(t *testing.T) {
 	}
 
 	var violations []string
-	for _, df := range collectDocs(t, root) {
+	for _, df := range pages {
 		seen := map[string]bool{}
 		for _, tok := range gatewayTokenRe.FindAllString(df.text, -1) {
 			if seen[tok] {
@@ -314,6 +278,9 @@ func TestDocsGatewayEnvVarsExist(t *testing.T) {
 			seen[tok] = true
 
 			if _, ok := allowedGatewayTokens[tok]; ok {
+				continue
+			}
+			if df.relPath == upgradeGuide && wentWith(gone, tok) {
 				continue
 			}
 			if isPrefixToken(tok) {
@@ -327,8 +294,41 @@ func TestDocsGatewayEnvVarsExist(t *testing.T) {
 			}
 		}
 	}
+	return violations
+}
 
-	reportViolations(t, "GATEWAY_ env var", violations)
+// wentWith says whether a token names one of the variables that are gone, or a family of them.
+func wentWith(gone []string, tok string) bool {
+	return slices.ContainsFunc(gone, func(name string) bool {
+		return name == tok || isPrefixToken(tok) && strings.HasPrefix(name, tok)
+	})
+}
+
+// unreadSettings are the variables a server warns about where they are set: the names in unreadEnvVars.
+func unreadSettings(t *testing.T, root string) []string {
+	t.Helper()
+	source := filepath.Join(root, "internal/config/config.go")
+	file, err := parser.ParseFile(token.NewFileSet(), source, nil, parser.SkipObjectResolution)
+	require.NoError(t, err)
+	var names []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		spec, ok := n.(*ast.ValueSpec)
+		if !ok || spec.Names[0].Name != "unreadEnvVars" || len(spec.Values) == 0 {
+			return true
+		}
+		list, ok := spec.Values[0].(*ast.CompositeLit)
+		require.True(t, ok, "unreadEnvVars is a list of names")
+		for _, elt := range list.Elts {
+			lit, ok := elt.(*ast.BasicLit)
+			require.True(t, ok, "unreadEnvVars lists its names as they are")
+			name, err := strconv.Unquote(lit.Value)
+			require.NoError(t, err)
+			names = append(names, name)
+		}
+		return false
+	})
+	require.NotEmpty(t, names)
+	return names
 }
 
 func TestDocsAuditEventTypesExist(t *testing.T) {

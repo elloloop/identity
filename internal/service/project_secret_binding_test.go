@@ -23,7 +23,7 @@ func ownServerConfig(host string) string {
 }
 
 func smtpConfigJSON(host string, port int, tlsMode, username, source string) string {
-	smtp := map[string]any{"host": host, "port": port, "username": username, "from": "no-reply@example.com"}
+	smtp := map[string]any{"host": host, "port": port, "username": username}
 	if tlsMode != "" {
 		smtp["tls_mode"] = tlsMode
 	}
@@ -110,7 +110,7 @@ func TestProjectSecretBinding_TheOperatorsWriteCannotRepointAStoredSecret(t *tes
 	stored := f.storedConfig()
 	events := len(f.audit.events)
 	upsert := func(config string) error {
-		_, _, err := f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, config, nil)
+		_, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, config, nil)
 		return err
 	}
 
@@ -119,7 +119,7 @@ func TestProjectSecretBinding_TheOperatorsWriteCannotRepointAStoredSecret(t *tes
 		"another port":                           smtpConfigJSON("smtp.example.com", 2525, "starttls", "mailer", IntegrationSourceProject),
 		"another security":                       smtpConfigJSON("smtp.example.com", 465, "implicit", "mailer", IntegrationSourceProject),
 		"another login":                          smtpConfigJSON("smtp.example.com", 587, "starttls", "someone-else", IntegrationSourceProject),
-		"no host named, the default source kept": `{"email_delivery":{"source":"project","smtp":{"port":587,"username":"mailer","from":"no-reply@example.com"}}}`,
+		"no host named, the default source kept": `{"email_delivery":{"source":"project","smtp":{"port":587,"username":"mailer"}}}`,
 	} {
 		err := upsert(config)
 		require.Error(t, err, name)
@@ -165,11 +165,11 @@ func TestProjectSecretBinding_ClearingTheSecretLetsTheDestinationMove(t *testing
 	f.projects.configs[f.projectID] = ownServerConfig("smtp.example.com")
 	require.NoError(t, f.set(ProjectSecretSMTPPassword, testSMTPPassword))
 	moved := smtpConfigJSON("smtp.new.example.com", 587, "starttls", "mailer", IntegrationSourceProject)
-	_, _, err := f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, moved, nil)
+	_, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, moved, nil)
 	require.ErrorIs(t, err, ErrInvalidArgument)
 
 	require.NoError(t, f.set(ProjectSecretSMTPPassword, ""))
-	_, _, err = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, moved, nil)
+	_, _, err = f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, moved, nil)
 	require.NoError(t, err, "declared and moved together with the secret cleared")
 	require.NoError(t, f.set(ProjectSecretSMTPPassword, testSMTPPassword))
 	assert.Contains(t, f.storedConfig(), "smtp.new.example.com")
@@ -187,7 +187,7 @@ func TestProjectSecretBinding_AnOwnersWriteCannotRepointAStoredSecret(t *testing
 	events := len(f.audit.events)
 	update := func(settings string) error {
 		_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, settings, version, "", "")
+		_, _, err := f.updateSettings(consoleCtx(), call.CallerID, testUsersProject, settings, version, "", "")
 		return err
 	}
 

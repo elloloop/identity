@@ -107,8 +107,7 @@ func TestLog_NilDetailsEncodesAsEmptyJSON(t *testing.T) {
 
 	l.Log(context.Background(), EventLogout, WithDetails(nil))
 
-	data := w.lastCall().Ops[0].Data
-	if got := data[fieldDetails].(string); got != "{}" {
+	if got := w.last().Details; got != "{}" {
 		t.Errorf("expected empty JSON object for nil details, got %q", got)
 	}
 }
@@ -131,8 +130,7 @@ func TestLog_NestedDetails(t *testing.T) {
 		}),
 	)
 
-	data := w.lastCall().Ops[0].Data
-	got := data[fieldDetails].(string)
+	got := w.last().Details
 	// Keys sorted alphabetically: count, flag, list, nested.
 	expected := `{"count":42,"flag":true,"list":[1,2,3],"nested":{"k":"v"}}`
 	if got != expected {

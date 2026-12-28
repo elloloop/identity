@@ -5,10 +5,17 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"mime"
+	"mime/quotedprintable"
 	"net"
+	"net/mail"
 	"net/smtp"
+	"net/textproto"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -109,20 +116,27 @@ func (s *smtpTransport) Send(ctx context.Context, m Message) error {
 	}
 
 	// Run the blocking SMTP exchange in a goroutine so we can honor ctx.
+	var taken atomic.Bool
 	done := make(chan error, 1)
 	go func() {
-		done <- s.send(ctx, m)
+		done <- s.send(ctx, m, &taken)
 	}()
 
 	select {
 	case <-ctx.Done():
+		if taken.Load() {
+			return nil
+		}
 		return fmt.Errorf("%w: %w", ErrTransport, ctx.Err())
 	case err := <-done:
 		return err
 	}
 }
 
-func (s *smtpTransport) send(ctx context.Context, m Message) error {
+// send is one exchange with the server. It sets taken as soon as the server has
+// accepted the message: from then on nothing that goes wrong is an error, as
+// the caller would send the message a second time.
+func (s *smtpTransport) send(ctx context.Context, m Message, taken *atomic.Bool) error {
 	addr := net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))
 
 	tlsCfg := &tls.Config{
@@ -180,10 +194,15 @@ func (s *smtpTransport) send(ctx context.Context, m Message) error {
 		}
 	}
 
-	if err := c.Mail(addressOnly(m.From)); err != nil {
+	from, _ := mailboxOf(m.From)
+	if err := c.Mail(from); err != nil {
 		return fmt.Errorf("%w: MAIL FROM: %w", ErrTransport, err)
 	}
-	if err := c.Rcpt(addressOnly(m.To)); err != nil {
+	to, _ := mailboxOf(m.To)
+	if err := c.Rcpt(to); err != nil {
+		if saysNoMailbox(err) {
+			return fmt.Errorf("%w: %w: RCPT TO: %w", ErrTransport, ErrNoMailbox, err)
+		}
 		return fmt.Errorf("%w: RCPT TO: %w", ErrTransport, err)
 	}
 
@@ -198,13 +217,34 @@ func (s *smtpTransport) send(ctx context.Context, m Message) error {
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("%w: close body: %w", ErrTransport, err)
 	}
+	taken.Store(true)
 
-	if err := c.Quit(); err != nil {
-		// Many servers close the connection abruptly after QUIT; only log via
-		// returned error so callers may choose to ignore.
-		return fmt.Errorf("%w: QUIT: %w", ErrTransport, err)
-	}
+	// Many servers close the connection abruptly on QUIT.
+	_ = c.Quit()
 	return nil
+}
+
+// enhancedCode is the status code of RFC 3463 a reply may begin with.
+var enhancedCode = regexp.MustCompile(`^[245]\.\d{1,3}\.\d{1,3}`)
+
+// noMailboxCodes are the enhanced codes that say the address itself cannot
+// take mail: no such mailbox, no such host, an address that is not one, one
+// that moved away, a domain that takes no mail, and a mailbox that is switched
+// off.
+var noMailboxCodes = []string{"5.1.1", "5.1.2", "5.1.3", "5.1.6", "5.1.10", "5.2.1"}
+
+// saysNoMailbox reports whether err is the server's word that the recipient's
+// address does not exist. An enhanced code decides where there is one, as a
+// 550 with 5.7.1 and the like refuses the sender and not the address.
+func saysNoMailbox(err error) bool {
+	var reply *textproto.Error
+	if !errors.As(err, &reply) || reply.Code < 500 {
+		return false
+	}
+	if code := enhancedCode.FindString(reply.Msg); code != "" {
+		return slices.Contains(noMailboxCodes, code)
+	}
+	return reply.Code == 550 || reply.Code == 551 || reply.Code == 553
 }
 
 // selectAuth picks an smtp.Auth implementation based on the AUTH mechanisms
@@ -298,36 +338,57 @@ func (a *loginAuth) Next(fromServer []byte, more bool) ([]byte, error) {
 // upstream servers may reject the EHLO.
 func localHostname() string { return "localhost" }
 
-// addressOnly extracts the bare email out of a possibly-named address such as
-// "Name <user@example.com>". Falls back to the input if parsing fails.
-func addressOnly(s string) string {
-	if i := strings.LastIndex(s, "<"); i >= 0 {
-		if j := strings.LastIndex(s, ">"); j > i {
-			return s[i+1 : j]
-		}
+// partBoundary parts a message that has both a text and an HTML part. Both are
+// written as quoted-printable, which never holds "=_", so no part can close
+// itself and open one of its own, whatever a person chose as their name.
+const partBoundary = "----=_Part_email_pkg_boundary"
+
+// maxEncodedLine is how long a header line that holds an encoded word may be
+// (RFC 2047).
+const maxEncodedLine = 76
+
+// subjectHeader is subject as the Subject header holds it: as it is where it is
+// ASCII, and as encoded words, one to a line, where it is not.
+func subjectHeader(subject string) string {
+	encoded := mime.QEncoding.Encode("utf-8", subject)
+	if encoded == subject {
+		return subject
 	}
-	return s
+	// An encoded word holds no space, so each space is between two of them.
+	first, _, _ := strings.Cut(encoded, " ")
+	lines := strings.ReplaceAll(encoded, " ", "\r\n ")
+	if len("Subject: ")+len(first) > maxEncodedLine {
+		return "\r\n " + lines
+	}
+	return lines
 }
 
-// boundaryBase starts every multipart boundary this package writes.
-const boundaryBase = "----=_Part_email_pkg_boundary"
-
-// partBoundary is a boundary no part contains. A part is written after the
-// boundary line, so one that carried the boundary text itself, in a name a
-// person chose that reached the HTML part, would close its part and open one
-// of its own. The base is extended until no part holds it.
-func partBoundary(parts ...string) string {
-	boundary := boundaryBase
-	for n := 1; ; n++ {
-		held := false
-		for _, p := range parts {
-			held = held || strings.Contains(p, boundary)
-		}
-		if !held {
-			return boundary
-		}
-		boundary = fmt.Sprintf("%s_%d", boundaryBase, n)
+// addressHeader is address as From and Reply-To hold it: as it is where it is
+// bare, and with its name quoted or encoded where it has one.
+func addressHeader(address string) string {
+	parsed, err := mail.ParseAddress(address)
+	if err != nil || parsed.Name == "" {
+		return address
 	}
+	return parsed.String()
+}
+
+// messageID is the Message-ID header of a message from an address, or "" where
+// there is no address to take the domain from.
+func messageID(id, from string) string {
+	address, ok := mailboxOf(from)
+	if !ok {
+		return ""
+	}
+	return "<" + id + address[strings.LastIndex(address, "@"):] + ">"
+}
+
+// writeHeader writes one header line, or nothing where the value is empty.
+func writeHeader(b *strings.Builder, name, value string) {
+	if value == "" {
+		return
+	}
+	b.WriteString(name + ": " + value + "\r\n")
 }
 
 // buildBody renders the RFC 5322 message body. If both HTML and Text are
@@ -335,51 +396,50 @@ func partBoundary(parts ...string) string {
 // emitted with the matching Content-Type.
 func buildBody(m Message) []byte {
 	var b strings.Builder
-	b.WriteString("From: ")
-	b.WriteString(m.From)
-	b.WriteString("\r\n")
-	b.WriteString("To: ")
-	b.WriteString(m.To)
-	b.WriteString("\r\n")
-	b.WriteString("Subject: ")
-	b.WriteString(m.Subject)
-	b.WriteString("\r\n")
-	if rt := strings.TrimSpace(m.ReplyTo); rt != "" {
-		b.WriteString("Reply-To: ")
-		b.WriteString(rt)
-		b.WriteString("\r\n")
+	writeHeader(&b, "From", addressHeader(m.From))
+	writeHeader(&b, "To", m.To)
+	writeHeader(&b, "Subject", subjectHeader(m.Subject))
+	writeHeader(&b, "Date", time.Now().UTC().Format(time.RFC1123Z))
+	writeHeader(&b, "Reply-To", addressHeader(strings.TrimSpace(m.ReplyTo)))
+	if m.ID != "" {
+		writeHeader(&b, "Message-ID", messageID(m.ID, m.From))
+		// Some relays write a Message-ID of their own, and hand this one back
+		// with their report.
+		writeHeader(&b, "X-Message-ID", m.ID)
+		// Nobody's holiday answer comes back to a message a machine wrote.
+		writeHeader(&b, "Auto-Submitted", "auto-generated")
 	}
-	if lu := strings.TrimSpace(m.ListUnsubscribe); lu != "" {
-		b.WriteString("List-Unsubscribe: ")
-		b.WriteString(lu)
-		b.WriteString("\r\n")
-	}
-	b.WriteString("MIME-Version: 1.0\r\n")
+	writeHeader(&b, "X-Message-Kind", m.Kind)
+	writeHeader(&b, "Content-Language", m.Language)
+	writeHeader(&b, "MIME-Version", "1.0")
 
 	hasHTML := strings.TrimSpace(m.HTML) != ""
 	hasText := strings.TrimSpace(m.Text) != ""
 
 	switch {
 	case hasHTML && hasText:
-		boundary := partBoundary(m.Text, m.HTML)
-		b.WriteString("Content-Type: multipart/alternative; boundary=\"")
-		b.WriteString(boundary)
-		b.WriteString("\"\r\n\r\n")
-		b.WriteString("--" + boundary + "\r\n")
-		b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
-		b.WriteString(m.Text)
-		b.WriteString("\r\n")
-		b.WriteString("--" + boundary + "\r\n")
-		b.WriteString("Content-Type: text/html; charset=UTF-8\r\n\r\n")
-		b.WriteString(m.HTML)
-		b.WriteString("\r\n")
-		b.WriteString("--" + boundary + "--\r\n")
+		writeHeader(&b, "Content-Type", `multipart/alternative; boundary="`+partBoundary+`"`)
+		b.WriteString("\r\n--" + partBoundary + "\r\n")
+		writePart(&b, "text/plain", m.Text)
+		b.WriteString("\r\n--" + partBoundary + "\r\n")
+		writePart(&b, "text/html", m.HTML)
+		b.WriteString("\r\n--" + partBoundary + "--\r\n")
 	case hasHTML:
-		b.WriteString("Content-Type: text/html; charset=UTF-8\r\n\r\n")
-		b.WriteString(m.HTML)
+		writePart(&b, "text/html", m.HTML)
 	default:
-		b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
-		b.WriteString(m.Text)
+		writePart(&b, "text/plain", m.Text)
 	}
 	return []byte(b.String())
+}
+
+// writePart writes the headers of one body and the body, as quoted-printable:
+// it may hold letters outside ASCII and lines longer than a server has to take,
+// and a server that changes either on the way breaks the signature.
+func writePart(b *strings.Builder, contentType, body string) {
+	writeHeader(b, "Content-Type", contentType+"; charset=UTF-8")
+	writeHeader(b, "Content-Transfer-Encoding", "quoted-printable")
+	b.WriteString("\r\n")
+	w := quotedprintable.NewWriter(b)
+	_, _ = w.Write([]byte(body)) // A strings.Builder takes every write.
+	_ = w.Close()
 }

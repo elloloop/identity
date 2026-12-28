@@ -22,9 +22,10 @@ import (
 // signed requests.
 const AzureEndpointHostSuffix = ".communication.azure.com"
 
-// MaxSenderLen bounds a sender id or number: an E.164 number is at most 16
-// characters with its '+', and an alphanumeric sender id at most 11.
-const MaxSenderLen = 32
+// MaxSenderLen bounds a sender id or number. The longest is the SID of a
+// Twilio messaging service: "MG" and 32 hex digits. An E.164 number is at most
+// 16 characters with its '+', and an alphanumeric sender id at most 11.
+const MaxSenderLen = 34
 
 var (
 	// twilioAccountSID is the shape of a Twilio account SID: "AC" and 32

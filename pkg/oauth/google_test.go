@@ -6,8 +6,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGoogle_AuthorizationURL_Prompt(t *testing.T) {
@@ -346,5 +350,165 @@ func TestGoogle_JWKSCaching(t *testing.T) {
 	}
 	if got := fp.jwksCalls.Load(); got != 1 {
 		t.Errorf("jwks fetched %d times, want 1", got)
+	}
+}
+
+func googleOfTest(p *providerWithToken, change func(*GoogleConfig)) Exchanger {
+	cfg := GoogleConfig{
+		ClientID: providerClient, ClientSecret: "secret-1", Issuer: providerIssuer,
+		TokenURL: p.URL("/token"), JWKSURL: p.URL("/jwks"), Now: nowFunc(providerNow),
+	}
+	if change != nil {
+		change(&cfg)
+	}
+	return NewGoogle(cfg)
+}
+
+func TestGoogleExchangeAllowUnverified(t *testing.T) {
+	t.Parallel()
+	for _, c := range []providerAnswer{
+		{
+			name: "verified", claims: map[string]any{"email": " Alice@Acme.example", "email_verified": true},
+			email: "alice@acme.example", verified: true,
+		},
+		{
+			name: "not verified", claims: map[string]any{"email": "alice@acme.example", "email_verified": false},
+			email: "alice@acme.example", refused: ErrEmailNotVerified,
+		},
+		{
+			name: "without a flag", claims: map[string]any{"email": "alice@acme.example"},
+			email: "alice@acme.example", refused: ErrEmailNotVerified,
+		},
+		{name: "no address", claims: nil, refused: ErrIdentityVerification},
+		{name: "a flag without an address", claims: map[string]any{"email_verified": true}, refused: ErrIdentityVerification},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			p := newProviderWithToken(t)
+			p.gives(t, c.claims)
+			google := googleOfTest(p, nil)
+			c.holds(t, func(allow bool) (*Identity, error) { return providerRedeems(google, allow) })
+		})
+	}
+}
+
+func TestGoogleExchangeOrganisation(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ token, userInfo, want string }{
+		"in the token":             {token: " Acme.example ", want: "acme.example"},
+		"none":                     {},
+		"only in the user info":    {userInfo: "acme.example"},
+		"another in the user info": {token: "acme.example", userInfo: "beta.example", want: "acme.example"},
+		"not that of the address":  {token: "beta.example", want: "beta.example"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProviderWithToken(t)
+			claims := map[string]any{"email": "alice@acme.example", "email_verified": true}
+			if c.token != "" {
+				claims["hd"] = c.token
+			}
+			p.gives(t, claims)
+			p.userHandler = jsonHandler(map[string]any{"sub": providerAccount, "hd": c.userInfo})
+			google := googleOfTest(p, func(cfg *GoogleConfig) { cfg.UserinfoURL = p.URL("/user") })
+
+			id, err := providerRedeems(google, false)
+			require.NoError(t, err)
+			assert.Equal(t, c.want, id.OrganisationDomain)
+		})
+	}
+}
+
+func TestGoogleExchangeUserInfoAddress(t *testing.T) {
+	t.Parallel()
+	const alice = "alice@acme.example"
+	for name, c := range map[string]struct {
+		token    map[string]any
+		userInfo http.HandlerFunc
+		email    string
+		verified bool
+	}{
+		"its own flag": {
+			userInfo: jsonHandler(map[string]any{"sub": providerAccount, "email": "Alice@Acme.example", "email_verified": true}),
+			email:    alice, verified: true,
+		},
+		"its own flag says no": {
+			token:    map[string]any{"email_verified": true},
+			userInfo: jsonHandler(map[string]any{"sub": providerAccount, "email": alice, "email_verified": false}),
+			email:    alice,
+		},
+		"without a flag, whatever the token says": {
+			token:    map[string]any{"email_verified": true},
+			userInfo: jsonHandler(map[string]any{"sub": providerAccount, "email": alice}),
+			email:    alice,
+		},
+		"another account": {
+			userInfo: jsonHandler(map[string]any{"sub": "account-2", "email": alice, "email_verified": true, "name": "Alice"}),
+		},
+		"no account named": {
+			userInfo: jsonHandler(map[string]any{"email": alice, "email_verified": true, "name": "Alice"}),
+		},
+		"down": {userInfo: rawHandler(503, "text/plain", nil)},
+		"beside an address in the token": {
+			token:    map[string]any{"email": "a@beta.example", "email_verified": false},
+			userInfo: jsonHandler(map[string]any{"sub": providerAccount, "email": alice, "email_verified": true}),
+			email:    "a@beta.example",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProviderWithToken(t)
+			p.gives(t, c.token)
+			p.userHandler = c.userInfo
+			google := googleOfTest(p, func(cfg *GoogleConfig) { cfg.UserinfoURL = p.URL("/user") })
+
+			id, err := providerRedeems(google, true)
+			require.NoError(t, err)
+			assert.Equal(t, &Identity{
+				ProviderUserID: providerAccount, Provider: "google", Email: c.email, EmailVerified: c.verified,
+			}, id)
+		})
+	}
+
+	t.Run("down, for a caller who needs an address that is vouched for", func(t *testing.T) {
+		t.Parallel()
+		p := newProviderWithToken(t)
+		p.gives(t, map[string]any{"email": alice, "email_verified": true})
+		p.userHandler = rawHandler(503, "text/plain", nil)
+		google := googleOfTest(p, func(cfg *GoogleConfig) { cfg.UserinfoURL = p.URL("/user") })
+		_, err := providerRedeems(google, false)
+		require.ErrorIs(t, err, ErrIdentityVerification)
+	})
+}
+
+// Run with -race: the description names other keys than the exchanger was made with, for every one of these sign-ins.
+func TestGoogleExchangeAtOnce(t *testing.T) {
+	t.Parallel()
+	p := newProviderWithToken(t)
+	p.mux.HandleFunc("/description", oidcDiscoveryHandler(p.fakeProvider))
+	p.mux.HandleFunc("/userinfo", jsonHandler(map[string]any{"sub": providerAccount, "name": "Alice"}))
+	p.gives(t, map[string]any{"email": "alice@acme.example", "email_verified": true})
+	google := googleOfTest(p, func(cfg *GoogleConfig) {
+		cfg.DiscoveryURL = p.URL("/description")
+		cfg.JWKSURL = p.URL("/other-keys")
+	})
+
+	const people = 20
+	ids, errs := make([]*Identity, people), make([]error, people)
+	start := make(chan struct{})
+	var all sync.WaitGroup
+	for i := range people {
+		all.Go(func() {
+			<-start
+			ids[i], errs[i] = providerRedeems(google, false)
+		})
+	}
+	close(start)
+	all.Wait()
+
+	for i := range people {
+		require.NoError(t, errs[i])
+		assert.Equal(t, "alice@acme.example", ids[i].Email)
+		assert.Equal(t, "Alice", ids[i].Name)
 	}
 }

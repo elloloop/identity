@@ -1,0 +1,178 @@
+# What the drawing of a message says by itself, in English. One phrase on a line, "key: text".
+# A name in braces is put in when the message is drawn. Only the names that stand in a phrase here can be used in it.
+
+# How a value is written.
+quoted: “{name}”
+time: {day} {month} {year} at {hour}:{minute} UTC
+asked_from: {browser} on {system}
+asked_from.unknown: a device we do not know
+minutes.one: {count} minute
+minutes.other: {count} minutes
+hours.one: {count} hour
+hours.other: {count} hours
+days.one: {count} day
+days.other: {count} days
+
+# The subject, where a code leads it and where the message is a test.
+subject.code: {code} – {subject}
+subject.test: Test: {subject}
+
+# What every code and every link says below the words, whatever the words say.
+notice.sign_in_code: This code signs you in to {product}.
+notice.add_address_code: This code gives this email address to the account {account} in {product}. If that account is not yours, do not use the code.
+notice.merge_code: This code makes your account in {product} and the account {account} into one. If that account is not yours, do not use the code.
+notice.set_up_account: Whoever opens this page chooses how to sign in to the account {account}.
+notice.reset_password: Whoever opens this page can choose a new password for your account in {product}.
+notice.asked: It was asked for on {asked_at}, from {asked_from}.
+notice.never_pass_on: Never give it to anybody. We will never ask you for it.
+notice.not_you: If you did not expect this mail, you do not have to do anything. Nothing happens unless somebody uses it.
+
+# The same for a text to a phone. With the words it has to fit one text of 160 plain characters.
+text.sign_in_code_text: It signs you in: never give it to anyone.
+text.add_phone_code_text: It adds this number to an account: never give it to anyone.
+text.merge_code_text: It makes two accounts into one: never give it to anyone.
+
+# The box with what a company says of itself.
+box.company: The company calls itself {tenant}
+box.verified: It has shown that {domain} belongs to it.
+box.not_verified: It has not shown that any web address belongs to it.
+box.note: {inviter} wrote:
+box.help: Who to ask at {tenant}:
+
+# The way to say that an invitation was not expected, the foot, and the mark of a test.
+report: I did not expect this invitation
+foot.help: Get help
+foot.terms: Terms
+foot.privacy: Privacy
+test.mark: This is a test, to see how the message looks. Nothing in it has happened.
+
+# Who did it, where it was the people who run the product.
+who.staff: the staff of this service
+
+# What somebody is in a company, as in "You are now a member there".
+role.owner: an owner
+role.admin: an admin
+role.member: a member
+role.guest: a guest
+
+# Who asked for a new password, where that was not the person.
+asked.admin: an admin
+
+# What changed. The first ones are ways to sign in.
+what.email: an email address
+what.phone: a phone number
+what.username: a username
+what.provider: an account you have with another service
+what.company: the sign-in of a company
+what.password: a password
+what.passkey: a passkey, such as your fingerprint, your face or the lock of your screen
+what.authenticator: an app that shows codes for signing in
+what.recovery_codes: codes for getting back in
+what.app_password: a password for one app
+what.attached_phone: a phone number of your own
+what.attached_address: an email address of your own
+
+# What happened to a key of a program.
+what.key_added: a key was added
+what.key_revoked: a key was ended
+what.key_stopped: a key stopped working
+
+# What the staff changed in a company.
+what.owner_appointed: somebody was made an owner
+what.member_added: somebody was added
+what.member_removed: somebody was removed
+what.member_paused: somebody was paused
+what.member_restored: somebody who was paused can come in again
+what.role_changed: somebody was given another role
+what.rule_changed: what people need to come in
+what.sign_in_changed: the company sign-in
+what.domain_changed: a web address of the company
+what.look_cleared: the logo and the texts of the company were taken away
+what.account_released: an account became its holder's own
+what.account_reset: an account was reset, to be set up again
+what.tenant_suspended: the whole company was paused
+what.tenant_restored: the company was opened again
+what.address_given: somebody was given an email address of the company
+what.address_kept: an email address of the company is kept for nobody now
+what.address_freed: an email address of the company is no longer kept for nobody
+what.app_removed: an app was removed
+what.app_key_changed: the key that signs for the company's apps was renewed
+
+# What the staff changed in the company sign-in.
+what.draft_made: a new company sign-in was prepared
+what.draft_changed: a company sign-in that is being prepared was changed
+what.turned_on: the company sign-in was turned on
+what.turned_off: the company sign-in was turned off
+what.removed: the company sign-in was removed
+what.domain_dropped: a web address was taken off the company sign-in
+
+# What the staff changed in the list of people that the company sends.
+what.token_rotated: the key for the company's list of people was replaced
+what.token_revoked: the key for the company's list of people was ended
+what.hold_above: how many people the company's list may remove at once
+what.let_go: the people who waited for a decision were removed
+what.kept: the people who waited for a decision stay
+
+# What a company said when somebody asked for a program.
+what.allowed: yes, its people may use it
+what.refused: no, its people may not use it
+
+# Who looks after a child. The name of that person stands below it.
+what.guardian_added: this person looks after the child now
+what.guardian_removed: this person does not look after the child any more
+
+# What somebody who looks after a child did to the child's account. Their name stands below it.
+what.child_password_set: the child has a new password
+what.child_username_changed: the child signs in with another username
+what.child_passkeys_reset: the child's passkeys were taken away
+what.child_switched_off: the child's account is switched off
+what.child_switched_on: the child's account is switched on again
+what.child_deleted: the child's account is deleted, with everything in it
+
+# Why a program may not act for somebody any more. Somebody else than the reader ended it.
+why.ended_by_company: an admin of the company ended it
+why.ended_by_project: the staff of this service ended it
+why.program_refused: this program may not be used any more
+why.shut_out: what programs may do here was changed, and this one may not go on
+why.renewal_reused: a key that works once was used a second time, so somebody may have copied it
+why.code_reused: a code that works once was used a second time, so somebody may have copied it
+why.service_removed: the place where it acted is gone
+why.app_removed: the program was taken away
+
+# What stands in "the program that calls itself …, from …" where there is no name and no address.
+program.none: by no name that can be read
+host.none: an address nobody checked
+
+# What stands where a person has a name that nobody can read.
+name.none: a name that cannot be read
+
+# What stands in "the account …" of a code, where the session that asked came in by no address, such as by a passkey.
+account.none: that asked for it
+
+# The months, as a date is written.
+month.1: January
+month.2: February
+month.3: March
+month.4: April
+month.5: May
+month.6: June
+month.7: July
+month.8: August
+month.9: September
+month.10: October
+month.11: November
+month.12: December
+
+# What somebody asked from, as in "Firefox on Linux".
+browser.edge: Edge
+browser.opera: Opera
+browser.samsung: Samsung Internet
+browser.firefox: Firefox
+browser.chrome: Chrome
+browser.safari: Safari
+system.ios: an iPhone or iPad
+system.android: Android
+system.windows: Windows
+system.macos: a Mac
+system.chromeos: a Chromebook
+system.linux: Linux

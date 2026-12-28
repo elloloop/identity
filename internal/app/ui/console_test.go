@@ -12,8 +12,21 @@ import (
 	"testing"
 
 	"golang.org/x/net/html"
+	"google.golang.org/protobuf/proto"
 
+	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
+
+	"github.com/elloloop/identity/internal/account"
+	"github.com/elloloop/identity/internal/apps"
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/connect"
+	"github.com/elloloop/identity/internal/directory"
+	"github.com/elloloop/identity/internal/event"
+	"github.com/elloloop/identity/internal/grant"
+	"github.com/elloloop/identity/internal/message"
+	"github.com/elloloop/identity/internal/nonhuman"
+	"github.com/elloloop/identity/internal/older"
+	"github.com/elloloop/identity/internal/proof"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/pkg/events"
 	"github.com/elloloop/identity/pkg/scim"
@@ -36,7 +49,8 @@ const consoleRPCService = "identity.v1.IdentityService/"
 func serveConsole(t *testing.T, opts ConsoleOptions, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	ConsoleHandler(func(*http.Request) (ConsoleOptions, error) { return opts, nil }).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	ConsoleHandler([]string{"accept-invitation", "reset-password"}, func(*http.Request) (ConsoleOptions, error) { return opts, nil }).
+		ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
 }
 
@@ -219,7 +233,7 @@ func TestConsoleScriptSendsTheProjectKeyWithEveryCall(t *testing.T) {
 // A page that cannot read its options is an error, not a page without them.
 func TestConsoleFailsWithoutItsOptions(t *testing.T) {
 	rec := httptest.NewRecorder()
-	ConsoleHandler(func(*http.Request) (ConsoleOptions, error) { return ConsoleOptions{}, errors.New("store down") }).
+	ConsoleHandler(nil, func(*http.Request) (ConsoleOptions, error) { return ConsoleOptions{}, errors.New("store down") }).
 		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, ConsolePath, nil))
 	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "<script") {
 		t.Errorf("status %d with the page in the body: %v; want 500 and no page", rec.Code, strings.Contains(rec.Body.String(), "<script"))
@@ -239,11 +253,31 @@ func TestConsoleAnswersHead(t *testing.T) {
 	}
 }
 
-// The page calls the API by addresses relative to ConsolePath, so it is
-// served there alone: under any other path those addresses would point
-// somewhere else.
+// A link in the developer project's mail opens the page at an address of the
+// link's own, right under the console's.
+func TestConsoleServesThePagesItsMailLinksTo(t *testing.T) {
+	console := serveConsole(t, ConsoleOptions{}, http.MethodGet, ConsolePath)
+	for _, page := range []string{"accept-invitation", "reset-password"} {
+		opened := serveConsole(t, ConsoleOptions{}, http.MethodGet, ConsolePath+page+"?token=t")
+		if opened.Code != http.StatusOK || parseConsole(t, opened.Body.String()).script != parseConsole(t, console.Body.String()).script {
+			t.Errorf("%s: status %d, want the console's page", page, opened.Code)
+		}
+		if got := opened.Header().Get("Referrer-Policy"); got != "no-referrer" {
+			t.Errorf("%s: Referrer-Policy = %q: a page it opens may see the token", page, got)
+		}
+		if posted := serveConsole(t, ConsoleOptions{}, http.MethodPost, ConsolePath+page); posted.Code != http.StatusMethodNotAllowed {
+			t.Errorf("POST %s: status %d, want 405", page, posted.Code)
+		}
+	}
+}
+
+// The page calls the API by addresses relative to ConsolePath, so beside the
+// pages of its links it is served there alone: further down those addresses
+// would point somewhere else.
 func TestConsoleServesNothingUnderItsPath(t *testing.T) {
 	for _, path := range []string{
+		ConsolePath + "accept-invitation/",
+		ConsolePath + "projects/reset-password",
 		ConsolePath + "index.html",
 		ConsolePath + "projects",
 		ConsolePath + "assets/app.js",
@@ -436,15 +470,14 @@ func TestConsolePasswordReset(t *testing.T) {
 	}
 }
 
-// The page reads the server's words: where sign-up is, and the parameters and
+// The page reads the server's words: where sign-up is, and the token and the
 // pages of the links the developer project's emails carry to it.
 func TestConsoleScriptSpeaksTheServersWords(t *testing.T) {
 	script := servedConsole(t).script
 	for _, want := range []string{
 		"here: '" + ConsoleSignUpHere + "', hosted: '" + ConsoleSignUpHosted + "'",
-		"LINK_PAGE_PARAM = '" + service.ConsoleLinkPageParam + "'",
 		"LINK_TOKEN_PARAM = 'token'",
-		"resetPassword: 'reset-password', verifyEmail: 'verify-email'",
+		"invitation: 'accept-invitation', resetPassword: 'reset-password', verifyEmail: 'verify-email'",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("the script does not say %s", want)
@@ -483,8 +516,7 @@ func TestConsoleScriptSpeaksTheNonHumanIdentityActions(t *testing.T) {
 }
 
 // The page manages a project's resource servers through the console's
-// calls, knows the limit the server holds a project to, and recognises the
-// server that does not keep them per project, whose card it leaves out.
+// calls and knows the limit the server holds a project to.
 func TestConsoleScriptSpeaksTheResourceServers(t *testing.T) {
 	script := servedConsole(t).script
 	for _, method := range []string{
@@ -495,12 +527,8 @@ func TestConsoleScriptSpeaksTheResourceServers(t *testing.T) {
 			t.Errorf("the script never calls %s", method)
 		}
 	}
-	if want := "RESOURCE_SERVER_LIMIT = " + strconv.Itoa(service.MaxResourceServersPerProject) + ";"; !strings.Contains(script, want) {
+	if want := "RESOURCE_SERVER_LIMIT = " + strconv.Itoa(grant.ServicesMost) + ";"; !strings.Contains(script, want) {
 		t.Errorf("the script does not hold the limit %q", want)
-	}
-	found := regexp.MustCompile(`RESOURCE_SERVERS_OFF_MARK = '([^']+)'`).FindStringSubmatch(script)
-	if found == nil || !strings.Contains(service.ErrResourceServersUnmanaged.Error(), found[1]) {
-		t.Errorf("RESOURCE_SERVERS_OFF_MARK %v is not in the server's %q", found, service.ErrResourceServersUnmanaged.Error())
 	}
 }
 
@@ -548,7 +576,7 @@ func TestConsoleScriptSpeaksTheProjectRegistrations(t *testing.T) {
 		"'RotateProjectSCIMToken'",
 		"'RevokeProjectSCIMToken'",
 		"'GetProjectSCIMToken'",
-		"WEBHOOK_LIMIT = " + strconv.Itoa(service.MaxWebhookSubscriptionsPerProject) + ";",
+		"WEBHOOK_LIMIT = 16;", // As many as internal/event keeps for a project.
 		"SCIM_BASE_PATH = '" + scim.DefaultBasePath + "'",
 		"SCIM_BASE_PATH + '/projects/'",
 	}
@@ -564,21 +592,58 @@ func TestConsoleScriptSpeaksTheProjectRegistrations(t *testing.T) {
 	}
 }
 
-// The page tells "this server does not serve this" from other refusals by a
-// phrase of the server's own error, which must stay in it.
-func TestConsoleScriptRecognisesTheRegistrationRefusals(t *testing.T) {
+// The page tells some refusals apart from others of the same code by a phrase of the server's own sentence, which
+// must stay in it.
+func TestConsoleScriptRecognisesTheRefusalsBySentence(t *testing.T) {
 	script := servedConsole(t).script
-	for mark, err := range map[string]error{
-		"WEBHOOKS_OFF_MARK": service.ErrWebhooksDisabled,
-		"SCIM_OFF_MARK":     service.ErrSCIMDisabled,
-		"ACTION_OFF_MARK":   service.ErrOwnerIntegrationDisabled,
+	for mark, sentences := range map[string][]string{
+		"EMAIL_VERIFICATION_MARK": {older.SayVerifyFirst, service.ErrEmailVerificationRequired.Error()},
+		"HUMAN_CHECK_MARK":        {proof.SayNotAssured},
+		"ACTION_OFF_MARK": {
+			connect.SayOwnersMayNotServices, event.SayOwnersMayNot, nonhuman.SayOwnersMayNot,
+		},
+		"OWNERS_MARK": {
+			connect.SayOwnersMayNotDo, connect.SayOwnersMayNotDirectories, connect.SayOwnersMayNotChange,
+			account.SayOwnersMayNot,
+		},
+		"NO_MAIL_MARK":          {message.SayNoMail},
+		"NO_RESET_MARK":         {account.SayNoResetLinks},
+		"NO_RESET_ADDRESS_MARK": {account.SayNoResetAddress},
+		"MANAGED_ACCOUNT_MARK":  {account.SayOfCompany},
+		"OIDC_DISABLED_MARK":    {apps.SayAppProviderOff},
+		"WEBHOOKS_OFF_MARK":     {event.SayNotDelivered},
+		"SCIM_OFF_MARK":         {directory.SayNotServed},
 	} {
-		found := regexp.MustCompile(mark + ` = '([^']+)'`).FindStringSubmatch(script)
+		found := regexp.MustCompile(`const ` + mark + ` = '([^']+)'`).FindStringSubmatch(script)
 		if found == nil {
 			t.Fatalf("the script has no %s", mark)
 		}
-		if !strings.Contains(strings.ToLower(err.Error()), found[1]) {
-			t.Errorf("%s %q is not in the server's %q", mark, found[1], err.Error())
+		for _, sentence := range sentences {
+			if !strings.Contains(strings.ToLower(sentence), found[1]) {
+				t.Errorf("%s %q is not in the server's %q", mark, found[1], sentence)
+			}
+		}
+	}
+}
+
+// Where a refusal comes with a message, the page knows it by the message's type, and it says every way of proving who
+// somebody is that a step may ask for.
+func TestConsoleScriptRecognisesTheRefusalsByDetail(t *testing.T) {
+	script := servedConsole(t).script
+	for name, message := range map[string]proto.Message{
+		"DETAIL_MORE_PROOF":      &identitypb.MoreProofNeededDetails{},
+		"DETAIL_HOLD":            &identitypb.RecoveryHoldDetails{},
+		"DETAIL_PASSWORD_CHANGE": &identitypb.PasswordChangeRequiredDetails{},
+		"DETAIL_DATE_OF_BIRTH":   &identitypb.DOBRequiredDetails{},
+	} {
+		want := "const " + name + " = '" + string(message.ProtoReflect().Descriptor().FullName()) + "';"
+		if !strings.Contains(script, want) {
+			t.Errorf("the script has no %s", want)
+		}
+	}
+	for number, way := range identitypb.Way_name {
+		if number != int32(identitypb.Way_WAY_UNSPECIFIED) && !strings.Contains(script, "    "+way+": ") {
+			t.Errorf("the script says nothing for %s", way)
 		}
 	}
 }

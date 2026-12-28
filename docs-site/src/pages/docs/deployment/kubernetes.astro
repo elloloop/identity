@@ -6,64 +6,100 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Kubernetes">
   <h1>Kubernetes</h1>
   <p>
-    Identity is a single stateless container; the Kubernetes object set is
-    minimal. This page is a reference manifest you can adapt — there is
-    no Helm chart in the repo, intentionally.
+    The server is one container that keeps everything in Postgres. Two or more of
+    them serve the same people, and any of them takes any request. This page has the
+    files for a small set-up, to copy and change. There is no Helm chart.
   </p>
 
-  <h2>Secret</h2>
-  <p>The Postgres DSN, TOTP encryption key, per-project secrets key, and OAuth client secrets belong in a Secret:</p>
+  <h2 id="secrets">Secrets</h2>
   <Code code={`apiVersion: v1
 kind: Secret
 metadata:
-  name: identity-secrets
+  name: identity
   namespace: identity
 type: Opaque
 stringData:
-  GATEWAY_POSTGRES_DSN: "postgres://identity:secret@postgres.identity.svc.cluster.local:5432/identity?sslmode=require"
-  GATEWAY_TOTP_ENCRYPTION_KEY: "<base64 32-byte key>"
-  # Required with postgres — encrypts per-project secrets (OAuth clients, WhatsApp tokens) at rest.
-  # Generate: openssl rand -base64 32
-  GATEWAY_PROJECT_SECRETS_KEY: "<base64 32-byte key>"
-  GATEWAY_OAUTH_GOOGLE_CLIENT_SECRET: "..."
-  GATEWAY_OAUTH_MICROSOFT_CLIENT_SECRET: "..."`} lang="yaml" title="secret.yaml" />
-
-  <p>
-    The JWT signer defaults to <code>file</code> (<code>GATEWAY_JWT_SIGNER</code>),
-    which reads the key ring JSON from the path in
-    <code>GATEWAY_JWT_KEYS_FILE</code>. Put the key ring in its own Secret and
-    mount it as a volume (see the Deployment below):
-  </p>
-  <Code code={`apiVersion: v1
+  GATEWAY_POSTGRES_DSN: "postgres://identity:...@postgres.identity.svc:5432/identity?sslmode=verify-full"
+  # 32 random bytes each: openssl rand -base64 32
+  GATEWAY_PROJECT_SECRETS_KEY: "..."
+  GATEWAY_TOTP_ENCRYPTION_KEY: "..."
+  GATEWAY_ADMIN_API_SECRET: "..."
+---
+apiVersion: v1
 kind: Secret
 metadata:
   name: identity-jwt-keys
   namespace: identity
 type: Opaque
 stringData:
-  jwt-keys.json: |
-    [{"kid":"k-2026-05","private_key_pem":"-----BEGIN RSA PRIVATE KEY-----\\n...\\n-----END RSA PRIVATE KEY-----\\n","active":true}]`} lang="yaml" title="jwt-keys-secret.yaml" />
+  keys.json: |
+    { "keys": [ { "kid": "k-2026-05", "private_key_pem": "-----BEGIN RSA PRIVATE KEY-----\\n...\\n-----END RSA PRIVATE KEY-----\\n" } ] }`} lang="yaml" title="secrets.yaml" />
+  <p>
+    Keep the first two keys as long as the database: what was encrypted with one can
+    be read with nothing else. The keys that sign tokens may change, as{" "}
+    <a href="/identity/docs/installation/jwt-keys">JWT Keys</a> says. The role in the
+    database is an ordinary one, no superuser, or{" "}
+    <a href="https://github.com/elloloop/identity/blob/main/docs/postgres-rls.md">what keeps projects apart there</a>{" "}
+    does not hold for it.
+  </p>
 
-  <h2>ConfigMap</h2>
+  <h2 id="settings">Settings</h2>
   <Code code={`apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: identity-config
+  name: identity
   namespace: identity
 data:
-  GATEWAY_REPO_DRIVER: "postgres"
-  GATEWAY_JWT_KEYS_FILE: "/etc/identity/jwt/jwt-keys.json"
-  GATEWAY_DEFAULT_PROJECT_ID: "proj_acme"
-  GATEWAY_PASSKEY_RP_ID: "acme.example.com"
-  GATEWAY_PASSKEY_ORIGIN: "https://acme.example.com"
-  GATEWAY_TOTP_ISSUER: "Acme"
-  GATEWAY_ALLOWED_ORIGINS: "https://acme.example.com"
-  GATEWAY_AUTH_ALLOW_LOCAL: "true"
-  GATEWAY_COOKIE_SECURE: "true"
-  GATEWAY_OAUTH_GOOGLE_CLIENT_ID: "..."
-  GATEWAY_OAUTH_MICROSOFT_CLIENT_ID: "..."`} lang="yaml" title="configmap.yaml" />
+  GATEWAY_JWT_KEYS_FILE: "/etc/identity/jwt/keys.json"
+  GATEWAY_JWT_ISSUER: "https://auth.example.com"
+  GATEWAY_JWT_AUDIENCE: "acme-api"
+  GATEWAY_PASSKEY_RP_ID: "example.com"
+  GATEWAY_PASSKEY_ORIGIN: "https://app.example.com"
+  GATEWAY_ALLOWED_ORIGINS: "https://app.example.com"
+  # The project of the people who run the server.
+  GATEWAY_STAFF_PROJECT_ID: "staff"
+  GATEWAY_REVOCATION_MODE: "session"`} lang="yaml" title="configmap.yaml" />
+  <p>
+    <a href="/identity/docs/installation/configuration">Configuration</a> has every
+    variable. What differs from product to product, such as its ways to sign in, its
+    providers and its look, is set{" "}
+    <a href="/identity/docs/operations/configuration-api">in the project</a> and not
+    here.
+  </p>
 
-  <h2>Deployment</h2>
+  <h2 id="migrate">Migrate</h2>
+  <p>
+    A job brings the database to the release before any server of it starts. Wait for
+    it, and go on only when it succeeded:
+  </p>
+  <Code code={`apiVersion: batch/v1
+kind: Job
+metadata:
+  name: identity-migrate-7-0-0
+  namespace: identity
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: ghcr.io/elloloop/identity:8.0.0
+          args: ["migrate"]
+          envFrom:
+            - configMapRef: { name: identity }
+            - secretRef: { name: identity }`} lang="yaml" title="migrate.yaml" />
+  <Code code={`kubectl apply -f secrets.yaml -f configmap.yaml -f migrate.yaml
+kubectl -n identity wait --for=condition=complete --timeout=15m job/identity-migrate-7-0-0`} lang="bash" />
+  <p>
+    Read the release's entry in the{" "}
+    <a href="https://github.com/elloloop/identity/blob/main/docs/UPGRADE.md">upgrade guide</a>{" "}
+    first. It says whether the older servers may run on meanwhile, and{" "}
+    <a href="/identity/docs/installation/database-migrations#failed-migration">Database Migrations</a>{" "}
+    says what to do when the job fails.
+  </p>
+
+  <h2 id="deployment">Deployment and service</h2>
   <Code code={`apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -79,39 +115,34 @@ spec:
     spec:
       containers:
         - name: identity
-          image: ghcr.io/elloloop/identity:1.2.0
+          image: ghcr.io/elloloop/identity:8.0.0
           ports:
             - { containerPort: 80, name: http }
             - { containerPort: 9090, name: metrics }
           envFrom:
-            - configMapRef: { name: identity-config }
-            - secretRef:    { name: identity-secrets }
+            - configMapRef: { name: identity }
+            - secretRef: { name: identity }
           volumeMounts:
-            - name: jwt-keys
-              mountPath: /etc/identity/jwt
-              readOnly: true
+            - { name: jwt-keys, mountPath: /etc/identity/jwt, readOnly: true }
           readinessProbe:
-            httpGet: { path: /healthz, port: 80 }
+            httpGet: { path: /readyz, port: http }
             periodSeconds: 5
           livenessProbe:
-            httpGet: { path: /healthz, port: 80 }
+            httpGet: { path: /livez, port: http }
             periodSeconds: 10
           resources:
             requests: { cpu: "100m", memory: "128Mi" }
-            limits:   { cpu: "500m", memory: "256Mi" }
+            limits: { memory: "256Mi" }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             runAsNonRoot: true
-            capabilities:
-              drop: ["ALL"]
+            capabilities: { drop: ["ALL"] }
       volumes:
         - name: jwt-keys
-          secret:
-            secretName: identity-jwt-keys`} lang="yaml" title="deployment.yaml" />
-
-  <h2>Service</h2>
-  <Code code={`apiVersion: v1
+          secret: { secretName: identity-jwt-keys }
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: identity
@@ -120,20 +151,10 @@ metadata:
 spec:
   selector: { app: identity }
   ports:
-    - { name: http,    port: 80,   targetPort: http }
-    - { name: metrics, port: 9090, targetPort: metrics }`} lang="yaml" title="service.yaml" />
-
-  <h2>Scaling</h2>
-  <p>
-    The container is stateless — replicas are interchangeable. A single
-    <code>Deployment</code> with 2-3 replicas behind a <code>Service</code>
-    is sufficient for typical workloads. Vertical capacity is bounded by
-    bcrypt: at cost 12, a single core can hash about 4 passwords per
-    second. If signup rate is bursty, consider an HPA on CPU.
-  </p>
-
-  <h2>Pod Disruption Budget</h2>
-  <Code code={`apiVersion: policy/v1
+    - { name: http, port: 80, targetPort: http }
+    - { name: metrics, port: 9090, targetPort: metrics }
+---
+apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: identity
@@ -141,35 +162,55 @@ metadata:
 spec:
   minAvailable: 1
   selector:
-    matchLabels: { app: identity }`} lang="yaml" />
-
-  <h2>Ingress</h2>
+    matchLabels: { app: identity }`} lang="yaml" title="deployment.yaml" />
   <p>
-    Use whatever ingress the cluster has. The relevant facts:
+    <code>/readyz</code> asks the database, so a server that lost it gets no
+    requests. <code>/livez</code> does not, so an outage of the database restarts
+    nothing.
   </p>
+
+  <h2 id="scaling">Scaling</h2>
+  <p>
+    Add servers when the processor is busy. Passwords are what costs: a core checks
+    about four in a second, and that is on purpose. Each server opens up to{" "}
+    <code>GATEWAY_POSTGRES_MAX_CONNS</code> connections, so count what the database
+    takes before you add many.
+  </p>
+
+  <h2 id="ingress">Ingress</h2>
   <ul>
-    <li>Identity speaks HTTP/1.1 + HTTP/2 cleartext on <code>:80</code>.</li>
-    <li>The path namespace is <code>/identity.v1.IdentityService/*</code> and <code>/.well-known/jwks.json</code> + <code>/health*</code>.</li>
-    <li>Make sure the ingress preserves <code>Host</code> + <code>Origin</code> headers — Connect uses them, and CORS / passkey RP-ID checks depend on them.</li>
+    <li>The server speaks HTTP/1.1 on port 80, without TLS. The ingress holds the certificate.</li>
+    <li>
+      Send it <code>/identity.v1.IdentityService/</code> and{" "}
+      <code>/.well-known/</code>, and what else you use, such as{" "}
+      <a href="/identity/docs/auth/single-sign-on">single sign-on</a>. A host for the
+      server alone, with every path, is simplest. Keep the metrics port inside the
+      cluster.
+    </li>
+    <li>
+      Keep the <code>Host</code> and <code>Origin</code> headers as they came. The
+      server finds a project by its host, and compares the origin of a passkey.
+    </li>
+    <li>
+      Limits count network addresses. The server believes{" "}
+      <code>X-Forwarded-For</code> from private networks; name any other proxy in{" "}
+      <code>GATEWAY_TRUSTED_PROXIES</code>.
+    </li>
   </ul>
 
-  <h2>The first platform admin</h2>
+  <h2 id="first-admin">The first platform admin</h2>
   <p>
-    With <code>GATEWAY_STAFF_PROJECT_ID</code> and
-    <code>GATEWAY_REVOCATION_MODE: "session"</code> in the
-    <code>identity-config</code> ConfigMap, make the staff project's first
-    platform admin with the admin secret from the <code>identity-secrets</code>
-    Secret. <code>CreateFirstPlatformAdmin</code> always requires it and makes
-    only the first:
+    The admin secret makes the first of the people who run the server, and opens no
+    other call:
   </p>
   <Code code={`kubectl -n identity port-forward svc/identity 8080:80 &
-curl -sX POST http://localhost:8080/identity.v1.IdentityService/CreateFirstPlatformAdmin \\
-  -H "X-Admin-Secret: $GATEWAY_ADMIN_API_SECRET" \\
-  -H 'Content-Type: application/json' \\
-  -d '{"email":"ops@acme.example.com"}'
-# → { "adminId": "...", "email": "ops@acme.example.com", "generatedPassword": "..." }`} lang="bash" title="the first platform admin" />
+curl -s http://localhost:8080/identity.v1.IdentityService/CreateFirstPlatformAdmin \\
+  -H "X-Admin-Secret: $ADMIN_SECRET" -H 'Content-Type: application/json' \\
+  -d '{ "email": "alice@acme.example" }'
+# -> { "adminId": "8c1d...", "email": "alice@acme.example", "generatedPassword": "..." }`} lang="bash" />
   <p>
-    See <a href="/identity/docs/operations/platform-admins">Platform admins</a>
-    for what the account does next.
+    <a href="/identity/docs/operations/platform-admins#the-first">Platform admins</a>{" "}
+    has the rest: what they do next, how a script does it with a key of its own, and
+    when the secret goes.
   </p>
 </DocsLayout>

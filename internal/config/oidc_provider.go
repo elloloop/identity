@@ -2,7 +2,7 @@ package config
 
 import (
 	"errors"
-	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -12,12 +12,12 @@ const (
 	// OIDCClientIDPrefix begins every OpenID Connect client id, so no client
 	// id can be the service's own audience.
 	OIDCClientIDPrefix = "oidc_"
+	// maxIssuerBytes is the longest issuer a feature that builds addresses on it takes.
+	maxIssuerBytes = 2048
 )
 
 // ValidateOIDCProvider holds GATEWAY_OIDC_PROVIDER_ENABLED to what the
-// provider needs, failing closed (ADR-0026). The postgres driver, because
-// only it stores clients: on any other the provider would serve discovery
-// and refuse every client. Session revocation, because
+// provider needs, failing closed (ADR-0026). Session revocation, because
 // every authorization is bound to the human's session and every access
 // token dies with it. An HTTPS issuer origin, because it is the default
 // project's origin, and its having no path is what keeps every provider
@@ -41,9 +41,6 @@ func (c *Config) ValidateOIDCProvider() error {
 	if c.OIDCProviderPerIP < 0 || c.OIDCProviderTokenPerIP < 0 {
 		return errors.New("config: OpenID Connect rate limits cannot be disabled: " + EnvOidcProviderPerIp + " and " + EnvOidcProviderTokenPerIp + " must not be negative")
 	}
-	if c.RepoDriver != "" && c.RepoDriver != "postgres" {
-		return fmt.Errorf("config: %s needs %s=postgres, the only driver that stores OpenID Connect clients (got %q)", EnvOidcProviderEnabled, EnvRepoDriver, c.RepoDriver)
-	}
 	if c.RevocationMode != RevocationModeSession {
 		return errors.New("config: " + EnvOidcProviderEnabled + " requires " + EnvRevocationMode + "=" + string(RevocationModeSession))
 	}
@@ -54,4 +51,16 @@ func (c *Config) ValidateOIDCProvider() error {
 		return errors.New("config: " + EnvJwtAudience + " must not begin with " + OIDCClientIDPrefix + ", which begins every OpenID Connect client id")
 	}
 	return c.requireHTTPSIssuerOrigin(EnvOidcProviderEnabled)
+}
+
+// requireHTTPSIssuerOrigin refuses, for the feature that needs it, an issuer
+// that is not an HTTPS origin: a relying party or resource compares the iss
+// it is handed with this string exactly, and builds discovery and endpoint
+// URLs on it.
+func (c *Config) requireHTTPSIssuerOrigin(feature string) error {
+	issuer, err := url.Parse(c.JWTIssuer)
+	if err != nil || len(c.JWTIssuer) > maxIssuerBytes || issuer.Scheme != "https" || issuer.Hostname() == "" || issuer.User != nil || issuer.Path != "" || issuer.RawPath != "" || issuer.Opaque != "" || issuer.RawQuery != "" || issuer.ForceQuery || strings.Contains(c.JWTIssuer, "#") {
+		return errors.New("config: " + feature + " requires " + EnvJwtIssuer + " to be an HTTPS origin without path, query, fragment or trailing slash")
+	}
+	return nil
 }

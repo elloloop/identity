@@ -80,7 +80,7 @@ func TestValidateProviderIdentifiers(t *testing.T) {
 		},
 		{
 			"sender", ValidateSender,
-			[]string{"+14155550123", "MG0123456789abcdef", "Acme.Co"},
+			[]string{"+14155550123", "MG" + strings.Repeat("0a", 16), "Acme.Co"},
 			[]string{"", "has space", "a/b", "a?b=c", strings.Repeat("a", MaxSenderLen+1)},
 		},
 	}

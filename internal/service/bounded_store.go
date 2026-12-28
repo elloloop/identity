@@ -38,8 +38,6 @@ func newBoundedStore[V any](maxSize int) *boundedStore[V] {
 	return &boundedStore[V]{maxSize: maxSize, items: make(map[string]*storeEntry[V]), recency: list.New()}
 }
 
-func (s *boundedStore[V]) len() int { return len(s.items) }
-
 // peek returns the entry for key without counting as a use of it.
 func (s *boundedStore[V]) peek(key string) (value V, expiresAtMs int64, ok bool) {
 	e, ok := s.items[key]
@@ -70,13 +68,6 @@ func (s *boundedStore[V]) put(key string, value V, expiresAtMs, nowMs int64) {
 	e.element = s.recency.PushFront(e)
 	heap.Push(&s.byExpiry, e)
 	s.items[key] = e
-}
-
-// delete forgets key, if the store holds it.
-func (s *boundedStore[V]) delete(key string) {
-	if e, ok := s.items[key]; ok {
-		s.remove(e)
-	}
 }
 
 func (s *boundedStore[V]) remove(e *storeEntry[V]) {

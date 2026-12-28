@@ -57,14 +57,21 @@ func (s *ProjectStore) ResolveByHostname(ctx context.Context, hostname string) (
 	return s.resolved(ctx, proj)
 }
 
-// resolved maps an active project to a ResolvedProject, loading its primary
-// auth-domains (for branded link building and the passkey relying party) and its per-project CORS allow-list
-// (for the CORS middleware, see projectCORSOrigins). It returns nil for a nil or suspended project —
-// a resolution miss; a suspended project must never resolve a request.
+// resolved is the active project p as a request reaches it. It returns nil for
+// a nil or suspended project — a resolution miss; a suspended project must
+// never resolve a request.
 func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.ResolvedProject, error) {
 	if p == nil || p.Status != projectStatusActive {
 		return nil, nil
 	}
+	return s.described(ctx, p)
+}
+
+// described maps a project, active or suspended, to a ResolvedProject, loading
+// its auth domains (for branded link building and the passkey relying party)
+// and its per-project CORS allow-list (for the CORS middleware, see
+// projectCORSOrigins).
+func (s *ProjectStore) described(ctx context.Context, p *Project) (*service.ResolvedProject, error) {
 	primary, authDomains, err := s.authHostnames(ctx, p.ID)
 	if err != nil {
 		return nil, err
@@ -87,6 +94,7 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		EmailDelivery:      cfg.EmailDelivery,
 		IDV:                cfg.IDV,
 		ID:                 p.ID,
+		Suspended:          p.Status != projectStatusActive,
 		StorageScopeID:     p.StorageScopeID,
 		PrimaryAuthDomain:  primary,
 		CORSAllowedOrigins: s.projectCORSOrigins(p.ID, cfg.CORS),
@@ -94,8 +102,6 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		AuthDomains:        authDomains,
 		PasskeyRPIDShared:  rpIDShared,
 		ReturnURLs:         returnURLs,
-		Branding:           cfg.Branding,
-		Links:              cfg.Links,
 		Passkey:            cfg.Passkey,
 		LoginDefaults:      cfg.Login,
 		OAuth:              cfg.OAuth,
@@ -110,7 +116,6 @@ func (s *ProjectStore) resolved(ctx context.Context, p *Project) (*service.Resol
 		Invitations:        cfg.Invitations,
 		ManagedHelp:        cfg.ManagedHelp,
 		Retention:          cfg.Retention,
-		RecoveryEmails:     cfg.RecoveryEmails,
 		Phone:              cfg.Phone,
 		NonHumanIdentities: cfg.NonHumanIdentities,
 		OIDCProvider:       cfg.OIDCProvider,

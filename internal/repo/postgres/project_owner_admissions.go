@@ -15,15 +15,19 @@ const developerProjectLockNamespace = "developer_project"
 
 var _ service.ProjectScopeReader = (*ProjectStore)(nil)
 
-// ResolveByID resolves the active project projectID as a request that named
-// it would, read from the store at the time of the call: nothing is cached,
-// so a project suspended a moment ago is already a miss.
+// ResolveByID resolves the project projectID as a request that named it would,
+// read from the store at the time of the call: nothing is cached, so a project
+// suspended a moment ago already says so (ResolvedProject.Suspended). An
+// unknown id is a clean miss (nil, nil).
 func (s *ProjectStore) ResolveByID(ctx context.Context, projectID string) (*service.ResolvedProject, error) {
 	proj, err := s.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	return s.resolved(ctx, proj)
+	if proj == nil {
+		return nil, nil
+	}
+	return s.described(ctx, proj)
 }
 
 // ProjectPublishableKey returns the public id of projectID's oldest active
@@ -182,7 +186,9 @@ func (s *ProjectStore) ListProjectMembers(ctx context.Context, projectID string)
 }
 
 // RemoveProjectMember ends userID's membership of projectID and returns it as
-// it stood, or (nil, nil) when there was none.
+// it stood, or (nil, nil) when there was none. Inside a transaction (store.DB)
+// it is part of it: what the member made in the project ends together with the
+// membership.
 func (s *ProjectStore) RemoveProjectMember(ctx context.Context, projectID, userID string) (*service.ProjectMember, error) {
 	var m service.ProjectMember
 	err := s.pool.QueryRow(ctx, `
@@ -337,6 +343,10 @@ func (s *ProjectStore) ClaimOwnerships(ctx context.Context, userID, email string
 // returns their project ids, and makes userID an owner of each project, in
 // one transaction: an admission is never spent without its membership, nor
 // granted twice. An account that is already a member becomes an owner.
+//
+// Inside a transaction (store.DB) it is part of it, whichever project that
+// one is for: both tables are the server's own. A transaction beside it would
+// wait for the account that one holds, while that one waits for this call.
 func (s *ProjectStore) redeemOwnerAdmissions(ctx context.Context, op, userID string, nowMs int64, take string, args ...any) ([]string, error) {
 	if userID == "" {
 		return nil, fmt.Errorf("%w: user_id is required", service.ErrInvalidArgument)

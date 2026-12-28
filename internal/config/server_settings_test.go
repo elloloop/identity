@@ -118,7 +118,6 @@ func TestPublicServerSettings_AreStringOrNumberSettings(t *testing.T) {
 func TestPublicServerSettings_KnownSecretsAreWithheld(t *testing.T) {
 	for _, name := range []string{
 		"GATEWAY_ADMIN_API_SECRET",
-		"GATEWAY_NON_HUMAN_IDENTITY_DELEGATION_RESOURCE_CREDENTIALS_JSON",
 		"GATEWAY_ASSURANCE_ANDROID_SA_KEY_JSON",
 		"GATEWAY_ASSURANCE_RECAPTCHA_SECRET",
 		"GATEWAY_ASSURANCE_TURNSTILE_SECRET",
@@ -130,8 +129,11 @@ func TestPublicServerSettings_KnownSecretsAreWithheld(t *testing.T) {
 		"GATEWAY_OAUTH_GOOGLE_CLIENT_SECRET",
 		"GATEWAY_OAUTH_MICROSOFT_CLIENT_SECRET",
 		"GATEWAY_OAUTH_OIDC_CLIENT_SECRET",
+		"GATEWAY_OAUTH_X_CLIENT_SECRET",
 		"GATEWAY_POSTGRES_DSN",
+		"GATEWAY_PROJECT_LOOK",
 		"GATEWAY_PROJECT_SECRETS_KEY",
+		"GATEWAY_PROJECT_WAYS",
 		"GATEWAY_SAML_SIGNING_CERT",
 		"GATEWAY_SAML_SIGNING_KEY",
 		"GATEWAY_SCIM_BEARER_TOKEN",
@@ -144,7 +146,6 @@ func TestPublicServerSettings_KnownSecretsAreWithheld(t *testing.T) {
 		"GATEWAY_SMTP_PASS",
 		"GATEWAY_SMTP_PROVIDERS",
 		"GATEWAY_SMTP_USER",
-		"GATEWAY_SQLITE_PATH",
 		"GATEWAY_TEMPLATEMSG_WHATSAPP_ACCESS_TOKEN",
 		"GATEWAY_TOTP_ENCRYPTION_KEY",
 		"GATEWAY_TOTP_RECOVERY_PEPPER",
@@ -240,21 +241,19 @@ func TestServerSettings_OnlyPublicValuesAppear(t *testing.T) {
 // password in it is withheld whole.
 func TestServerSettings_URLCredentialsAreWithheld(t *testing.T) {
 	cfg := &Config{
-		AppBaseURL:     "https://deploy:hunter2@app.example.com",
+		PasskeyOrigin:  "https://deploy:hunter2@app.example.com",
 		AllowedOrigins: "https://app.example.com,https://ci:hunter2@preview.example.com",
 		// An address holds an "@" without being a URL with credentials.
-		SMTPFrom:             "no-reply@example.com",
-		EmailListUnsubscribe: "<mailto:unsubscribe@example.com>",
+		SMTPFrom: "no-reply@example.com",
 	}
 	settings := cfg.ServerSettings()
-	for _, name := range []string{"GATEWAY_APP_BASE_URL", "GATEWAY_ALLOWED_ORIGINS"} {
+	for _, name := range []string{"GATEWAY_PASSKEY_ORIGIN", "GATEWAY_ALLOWED_ORIGINS"} {
 		if got := settingNamed(t, settings, name); !got.Redacted || got.Value != "" || !got.IsSet {
 			t.Errorf("%s: got %+v, want it withheld and set", name, got)
 		}
 	}
 	for name, want := range map[string]string{
-		"GATEWAY_SMTP_FROM":              "no-reply@example.com",
-		"GATEWAY_EMAIL_LIST_UNSUBSCRIBE": "<mailto:unsubscribe@example.com>",
+		"GATEWAY_SMTP_FROM": "no-reply@example.com",
 	} {
 		if got := settingNamed(t, settings, name); got.Redacted || got.Value != want {
 			t.Errorf("%s: got %+v, want %q shown", name, got, want)
@@ -382,8 +381,8 @@ func TestSameSettingValue(t *testing.T) {
 		value, def string
 		want       bool
 	}{
-		{SettingTypeString, "postgres", "postgres", true},
-		{SettingTypeString, "sqlite", "postgres", false},
+		{SettingTypeString, "session", "session", true},
+		{SettingTypeString, "ttl", "session", false},
 		{SettingTypeString, "", "", true},
 		{SettingTypeInteger, "900", "900", true},
 		{SettingTypeInteger, "600", "900", false},

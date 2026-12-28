@@ -1,0 +1,9 @@
+Subject: {tenant} has an email address for you in {product}
+
+Hello {name},
+
+{tenant} gives you the email address {address} for your account in {product}.
+
+To take it, open {product}, look at the ways into your account, and accept the address. You can sign in with it from then on.
+
+If you do not want it, you do not have to do anything. Nothing changes until you accept it.

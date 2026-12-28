@@ -11,12 +11,6 @@ import "github.com/elloloop/identity/internal/config"
 // may only tighten it: fewer tenants per user, over a longer window. 0 chooses
 // none, and the host's value applies.
 type ProjectTenantsConfig struct {
-	// SelfService lets a signed-in user create a tenant they own
-	// (CreateTenant). Absent/false means the RPC is refused with
-	// ErrSelfServiceTenantsDisabled. ListMyTenants and the tenant selection
-	// on RefreshToken do not depend on it: they serve every tenant a user is
-	// an active member of, however that tenant was made.
-	SelfService bool `json:"self_service"`
 	// MaxPerUser caps the tenants one user may create in each window.
 	MaxPerUser int `json:"max_per_user"`
 	// WindowSeconds is the window MaxPerUser counts over.

@@ -6,211 +6,192 @@ import { Code } from "astro-expressive-code/components";
 <DocsLayout title="Database & Migrations">
   <h1>Database &amp; Migrations</h1>
   <p>
-    Identity's default backend is <strong>Postgres</strong>
-    (<code>GATEWAY_REPO_DRIVER=postgres</code>) — the recommended driver for
-    production and multi-node deployments. <strong>This page applies to the
-    Postgres driver.</strong> The embedded SQLite driver
-    (<code>GATEWAY_REPO_DRIVER=sqlite</code>) manages its own schema on first
-    open, and the in-memory driver is schemaless — those deployments can skip
-    this page. On Postgres, Identity stores its durable state in PostgreSQL and
-    the schema is managed by versioned, embedded migrations applied with
-    <a href="https://github.com/golang-migrate/migrate">golang-migrate</a>. The
-    <code>.sql</code> files are compiled into the binary, so the image is
-    self-contained — operators never ship migration files separately.
+    The server keeps everything in one Postgres database. The program has every
+    change to the tables inside it, so an image is all you need: there are no files
+    to ship beside it.
   </p>
 
-  <h2>Connection</h2>
-  <p>Three environment variables configure the datastore:</p>
+  <h2 id="connection">Connection</h2>
+  <table>
+    <tr><th>Variable</th><th>What it is</th><th>Starts as</th></tr>
+    <tr><td><code>GATEWAY_POSTGRES_DSN</code></td><td>Where the database is. The server does not start without it.</td><td></td></tr>
+    <tr><td><code>GATEWAY_POSTGRES_MAX_CONNS</code></td><td>How many connections one server opens at most. All your servers together stay below what the database allows.</td><td>25</td></tr>
+    <tr><td><code>GATEWAY_POSTGRES_AUTO_MIGRATE</code></td><td>Whether a server applies the migrations itself as it starts.</td><td><code>false</code></td></tr>
+  </table>
+  <Code code={`GATEWAY_POSTGRES_DSN=postgres://identity:secret@db:5432/identity?sslmode=require`} lang="bash" title="identity.env" />
+  <p>
+    The role in it owns the tables, as the migrations make and change them. A
+    server of another product must not use the same role.{" "}
+    <a href="/identity/docs/concepts/multi-tenancy#isolation">Row security</a> keeps the
+    projects of this server apart from each other.
+  </p>
+
+  <h2 id="first-time-setup">First-time setup</h2>
+  <ol>
+    <li>Make an empty database and a role that owns it.</li>
+    <li>Run the migrations. This makes every table and ends.</li>
+    <li>
+      Start the server. It makes the default project
+      (<code>GATEWAY_DEFAULT_PROJECT_ID</code>) by itself.
+    </li>
+  </ol>
+  <Code
+    code={`# 1. As a role that may do so.
+psql -c "CREATE ROLE identity LOGIN PASSWORD 'secret'"
+psql -c "CREATE DATABASE identity OWNER identity"
+
+# 2. The same image as the server, with one word more.
+docker run --rm --env-file identity.env ghcr.io/elloloop/identity:8.0.0 migrate
+
+# 3.
+docker run -d -p 8080:80 --env-file identity.env ghcr.io/elloloop/identity:8.0.0`}
+    lang="bash"
+  />
+  <p>
+    A server that finds an empty database stops and says to run{" "}
+    <code>identity migrate</code>.
+  </p>
+
+  <h2 id="how-migrations-work">How migrations work</h2>
   <ul>
-    <li><code>GATEWAY_POSTGRES_DSN</code> — required. Standard libpq URL.</li>
-    <li><code>GATEWAY_POSTGRES_MAX_CONNS</code> — pool size. Default <code>25</code>.</li>
-    <li>
-      <code>GATEWAY_POSTGRES_AUTO_MIGRATE</code> — apply pending migrations on
-      boot. Default <code>false</code>.
-    </li>
-  </ul>
-  <Code code={`GATEWAY_POSTGRES_DSN="postgres://identity:secret@db:5432/identity?sslmode=require"`} lang="bash" />
-
-  <h2>First-time setup</h2>
-  <p>Three steps. The database starts empty; migrations create every table.</p>
-
-  <h3>1 — Create an empty database</h3>
-  <Code code={`createdb identity
-# or: CREATE DATABASE identity; with a dedicated, least-privileged role
-# that owns the schema (the migration runner needs DDL on this database).`} lang="bash" />
-
-  <h3>2 — Point identity at it</h3>
-  <Code code={`-e GATEWAY_POSTGRES_DSN="postgres://identity:secret@db:5432/identity?sslmode=require"`} lang="bash" />
-
-  <h3>3 — Apply the schema</h3>
-  <p>
-    Either let the service migrate on first boot, or run migrations as a
-    separate step (see <a href="#running-migrations">Running migrations</a>).
-    The simplest first run:
-  </p>
-  <Code code={`docker run --rm \\
-  -e GATEWAY_POSTGRES_DSN="postgres://identity:secret@db:5432/identity?sslmode=require" \\
-  -e GATEWAY_POSTGRES_AUTO_MIGRATE=true \\
-  ghcr.io/elloloop/identity:1.2.0`} lang="bash" title="first boot — creates the full schema" />
-  <p>
-    On this boot the runner applies every migration from <code>0001</code> to
-    the latest in order, then the service starts. It is idempotent — booting
-    again is a no-op.
-  </p>
-  <p>
-    After migrations are in place, the service seeds a control-plane
-    <strong>default project</strong> on every boot (idempotently): id
-    <code>GATEWAY_DEFAULT_PROJECT_ID</code> (default <code>default</code>),
-    which owns the deployment's storage scope. If
-    you run migrations as a separate step rather than on boot, run them
-    <em>before</em> starting the server — otherwise boot fails fast with a hint
-    to run <code>identity migrate</code>, because the <code>projects</code>
-    table (migration <code>0013</code>) does not yet exist.
-  </p>
-
-  <h2>How migrations work</h2>
-  <ul>
-    <li>
-      <strong>Versioned + forward-ordered.</strong> Files are numbered
-      (<code>0001_init.up.sql</code>, <code>0002_…</code>, …) with a matching
-      <code>.down.sql</code>. They apply strictly in order.
-    </li>
-    <li>
-      <strong>Tracked.</strong> A <code>schema_migrations</code> table records
-      the current version, so only <em>pending</em> migrations run on any boot.
-    </li>
-    <li>
-      <strong>Idempotent.</strong> Re-running against an up-to-date database
-      does nothing (<code>ErrNoChange</code> is swallowed).
-    </li>
-    <li>
-      <strong>Multi-replica safe.</strong> golang-migrate takes a Postgres
-      advisory lock for the duration of a run, so if ten replicas boot at once
-      exactly one applies the migrations and the rest wait, then no-op. No
-      double-apply, no race.
-    </li>
+    <li>They have numbers and run in that order. The table <code>schema_migrations</code> holds the number the database is at, so each runs once.</li>
+    <li>Each is one transaction. It happens as a whole or not at all.</li>
+    <li>One runs at a time. Whoever comes second waits for a lock, finds nothing left to do, and goes on.</li>
+    <li>A migration that is out never changes. A later one puts right what an earlier one did.</li>
   </ul>
 
-  <h2 id="running-migrations">Running migrations</h2>
-  <p>Two supported modes — pick one per environment.</p>
-
-  <h3>A — Auto on boot (single-container / dev)</h3>
-  <p>
-    Set <code>GATEWAY_POSTGRES_AUTO_MIGRATE=true</code>. The service migrates
-    before serving traffic. Simplest, and safe even with several replicas
-    (the advisory lock serialises them). Recommended for single-container
-    deployments and local/dev.
-  </p>
-
-  <h3>B — Explicit step (production / fleets)</h3>
-  <p>
-    Keep <code>GATEWAY_POSTGRES_AUTO_MIGRATE=false</code> and run migrations
-    <em>once, before</em> rolling out the new application version, so the schema
-    is ready before any new-version replica serves. In Kubernetes this is a
-    <code>Job</code> (or an init container) gated ahead of the rollout:
-  </p>
-  <Code code={`apiVersion: batch/v1
+  <h3 id="running-migrations">Running migrations</h3>
+  <p>There are two ways. Pick one for each deployment:</p>
+  <table>
+    <tr><th>How</th><th>When it fits</th></tr>
+    <tr><td><code>identity migrate</code> as a step of its own, before the new servers start</td><td>Production. You see it fail before anything is replaced.</td></tr>
+    <tr><td><code>GATEWAY_POSTGRES_AUTO_MIGRATE=true</code></td><td>A trial, or a single server.</td></tr>
+  </table>
+  <p>In Kubernetes the first is a job that ends before the rollout begins:</p>
+  <Code
+    code={`apiVersion: batch/v1
 kind: Job
 metadata:
   name: identity-migrate
 spec:
+  backoffLimit: 0
   template:
     spec:
       restartPolicy: Never
       containers:
         - name: migrate
-          image: ghcr.io/elloloop/identity:1.2.0   # the version you are deploying
-          args: ["migrate"]                          # run migrations, then exit
-          env:
-            - name: GATEWAY_POSTGRES_DSN
-              valueFrom: { secretKeyRef: { name: identity-db, key: dsn } }`} lang="yaml" title="migrate-before-deploy Job" />
-  <blockquote>
-    The <code>migrate</code> subcommand (<code>identity migrate</code>) runs the
-    embedded migrations and exits — it is the supported way to drive Mode B from
-    the image alone, as the Job above does. A typo'd subcommand exits non-zero
-    rather than starting the server, so a one-shot migrate Job never hangs.
-  </blockquote>
+          image: ghcr.io/elloloop/identity:8.0.0   # the version you are about to start
+          args: ["migrate"]
+          envFrom:
+            - secretRef: { name: identity }`}
+    lang="yaml"
+  />
+  <p>
+    The command ends with 0 when the database is where this release needs it, and
+    with 1 when it is not. A word it does not know is an error too, and starts no
+    server.
+  </p>
+
+  <h3 id="upgrading">Upgrading to a new release</h3>
+  <p>
+    The{" "}
+    <a href="https://github.com/elloloop/identity/blob/main/docs/UPGRADE.md">upgrade guide</a>{" "}
+    has an entry for each release. It names its migrations, how long they hold what,
+    and whether the older servers may run on after them. Most only add, and older
+    servers do. Take a backup first in any case.
+  </p>
+
+  <h2 id="before-a-migration-that-moves-rows">Before a migration that moves rows</h2>
+  <p>
+    A few releases carry what is there into new tables. Version 8.0.0 is one: every
+    address, phone and provider of an account becomes{" "}
+    <a href="/identity/docs/users/ways-in">a way in of its own</a>. Such a migration
+    stops for a row it cannot read. So look first, with the program of the new
+    release and the variables its server will have:
+  </p>
+  <Code
+    code={`docker run --rm --env-file identity.env ghcr.io/elloloop/identity:8.0.0 migrate check`}
+    lang="bash"
+  />
+  <p>
+    <code>identity migrate check</code> reads the accounts, the tenants and the
+    settings of every project. It writes nothing and takes no lock that anybody waits
+    for, so it can look at the database that serves.
+  </p>
+  <ul>
+    <li>It lists everything it found, each with its project, its kind and the id of the account or tenant, or the path of the setting. It never prints an address or a phone number.</li>
+    <li>It ends with 1 when something has to be put right first. The upgrade guide has the statement for each kind.</li>
+    <li>It ends with 0 when nothing stands in the way. What it still lists is settled by the migration, and is there for you to know.</li>
+  </ul>
+  <p>These kinds stop the move. Put each right first:</p>
+  <table>
+    <tr><th>Kind</th><th>What it is, and what to do or what happens</th></tr>
+    <tr><td><code>address_unreadable</code></td><td>An account with an address that cannot be read. Correct the address, or take it off the account, first.</td></tr>
+    <tr><td><code>phone_unreadable</code></td><td>An account with a phone number that is not "+" and 8 to 15 digits. Correct the number, or take it off the account, first.</td></tr>
+    <tr><td><code>company_rule_unreadable</code></td><td>A tenant whose rule has a word that is no way in, or names none. Correct its <code>allowed_methods</code> first.</td></tr>
+    <tr><td><code>company_sign_in_not_tied</code></td><td>A tenant's sign-in at an issuer that many organisations share, without the claim that ties it to one of them. Give that claim its value in <code>must_match</code>, or take the sign-in out, first.</td></tr>
+    <tr><td><code>company_sign_in_unknown</code></td><td>A tenant's sign-in that can be read neither as OpenID Connect nor as SAML. Correct it, or take it out, first.</td></tr>
+    <tr><td><code>company_nobody_could_enter</code></td><td>A tenant with people whose rule nobody could meet. Let its rule take another way first.</td></tr>
+    <tr><td><code>project_setting_to_change</code></td><td>A setting of the project that no project may have any more. Change it first. One without a name says that the settings are not one JSON object, or that a value is of another kind than it must be.</td></tr>
+  </table>
+  <p>These stop nothing. The migration settles them as said here:</p>
+  <table>
+    <tr><th>Kind</th><th>What it is, and what to do or what happens</th></tr>
+    <tr><td><code>name_without_account</code></td><td>A name or a link of an account that is not there. It is left out.</td></tr>
+    <tr><td><code>address_of_two</code></td><td>An account whose address another account has too. The other one keeps it, and this one loses it.</td></tr>
+    <tr><td><code>phone_of_two</code></td><td>An account whose number another account has too. The other one keeps it, and this one loses it.</td></tr>
+    <tr><td><code>username_of_two</code></td><td>An account whose username another account has too. The other one keeps it, and this one loses it.</td></tr>
+    <tr><td><code>account_invited_twice</code></td><td>An account with more than one open invitation to set it up. The newest stays, and the others are taken back.</td></tr>
+    <tr><td><code>account_without_a_way</code></td><td>An account that nothing signs in to once each name has one holder. Only the project's staff can help its holder.</td></tr>
+    <tr><td><code>member_from_before</code></td><td>A member whose address was proved before the tenant verified its domain. They prove it again when they next sign in.</td></tr>
+    <tr><td><code>place_without_a_name</code></td><td>A member with neither an address nor a username. The place hangs on the account alone.</td></tr>
+    <tr><td><code>directory_account_unknown</code></td><td>An account that a directory may have made, and no record says so. The directory does not find it any more.</td></tr>
+    <tr><td><code>app_open_to_everybody</code></td><td>An app that everybody of the project can open, or let act for them. It stays so until its owner says who may.</td></tr>
+    <tr><td><code>project_setting_not_kept</code></td><td>A setting of the project that says nothing from then on.</td></tr>
+    <tr><td><code>project_without_a_name</code></td><td>A project that shows no name. From then on it sends no code, no link and no news until it has one. Give it <code>branding.product_name</code> first, or a name in its look right after. A staff project of its own is called Staff until you do.</td></tr>
+  </table>
+  <p>
+    Then stop the servers, copy the database and migrate. The copy is the only way
+    back: nothing that is written afterwards goes to the older tables.{" "}
+    <a href="https://github.com/elloloop/identity/blob/main/docs/UPGRADE.md">The entry for 8.0.0</a>{" "}
+    has every step in its order.
+  </p>
+  <p>
+    A server of 8.0.0 does not start on a database whose rows were not moved. It would
+    find nobody's address, and make second accounts for people who have one. It logs
+    what is missing and stops. An older server cannot write once they were moved: the
+    database refuses it.
+  </p>
 
   <h2 id="failed-migration">When a migration fails</h2>
   <p>
-    Each migration runs as one transaction, so a migration that fails — a lock
-    timeout, a unique index that existing rows violate — changes nothing. The
-    runner still marks that schema version <strong>dirty</strong>, and every
-    later run refuses to start: <code>identity migrate</code> exits non-zero
-    and a server with <code>GATEWAY_POSTGRES_AUTO_MIGRATE</code> fails to boot.
-    The error names the version to record, and <code>identity migrate</code>
-    logs the command that records it (<code>record_version_with</code>).
-    Confirm the failed migration left no change behind, fix the cause, then
-    record the version before it and run again:
-  </p>
-  <Code code={`identity migrate force 33   # records version 33, clears the dirty flag, runs nothing
-identity migrate            # applies 34 again`} lang="bash" title="recover from a failed migration" />
-  <p>
-    <code>force</code> accepts only a version the binary ships. It does not
-    change the schema, so use it only once you know which version the schema is
-    really at. It refuses a database that is not dirty, and one a newer release
-    migrated (recover that one with the newer release); pass
-    <code>--override</code> before the version to record it anyway.
-  </p>
-
-  <h2>Upgrading to a new release</h2>
-  <ul>
-    <li>
-      A release that changes the schema ships <strong>new</strong> numbered
-      migration files. Older ones never change.
-    </li>
-    <li>
-      Each release's notes carry a <strong>Migrations</strong> line: "none", or
-      the versions added and whether any are long-running / destructive.
-    </li>
-    <li>
-      On upgrade, only the <em>pending</em> migrations apply (mode A on boot, or
-      mode B as your step); already-applied versions are skipped.
-    </li>
-    <li>
-      Migrations are <strong>forward-only</strong> in production. <code>.down</code>
-      files exist for local rollback and tests; prefer a forward fix in prod.
-    </li>
-  </ul>
-
-  <h2>Data migrations — your existing data is preserved</h2>
-  <p>
-    Migrations run arbitrary SQL, so a change that must <em>transform</em>
-    existing rows ships the data step in the same migration as the schema step.
-    Existing data is updated in place, never dropped. The convention for a
-    change that touches live data is <strong>expand → backfill → contract</strong>:
-  </p>
-  <Code code={`-- 0013_add_email_verified.up.sql  (expand)
-ALTER TABLE users ADD COLUMN email_verified boolean NOT NULL DEFAULT false;
-
--- backfill existing rows in the same migration
-UPDATE users SET email_verified = true
-WHERE id IN (SELECT user_id FROM email_verification_tokens WHERE consumed_at <> 0);`} lang="sql" title="schema + data in one migration" />
-  <p>For a <strong>zero-downtime</strong> change to a column live code reads, split it across releases so the old and new app versions both work during the rollout:</p>
-  <ol>
-    <li><strong>Expand</strong> (release N): add the new column/table, nullable; start writing it.</li>
-    <li><strong>Backfill</strong> (release N, batched): populate existing rows.</li>
-    <li><strong>Contract</strong> (release N+1, after every replica is on N): switch reads, then drop the old column.</li>
-  </ol>
-  <p>
-    Before a destructive or long-running production migration: <strong>take a
-    backup / snapshot</strong> (e.g. <code>pg_dump</code> or a volume snapshot),
-    and run large backfills in batches to avoid long table locks.
-  </p>
-
-  <h2>The Projects / Tenants migration (redesign)</h2>
-  <p>
-    When the Project / Tenant / Domain model lands it arrives as ordinary
-    migrations, and existing single-tenant data is preserved, not reset:
+    A migration that fails changed nothing, as it is one transaction. The number was
+    written down before it began, though, and is marked as not finished:{" "}
+    <strong>dirty</strong>. From then on <code>identity migrate</code> refuses to run,
+    and says which version to record. Two reasons are common:
   </p>
   <ul>
-    <li>a <strong>default Project</strong> row is created (id <code>GATEWAY_DEFAULT_PROJECT_ID</code>), owning the deployment's storage scope;</li>
-    <li><code>project_id</code> is <strong>backfilled</strong> on every existing row to that default Project;</li>
-    <li><strong>Tenants</strong> are formed (latent) from the email domains already present in <code>users</code>, skipping public providers;</li>
-    <li>the retired <code>organizations</code> / <code>organization_memberships</code> tables are exported for the workspace service, then dropped.</li>
+    <li>It could not get a lock in time, because somebody held the table. Run it again at a quieter time, or with the servers stopped.</li>
+    <li>A row stands in the way. The log line <code>identity_migrate_failed</code> says which.</li>
   </ul>
   <p>
-    It is a standard expand-backfill-contract sequence — your users, tokens,
-    passkeys, and audit history carry forward unchanged.
+    Put the cause right. Then record the version before the one that failed, and run it
+    again:
+  </p>
+  <Code
+    code={`# Migration 100 failed, so the database is at 99.
+identity migrate force 99
+identity migrate`}
+    lang="bash"
+  />
+  <p>
+    <code>identity migrate force</code> only writes the number. It changes no table, so
+    give it the version the tables are really at. It takes none this release does not
+    have, and refuses a database that is not dirty or that a newer release migrated.
+    With <code>--override</code> before the number it does so all the same.
+  </p>
+  <p>
+    A migration that moves rows is no different. It moves all of them or none, so there
+    is no half-moved database to repair. The version before it is the one to record.
   </p>
 </DocsLayout>

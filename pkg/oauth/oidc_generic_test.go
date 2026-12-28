@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -17,6 +18,8 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jwa"
 	"github.com/lestrrat-go/jwx/v2/jwk"
 	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func oidcDiscoveryHandler(fp *fakeProvider) http.HandlerFunc {
@@ -643,5 +646,103 @@ func TestGenericOIDC_Exchange_SkipsUserinfoWhenComplete(t *testing.T) {
 	}
 	if n := userinfoCalls.Load(); n != 0 {
 		t.Errorf("userinfo fetched %d times, want 0 (id_token already complete)", n)
+	}
+}
+
+// TestOIDCVerifyIDTokenIsCheckIDToken holds the hosted exchanger to the checks every ID token goes through.
+func TestOIDCVerifyIDTokenIsCheckIDToken(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_700_000_000, 0)
+	cases := []struct {
+		name    string
+		change  map[string]any
+		fine    bool
+		expired bool
+	}{
+		{name: "right", change: map[string]any{}, fine: true},
+		{name: "an azp that is ours", change: map[string]any{"azp": "client-1"}, fine: true},
+		{name: "an azp that is another's with one audience", change: map[string]any{"azp": "client-2"}},
+		{name: "not valid yet", change: map[string]any{jwt.NotBeforeKey: now.Add(3 * time.Minute)}},
+		{name: "over", change: map[string]any{"exp": now}, expired: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fp, key := newGenericOIDCProvider(t)
+			claims := map[string]any{
+				"iss": fp.srv.URL, "sub": "s", "aud": "client-1",
+				"email": "alice@acme.example", "email_verified": true, "name": "Alice",
+				"exp": now.Add(time.Hour), "iat": now,
+			}
+			for name, value := range tc.change {
+				claims[name] = value
+			}
+			fp.tokenHandler = jsonHandler(map[string]any{"id_token": key.signIDToken(t, claims)})
+			id, err := NewOIDC(genericOIDCConfig(fp, now)).Exchange(context.Background(),
+				ExchangeParams{Code: "code", RedirectURI: "https://app.example.com/cb"})
+			if tc.fine {
+				require.NoError(t, err)
+				assert.Equal(t, "s", id.ProviderUserID)
+				return
+			}
+			require.ErrorIs(t, err, ErrIdentityVerification)
+			assert.Equal(t, tc.expired, errors.Is(err, ErrExpired))
+		})
+	}
+}
+
+func TestOIDCExchangeAllowUnverified(t *testing.T) {
+	t.Parallel()
+	down := rawHandler(503, "text/plain", nil)
+	nothing := jsonHandler(map[string]any{"sub": providerAccount})
+	for _, c := range []struct {
+		providerAnswer
+		userInfo http.HandlerFunc
+	}{
+		{providerAnswer{
+			name: "verified", claims: map[string]any{"email": "Alice@Acme.example", "email_verified": true},
+			email: "alice@acme.example", verified: true,
+		}, down},
+		{providerAnswer{
+			name: "no flag", claims: map[string]any{"email": "alice@acme.example"},
+			email: "alice@acme.example", refused: ErrEmailNotVerified,
+		}, nothing},
+		{providerAnswer{
+			name: "false", claims: map[string]any{"email": "alice@acme.example", "email_verified": false},
+			email: "alice@acme.example", refused: ErrEmailNotVerified,
+		}, nothing},
+		{providerAnswer{name: "no address", refused: ErrIdentityVerification}, nothing},
+		{providerAnswer{name: "no address and the user info is down", refused: ErrIdentityVerification}, down},
+		{
+			// It could be anybody's, so nothing in it is taken.
+			providerAnswer{name: "the user info does not say whom it is about", refused: ErrIdentityVerification},
+			jsonHandler(map[string]any{"email": "alice@acme.example", "email_verified": true}),
+		},
+		{
+			providerAnswer{name: "verified by the user info", email: "alice@acme.example", verified: true},
+			jsonHandler(map[string]any{"sub": providerAccount, "email": "alice@acme.example", "email_verified": true}),
+		},
+		{
+			providerAnswer{name: "an address of the user info without a flag", email: "alice@acme.example", refused: ErrEmailNotVerified},
+			jsonHandler(map[string]any{"sub": providerAccount, "email": "alice@acme.example"}),
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			fp, key := newGenericOIDCProvider(t)
+			fp.mux.HandleFunc("/userinfo", c.userInfo)
+			p := &providerWithToken{fakeProvider: fp, key: key}
+			claims := map[string]any{"iss": fp.srv.URL}
+			maps.Copy(claims, c.claims)
+			p.gives(t, claims)
+			exchanger := NewOIDC(genericOIDCConfig(fp, providerNow))
+			c.holds(t, func(allow bool) (*Identity, error) {
+				id, err := providerRedeems(exchanger, allow)
+				if err == nil {
+					assert.Empty(t, id.OrganisationDomain)
+				}
+				return id, err
+			})
+		})
 	}
 }

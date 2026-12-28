@@ -18,6 +18,12 @@ func TestFixedWindowLimiter_AllowsUpToLimit(t *testing.T) {
 	assert.False(t, l.Allow("a", now), "fourth call must be denied")
 }
 
+func TestFixedWindowLimiter_Limit(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, 3, NewFixedWindowLimiter(time.Minute, 3, 100).Limit())
+	assert.Zero(t, (*FixedWindowLimiter)(nil).Limit(), "no limiter is one that is off")
+}
+
 func TestFixedWindowLimiter_DifferentKeysIndependent(t *testing.T) {
 	l := NewFixedWindowLimiter(time.Minute, 1, 0)
 	now := time.Now()
@@ -49,7 +55,7 @@ func TestRateLimitMiddleware_Returns429_OverLimit(t *testing.T) {
 		Limiter:    l,
 	}}
 	called := 0
-	handler := RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called++
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -73,7 +79,7 @@ func TestRateLimitMiddleware_Returns429_OverLimit(t *testing.T) {
 func TestRateLimitMiddleware_DifferentIPsCounted_Separately(t *testing.T) {
 	l := NewFixedWindowLimiter(time.Minute, 1, 0)
 	limits := []PathLimit{{PathPrefix: "/x", Tag: "x", Limiter: l}}
-	handler := RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -100,7 +106,7 @@ func TestRateLimitMiddleware_DifferentIPsCounted_Separately(t *testing.T) {
 func TestRateLimitMiddleware_NoClientIPHeader_FailsOpen(t *testing.T) {
 	l := NewFixedWindowLimiter(time.Minute, 1, 0)
 	limits := []PathLimit{{PathPrefix: "/x", Tag: "x", Limiter: l}}
-	handler := RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -116,7 +122,7 @@ func TestRateLimitMiddleware_NoClientIPHeader_FailsOpen(t *testing.T) {
 func TestRateLimitMiddleware_NonMatchingPath_Bypasses(t *testing.T) {
 	l := NewFixedWindowLimiter(time.Minute, 1, 0)
 	limits := []PathLimit{{PathPrefix: "/x", Tag: "x", Limiter: l}}
-	handler := RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -175,7 +181,7 @@ func TestRateLimitMiddleware_RetryAfterFollowsWindow(t *testing.T) {
 				Tag:        "t",
 				Limiter:    NewFixedWindowLimiter(tc.window, 1, 0),
 			}}
-			handler := RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handler := RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusOK)
 			}))
 			var rec *httptest.ResponseRecorder
@@ -199,7 +205,7 @@ func TestRateLimitMiddleware_HeaderScopedLimit(t *testing.T) {
 		PathPrefix: path, Tag: "scoped", Header: "X-Scoped-Key",
 		Limiter: NewFixedWindowLimiter(time.Minute, 2, 0),
 	}}
-	handler := RateLimitMiddleware(limits, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := RateLimitMiddleware(limits, time.Now, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	serve := func(key string) int {

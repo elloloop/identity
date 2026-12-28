@@ -28,7 +28,7 @@ func TestRateLimitDirectoryPerIP_FromEnv(t *testing.T) {
 		t.Run("env="+raw, func(t *testing.T) {
 			t.Setenv(directoryRateLimitEnv, raw)
 			cfg := Load()
-			if err := cfg.Validate(); err != nil {
+			if err := validated(cfg); err != nil {
 				t.Fatalf("Validate: %v", err)
 			}
 			if cfg.RateLimitDirectoryPerIP != want {
@@ -53,7 +53,7 @@ func TestRateLimitDirectoryPerIP_RejectsNegative(t *testing.T) {
 func TestRateLimitDirectoryPerIP_BuiltInCode(t *testing.T) {
 	cfg := Load()
 	cfg.RateLimitDirectoryPerIP = 0
-	if err := cfg.Validate(); err != nil {
+	if err := validated(cfg); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
 	if cfg.RateLimitDirectoryPerIP != DefaultRateLimitDirectoryPerIP {
@@ -61,7 +61,7 @@ func TestRateLimitDirectoryPerIP_BuiltInCode(t *testing.T) {
 	}
 
 	cfg.RateLimitDirectoryPerIP = -3
-	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), directoryRateLimitEnv+"=-3") {
+	if err := validated(cfg); err == nil || !strings.Contains(err.Error(), directoryRateLimitEnv+"=-3") {
 		t.Fatalf("Validate = %v, want the negative cap refused", err)
 	}
 }
@@ -79,7 +79,7 @@ func TestRateLimitPhoneMatchPerTenant(t *testing.T) {
 		t.Run("env="+raw, func(t *testing.T) {
 			t.Setenv(phoneMatchLimitEnv, raw)
 			cfg := Load()
-			if err := cfg.Validate(); err != nil {
+			if err := validated(cfg); err != nil {
 				t.Fatalf("Validate: %v", err)
 			}
 			if cfg.RateLimitPhoneMatchPerTenant != want {
@@ -98,7 +98,7 @@ func TestRateLimitPhoneMatchPerTenant(t *testing.T) {
 	t.Run("built in code", func(t *testing.T) {
 		cfg := Load()
 		cfg.RateLimitPhoneMatchPerTenant = 0
-		if err := cfg.Validate(); err != nil {
+		if err := validated(cfg); err != nil {
 			t.Fatalf("Validate: %v", err)
 		}
 		if cfg.RateLimitPhoneMatchPerTenant != DefaultRateLimitPhoneMatchPerTenant {
@@ -117,7 +117,7 @@ func TestRateLimitSCIMPerIP_FromEnv(t *testing.T) {
 		t.Run("env="+raw, func(t *testing.T) {
 			t.Setenv(scimRateLimitEnv, raw)
 			cfg := Load()
-			if err := cfg.Validate(); err != nil {
+			if err := validated(cfg); err != nil {
 				t.Fatalf("Validate: %v", err)
 			}
 			if cfg.RateLimitSCIMPerIP != want {
@@ -145,7 +145,7 @@ func TestRateLimitQrPollPerIP_FromEnv(t *testing.T) {
 		t.Run("env="+raw, func(t *testing.T) {
 			t.Setenv(qrPollRateLimitEnv, raw)
 			cfg := Load()
-			if err := cfg.Validate(); err != nil {
+			if err := validated(cfg); err != nil {
 				t.Fatalf("Validate: %v", err)
 			}
 			if cfg.RateLimitQrPollPerIP != want {
@@ -169,7 +169,7 @@ func TestRateLimitManagedChildAuthPerIP(t *testing.T) {
 		t.Run(raw, func(t *testing.T) {
 			t.Setenv(key, raw)
 			cfg := Load()
-			if err := cfg.Validate(); err != nil {
+			if err := validated(cfg); err != nil {
 				t.Fatal(err)
 			}
 			if cfg.RateLimitManagedChildAuthPerIP != want {
@@ -183,7 +183,7 @@ func TestRateLimitManagedChildAuthPerIP(t *testing.T) {
 	}
 	cfg := Load()
 	cfg.RateLimitManagedChildAuthPerIP = 0
-	if err := cfg.Validate(); err != nil {
+	if err := validated(cfg); err != nil {
 		t.Fatal(err)
 	}
 	if cfg.RateLimitManagedChildAuthPerIP != DefaultRateLimitManagedChildAuthPerIP {
@@ -201,7 +201,7 @@ func TestRateLimitSAMLMetadataPerIP_FromEnv(t *testing.T) {
 		t.Run("env="+raw, func(t *testing.T) {
 			t.Setenv(samlMetadataLimitEnv, raw)
 			cfg := Load()
-			if err := cfg.Validate(); err != nil {
+			if err := validated(cfg); err != nil {
 				t.Fatalf("Validate: %v", err)
 			}
 			if cfg.RateLimitSAMLMetadataPerIP != want {

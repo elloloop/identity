@@ -7,13 +7,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestParseProjectConfig_Empty_ReturnsZero(t *testing.T) {
+func TestParseProjectConfig_Empty_SaysNothing(t *testing.T) {
 	t.Parallel()
 
-	for _, in := range []string{"", "   ", "\n\t"} {
+	nothing, err := ParseProjectConfig("{}")
+	require.NoError(t, err)
+	for _, in := range []string{"", "   ", "\n\t", "null"} {
 		cfg, err := ParseProjectConfig(in)
 		require.NoError(t, err)
 		assert.Empty(t, cfg.CORS.AllowedOrigins)
+		assert.Equal(t, nothing, cfg)
 	}
 }
 
@@ -56,25 +59,6 @@ func TestParseProjectConfig_InvalidCORSDoesNotFailParse(t *testing.T) {
 	}
 }
 
-func TestParseProjectConfig_LoginDefaults(t *testing.T) {
-	t.Parallel()
-
-	cfg, err := ParseProjectConfig(`{"login":{"allowed_methods":"email_otp,password","require_2fa":true}}`)
-	require.NoError(t, err)
-	assert.Equal(t, "email_otp,password", cfg.Login.AllowedMethods)
-	assert.True(t, cfg.Login.Require2FA)
-}
-
-func TestParseProjectConfig_LoginDefaults_OmittedIsZero(t *testing.T) {
-	t.Parallel()
-
-	// An older config (CORS only) leaves the login default zero = no restriction.
-	cfg, err := ParseProjectConfig(`{"cors":{"allowed_origins":["https://a.example.com"]}}`)
-	require.NoError(t, err)
-	assert.Empty(t, cfg.Login.AllowedMethods)
-	assert.False(t, cfg.Login.Require2FA)
-}
-
 func TestParseProjectConfig_UnknownKeysTolerated(t *testing.T) {
 	t.Parallel()
 
@@ -106,28 +90,6 @@ func TestParseProjectConfig_DataAfterTheValue_Errors(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestParseProjectConfig_Branding(t *testing.T) {
-	t.Parallel()
-
-	cfg, err := ParseProjectConfig(`{"branding":{
-		"product_name":"Acme Kids",
-		"email_from":"no-reply@kids.example.com",
-		"email_from_name":"Acme Kids",
-		"logo_url":"https://kids.example.com/logo.png",
-		"primary_color":"#1a73e8",
-		"support_email":"help@kids.example.com",
-		"email_link_base_url":"https://signin.kids.example.com"
-	}}`)
-	require.NoError(t, err)
-	assert.Equal(t, "Acme Kids", cfg.Branding.ProductName)
-	assert.Equal(t, "no-reply@kids.example.com", cfg.Branding.EmailFrom)
-	assert.Equal(t, "Acme Kids", cfg.Branding.EmailFromName)
-	assert.Equal(t, "https://kids.example.com/logo.png", cfg.Branding.LogoURL)
-	assert.Equal(t, "#1a73e8", cfg.Branding.PrimaryColor)
-	assert.Equal(t, "help@kids.example.com", cfg.Branding.SupportEmail)
-	assert.Equal(t, "https://signin.kids.example.com", cfg.Branding.EmailLinkBaseURL)
-}
-
 func TestParseProjectConfig_Passkey(t *testing.T) {
 	t.Parallel()
 
@@ -146,9 +108,6 @@ func TestParseProjectConfig_InvalidBrandingOrPasskey_Rejected(t *testing.T) {
 	t.Parallel()
 
 	for name, blob := range map[string]string{
-		"bad email_from":    `{"branding":{"email_from":"not-an-address"}}`,
-		"bad support_email": `{"branding":{"support_email":"nope"}}`,
-		"non-https logo":    `{"branding":{"logo_url":"http://insecure.example.com/l.png"}}`,
 		"rp_id with scheme": `{"passkey":{"rp_id":"https://kids.example.com"}}`,
 		"rp_id with port":   `{"passkey":{"rp_id":"kids.example.com:443"}}`,
 		"bad origin":        `{"passkey":{"origin":"kids.example.com"}}`,
@@ -160,91 +119,14 @@ func TestParseProjectConfig_InvalidBrandingOrPasskey_Rejected(t *testing.T) {
 	}
 }
 
-// TestParseProjectConfig_EmailLinkBaseURL_RefusedLikeTheVariable: a project's
-// or a product's link base is held to GATEWAY_EMAIL_LINK_BASE_URL's rules, and
-// the refusal names the field without echoing a password the URL carries.
-func TestParseProjectConfig_EmailLinkBaseURL_RefusedLikeTheVariable(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct{ name, blob, field, want string }{
-		{"loopback http accepted", `{"branding":{"email_link_base_url":"http://localhost:3000"}}`, "", ""},
-		{"path prefix accepted", `{"branding":{"email_link_base_url":"https://example.com/account/"}}`, "", ""},
-		{
-			"plain http", `{"branding":{"email_link_base_url":"http://signin.example.com"}}`,
-			"branding.email_link_base_url", "must use https",
-		},
-		{
-			"relative", `{"branding":{"email_link_base_url":"/reset"}}`,
-			"branding.email_link_base_url", "must be absolute",
-		},
-		{
-			"fragment", `{"branding":{"email_link_base_url":"https://signin.example.com#"}}`,
-			"branding.email_link_base_url", "must not carry",
-		},
-		{
-			"space", `{"branding":{"email_link_base_url":"https://signin.example.com/a b"}}`,
-			"branding.email_link_base_url", "must percent-encode",
-		},
-		{
-			"password", `{"branding":{"email_link_base_url":"https://admin:hunter2@signin.example.com"}}`,
-			"branding.email_link_base_url", "must not carry",
-		},
-		{
-			"product's", `{"products":{"kids":{"branding":{"email_link_base_url":"https://signin.example.com?x=1"}}}}`,
-			"products.kids.branding.email_link_base_url", "must not carry",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			_, err := ParseProjectConfig(tc.blob)
-			if tc.field == "" {
-				require.NoError(t, err)
-				return
-			}
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), tc.field)
-			assert.Contains(t, err.Error(), tc.want)
-			assert.NotContains(t, err.Error(), "hunter2")
-		})
-	}
-}
-
 func TestParseProjectConfig_EmptyBlocksValid(t *testing.T) {
 	t.Parallel()
 
-	// Every branding/passkey field is optional: an empty block is valid and
+	// Every passkey field is optional: an empty block is valid and
 	// means "fall back to the global default".
-	cfg, err := ParseProjectConfig(`{"branding":{},"passkey":{}}`)
+	cfg, err := ParseProjectConfig(`{"passkey":{}}`)
 	require.NoError(t, err)
-	assert.Empty(t, cfg.Branding.ProductName)
 	assert.Empty(t, cfg.Passkey.RPID)
-}
-
-func TestParseProjectConfig_Jurisdictions(t *testing.T) {
-	t.Parallel()
-
-	cfg, err := ParseProjectConfig(`{"jurisdictions":{
-		"default":" in ",
-		"thresholds":{
-			"in":{"child_max_age":17,"adult_age":18},
-			" Us ":{"child_max_age":12,"adult_age":18}
-		}
-	}}`)
-	require.NoError(t, err)
-	// Codes are canonicalized at parse time: trimmed, upper-cased.
-	assert.Equal(t, "IN", cfg.Jurisdictions.Default)
-	assert.Equal(t,
-		map[string]JurisdictionThresholds{
-			"IN": {ChildMaxAge: 17, AdultAge: 18},
-			"US": {ChildMaxAge: 12, AdultAge: 18},
-		},
-		cfg.Jurisdictions.Thresholds)
-	// Lookups normalize too, so a stored lower-case market still resolves.
-	th, ok := cfg.Jurisdictions.thresholdFor("us")
-	require.True(t, ok)
-	assert.Equal(t, JurisdictionThresholds{ChildMaxAge: 12, AdultAge: 18}, th)
-	_, ok = cfg.Jurisdictions.thresholdFor("BR")
-	assert.False(t, ok)
 }
 
 func TestParseProjectConfig_Jurisdictions_OmittedIsUnconfigured(t *testing.T) {
@@ -276,28 +158,6 @@ func TestParseProjectConfig_Jurisdictions_MalformedRejected(t *testing.T) {
 			require.Error(t, err, "expected %s to be rejected", name)
 		})
 	}
-}
-
-func TestProjectJurisdictionsConfig_Strictest(t *testing.T) {
-	t.Parallel()
-
-	cfg, err := ParseProjectConfig(`{"jurisdictions":{"thresholds":{
-		"US":{"child_max_age":12,"adult_age":18},
-		"IN":{"child_max_age":17,"adult_age":18},
-		"BR":{"child_max_age":17,"adult_age":21}
-	}}}`)
-	require.NoError(t, err)
-	// The result is a SYNTHETIC worst case, not one of the three entries: the
-	// highest child ceiling (IN/BR's 17) and the highest adult age (BR's 21)
-	// are taken independently, because they protect against different things.
-	// Picking a single real entry would be strictly more permissive on one
-	// boundary — IN admits 18-year-olds as adults, BR does not.
-	th, ok := cfg.Jurisdictions.strictest()
-	require.True(t, ok)
-	assert.Equal(t, JurisdictionThresholds{ChildMaxAge: 17, AdultAge: 21}, th)
-
-	_, ok = ProjectJurisdictionsConfig{}.strictest()
-	assert.False(t, ok)
 }
 
 func TestParseProjectConfig_OAuth_Present(t *testing.T) {
@@ -377,7 +237,6 @@ func TestParseProjectConfig_URLWithCredentialsRefusedWithoutEchoingIt(t *testing
 		"google jwks_url": `{"oauth":{"google":{"client_id":"g","client_secret_enc":"enc","jwks_url":"` + credentialed + `"}}}`,
 		"oidc issuer":     `{"oauth":{"oidc":{"client_id":"o","client_secret_enc":"enc","issuer":"` + credentialed + `"}}}`,
 		"oidc discovery":  `{"oauth":{"oidc":{"client_id":"o","client_secret_enc":"enc","discovery_url":"` + credentialed + `"}}}`,
-		"branding logo":   `{"branding":{"logo_url":"` + credentialed + `"}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -544,20 +403,6 @@ func TestParseProjectConfig_OAuth_EmptyProviderBlockRejected(t *testing.T) {
 			assert.Contains(t, err.Error(), "oauth."+name+" requires")
 		})
 	}
-}
-
-func TestParseProjectConfig_TenantsSelfService(t *testing.T) {
-	t.Parallel()
-
-	cfg, err := ParseProjectConfig(`{"tenants":{"self_service":true}}`)
-	require.NoError(t, err)
-	assert.True(t, cfg.Tenants.SelfService)
-	require.NoError(t, cfg.Validate())
-
-	// Absent, the block is off.
-	cfg, err = ParseProjectConfig(`{"cors":{"allowed_origins":["https://a.example.test"]}}`)
-	require.NoError(t, err)
-	assert.False(t, cfg.Tenants.SelfService)
 }
 
 func TestParseProjectConfig_OAuth_HostClients_Present(t *testing.T) {

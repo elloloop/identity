@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
@@ -18,9 +17,7 @@ import (
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	"github.com/elloloop/identity/internal/app"
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/repo/memory"
-	"github.com/elloloop/identity/internal/service"
-	"github.com/elloloop/identity/pkg/jwt"
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 	"github.com/elloloop/identity/pkg/passkeys"
 )
@@ -39,9 +36,8 @@ const (
 type spoofStack struct {
 	built    *app.Built
 	server   *httptest.Server
-	signer   *jwttest.Signer
+	deps     app.Deps
 	project  string
-	tenant   string
 	member   string
 	identity string
 }
@@ -49,47 +45,40 @@ type spoofStack struct {
 func startSpoofStack(t *testing.T) *spoofStack {
 	t.Helper()
 	cfg := config.Load()
-	cfg.RepoDriver = "memory"
 	cfg.DefaultProjectID = "spoof-project"
 	cfg.DefaultProjectAccessMode = "open"
 	cfg.NonHumanIdentitiesEnabled = true
 	cfg.RevocationMode = config.RevocationModeSession
 	cfg.JWTIssuer = "https://identity.example.test"
-	repo := memory.New()
 	signer := jwttest.NewSigner(t, "spoof")
 	pk, err := passkeys.NewWebAuthnService(passkeys.Config{RPID: "localhost", RPName: "Example", Origin: "http://localhost:9002"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	built, err := app.New(app.Deps{
-		Config: cfg, Logger: zap.NewNop(), Signer: signer, Repo: repo, DB: repo, Passkeys: pk,
+	deps, _ := onDatabase(t, app.Deps{
+		Config: cfg, Logger: zap.NewNop(), Signer: signer, Passkeys: pk,
 		TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
 	})
+	built, err := app.New(t.Context(), deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	scoped := repo.WithProject(cfg.DefaultProjectID)
-	ctx := context.Background()
-	member, err := scoped.CreateUser(ctx, &service.User{Email: "member@example.test", Status: service.StatusActive, Kind: service.UserKindHuman, Role: service.RoleMember, EmailVerified: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	identity, err := scoped.CreateUser(ctx, &service.User{Name: "Build runner", Status: service.StatusActive, Kind: service.UserKindNonHuman, OwnerUserID: member, Role: service.RoleMember})
-	if err != nil {
+	member := humanIn(t, deps.Repo, cfg.DefaultProjectID, "member", "member@example.test", 0)
+	db, ctx := databaseOf(t, deps.Repo, cfg.DefaultProjectID)
+	const identity = "build-runner"
+	if _, err := db.Exec(ctx, `
+		INSERT INTO users (id, project_id, name, status, identity_kind, owner_user_id, created_at_ms, updated_at_ms)
+		VALUES ($1, $2, 'Build runner', 'active', 'non_human', $3, 1, 1)`, identity, cfg.DefaultProjectID, member); err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(built.Handler)
 	t.Cleanup(server.Close)
-	return &spoofStack{built: built, server: server, signer: signer, project: cfg.DefaultProjectID, tenant: cfg.DefaultTenantID, member: member, identity: identity}
+	return &spoofStack{built: built, server: server, deps: deps, project: cfg.DefaultProjectID, member: member, identity: identity}
 }
 
-func (s *spoofStack) token(t *testing.T, sub, kind, role string) string {
+func (s *spoofStack) token(t *testing.T, sub, kind string) string {
 	t.Helper()
-	token, err := s.signer.SignAccessToken(context.Background(), jwt.Claims{Sub: sub, Project: s.project, Tenant: s.tenant, Role: role, Kind: kind}, time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
+	return sessionOf(t, s.deps, s.project, sub, kind)
 }
 
 // call is one Connect unary call by procedure name with an empty JSON body.
@@ -145,10 +134,10 @@ func operatorNonHumanIdentityRPC(name string) bool {
 // operator call, and they leave the assertion calls as they were.
 func TestSpoofedIdentityHeaders_ChangeNothingForANonHumanIdentity(t *testing.T) {
 	s := startSpoofStack(t)
-	token := s.token(t, s.identity, service.UserKindNonHuman, service.RoleMember)
+	token := s.token(t, s.identity, identity.UserKindNonHuman)
 	auth := map[string]string{"Authorization": "Bearer " + token}
 
-	for _, name := range append([]string{"ListUsers", "GetUser", "UpdateProfile", "ChangePassword", "CreateTenant", "DeleteMyAccount", "ExportMyData"},
+	for _, name := range append([]string{"ListUsers", "GetUser", "UpdateProfile", "ChangePassword", "CreateTenant", "DeleteMyAccount"},
 		identityServiceRPCs(t, operatorNonHumanIdentityRPC)...) {
 		status, code := s.call(t, name, spoofed(auth))
 		if !notServed(status, code) {
@@ -177,7 +166,7 @@ func TestSpoofedIdentityHeaders_ChangeNothingWithoutAToken(t *testing.T) {
 // A member's own token with a header naming it an admin stays a member's.
 func TestSpoofedIdentityHeaders_DoNotRaiseAHumansRole(t *testing.T) {
 	s := startSpoofStack(t)
-	auth := map[string]string{"Authorization": "Bearer " + s.token(t, s.member, "", service.RoleMember)}
+	auth := map[string]string{"Authorization": "Bearer " + s.token(t, s.member, "")}
 	for _, name := range []string{"ListUsers", "GetUser", "DeactivateUser", "CreateUser", "UpsertLoginPolicy"} {
 		status, code := s.call(t, name, spoofed(auth))
 		if status == http.StatusOK || code == "invalid_argument" {
@@ -186,7 +175,7 @@ func TestSpoofedIdentityHeaders_DoNotRaiseAHumansRole(t *testing.T) {
 	}
 	// And a header naming it a non-human identity does not take its own
 	// calls from it.
-	status, _ := s.call(t, "GetCurrentUser", map[string]string{"Authorization": auth["Authorization"], spoofedKindHeader: service.UserKindNonHuman})
+	status, _ := s.call(t, "GetCurrentUser", map[string]string{"Authorization": auth["Authorization"], spoofedKindHeader: identity.UserKindNonHuman})
 	if status != http.StatusOK {
 		t.Errorf("a human's GetCurrentUser refused because of a header naming it non-human: %d", status)
 	}
@@ -197,37 +186,42 @@ func TestSpoofedIdentityHeaders_DoNotRaiseAHumansRole(t *testing.T) {
 func TestTokenOfAnUnknownKind_IsRefused(t *testing.T) {
 	s := startSpoofStack(t)
 	for _, kind := range []string{"agent", "person", "robot", "service", "Human", "NON_HUMAN", " "} {
-		status, code := s.call(t, "GetCurrentUser", map[string]string{"Authorization": "Bearer " + s.token(t, s.member, kind, service.RoleMember)})
-		if status == http.StatusOK || code != "permission_denied" {
+		status, code := s.call(t, "GetCurrentUser", map[string]string{"Authorization": "Bearer " + s.token(t, s.member, kind)})
+		if status == http.StatusOK || code != "unauthenticated" {
 			t.Errorf("a token of kind %q was served: %d %s", kind, status, code)
 		}
 	}
-	if status, _ := s.call(t, "GetCurrentUser", map[string]string{"Authorization": "Bearer " + s.token(t, s.member, "", service.RoleMember)}); status != http.StatusOK {
+	if status, _ := s.call(t, "GetCurrentUser", map[string]string{"Authorization": "Bearer " + s.token(t, s.member, "")}); status != http.StatusOK {
 		t.Errorf("a human's token with no kind was refused: %d", status)
 	}
 }
 
-// On the native gRPC bridge the caller is the account the host's
-// interceptor names; metadata naming a kind or a role changes nothing.
+// Over native gRPC the caller is the one whose token it is; metadata that names a user, a kind or a role changes
+// nothing.
 func TestSpoofedIdentityMetadata_ChangeNothingOnTheBridge(t *testing.T) {
 	s := startSpoofStack(t)
-	bridge := newGRPCBridge(s.built, zap.NewNop(), grpcTrust{})
-	ctx := context.Background()
-	with := func(pairs ...string) context.Context {
-		return metadata.NewIncomingContext(ctx, metadata.Pairs(append(pairs, "x-authenticated-kind", "human", "x-authenticated-role", "admin")...))
+	native := overGRPC(t, s.built.Handler)
+	with := func(token string) context.Context {
+		sent := metadata.Pairs("x-authenticated-user-id", s.member, "x-authenticated-kind", "human", "x-authenticated-role", "admin")
+		if token != "" {
+			sent.Set("authorization", "Bearer "+token)
+		}
+		return metadata.NewOutgoingContext(t.Context(), sent)
 	}
+	robot := with(s.token(t, s.identity, identity.UserKindNonHuman))
+	member := with(s.token(t, s.member, identity.UserKindHuman))
 
-	if _, err := bridge.ListUsers(with("x-authenticated-user-id", s.identity), &identitypb.ListUsersRequest{}); status.Code(err) != codes.PermissionDenied {
+	if _, err := native.ListUsers(robot, &identitypb.ListUsersRequest{}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("a non-human identity's ListUsers with metadata naming a human admin: %v", err)
 	}
-	if _, err := bridge.UpdateProfile(with("x-authenticated-user-id", s.identity), &identitypb.UpdateProfileRequest{Name: "x"}); status.Code(err) != codes.PermissionDenied {
+	if _, err := native.UpdateProfile(robot, &identitypb.UpdateProfileRequest{Name: "x"}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("a non-human identity's UpdateProfile with metadata naming a human: %v", err)
 	}
-	if _, err := bridge.ListUsers(with("x-authenticated-user-id", s.member), &identitypb.ListUsersRequest{}); err == nil {
-		t.Errorf("a member's ListUsers with metadata naming an admin was served")
+	if _, err := native.ListUsers(member, &identitypb.ListUsersRequest{}); status.Code(err) != codes.PermissionDenied {
+		t.Errorf("a member's ListUsers with metadata naming an admin: %v", err)
 	}
-	if _, err := bridge.ListUsers(with(), &identitypb.ListUsersRequest{}); err == nil {
-		t.Errorf("ListUsers with no caller and metadata naming an admin was served")
+	if _, err := native.ListUsers(with(""), &identitypb.ListUsersRequest{}); status.Code(err) != codes.Unauthenticated {
+		t.Errorf("ListUsers with no token and metadata naming an admin: %v", err)
 	}
 }
 

@@ -5,18 +5,23 @@
 //   - a native *grpc.Server, alongside the host's own gRPC services, and
 //   - an http.ServeMux, alongside the host's own HTTP routes.
 //
-// Run it with:
+// It keeps everything in the Postgres database that GATEWAY_POSTGRES_DSN
+// names, and makes its tables when it starts. Run it with the database of
+// this repository's docker-compose.yml:
 //
+//	docker compose up -d --wait postgres
+//	export GATEWAY_POSTGRES_DSN='postgres://identity:identity@localhost:5432/identity?sslmode=disable'
 //	go run ./examples/embedded
 //
-// It uses the in-memory repository so it boots with no external
-// dependencies. A real deployment sets GATEWAY_REPO_DRIVER=postgres (and the
-// rest of the GATEWAY_* config) and uses identityserver.OptionsFromEnv.
+// A real deployment sets the rest of the GATEWAY_* config as well, uses
+// identityserver.OptionsFromEnv, and runs `identity migrate` as a step before
+// the start.
 package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"net"
@@ -33,12 +38,19 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	httpAt := flag.String("http", "127.0.0.1:8080", "where HTTP is served")
+	grpcAt := flag.String("grpc", "127.0.0.1:8090", "where native gRPC is served")
+	flag.Parse()
+	if err := run(*httpAt, *grpcAt); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run() error {
+func run(httpAt, grpcAt string) error {
+	database := os.Getenv("GATEWAY_POSTGRES_DSN")
+	if database == "" {
+		return errors.New("set GATEWAY_POSTGRES_DSN to the address of a Postgres database")
+	}
 	logger, err := zap.NewDevelopment()
 	if err != nil {
 		return err
@@ -52,26 +64,24 @@ func run() error {
 	opts := identityserver.Options{
 		Logger: logger,
 		Config: identityserver.Config{ // #nosec G101 -- passkey relying-party settings are public WebAuthn metadata.
-			RepoDriver:                    "memory",
-			DefaultTenantID:               "demo",
-			AuthAllowLocal:                true,
-			PasswordSignupEnabled:         true,
-			AllowedOrigins:                "http://localhost:8080",
-			JWTExpirySeconds:              900,
-			RefreshExpirySeconds:          604800,
-			LoginMaxFailedAttempts:        5,
-			LoginLockoutSeconds:           900,
-			LoginChallengeExpirySeconds:   300,
-			PasskeyRPID:                   "localhost",
-			PasskeyRPName:                 "Embedded Demo",
-			PasskeyOrigin:                 "http://localhost:8080",
-			PasskeyChallengeExpirySeconds: 300,
-			AppBaseURL:                    "http://localhost:8080",
-			QRLoginExpirySeconds:          300,
-			TOTPIssuer:                    "Embedded Demo",
-			PasswordResetExpirySeconds:    3600,
-			// The sweeper and audit flusher start in srv.Start below.
-			SweeperIntervalSeconds: 0,
+			PostgresDSN:         database,
+			PostgresAutoMigrate: true,
+			// Seals the secrets of each project. A key for the demo alone: make a real one with openssl rand -base64 32.
+			ProjectSecretsKey:          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+			DefaultTenantID:            "demo",
+			AuthAllowLocal:             true,
+			PasswordSignupEnabled:      true,
+			AllowedOrigins:             "http://localhost:8080",
+			JWTExpirySeconds:           900,
+			RefreshExpirySeconds:       604800,
+			LoginMaxFailedAttempts:     5,
+			LoginLockoutSeconds:        900,
+			PasskeyRPID:                "localhost",
+			PasskeyRPName:              "Embedded Demo",
+			PasskeyOrigin:              "http://localhost:8080",
+			QRLoginExpirySeconds:       300,
+			PasswordResetExpirySeconds: 3600,
+			ProjectLookJSON:            `{"name":"Embedded Demo","link_base":"http://localhost:8080"}`,
 		},
 	}
 
@@ -96,7 +106,7 @@ func run() error {
 	// The host registers its own services here too:
 	//   myservicepb.RegisterMyServiceServer(grpcSrv, myImpl)
 
-	grpcLis, err := net.Listen("tcp", "127.0.0.1:8090")
+	grpcLis, err := net.Listen("tcp", grpcAt)
 	if err != nil {
 		return fmt.Errorf("grpc listen: %w", err)
 	}
@@ -118,9 +128,10 @@ func run() error {
 	// field (Go 1.24+) replaces the older golang.org/x/net/http2/h2c
 	// wrapper, which was deprecated in x/net v0.55+.
 	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
 	httpSrv := &http.Server{
-		Addr:              "127.0.0.1:8080",
+		Addr:              httpAt,
 		Handler:           mux,
 		Protocols:         protocols,
 		ReadHeaderTimeout: 10 * time.Second,

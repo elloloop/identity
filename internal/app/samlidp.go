@@ -1,40 +1,28 @@
 package app
 
 import (
+	"crypto/x509"
 	"fmt"
+	"time"
 
 	"go.uber.org/zap"
-
-	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/pkg/samlidp"
 )
 
-// buildSAMLIssuer constructs the samlidp.Issuer selected by config. When the
-// SAML IdP is disabled (the default) it returns the no-op issuer so the
-// server always holds a non-nil Issuer; the HTTP surface mounts nothing
-// while Issuer.Enabled() reports false. Config.Validate has already
-// guaranteed the required fields are present when enabled, so the only error
-// here is the signing material failing to parse or the cert/key not
-// matching — a fail-closed boot error rather than minting unverifiable
-// assertions later. The issuer holds only the host's signing material: each
-// project's identity is resolved per request (service.SAMLIDPIdentities).
-func buildSAMLIssuer(cfg *config.Config, logger *zap.Logger) (samlidp.Issuer, error) {
-	if logger == nil {
-		logger = zap.NewNop()
-	}
+// samlCertificateNotice is how long before the end of the host's certificate the server starts to say so.
+const samlCertificateNotice = 30 * 24 * time.Hour
 
-	if !cfg.SAMLIDPEnabled {
-		logger.Info("saml_idp_disabled")
-		return samlidp.NewNoopIssuer(), nil
-	}
-
-	iss, err := samlidp.NewRSAIssuer(samlidp.Options{
-		KeyPEM:  []byte(cfg.SAMLSigningKey),
-		CertPEM: []byte(cfg.SAMLSigningCert),
-	})
+// noteSAMLCertificate says at a start that the certificate the host signs with has run out, or soon will. It stops
+// nothing: a restart would otherwise take every sign-in of every project down with it.
+func noteSAMLCertificate(certDER []byte, now time.Time, log *zap.Logger) error {
+	cert, err := x509.ParseCertificate(certDER)
 	if err != nil {
-		return nil, fmt.Errorf("saml idp: %w", err)
+		return fmt.Errorf("GATEWAY_SAML_SIGNING_CERT: %w", err)
 	}
-	logger.Info("saml_idp_enabled")
-	return iss, nil
+	switch left := cert.NotAfter.Sub(now); {
+	case left <= 0:
+		log.Warn("saml_idp_certificate_expired", zap.Time("not_after", cert.NotAfter))
+	case left < samlCertificateNotice:
+		log.Warn("saml_idp_certificate_expires", zap.Time("not_after", cert.NotAfter))
+	}
+	return nil
 }

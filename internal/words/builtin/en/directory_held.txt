@@ -1,0 +1,14 @@
+Subject: People of {tenant} wait for your decision
+
+Hello {name},
+
+The list of people that {tenant} sends to {product} wants to remove many of them at once. Nobody was removed, as you decide first.
+
+How many people wait: {count}
+When: {asked_at}
+
+They are all still in {tenant}.
+
+Open {product}, look at the people of {tenant}, and say whether they go or stay.
+
+If you did not expect this, let them stay, and ask whoever looks after that list.

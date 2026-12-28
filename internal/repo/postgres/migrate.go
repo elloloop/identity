@@ -1,8 +1,15 @@
 package postgres
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elloloop/identity/internal/store"
 )
 
 // Migrate applies all pending schema migrations to the Postgres database
@@ -33,4 +40,53 @@ func ForceMigrationVersion(dsn string, version int, override bool) (MigrationSta
 		return MigrationState{}, errors.New("postgres: ForceMigrationVersion: empty DSN")
 	}
 	return forceMigrationVersion(dsn, version, override)
+}
+
+// OpenToRead opens the database at dsn as it is, whatever its schema version,
+// and returns that version with it. The database itself refuses every write
+// that comes over these connections. A version a newer release made is refused
+// (ErrSchemaVersion), as this binary does not know its tables. The caller
+// closes the pool.
+//
+// change, when not nil, alters the settings of the pool before it is opened.
+func OpenToRead(ctx context.Context, dsn string, change func(*pgxpool.Config)) (*pgxpool.Pool, MigrationState, error) {
+	if strings.TrimSpace(dsn) == "" {
+		return nil, MigrationState{}, errors.New("postgres: OpenToRead: empty DSN")
+	}
+	latest, err := latestVersion()
+	if err != nil {
+		return nil, MigrationState{}, err
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, MigrationState{}, fmt.Errorf("postgres: parse DSN: %w", err)
+	}
+	cfg.PrepareConn = prepareConnForRLS
+	if change != nil {
+		change(cfg)
+	}
+	// A statement and not a parameter of the start of the connection, which a pooler in front may refuse.
+	connected := cfg.AfterConnect
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		if connected != nil {
+			if err := connected(ctx, conn); err != nil {
+				return err
+			}
+		}
+		_, err := conn.Exec(ctx, "SET default_transaction_read_only = on")
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, MigrationState{}, fmt.Errorf("postgres: open pool: %w", err)
+	}
+	state, err := readMigrationState(store.ConnFor(ctx, ""), pool)
+	if err == nil && state.Version > latest {
+		err = checkSchemaVersion(state, latest)
+	}
+	if err != nil {
+		pool.Close()
+		return nil, MigrationState{}, err
+	}
+	return pool, state, nil
 }

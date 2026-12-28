@@ -12,7 +12,6 @@ import (
 func enabledWebhookConfig(subscriptions string) *Config {
 	return &Config{
 		WebhooksEnabled:               true,
-		WebhooksMaxAttempts:           6,
 		WebhooksBackoffBaseSeconds:    2,
 		WebhooksBackoffMaxSeconds:     300,
 		WebhooksWorkerIntervalSeconds: 1,
@@ -122,7 +121,7 @@ func TestValidateWebhooks_LeavesTheSubscriptionsToTheirUse(t *testing.T) {
 		`[{"url":"http://public.example.com","secret":"k"}]`,
 		"not json",
 	} {
-		if err := enabledWebhookConfig(raw).Validate(); err != nil {
+		if err := validated(enabledWebhookConfig(raw)); err != nil {
 			t.Fatalf("Validate(%s) = %v, want the subscriptions left to their use", raw, err)
 		}
 	}
@@ -136,7 +135,7 @@ func TestValidateWebhooks_ConfiguredButDisabledFailsFast(t *testing.T) {
 		WebhooksEnabled:      false,
 		WebhookSubscriptions: `[{"url":"https://a.example.com","secret":"k","event_types":["user.deleted"]}]`,
 	}
-	err := c.Validate()
+	err := validated(c)
 	if err == nil {
 		t.Fatal("subscriptions configured with webhooks disabled must fail fast")
 	}
@@ -147,7 +146,7 @@ func TestValidateWebhooks_ConfiguredButDisabledFailsFast(t *testing.T) {
 
 func TestValidateWebhooks_DisabledWithoutSubscriptionsPasses(t *testing.T) {
 	c := &Config{WebhooksEnabled: false}
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatalf("disabled webhooks without subscriptions should validate: %v", err)
 	}
 }

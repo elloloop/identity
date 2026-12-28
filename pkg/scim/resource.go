@@ -1,6 +1,10 @@
 package scim
 
-import "time"
+import (
+	"encoding/json"
+	"strings"
+	"time"
+)
 
 // scimTimeFormat is the SCIM/ISO 8601 timestamp layout (RFC 7643 §2.3.5).
 const scimTimeFormat = time.RFC3339
@@ -14,9 +18,39 @@ type Resource struct {
 	ExternalID string   `json:"externalId,omitempty"`
 	UserName   string   `json:"userName"`
 	Name       *Name    `json:"name,omitempty"`
-	Emails     []Email  `json:"emails,omitempty"`
-	Active     bool     `json:"active"`
-	Meta       *Meta    `json:"meta,omitempty"`
+	// DisplayName is read where a client sends no name object. It is never
+	// written: the name object says the same and says more.
+	DisplayName string  `json:"displayName,omitempty"`
+	Emails      []Email `json:"emails,omitempty"`
+	Active      bool    `json:"active"`
+	Meta        *Meta   `json:"meta,omitempty"`
+
+	// activeSaid is whether the JSON this was read from had an active.
+	activeSaid bool
+}
+
+// UnmarshalJSON reads active as true, false or one of the words "true" and
+// "false" in any case, which some clients send, and remembers whether it was
+// there. A null says nothing (RFC 7643 §2.5), so it counts as not there.
+func (r *Resource) UnmarshalJSON(data []byte) error {
+	type Alias Resource
+	body := struct {
+		*Alias
+		Active json.RawMessage `json:"active"`
+	}{Alias: (*Alias)(r)}
+	if err := json.Unmarshal(data, &body); err != nil {
+		return err
+	}
+	r.Active, r.activeSaid = false, false
+	if len(body.Active) == 0 || string(body.Active) == "null" {
+		return nil
+	}
+	active, err := decodeSCIMBool(body.Active)
+	if err != nil {
+		return err
+	}
+	r.Active, r.activeSaid = active, true
+	return nil
 }
 
 // Name is the SCIM complex name attribute.
@@ -91,39 +125,63 @@ func toResource(u User, usersPath string) Resource {
 }
 
 // fromResource maps an inbound SCIM Resource (POST/PUT body) to a host User.
-// userName is the authoritative email when no primary email is supplied, so
-// the host always has a login identifier. The id is taken from the caller,
-// not the body, so a client cannot forge it on create.
+// userName is the authoritative email when no email is supplied, so the host
+// always has a login identifier, and a body that does not say active is of
+// somebody who is in: RFC 7643 leaves the default to the server. EmailSaid and
+// ActiveSaid tell the host which of the two the body said itself. The id is
+// taken from the caller, not the body, so a client cannot forge it on create.
 func fromResource(r Resource) User {
 	u := User{
 		ExternalID: r.ExternalID,
 		UserName:   r.UserName,
-		Active:     r.Active,
+		Active:     r.Active || !r.activeSaid,
+		ActiveSaid: r.activeSaid,
 	}
-	if r.Name != nil {
-		u.GivenName = r.Name.GivenName
-		u.FamilyName = r.Name.FamilyName
-		if u.GivenName == "" && u.FamilyName == "" && r.Name.Formatted != "" {
-			u.GivenName, u.FamilyName = splitName(r.Name.Formatted)
-		}
-	}
+	u.GivenName, u.FamilyName = nameOf(r)
 	u.Email = primaryEmail(r.Emails)
-	if u.Email == "" {
+	u.EmailSaid = u.Email != ""
+	if !u.EmailSaid {
 		u.Email = r.UserName
 	}
 	return u
 }
 
-// primaryEmail returns the primary email from a SCIM multi-valued emails
-// array, falling back to the first entry when none is flagged primary.
-func primaryEmail(emails []Email) string {
-	if len(emails) == 0 {
-		return ""
-	}
-	for _, e := range emails {
-		if e.Primary && e.Value != "" {
-			return e.Value
+// nameOf is the given and the family name a body holds: the two themselves,
+// or the formatted name split where neither is there, or the display name
+// split where the name object is missing or empty.
+func nameOf(r Resource) (given, family string) {
+	if r.Name != nil {
+		if r.Name.GivenName != "" || r.Name.FamilyName != "" {
+			return r.Name.GivenName, r.Name.FamilyName
+		}
+		if r.Name.Formatted != "" {
+			return splitName(r.Name.Formatted)
 		}
 	}
-	return emails[0].Value
+	return splitName(r.DisplayName)
+}
+
+// primaryEmail is the address of a SCIM multi-valued emails array that a
+// person signs in by: the one marked primary, else the first of type work,
+// else the first. An entry without a value is passed over in all three, and
+// the answer is empty where every entry is without one.
+func primaryEmail(emails []Email) string {
+	work, first := "", ""
+	for _, e := range emails {
+		switch {
+		case e.Value == "":
+			continue
+		case e.Primary:
+			return e.Value
+		case work == "" && strings.EqualFold(e.Type, "work"):
+			work = e.Value
+		}
+		if first == "" {
+			first = e.Value
+		}
+	}
+	if work != "" {
+		return work
+	}
+	return first
 }

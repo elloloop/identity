@@ -17,7 +17,10 @@ import { Code } from "astro-expressive-code/components";
     File: <code>.github/workflows/release.yml</code>. Triggered by a Git
     tag matching <code>v*</code>. Pushes
     <code>ghcr.io/elloloop/identity:&lt;version&gt;</code> for both
-    <code>linux/amd64</code> and <code>linux/arm64</code>.
+    <code>linux/amd64</code> and <code>linux/arm64</code>, and the same of the{" "}
+    <a href="/identity/docs/deployment/gate">gate</a> as
+    <code>ghcr.io/elloloop/identity-gate:&lt;version&gt;</code>. This is what it does for
+    the server:
   </p>
   <Code code={`name: Release
 on:
@@ -82,7 +85,8 @@ git push origin v0.1.0
 #   ghcr.io/elloloop/identity:0.1
 #   ghcr.io/elloloop/identity:0
 #   ghcr.io/elloloop/identity:latest      (non-prerelease only)
-#   ghcr.io/elloloop/identity:sha-<commit>`} lang="bash" />
+#   ghcr.io/elloloop/identity:sha-<commit>
+# and the same five of ghcr.io/elloloop/identity-gate`} lang="bash" />
 
   <h2>Supply chain</h2>
   <p>The workflow asks Buildx for:</p>

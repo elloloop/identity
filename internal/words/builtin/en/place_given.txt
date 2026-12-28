@@ -1,0 +1,13 @@
+Subject: You were added to {tenant}
+
+Hello {name},
+
+The staff of {product} added you to {tenant}. You are now {role} there.
+
+When: {asked_at}
+
+It is there the next time you open {product}.
+
+If you did not expect this, tell the people who run {product}.
+
+You reach them at {support}.

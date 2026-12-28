@@ -1,0 +1,11 @@
+<samlp:LogoutRequest
+    xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+    xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+    ID="ONELOGIN_1c6f4d2b9e0a4a7c8e5d3b2a1f0e9d8c7b6a5f4e"
+    Version="2.0"
+    IssueInstant="2027-01-15T08:00:00Z"
+    Destination="https://auth.example.com/saml/slo">
+    <saml:Issuer>https://wiki.example.com/saml</saml:Issuer>
+    <saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">alice@acme.example</saml:NameID>
+    <samlp:SessionIndex>session-1</samlp:SessionIndex>
+</samlp:LogoutRequest>

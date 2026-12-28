@@ -281,13 +281,25 @@ func TestCompleteRegistration_TamperedClientDataJSON(t *testing.T) {
 // against a real authenticator.
 // ---------------------------------------------------------------------------
 
+// completeAuthentication is Assert for a passkey given in its parts, whose holder need not have been checked.
+func completeAuthentication(
+	svc *WebAuthnService, credentialJSON, challenge, publicKey string, signCount uint32, credentialID, userID string,
+	backupEligible, backupState bool,
+) (uint32, error) {
+	got, err := svc.Assert(credentialJSON, challenge, Kept{
+		CredentialID: credentialID, PublicKey: publicKey, UserID: userID, SignCount: signCount,
+		BackupEligible: backupEligible, BackupState: backupState,
+	}, false)
+	return got.SignCount, err
+}
+
 func TestCompleteAuthentication_BadStoredCredentialID(t *testing.T) {
 	t.Parallel()
 
 	svc := newSpecVectorService(t)
 
 	// stored credential ID is not valid base64url.
-	_, err := svc.CompleteAuthentication("{}", "chal", "cHVi", 0, "not!base64!!!", "spec-user", false, false)
+	_, err := completeAuthentication(svc, "{}", "chal", "cHVi", 0, "not!base64!!!", "spec-user", false, false)
 	if err == nil {
 		t.Fatal("expected error for invalid stored credential ID")
 	}
@@ -302,7 +314,7 @@ func TestCompleteAuthentication_BadStoredPublicKey(t *testing.T) {
 	svc := newSpecVectorService(t)
 
 	credID := base64.RawURLEncoding.EncodeToString([]byte("cred"))
-	_, err := svc.CompleteAuthentication("{}", "chal", "!!!not-base64!!!", 0, credID, "spec-user", false, false)
+	_, err := completeAuthentication(svc, "{}", "chal", "!!!not-base64!!!", 0, credID, "spec-user", false, false)
 	if err == nil {
 		t.Fatal("expected error for invalid stored public key")
 	}
@@ -318,7 +330,7 @@ func TestCompleteAuthentication_InvalidJSON(t *testing.T) {
 	credID := base64.RawURLEncoding.EncodeToString([]byte("cred"))
 	pubKey := base64.StdEncoding.EncodeToString([]byte("pubkey"))
 
-	_, err := svc.CompleteAuthentication("not valid json", "chal", pubKey, 0, credID, "spec-user", false, false)
+	_, err := completeAuthentication(svc, "not valid json", "chal", pubKey, 0, credID, "spec-user", false, false)
 	if err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
@@ -344,7 +356,7 @@ func TestCompleteAuthentication_WrongChallenge(t *testing.T) {
 	storedCredID := base64.RawURLEncoding.EncodeToString(credID)
 	storedPubKey := base64.StdEncoding.EncodeToString(pubKey)
 
-	_, err := svc.CompleteAuthentication(credJSON, wrongChallenge, storedPubKey, 0, storedCredID, "spec-user", false, false)
+	_, err := completeAuthentication(svc, credJSON, wrongChallenge, storedPubKey, 0, storedCredID, "spec-user", false, false)
 	if err == nil {
 		t.Fatal("expected error for wrong challenge")
 	}
@@ -370,7 +382,7 @@ func TestCompleteAuthentication_WrongPublicKey(t *testing.T) {
 	storedCredID := base64.RawURLEncoding.EncodeToString(credID)
 	bogusPubKey := base64.StdEncoding.EncodeToString([]byte("not-a-real-cose-public-key-blob!"))
 
-	_, err := svc.CompleteAuthentication(credJSON, challenge, bogusPubKey, 0, storedCredID, "spec-user", false, false)
+	_, err := completeAuthentication(svc, credJSON, challenge, bogusPubKey, 0, storedCredID, "spec-user", false, false)
 	if err == nil {
 		t.Fatal("expected error for wrong public key")
 	}
@@ -398,7 +410,7 @@ func TestCompleteAuthentication_TamperedAuthenticatorData(t *testing.T) {
 	storedCredID := base64.RawURLEncoding.EncodeToString(credID)
 	storedPubKey := base64.StdEncoding.EncodeToString(pubKey)
 
-	_, err := svc.CompleteAuthentication(credJSON, challenge, storedPubKey, 0, storedCredID, "spec-user", false, false)
+	_, err := completeAuthentication(svc, credJSON, challenge, storedPubKey, 0, storedCredID, "spec-user", false, false)
 	if err == nil {
 		t.Fatal("expected error for tampered authenticatorData")
 	}
@@ -430,7 +442,7 @@ func TestCompleteAuthentication_CounterRegression(t *testing.T) {
 	// flag on the credential rather than aborting — but the key detection
 	// data is still surfaced. Either an error OR a non-incrementing count
 	// is acceptable for our wrapper's purposes.
-	newCount, err := svc.CompleteAuthentication(credJSON, challenge, storedPubKey, 100, storedCredID, "spec-user", false, false)
+	newCount, err := completeAuthentication(svc, credJSON, challenge, storedPubKey, 100, storedCredID, "spec-user", false, false)
 	if err == nil {
 		// If no error, the returned count should be the authenticator-reported
 		// 25 (which is < stored 100). Caller must detect regression.
@@ -458,7 +470,7 @@ func TestCompleteAuthentication_WrongCredentialID(t *testing.T) {
 	differentCredID := base64.RawURLEncoding.EncodeToString([]byte("a-different-credential-id-bytes!"))
 	storedPubKey := base64.StdEncoding.EncodeToString(pubKey)
 
-	_, err := svc.CompleteAuthentication(credJSON, challenge, storedPubKey, 0, differentCredID, "spec-user", false, false)
+	_, err := completeAuthentication(svc, credJSON, challenge, storedPubKey, 0, differentCredID, "spec-user", false, false)
 	if err == nil {
 		t.Fatal("expected error when stored credential ID mismatches")
 	}
@@ -487,7 +499,7 @@ func TestCompleteAuthentication_UserHandleMatches(t *testing.T) {
 	storedCredID := base64.RawURLEncoding.EncodeToString(credID)
 	storedPubKey := base64.StdEncoding.EncodeToString(pubKey)
 
-	if _, err := svc.CompleteAuthentication(credJSON, challenge, storedPubKey, 0, storedCredID, userID, true, true); err != nil {
+	if _, err := completeAuthentication(svc, credJSON, challenge, storedPubKey, 0, storedCredID, userID, true, true); err != nil {
 		t.Fatalf("login with a matching user handle must succeed, got: %v", err)
 	}
 }
@@ -510,7 +522,7 @@ func TestCompleteAuthentication_UserHandleMismatch(t *testing.T) {
 	storedCredID := base64.RawURLEncoding.EncodeToString(credID)
 	storedPubKey := base64.StdEncoding.EncodeToString(pubKey)
 
-	if _, err := svc.CompleteAuthentication(credJSON, challenge, storedPubKey, 0, storedCredID, "80e020e50fdeb064a0c6e736ae69b426", true, true); err == nil {
+	if _, err := completeAuthentication(svc, credJSON, challenge, storedPubKey, 0, storedCredID, "80e020e50fdeb064a0c6e736ae69b426", true, true); err == nil {
 		t.Fatal("expected error when the assertion user handle does not match the user")
 	}
 }

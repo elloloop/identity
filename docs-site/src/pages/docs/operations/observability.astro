@@ -80,9 +80,9 @@ import { Code } from "astro-expressive-code/components";
     <tr><td><code>user_agent_product</code></td><td>First validated product token of <code>User-Agent</code>, max 64 chars.</td></tr>
   </table>
   <p>
-    Refused requests emit one structured <code>refusal</code> (or <code>auth_refused</code> /
-    <code>rpc_refused</code>) line with a fixed <code>reason_code</code>; internal
-    service faults emit one <code>request_error</code> line with <code>cause</code>.
+    A refused request also writes one line with a stable <code>reason</code>, as
+    <a href="#refusals">Refusals</a> says. A fault of the server writes one
+    <code>request_error</code> line with its <code>cause</code>.
   </p>
 
   <h3>Log export</h3>
@@ -139,179 +139,842 @@ import { Code } from "astro-expressive-code/components";
     embeds <code>identityserver</code> keeps the logger it passes in.
   </p>
 
-  <h3>Refusals</h3>
+  <h3 id="refusals">Refusals</h3>
   <p>
-    The refusals listed below are each logged as one structured
-    <code>warn</code> line carrying a stable <code>reason</code> code. The
-    code says why the call was refused and never changes meaning; the error a
-    client is sent may say less, and the log never says more than the
-    identifiers it names. Search on <code>reason</code>, not on the message
-    text. Two messages carry them:
+    Every refused call is logged as one structured <code>warn</code> line with a
+    stable <code>reason</code>. The reason says why the call was refused and
+    never changes its meaning. The error a client is sent may say less, so that
+    it tells a stranger nothing. Search for the <code>reason</code>, not for the
+    text of the error. Two messages carry one:
   </p>
   <ul>
     <li>
-      <code>auth_refused</code>: a request the HTTP middleware refused before
-      any handler ran, because of its access token, its session, the project
-      it was issued for, or the caller's kind.
+      <code>auth_refused</code>: a request refused before any handler ran,
+      because of its access token, its session, the project it was issued for,
+      the kind of caller, or the token of a directory.
     </li>
     <li>
-      <code>rpc_refused</code>: a call a service refused: a token refresh, the
-      tenant it named, a sign-in through an identity provider, a non-human
-      identity's sign-in, renewal or key rotation, or what a non-human
-      identity may do in a tenant.
+      <code>rpc_refused</code>: a call refused for what it asked: the caller's
+      role, the proof they gave, the rule of a tenant, or the state of the thing
+      the call names.
     </li>
   </ul>
   <table>
     <tr><th>Field</th><th>Meaning</th></tr>
-    <tr><td><code>reason</code></td><td>The stable code, from the table below.</td></tr>
+    <tr><td><code>reason</code></td><td>The stable code, from the tables below.</td></tr>
     <tr><td><code>project_id</code></td><td>The project the request resolved to. On a token refused for another project, <code>token_project_id</code> is the project the token was issued for.</td></tr>
-    <tr><td><code>tenant_id</code></td><td>The tenant a token names, or the tenant a refresh asked to select.</td></tr>
+    <tr><td><code>tenant_id</code></td><td>The tenant a token names, or the tenant the call is about.</td></tr>
     <tr><td><code>user_id</code></td><td>The account behind a token that verified, a refresh token, or a sign-in. Absent when none is known: a token that did not verify names nobody.</td></tr>
     <tr><td><code>session_id</code></td><td>The session, when the token or refresh token names one.</td></tr>
-    <tr><td><code>path</code></td><td>On <code>auth_refused</code>, the URL path, which for a call is the RPC.</td></tr>
+    <tr><td><code>path</code></td><td>On <code>auth_refused</code>, and where an app or a program was refused, the URL path, which for a call is its name.</td></tr>
+    <tr><td><code>client_id</code></td><td>Where an app or a program was refused and is known, which one.</td></tr>
     <tr><td><code>provider</code></td><td>On a refused provider sign-in, the provider.</td></tr>
     <tr><td><code>gate</code></td><td>On a refused session, the step that refused it (<code>sign_in</code>, <code>refresh</code>).</td></tr>
     <tr><td><code>trace_id</code></td><td>The request's trace, when tracing is on.</td></tr>
   </table>
   <p>
     A field that is not known is left out. The line never carries a token, a
-    refresh token, a one-time code, a password or the text of a request: a
-    token that fails verification is not read for who it claims to be, since
-    a forged one could name anyone.
+    code, a password or the text of a request. A token that fails its check is
+    not read for whom it claims to be, since a forged one could name anyone.
   </p>
   <p>
-    Where the audit trail already records a refusal with a reason, the log
-    line carries the same one (for example <code>refresh_token_replay</code>,
-    <code>call_not_allowed</code> and the non-human identity sign-in
-    reasons), so a search of the logs and of the audit events agree. A store
-    that could not answer is not a refusal: a request refused because a tenant
-    or session could not be read (<code>token_tenant_unavailable</code>,
-    <code>session_unavailable</code>) says so and answers 503.
+    Where the <a href="/identity/docs/operations/audit-logging">audit list</a>
+    records a refusal with a reason, it is the same one. A store that could not
+    answer is no refusal of the caller: <code>token_tenant_unavailable</code> says so
+    and is answered with 503.
+  </p>
+
+  <h4>What is sampled</h4>
+  <p>
+    Sampling. The process samples its log by message, so that a flood of one
+    message cannot fill the disk. The two messages of a refusal are left out of
+    that and sampled by their reason instead, so that a flood of one reason never
+    hides another. A reason that a caller with no credential can cause at will is
+    written in full for its first 100 lines in a second, and then one in 100:{" "}
+    <code>missing_bearer</code>, <code>token_invalid</code>,{" "}
+    <code>token_expired</code>, <code>token_audience</code>,{" "}
+    <code>token_purpose</code>, <code>token_of_a_program</code>,{" "}
+    <code>refresh_token_missing</code>,{" "}
+    <code>refresh_token_invalid</code>, <code>oauth_state_invalid</code>,{" "}
+    <code>oauth_code_invalid</code>, <code>malformed</code>,{" "}
+    <code>assertion_invalid</code>,{" "}
+    <code>key_unknown</code>, <code>rate_limited</code>,{" "}
+    <code>credential_refused</code>, <code>named_two</code>,{" "}
+    <code>mail_sign_in_nobody</code>, <code>mail_sign_in_wrong</code>,{" "}
+    <code>mail_sign_in_ended</code>, <code>directory_token_missing</code>,{" "}
+    <code>directory_token_unknown</code>, <code>directory_token_none</code>,{" "}
+    <code>directory_project_off</code>, <code>app_unknown</code>,{" "}
+    <code>app_state_invalid</code>, <code>app_request_invalid</code>,{" "}
+    <code>app_request_unknown</code>, <code>app_requests_too_many</code>,{" "}
+    <code>app_secret_wrong</code>, <code>app_secret_tries</code> and{" "}
+    <code>app_session_ended</code>. Three reasons would be the only trace of an
+    attack, so each has 1000 lines in a second and then one in 1000:{" "}
+    <code>token_project_mismatch</code>, <code>session_revoked</code> and{" "}
+    <code>oauth_provider_mismatch</code>.
+    Where the log takes the level <code>debug</code>, every refusal is written.
   </p>
   <p>
-    Not every refusal has a code yet. These are logged and audited as they
-    were, under their own messages and without a <code>reason</code> field of
-    this list: a refused password, passkey, second-factor, email-code or
-    magic-link sign-in, an account merge, a SCIM request, and what the admin
-    API refuses a non-human identity (the audit trail records those with
-    reasons).
+    Every other reason is always written, so a refresh token that was used twice
+    is never missing. The logged <code>path</code> is cut at 256 bytes and the
+    logged <code>provider</code> at 64.
   </p>
+
+  <h3>Every reason</h3>
   <p>
-    Sampling. The process samples its log by message, so a flood of one
-    message could hide another, and the two refusal messages are therefore
-    left out of that sampling. Instead the refusals that a caller holding no
-    credential can cause at will are sampled by message and reason:
-    <code>missing_bearer</code>, <code>token_invalid</code>,
-    <code>token_expired</code>, <code>token_audience</code>,
-    <code>token_purpose</code>, <code>refresh_token_missing</code>,
-    <code>refresh_token_invalid</code>, <code>oauth_state_invalid</code>,
-    <code>oauth_code_invalid</code>, <code>code_exchange_failed</code>,
-    <code>malformed</code>, <code>assertion_invalid</code>,
-    <code>key_unknown</code> and <code>rate_limited</code>. Each is written in
-    full for its first 100 lines in a second, then one in 100, and a flood of
-    one never uses another's budget. Four reasons are the only record of an
-    attempt, and the same caller can still cause them:
-    <code>token_project_mismatch</code>, <code>session_revoked</code>,
-    <code>oauth_csrf_mismatch</code> and <code>oauth_provider_mismatch</code>.
-    Each has a larger budget of its own, 1000 lines in a second and then one
-    in 1000, that no other reason shares, so a flood of one is capped and
-    still cannot drop another's line. Every other reason is always written, so
-    a replayed refresh token is never dropped. The logged
-    <code>path</code> is cut at 256 bytes and the logged
-    <code>provider</code> at 64.
+    The last column says who can put it right, and so what you can do about it:
   </p>
   <table>
-    <tr><th>Reason</th><th>Message</th><th>Meaning</th></tr>
-    <tr><td><code>missing_bearer</code></td><td><code>auth_refused</code></td><td>The call needs an access token and sent none.</td></tr>
-    <tr><td><code>token_invalid</code></td><td><code>auth_refused</code></td><td>The token is malformed, signed by no published key, fails its signature or lacks a required claim.</td></tr>
-    <tr><td><code>token_expired</code></td><td><code>auth_refused</code></td><td>The token's signature holds and its lifetime is over.</td></tr>
-    <tr><td><code>token_audience</code></td><td><code>auth_refused</code></td><td>The token's audience is not this server's.</td></tr>
-    <tr><td><code>token_purpose</code></td><td><code>auth_refused</code></td><td>A single-purpose ticket was presented as an access token.</td></tr>
-    <tr><td><code>token_tenant_rejected</code></td><td><code>auth_refused</code></td><td>The token names a tenant the server does not accept a session in.</td></tr>
-    <tr><td><code>token_tenant_unavailable</code></td><td><code>auth_refused</code></td><td>The token's tenant could not be read, so the request was answered 503.</td></tr>
-    <tr><td><code>session_revoked</code></td><td><code>auth_refused</code></td><td>The token's session has ended.</td></tr>
-    <tr><td><code>session_unavailable</code></td><td><code>auth_refused</code></td><td>The token's session could not be read, so the request was answered 503.</td></tr>
-    <tr><td><code>token_project_mismatch</code></td><td><code>auth_refused</code></td><td>The token was issued for a different project than the request resolved to.</td></tr>
-    <tr><td><code>call_not_allowed</code></td><td><code>auth_refused</code></td><td>A non-human identity's token made a call that kind of caller may not make.</td></tr>
-    <tr><td><code>caller_unverified</code></td><td><code>auth_refused</code></td><td>A call that needs a token reached the caller gate with no verified caller.</td></tr>
-    <tr><td><code>refresh_token_missing</code></td><td><code>rpc_refused</code></td><td>The refresh sent no refresh token.</td></tr>
-    <tr><td><code>refresh_token_invalid</code></td><td><code>rpc_refused</code></td><td>No refresh token of this project matches.</td></tr>
-    <tr><td><code>refresh_token_replay</code></td><td><code>rpc_refused</code></td><td>A refresh token that was already rotated was presented again; the account's refresh tokens are deleted.</td></tr>
-    <tr><td><code>refresh_token_consumed</code></td><td><code>rpc_refused</code></td><td>A concurrent refresh rotated the token first.</td></tr>
-    <tr><td><code>refresh_token_expired</code></td><td><code>rpc_refused</code></td><td>The refresh token's lifetime is over.</td></tr>
-    <tr><td><code>refresh_user_not_found</code></td><td><code>rpc_refused</code></td><td>The refresh token's account no longer exists.</td></tr>
-    <tr><td><code>session_timeout</code></td><td><code>rpc_refused</code></td><td>The session is past its tenant's idle or absolute timeout.</td></tr>
-    <tr><td><code>anonymous_disabled</code></td><td><code>rpc_refused</code></td><td>The project no longer allows anonymous sessions.</td></tr>
-    <tr><td><code>email_not_verified</code></td><td><code>rpc_refused</code></td><td>The project requires a verified address and the account's is not.</td></tr>
-    <tr><td><code>dob_required</code></td><td><code>rpc_refused</code></td><td>The project requires a date of birth the account has not given.</td></tr>
-    <tr><td><code>identity_verification_required</code></td><td><code>rpc_refused</code></td><td>The account has not completed the identity verification the deployment requires.</td></tr>
-    <tr><td><code>product_age_restricted</code></td><td><code>rpc_refused</code></td><td>The account's age band is below the product's minimum.</td></tr>
-    <tr><td><code>project_access_denied</code></td><td><code>rpc_refused</code></td><td>The project's access rules no longer admit the account.</td></tr>
-    <tr><td><code>account_not_active</code></td><td><code>rpc_refused</code></td><td>The account is deactivated, suspended, not set up, or out of standing in its tenant.</td></tr>
-    <tr><td><code>account_locked</code></td><td><code>rpc_refused</code></td><td>The account is locked out after failed sign-ins.</td></tr>
-    <tr><td><code>tenant_selection_not_enabled</code></td><td><code>rpc_refused</code></td><td>The server does not let a refresh select a tenant.</td></tr>
-    <tr><td><code>tenant_not_member</code></td><td><code>rpc_refused</code></td><td>The account may not act in the tenant it named; the caller is not told which rule refused.</td></tr>
-    <tr><td><code>tenant_selection_unavailable</code></td><td><code>rpc_refused</code></td><td>The membership or the tenant's login policy could not be read.</td></tr>
-    <tr><td><code>tenant_login_policy</code></td><td><code>rpc_refused</code></td><td>The tenant's login policy does not admit the session.</td></tr>
-    <tr><td><code>tenant_phone_required</code></td><td><code>rpc_refused</code></td><td>The tenant requires a verified phone number the account does not have.</td></tr>
-    <tr><td><code>oauth_state_invalid</code></td><td><code>rpc_refused</code></td><td>The sign-in's state token is not one this server signed, or has expired.</td></tr>
-    <tr><td><code>oauth_csrf_mismatch</code></td><td><code>rpc_refused</code></td><td>The hosted callback's browser binding does not match the state token.</td></tr>
-    <tr><td><code>oauth_provider_mismatch</code></td><td><code>rpc_refused</code></td><td>The hosted callback arrived on another provider's path than the state token names.</td></tr>
-    <tr><td><code>oauth_project_mismatch</code></td><td><code>rpc_refused</code></td><td>The hosted callback's state token was issued for another project.</td></tr>
-    <tr><td><code>code_exchange_failed</code></td><td><code>rpc_refused</code></td><td>The provider rejected the authorization code, or its answer did not verify.</td></tr>
-    <tr><td><code>oauth_email_unusable</code></td><td><code>rpc_refused</code></td><td>The provider gave no address, one with no usable mailbox, or one it has not verified.</td></tr>
-    <tr><td><code>provider_address_is_a_recovery_email</code></td><td><code>rpc_refused</code></td><td>The provider's address is held as a recovery email, which signs in no account.</td></tr>
-    <tr><td><code>provider_address_does_not_prove_account</code></td><td><code>rpc_refused</code></td><td>The provider's address is the account's but not provably the same mailbox.</td></tr>
-    <tr><td><code>oauth_code_invalid</code></td><td><code>rpc_refused</code></td><td>The hosted flow's one-time code is missing, expired, already redeemed or bound to another verifier.</td></tr>
-    <tr><td><code>malformed</code></td><td><code>rpc_refused</code></td><td>A non-human identity's assertion is not a well-formed token.</td></tr>
-    <tr><td><code>assertion_invalid</code></td><td><code>rpc_refused</code></td><td>The assertion does not verify against the key it names, or its claims do not hold.</td></tr>
-    <tr><td><code>network_not_allowed</code></td><td><code>rpc_refused</code></td><td>The caller's address is outside the networks the identity may call from.</td></tr>
-    <tr><td><code>session_claim</code></td><td><code>rpc_refused</code></td><td>The assertion's claim about the session it renews does not hold.</td></tr>
-    <tr><td><code>tenant_concurrent_change</code></td><td><code>rpc_refused</code></td><td>The tenant the identity asked for changed while the sign-in ran.</td></tr>
-    <tr><td><code>identity_not_active</code></td><td><code>rpc_refused</code></td><td>The identity is not an active non-human identity.</td></tr>
-    <tr><td><code>key_not_live</code></td><td><code>rpc_refused</code></td><td>The key the assertion names is revoked or expired.</td></tr>
-    <tr><td><code>session_ended</code></td><td><code>rpc_refused</code></td><td>The session the identity asked to renew has ended.</td></tr>
-    <tr><td><code>rate_limited</code></td><td><code>rpc_refused</code></td><td>The identity is past its limit of sign-ins, renewals or rotations in the window.</td></tr>
-    <tr><td><code>new_key_invalid</code></td><td><code>rpc_refused</code></td><td>The key a rotation adds is not a valid public key.</td></tr>
-    <tr><td><code>self_rotation_off</code></td><td><code>rpc_refused</code></td><td>The project does not let an identity rotate its own key.</td></tr>
-    <tr><td><code>key_unknown</code></td><td><code>rpc_refused</code></td><td>The assertion names no key of this identity.</td></tr>
-    <tr><td><code>key_stopped</code></td><td><code>rpc_refused</code></td><td>The key is revoked or expired.</td></tr>
-    <tr><td><code>identity_inactive</code></td><td><code>rpc_refused</code></td><td>The account is not an active non-human identity.</td></tr>
-    <tr><td><code>outside_window</code></td><td><code>rpc_refused</code></td><td>The assertion is not yet valid or has expired.</td></tr>
-    <tr><td><code>replayed</code></td><td><code>rpc_refused</code></td><td>The identity has used the assertion's id before.</td></tr>
-    <tr><td><code>rotated_recently</code></td><td><code>rpc_refused</code></td><td>The identity rotated a key less than a day ago.</td></tr>
-    <tr><td><code>key_limit</code></td><td><code>rpc_refused</code></td><td>The identity already holds the most keys that work.</td></tr>
-    <tr><td><code>key_exists</code></td><td><code>rpc_refused</code></td><td>The project already holds the public key a rotation adds.</td></tr>
-    <tr><td><code>non_human_identity_sign_in</code></td><td><code>rpc_refused</code></td><td>A sign-in method was used on a non-human identity, which signs in only by its key.</td></tr>
-    <tr><td><code>admin_roles_off</code></td><td><code>rpc_refused</code></td><td>The project does not let a non-human identity hold an admin role.</td></tr>
-    <tr><td><code>non_human_credential</code></td><td><code>rpc_refused</code></td><td>A non-human identity tried to issue, resend or redirect a credential, link or token for another account.</td></tr>
-    <tr><td><code>non_human_domain</code></td><td><code>rpc_refused</code></td><td>A non-human identity tried to register, verify or set the joining of a tenant's email domain.</td></tr>
-    <tr><td><code>non_human_note</code></td><td><code>rpc_refused</code></td><td>A non-human identity tried to put a note on a tenant invitation.</td></tr>
-    <tr><td><code>non_human_ownership</code></td><td><code>rpc_refused</code></td><td>A non-human identity tried to move a tenant's ownership.</td></tr>
-    <tr><td><code>non_human_grant</code></td><td><code>rpc_refused</code></td><td>A non-human identity tried to give a role above member.</td></tr>
-    <tr><td><code>non_human_target</code></td><td><code>rpc_refused</code></td><td>A non-human identity tried to act on another non-human identity.</td></tr>
+    <tr><th>Who can act</th><th>What you can do</th></tr>
+    <tr><td>The app</td><td>The app or service sent something it should not. Find it by <code>user_agent_product</code> or <code>calling_service</code> in the request line of the same <code>trace_id</code>, and have it mended.</td></tr>
+    <tr><td>The person</td><td>They are told what to do and can do it themselves. Look only when the number jumps, as after a release of an app.</td></tr>
+    <tr><td>The tenant</td><td>An owner or admin of the tenant in <code>tenant_id</code> can change it. They read the same refusal in their own audit list.</td></tr>
+    <tr><td>The owner</td><td>Whoever owns the app or the non-human identity can change it. Tell them the reason.</td></tr>
+    <tr><td>The project</td><td>A setting of the project decides it, or its staff do. An owner of the project changes it with <a href="/identity/docs/operations/configuration-api">project settings</a>.</td></tr>
+    <tr><td>You</td><td>A setting of the server, or something it depends on. The line before it in the same trace has the cause.</td></tr>
+    <tr><td>Nobody</td><td>The rule did what it is for. There is nothing to put right.</td></tr>
+    <tr><td>Look into it</td><td>It may be an attack. See whose account, session or network it was, and end the sessions of an account you do not trust.</td></tr>
+  </table>
+  <h4>Accounts, names, passwords and passkeys</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>account_unknown</code></td><td><code>rpc_refused</code></td><td>The project has no such account, or it is not one this call may name.</td><td>The app</td></tr>
+    <tr><td><code>account_of_company</code></td><td><code>rpc_refused</code></td><td>A company made the account, so the company changes it and not the person or the project.</td><td>The tenant</td></tr>
+    <tr><td><code>account_merged</code></td><td><code>rpc_refused</code></td><td>The account was merged into another and is never opened again.</td><td>Nobody</td></tr>
+    <tr><td><code>account_state_unsuited</code></td><td><code>rpc_refused</code></td><td>The account is not in a state this change is for, such as one that waits for a parent.</td><td>Nobody</td></tr>
+    <tr><td><code>account_deletion_waits</code></td><td><code>rpc_refused</code></td><td>The account waits to be deleted. Its owner takes that back by signing in.</td><td>The person</td></tr>
+    <tr><td><code>account_is_caller</code></td><td><code>rpc_refused</code></td><td>An admin named their own account in a call that is for somebody else's.</td><td>Nobody</td></tr>
+    <tr><td><code>account_under_guardians</code></td><td><code>rpc_refused</code></td><td>The account is a child's, and this is its guardians' to decide.</td><td>Nobody</td></tr>
+    <tr><td><code>account_role_invalid</code></td><td><code>rpc_refused</code></td><td>The role is not admin, member or guest, or stands above what a non-human identity may have.</td><td>The app</td></tr>
+    <tr><td><code>account_field_invalid</code></td><td><code>rpc_refused</code></td><td>A field of the request is missing, too long or malformed. The error says which.</td><td>The app</td></tr>
+    <tr><td><code>account_not_human</code></td><td><code>rpc_refused</code></td><td>The account is a non-human identity, or a guest without a name, and the call is for a person's.</td><td>The app</td></tr>
+    <tr><td><code>account_no_address</code></td><td><code>rpc_refused</code></td><td>The account has no address of its own that a password reset may be mailed to.</td><td>The person</td></tr>
+    <tr><td><code>account_action_off</code></td><td><code>rpc_refused</code></td><td>The server does not let the owners of projects do this to accounts from the console.</td><td>You</td></tr>
+    <tr><td><code>account_by_address_off</code></td><td><code>rpc_refused</code></td><td>The project makes no accounts that are known by an address.</td><td>The project</td></tr>
+    <tr><td><code>account_classification_invalid</code></td><td><code>rpc_refused</code></td><td>One or two different account ids are needed, each at most 128 bytes and no address.</td><td>The app</td></tr>
+    <tr><td><code>account_lookup_invalid</code></td><td><code>rpc_refused</code></td><td>Between 1 and 100 addresses are needed, each at most 320 bytes.</td><td>The app</td></tr>
+    <tr><td><code>identifier_invalid</code></td><td><code>rpc_refused</code></td><td>What was typed is no address, no phone number with its country, or no username.</td><td>The app</td></tr>
+    <tr><td><code>identifier_unknown</code></td><td><code>rpc_refused</code></td><td>The caller's account has no such address, number, username or linked account.</td><td>The app</td></tr>
+    <tr><td><code>identifier_held</code></td><td><code>rpc_refused</code></td><td>Another account holds the name. Whoever proved it may merge the two.</td><td>The person</td></tr>
+    <tr><td><code>identifier_not_proved</code></td><td><code>rpc_refused</code></td><td>The proof is of something that is not added to an account by itself, such as a password.</td><td>The app</td></tr>
+    <tr><td><code>identifier_too_many</code></td><td><code>rpc_refused</code></td><td>The account already has as many of this kind as the project allows.</td><td>The person</td></tr>
+    <tr><td><code>identifier_not_own</code></td><td><code>rpc_refused</code></td><td>The project counts the address as somebody else's, and the account has no way of its own beside it.</td><td>The project</td></tr>
+    <tr><td><code>identifier_last_way</code></td><td><code>rpc_refused</code></td><td>Without it nothing could open the account any more.</td><td>The person</td></tr>
+    <tr><td><code>identifier_holds_place</code></td><td><code>rpc_refused</code></td><td>A place in a company hangs on the address. The place is moved to another one first.</td><td>The person</td></tr>
+    <tr><td><code>identifier_not_offered</code></td><td><code>rpc_refused</code></td><td>No company offers the address to the account now.</td><td>The app</td></tr>
+    <tr><td><code>identifier_change_invalid</code></td><td><code>rpc_refused</code></td><td>The change does not go with this kind of identifier, or with its state.</td><td>The app</td></tr>
+    <tr><td><code>identifier_release_not_askable</code></td><td><code>rpc_refused</code></td><td>The account is not one company's, or the address is on that company's own domain.</td><td>The person</td></tr>
+    <tr><td><code>identifier_release_unproved</code></td><td><code>rpc_refused</code></td><td>Asking to be let go by an address takes a recent proof of that very address.</td><td>The person</td></tr>
+    <tr><td><code>username_invalid</code></td><td><code>rpc_refused</code></td><td>The username has other characters, another length or a word that is kept.</td><td>The person</td></tr>
+    <tr><td><code>username_taken</code></td><td><code>rpc_refused</code></td><td>Another account of the project has the username.</td><td>The person</td></tr>
+    <tr><td><code>username_off</code></td><td><code>rpc_refused</code></td><td>The project makes no accounts that are known by a username.</td><td>The project</td></tr>
+    <tr><td><code>password_missing</code></td><td><code>rpc_refused</code></td><td>The call needs a password and came without one.</td><td>The app</td></tr>
+    <tr><td><code>password_too_weak</code></td><td><code>rpc_refused</code></td><td>The new password is shorter or weaker than the project or the company asks.</td><td>The person</td></tr>
+    <tr><td><code>password_wrong</code></td><td><code>rpc_refused</code></td><td>The password is not the account's.</td><td>The person</td></tr>
+    <tr><td><code>password_unset</code></td><td><code>rpc_refused</code></td><td>The account has no password. One is set with a reset.</td><td>The person</td></tr>
+    <tr><td><code>password_same</code></td><td><code>rpc_refused</code></td><td>The new password is the one that has to be changed.</td><td>The person</td></tr>
+    <tr><td><code>password_ticket_invalid</code></td><td><code>rpc_refused</code></td><td>The ticket to change a password is wrong, ran out, or is for a password that was changed since.</td><td>The person</td></tr>
+    <tr><td><code>password_second_step_missing</code></td><td><code>rpc_refused</code></td><td>The account asks a second step, and no code came with the new password.</td><td>The person</td></tr>
+    <tr><td><code>password_second_step_wrong</code></td><td><code>rpc_refused</code></td><td>The code of the authenticator or the recovery code is wrong or used.</td><td>The person</td></tr>
+    <tr><td><code>password_second_step_unset</code></td><td><code>rpc_refused</code></td><td>The company asks a second step and the account has none set up.</td><td>The person</td></tr>
+    <tr><td><code>password_reset_invalid</code></td><td><code>rpc_refused</code></td><td>The reset link is wrong, was used, or went to an address the account no longer has.</td><td>The person</td></tr>
+    <tr><td><code>password_reset_expired</code></td><td><code>rpc_refused</code></td><td>The reset link ran out.</td><td>The person</td></tr>
+    <tr><td><code>password_reset_page_invalid</code></td><td><code>rpc_refused</code></td><td>The page named for the reset link is not one the project lists.</td><td>The app</td></tr>
+    <tr><td><code>password_reset_off</code></td><td><code>rpc_refused</code></td><td>The project mails no links that set a password, or has no page for them.</td><td>The project</td></tr>
+    <tr><td><code>password_reset_too_many</code></td><td><code>rpc_refused</code></td><td>Admins had as many links mailed to this person as the project allows in a while.</td><td>The project</td></tr>
+    <tr><td><code>password_not_handed_over</code></td><td><code>rpc_refused</code></td><td>An admin asked to be handed a password for somebody. The link goes to the person.</td><td>Nobody</td></tr>
+    <tr><td><code>passkey_request_invalid</code></td><td><code>rpc_refused</code></td><td>The answer of the device, or a field beside it, is missing or malformed.</td><td>The app</td></tr>
+    <tr><td><code>passkey_unknown</code></td><td><code>rpc_refused</code></td><td>The account has no such passkey.</td><td>The app</td></tr>
+    <tr><td><code>passkey_ticket_invalid</code></td><td><code>rpc_refused</code></td><td>The ticket for a first passkey is wrong or ran out, or came together with a session.</td><td>The person</td></tr>
+    <tr><td><code>passkey_needs_another_proof</code></td><td><code>rpc_refused</code></td><td>The only recent proof is by a passkey, and this passkey has to be vouched for by something else.</td><td>The person</td></tr>
+    <tr><td><code>passkey_not_for_caller</code></td><td><code>rpc_refused</code></td><td>A non-human identity, or an account with no name yet, has no passkey.</td><td>The app</td></tr>
+    <tr><td><code>authenticator_not_begun</code></td><td><code>rpc_refused</code></td><td>No authenticator was begun, or a later one took its place.</td><td>The app</td></tr>
+    <tr><td><code>authenticator_not_on</code></td><td><code>rpc_refused</code></td><td>The account has no authenticator that works.</td><td>The person</td></tr>
+    <tr><td><code>authenticator_code_invalid</code></td><td><code>rpc_refused</code></td><td>The code is missing, wrong, or was used already.</td><td>The person</td></tr>
+  </table>
+
+  <h4>Apps</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>app_provider_off</code></td><td><code>rpc_refused</code></td><td>The server or the project does not let its accounts open other apps.</td><td>You</td></tr>
+    <tr><td><code>app_unknown</code></td><td><code>rpc_refused</code></td><td>No such app of the owner the request names. An app of another owner is answered alike.</td><td>The app</td></tr>
+    <tr><td><code>app_settings_invalid</code></td><td><code>rpc_refused</code></td><td>A setting of the app is missing, malformed or contradicts another.</td><td>The app</td></tr>
+    <tr><td><code>app_line_invalid</code></td><td><code>rpc_refused</code></td><td>A line of access names nobody, a role there is not, or a group or person of another owner.</td><td>The app</td></tr>
+    <tr><td><code>app_host_invalid</code></td><td><code>rpc_refused</code></td><td>An address of the app is on a host that none of its return addresses names.</td><td>The app</td></tr>
+    <tr><td><code>app_mark_invalid</code></td><td><code>rpc_refused</code></td><td>The app's mark is not on a host the project names for marks.</td><td>The app</td></tr>
+    <tr><td><code>app_type_fixed</code></td><td><code>rpc_refused</code></td><td>The type of an app was sent for a change, or was left out for a new one.</td><td>The app</td></tr>
+    <tr><td><code>app_entity_taken</code></td><td><code>rpc_refused</code></td><td>Another app of the same owner already calls itself by that SAML entity id.</td><td>The app</td></tr>
+    <tr><td><code>app_revision_stale</code></td><td><code>rpc_refused</code></td><td>Somebody changed the app after the caller read it.</td><td>The app</td></tr>
+    <tr><td><code>apps_not_taken</code></td><td><code>rpc_refused</code></td><td>The project does not let companies add apps of their own.</td><td>The project</td></tr>
+    <tr><td><code>apps_too_many</code></td><td><code>rpc_refused</code></td><td>The project or the company has as many apps as it may.</td><td>The project</td></tr>
+    <tr><td><code>app_has_no_secret</code></td><td><code>rpc_refused</code></td><td>A public app keeps no secret, so there is none to change.</td><td>The app</td></tr>
+    <tr><td><code>app_request_unknown</code></td><td><code>rpc_refused</code></td><td>The request to open an app is unknown, decided or expired.</td><td>The person</td></tr>
+    <tr><td><code>app_request_changed</code></td><td><code>rpc_refused</code></td><td>The request or its app changed after the page read it.</td><td>The app</td></tr>
+    <tr><td><code>app_state_invalid</code></td><td><code>rpc_refused</code></td><td>What the app wants to have back is too long, or is not text.</td><td>The app</td></tr>
+    <tr><td><code>app_request_invalid</code></td><td><code>rpc_refused</code></td><td>An app sent a request that is not right. The field <code>why</code> has the protocol's word for what is wrong with it. A company's app hears nothing of it, as nobody is sent there before they are known: the person reads it on a page.</td><td>The app</td></tr>
+    <tr><td><code>app_network_unknown</code></td><td><code>rpc_refused</code></td><td>The edge did not say which network the request came from.</td><td>You</td></tr>
+    <tr><td><code>app_requests_too_many</code></td><td><code>rpc_refused</code></td><td>Too many requests of a SAML app, or of one network, wait for somebody to decide.</td><td>Look into it</td></tr>
+    <tr><td><code>app_proof_too_old</code></td><td><code>rpc_refused</code></td><td>The door is open, but the sign-in is older than the project or the app takes.</td><td>The person</td></tr>
+    <tr><td><code>app_not_opened</code></td><td><code>rpc_refused</code></td><td>The door of the app's owner is closed to the session, or no line of access fits.</td><td>The owner</td></tr>
+    <tr><td><code>app_no_address</code></td><td><code>rpc_refused</code></td><td>The app knows people by an address, and the person has none it may be told.</td><td>The owner</td></tr>
+    <tr><td><code>app_person_only</code></td><td><code>rpc_refused</code></td><td>Only a person who manages their own account opens another app.</td><td>Nobody</td></tr>
+    <tr><td><code>app_session_changed</code></td><td><code>rpc_refused</code></td><td>What the opening hung on changed while it was written.</td><td>The person</td></tr>
+    <tr><td><code>app_secret_wrong</code></td><td><code>rpc_refused</code></td><td>The client id and secret are not those of an app that is on.</td><td>The app</td></tr>
+    <tr><td><code>app_secret_tries</code></td><td><code>rpc_refused</code></td><td>Too many wrong client secrets came from one network.</td><td>Look into it</td></tr>
+    <tr><td><code>app_session_ended</code></td><td><code>rpc_refused</code></td><td>The app session ended, ran out or is another app's.</td><td>The person</td></tr>
+    <tr><td><code>app_renewal_reused</code></td><td><code>rpc_refused</code></td><td>A renewal token that was used before came again, so the app session was ended.</td><td>Look into it</td></tr>
+    <tr><td><code>saml_key_unavailable</code></td><td><code>rpc_refused</code></td><td>The key that SAML answers are signed with, of the project or of the tenant whose app it is, cannot be read, or none is set.</td><td>The project</td></tr>
+    <tr><td><code>saml_key_overlaps</code></td><td><code>rpc_refused</code></td><td>The certificate of the key before is still published.</td><td>The project</td></tr>
+    <tr><td><code>saml_key_time_invalid</code></td><td><code>rpc_refused</code></td><td>The time the old certificate stays published is negative or too long.</td><td>The app</td></tr>
+  </table>
+
+  <h4>Attached logins</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>attached_to_own_account</code></td><td><code>rpc_refused</code></td><td>A phone or an address was to be attached to an account a person made, which only takes ways of its own.</td><td>Nobody</td></tr>
+    <tr><td><code>attached_account_unknown</code></td><td><code>rpc_refused</code></td><td>The tenant did not make the account a phone or an address was to be taken off.</td><td>The app</td></tr>
+    <tr><td><code>attached_kind_not_allowed</code></td><td><code>rpc_refused</code></td><td>The tenant's rule does not let its people attach a phone, or an address, of their own.</td><td>The tenant</td></tr>
+    <tr><td><code>attached_not_by_code</code></td><td><code>rpc_refused</code></td><td>What was proved is not a phone or an address proved by a code, and nothing else is attached.</td><td>The app</td></tr>
+    <tr><td><code>attached_on_company_domain</code></td><td><code>rpc_refused</code></td><td>The address to attach is on a domain a tenant verified, so it is no address of the person's own.</td><td>The person</td></tr>
+    <tr><td><code>attached_not_personal</code></td><td><code>rpc_refused</code></td><td>The project does not count the address as a person's own: it is at no public mail provider where only those count, or on a domain the project gives tenants names under.</td><td>The person</td></tr>
+    <tr><td><code>attached_elsewhere</code></td><td><code>rpc_refused</code></td><td>Another account the same tenant made has the phone or the address.</td><td>The person</td></tr>
+    <tr><td><code>attached_too_many</code></td><td><code>rpc_refused</code></td><td>The account has as many attached phones, or addresses, as the project allows.</td><td>The person</td></tr>
+    <tr><td><code>attached_needs_companys_way</code></td><td><code>rpc_refused</code></td><td>The session has no recent proof of the tenant's own way into the account.</td><td>The person</td></tr>
+    <tr><td><code>attached_opens_no_more</code></td><td><code>rpc_refused</code></td><td>The phone or the address was taken off, went unused too long, or is no longer allowed by the tenant.</td><td>The tenant</td></tr>
+    <tr><td><code>attached_login_not_named</code></td><td><code>rpc_refused</code></td><td>The call to take a phone or an address off an account names none.</td><td>The app</td></tr>
+  </table>
+
+  <h4>Tokens, renewals and non-human sign-in</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>missing_bearer</code></td><td><code>auth_refused</code></td><td>The call needs an access token and sent none.</td><td>The app</td></tr>
+    <tr><td><code>token_invalid</code></td><td><code>auth_refused</code></td><td>The token is malformed, signed by no published key, fails its signature or lacks a required claim.</td><td>You</td></tr>
+    <tr><td><code>token_expired</code></td><td><code>auth_refused</code></td><td>The token's signature holds and its lifetime is over.</td><td>The person</td></tr>
+    <tr><td><code>token_audience</code></td><td><code>auth_refused</code></td><td>The token's audience is not this server's.</td><td>The app</td></tr>
+    <tr><td><code>token_purpose</code></td><td><code>auth_refused</code></td><td>A single-purpose ticket was presented as an access token.</td><td>The app</td></tr>
+    <tr><td><code>token_of_a_program</code></td><td><code>auth_refused</code></td><td>The token is an app's, or a program's that acts for a person. It is for another service, and opens no call of this one.</td><td>The app</td></tr>
+    <tr><td><code>token_tenant_rejected</code></td><td><code>auth_refused</code></td><td>The token names a tenant the server does not accept a session in.</td><td>The tenant</td></tr>
+    <tr><td><code>token_tenant_unavailable</code></td><td><code>auth_refused</code></td><td>The token's tenant could not be read, so the request was answered 503.</td><td>You</td></tr>
+    <tr><td><code>session_revoked</code></td><td><code>auth_refused</code></td><td>The token's session has ended.</td><td>The person</td></tr>
+    <tr><td><code>token_project_mismatch</code></td><td><code>auth_refused</code></td><td>The token was issued for a different project than the request resolved to.</td><td>The project</td></tr>
+    <tr><td><code>caller_unverified</code></td><td><code>auth_refused</code></td><td>A call that needs a token reached the caller gate with no verified caller.</td><td>You</td></tr>
+    <tr><td><code>refresh_token_missing</code></td><td><code>rpc_refused</code></td><td>The refresh sent no refresh token.</td><td>The app</td></tr>
+    <tr><td><code>refresh_token_invalid</code></td><td><code>rpc_refused</code></td><td>No refresh token of this project matches.</td><td>The person</td></tr>
+    <tr><td><code>refresh_token_replay</code></td><td><code>rpc_refused</code></td><td>A refresh token came back long after it was traded for the next one; its session is ended.</td><td>Look into it</td></tr>
+    <tr><td><code>refresh_token_expired</code></td><td><code>rpc_refused</code></td><td>The refresh token's lifetime is over.</td><td>The person</td></tr>
+    <tr><td><code>refresh_user_not_found</code></td><td><code>rpc_refused</code></td><td>The refresh token's account no longer exists.</td><td>Nobody</td></tr>
+    <tr><td><code>anonymous_disabled</code></td><td><code>rpc_refused</code></td><td>The project no longer allows anonymous sessions.</td><td>The project</td></tr>
+    <tr><td><code>email_not_verified</code></td><td><code>rpc_refused</code></td><td>The project requires a verified address and the account's is not.</td><td>The person</td></tr>
+    <tr><td><code>dob_required</code></td><td><code>rpc_refused</code></td><td>The project requires a date of birth the account has not given.</td><td>The person</td></tr>
+    <tr><td><code>identity_verification_required</code></td><td><code>rpc_refused</code></td><td>The account has not completed the identity verification the deployment requires.</td><td>The person</td></tr>
+    <tr><td><code>product_age_restricted</code></td><td><code>rpc_refused</code></td><td>The account's age band is below the product's minimum.</td><td>The project</td></tr>
+    <tr><td><code>project_access_denied</code></td><td><code>rpc_refused</code></td><td>The project's access rules no longer admit the account.</td><td>The project</td></tr>
+    <tr><td><code>account_not_active</code></td><td><code>rpc_refused</code></td><td>The account is deactivated, suspended, not set up, or out of standing in its tenant.</td><td>Nobody</td></tr>
+    <tr><td><code>account_locked</code></td><td><code>rpc_refused</code></td><td>The account's password is locked after too many wrong ones. Every other way in goes on.</td><td>The person</td></tr>
+    <tr><td><code>tenant_selection_not_enabled</code></td><td><code>rpc_refused</code></td><td>The server does not let a refresh select a tenant.</td><td>You</td></tr>
+    <tr><td><code>tenant_not_member</code></td><td><code>rpc_refused</code></td><td>The account may not act in the tenant it named; the caller is not told which rule refused.</td><td>The tenant</td></tr>
+    <tr><td><code>tenant_selection_unavailable</code></td><td><code>rpc_refused</code></td><td>The membership or the tenant's login policy could not be read.</td><td>You</td></tr>
+    <tr><td><code>tenant_login_policy</code></td><td><code>rpc_refused</code></td><td>The tenant's login policy does not admit the session.</td><td>The tenant</td></tr>
+    <tr><td><code>tenant_phone_required</code></td><td><code>rpc_refused</code></td><td>The tenant requires a verified phone number the account does not have.</td><td>The person</td></tr>
+    <tr><td><code>oauth_state_invalid</code></td><td><code>rpc_refused</code></td><td>The sign-in's state token is not one this server signed, or has expired.</td><td>The person</td></tr>
+    <tr><td><code>oauth_provider_mismatch</code></td><td><code>rpc_refused</code></td><td>The hosted callback arrived on another provider's path than the state token names.</td><td>Look into it</td></tr>
+    <tr><td><code>oauth_code_invalid</code></td><td><code>rpc_refused</code></td><td>The hosted flow's one-time code is missing, expired, already redeemed or bound to another verifier.</td><td>The app</td></tr>
+    <tr><td><code>malformed</code></td><td><code>rpc_refused</code></td><td>A non-human identity's assertion is not a well-formed token.</td><td>The app</td></tr>
+    <tr><td><code>assertion_invalid</code></td><td><code>rpc_refused</code></td><td>The assertion does not verify against the key it names, or its claims do not hold.</td><td>The app</td></tr>
+    <tr><td><code>network_not_allowed</code></td><td><code>rpc_refused</code></td><td>The caller's address is outside the networks the identity may call from.</td><td>Look into it</td></tr>
+    <tr><td><code>session_claim</code></td><td><code>rpc_refused</code></td><td>The assertion's claim about the session it renews does not hold.</td><td>The app</td></tr>
+    <tr><td><code>tenant_concurrent_change</code></td><td><code>rpc_refused</code></td><td>The tenant the identity asked for changed while the sign-in ran.</td><td>Nobody</td></tr>
+    <tr><td><code>session_ended</code></td><td><code>rpc_refused</code></td><td>The session the identity asked to renew has ended.</td><td>The person</td></tr>
+    <tr><td><code>rate_limited</code></td><td><code>rpc_refused</code></td><td>Past a limit for a window: how often an identity signs in, renews or rotates, or how many codes a network has sent.</td><td>Nobody</td></tr>
+    <tr><td><code>new_key_invalid</code></td><td><code>rpc_refused</code></td><td>The key a rotation adds is not a valid public key.</td><td>The app</td></tr>
+    <tr><td><code>self_rotation_off</code></td><td><code>rpc_refused</code></td><td>The project does not let an identity rotate its own key.</td><td>The project</td></tr>
+    <tr><td><code>key_unknown</code></td><td><code>rpc_refused</code></td><td>The assertion names no key of this identity.</td><td>The app</td></tr>
+    <tr><td><code>key_stopped</code></td><td><code>rpc_refused</code></td><td>The key is revoked or expired.</td><td>The owner</td></tr>
+    <tr><td><code>identity_inactive</code></td><td><code>rpc_refused</code></td><td>The account is not an active non-human identity.</td><td>The owner</td></tr>
+    <tr><td><code>outside_window</code></td><td><code>rpc_refused</code></td><td>The assertion is not yet valid or has expired.</td><td>The app</td></tr>
+    <tr><td><code>replayed</code></td><td><code>rpc_refused</code></td><td>The identity has used the assertion's id before.</td><td>Look into it</td></tr>
+    <tr><td><code>rotated_recently</code></td><td><code>rpc_refused</code></td><td>The identity rotated a key less than a day ago.</td><td>The app</td></tr>
+    <tr><td><code>key_limit</code></td><td><code>rpc_refused</code></td><td>The identity already holds the most keys that work.</td><td>The owner</td></tr>
+    <tr><td><code>key_exists</code></td><td><code>rpc_refused</code></td><td>The project already holds the public key a rotation adds.</td><td>The app</td></tr>
+    <tr><td><code>non_human_identity_sign_in</code></td><td><code>rpc_refused</code></td><td>A sign-in method was used on a non-human identity, which signs in only by its key.</td><td>The app</td></tr>
+    <tr><td><code>admin_roles_off</code></td><td><code>rpc_refused</code></td><td>The project does not let a non-human identity hold an admin role.</td><td>The project</td></tr>
+    <tr><td><code>non_human_note</code></td><td><code>rpc_refused</code></td><td>A non-human identity tried to put a note on a tenant invitation.</td><td>Nobody</td></tr>
+    <tr><td><code>non_human_grant</code></td><td><code>rpc_refused</code></td><td>A non-human identity tried to give a role above member.</td><td>Nobody</td></tr>
+  </table>
+
+  <h4>A tenant's own sign-in</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>connection_not_allowed</code></td><td><code>rpc_refused</code></td><td>The project does not let companies use a sign-in of their own.</td><td>The project</td></tr>
+    <tr><td><code>connection_invalid</code></td><td><code>rpc_refused</code></td><td>A setting of the company's sign-in is missing, malformed or contradicts another.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_issuer_shared</code></td><td><code>rpc_refused</code></td><td>The issuer serves many organisations and no claim ties the connection to one.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_secret_needed</code></td><td><code>rpc_refused</code></td><td>The issuer or the client changed, so the secret kept for the old one is not used.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_domain_invalid</code></td><td><code>rpc_refused</code></td><td>The domain is not verified, stands for another, or is not the one the connection was made for.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_trier_invalid</code></td><td><code>rpc_refused</code></td><td>Whoever is named to try the draft is not an active member of the company.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_unreachable</code></td><td><code>rpc_refused</code></td><td>The provider's own description could not be read at the address given.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_metadata_invalid</code></td><td><code>rpc_refused</code></td><td>The provider's SAML metadata names no usable provider, page or certificate.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_version_stale</code></td><td><code>rpc_refused</code></td><td>Somebody changed the connection after the caller read it.</td><td>The person</td></tr>
+    <tr><td><code>connection_draft_waits</code></td><td><code>rpc_refused</code></td><td>The domain already has a draft that was not tried yet.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_not_tried</code></td><td><code>rpc_refused</code></td><td>A draft turns on only when somebody who may try it comes in through it.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_last_way_in</code></td><td><code>rpc_refused</code></td><td>Somebody could enter the company no other way.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_not_found</code></td><td><code>rpc_refused</code></td><td>The company has no such connection.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_only_tried</code></td><td><code>rpc_refused</code></td><td>The connection is a draft or off, and this is not somebody who may try it from their own session.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_not_their_address</code></td><td><code>rpc_refused</code></td><td>The draft named an address that is not an active one of whoever tried it.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_changed</code></td><td><code>rpc_refused</code></td><td>The connection was changed, turned off or removed after the sign-in began.</td><td>The person</td></tr>
+    <tr><td><code>connection_return_not_allowed</code></td><td><code>rpc_refused</code></td><td>The app's address to come back to is not one the project allows.</td><td>The app</td></tr>
+    <tr><td><code>connection_answer_missing</code></td><td><code>rpc_refused</code></td><td>The answer carries nothing from the company's page.</td><td>The app</td></tr>
+    <tr><td><code>connection_answer_unasked</code></td><td><code>rpc_refused</code></td><td>The answer belongs to another attempt, another connection, or to none.</td><td>Look into it</td></tr>
+    <tr><td><code>connection_answer_invalid</code></td><td><code>rpc_refused</code></td><td>The provider's answer is not signed as it must be, or does not say what it must.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_answer_expired</code></td><td><code>rpc_refused</code></td><td>The provider's answer is too old, or not valid yet.</td><td>The person</td></tr>
+    <tr><td><code>connection_other_organisation</code></td><td><code>rpc_refused</code></td><td>The answer comes from another organisation at the same issuer.</td><td>Look into it</td></tr>
+    <tr><td><code>connection_address_unusable</code></td><td><code>rpc_refused</code></td><td>The provider named no address, more than one, or one it says it has not verified.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_other_domain</code></td><td><code>rpc_refused</code></td><td>The provider named an address on a domain the connection does not speak for.</td><td>The tenant</td></tr>
+    <tr><td><code>connection_declined</code></td><td><code>rpc_refused</code></td><td>The person or the provider stopped the sign-in at the company's page.</td><td>The person</td></tr>
+    <tr><td><code>connection_broken</code></td><td><code>rpc_refused</code></td><td>The provider cannot be reached, refuses this server's credentials, or its certificate has run out.</td><td>The tenant</td></tr>
+  </table>
+
+  <h4>Directories</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>directory_token_missing</code></td><td><code>auth_refused</code></td><td>A call to a directory carried no bearer token.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_token_unknown</code></td><td><code>auth_refused</code></td><td>A call to a directory carried a token that is not the one of the tenant, or the project, its path names.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_token_none</code></td><td><code>auth_refused</code></td><td>The tenant, or the project, that a directory's path names has no directory token.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_project_off</code></td><td><code>auth_refused</code></td><td>The project that a directory's path names is not there, or is not active.</td><td>The project</td></tr>
+    <tr><td><code>directory_not_served</code></td><td><code>rpc_refused</code></td><td>The server does not serve directories.</td><td>You</td></tr>
+    <tr><td><code>directory_owners_may_not</code></td><td><code>rpc_refused</code></td><td>The console does not let a project's owners change the project's directory.</td><td>You</td></tr>
+    <tr><td><code>directory_no_token</code></td><td><code>rpc_refused</code></td><td>There is no directory token to revoke.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_hold_invalid</code></td><td><code>rpc_refused</code></td><td>The number of people a directory may take out at once is below zero.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_let_go_and_drop</code></td><td><code>rpc_refused</code></td><td>One call asked to let the waiting people go and to keep them.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_user_unknown</code></td><td><code>rpc_refused</code></td><td>The directory has sent nobody with that id.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_user_twice</code></td><td><code>rpc_refused</code></td><td>The directory already has somebody else under that id or address, or by that account.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_address_unusable</code></td><td><code>rpc_refused</code></td><td>The directory sent no address for a person, or one that is not a mailbox.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_name_unusable</code></td><td><code>rpc_refused</code></td><td>A name the directory sent, of a person or a group, is too long or holds characters nobody can see.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_address_held</code></td><td><code>rpc_refused</code></td><td>Somebody the directory may not change holds the address it sent.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_address_off_domain</code></td><td><code>rpc_refused</code></td><td>The directory wants to move somebody to an address on no domain its tenant verified.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_address_of_company</code></td><td><code>rpc_refused</code></td><td>The project's directory sent an address on a domain a tenant verified, which only that tenant gives out.</td><td>The project</td></tr>
+    <tr><td><code>directory_account_of_human</code></td><td><code>rpc_refused</code></td><td>The directory wants to change the address of an account a person made.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_user_changed_since</code></td><td><code>rpc_refused</code></td><td>The person changed again and again while the directory's message was being carried out.</td><td>Nobody</td></tr>
+    <tr><td><code>directory_group_unknown</code></td><td><code>rpc_refused</code></td><td>The directory has sent no group with that id.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_group_twice</code></td><td><code>rpc_refused</code></td><td>The directory already has another group under that external id.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_group_member_unknown</code></td><td><code>rpc_refused</code></td><td>The directory names a member of a group whom it never sent as a person, or deleted.</td><td>The tenant</td></tr>
+    <tr><td><code>directory_group_full</code></td><td><code>rpc_refused</code></td><td>A message of the directory would leave more people in a group than one may have.</td><td>The tenant</td></tr>
+  </table>
+
+  <h4>Children and guardians</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>not_guardian</code></td><td><code>rpc_refused</code></td><td>The caller is no guardian of the account named, or there is no such account.</td><td>Nobody</td></tr>
+    <tr><td><code>guardian_step_up_failed</code></td><td><code>rpc_refused</code></td><td>The password or passkey a guardian gave for the action did not verify.</td><td>The person</td></tr>
+    <tr><td><code>guardian_not_adult</code></td><td><code>rpc_refused</code></td><td>The caller is known to be a minor, or the project asks for a guardian known to be an adult.</td><td>The person</td></tr>
+    <tr><td><code>guardian_factor_missing</code></td><td><code>rpc_refused</code></td><td>The caller has no proved phone, passkey or identity check to give consent with.</td><td>The person</td></tr>
+    <tr><td><code>guardian_rights_over</code></td><td><code>rpc_refused</code></td><td>The child has reached the adult age, so a guardian decides nothing for them.</td><td>Nobody</td></tr>
+    <tr><td><code>guardian_too_many</code></td><td><code>rpc_refused</code></td><td>The child has as many guardians and open invitations as a child may have.</td><td>The person</td></tr>
+    <tr><td><code>guardian_came_before</code></td><td><code>rpc_refused</code></td><td>The guardian to be removed looked after the child before the caller did.</td><td>Nobody</td></tr>
+    <tr><td><code>guardian_last</code></td><td><code>rpc_refused</code></td><td>The guardian to be removed is the child's last one.</td><td>The person</td></tr>
+    <tr><td><code>guardian_was_removed</code></td><td><code>rpc_refused</code></td><td>Another guardian ended the caller's care of the child, so only an invitation makes them its guardian again.</td><td>The person</td></tr>
+    <tr><td><code>guardian_invitation_unknown</code></td><td><code>rpc_refused</code></td><td>The invitation to look after a child ran out, was used or taken back, or was sent to another address.</td><td>The person</td></tr>
+    <tr><td><code>child_request_invalid</code></td><td><code>rpc_refused</code></td><td>The request to make or change a child's account lacks a field, or has two that exclude each other.</td><td>The app</td></tr>
+    <tr><td><code>child_not_minor</code></td><td><code>rpc_refused</code></td><td>The date of birth is an adult's under the market's ages.</td><td>Nobody</td></tr>
+    <tr><td><code>child_status_unsuited</code></td><td><code>rpc_refused</code></td><td>The child's account is in a status the action does not start from.</td><td>Nobody</td></tr>
+    <tr><td><code>parental_consent_required</code></td><td><code>rpc_refused</code></td><td>The account is a child's and waits for a parent's consent.</td><td>The person</td></tr>
+    <tr><td><code>consent_not_awaited</code></td><td><code>rpc_refused</code></td><td>The account named does not wait for consent.</td><td>The app</td></tr>
+    <tr><td><code>consent_not_found</code></td><td><code>rpc_refused</code></td><td>The caller has given no consent for the child that is still in force.</td><td>The app</td></tr>
+    <tr><td><code>family_cursor_invalid</code></td><td><code>rpc_refused</code></td><td>The cursor of a list of children or guardians is not one this service gave.</td><td>The app</td></tr>
+    <tr><td><code>date_of_birth_invalid</code></td><td><code>rpc_refused</code></td><td>The date of birth is missing, in the future or too long ago, or the request gives two.</td><td>The app</td></tr>
+    <tr><td><code>date_of_birth_already_set</code></td><td><code>rpc_refused</code></td><td>The account already has a date of birth, which is given once.</td><td>Nobody</td></tr>
+    <tr><td><code>date_of_birth_ticket_invalid</code></td><td><code>rpc_refused</code></td><td>The ticket for giving a date of birth is not one this server signed, has expired, or is older than the last change of the account.</td><td>The person</td></tr>
+    <tr><td><code>age_rules_off</code></td><td><code>rpc_refused</code></td><td>The project requires a date of birth while the server does not tell ages apart.</td><td>The project</td></tr>
+    <tr><td><code>market_unknown</code></td><td><code>rpc_refused</code></td><td>The market is not one the project has ages for.</td><td>The app</td></tr>
+    <tr><td><code>minor_data_minimized</code></td><td><code>rpc_refused</code></td><td>The project keeps less of children, and the call would collect what it leaves out.</td><td>Nobody</td></tr>
+    <tr><td><code>identity_check_unavailable</code></td><td><code>rpc_refused</code></td><td>The project has no provider that checks identities.</td><td>The project</td></tr>
+    <tr><td><code>identity_check_not_found</code></td><td><code>rpc_refused</code></td><td>The caller has no such identity check.</td><td>The app</td></tr>
+    <tr><td><code>identity_check_anonymous</code></td><td><code>rpc_refused</code></td><td>An anonymous account has nobody whose identity could be checked.</td><td>The app</td></tr>
+  </table>
+
+  <h4>Who may call</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>more_proof_needed</code></td><td><code>rpc_refused</code></td><td>The session still has to take steps before the call is served. The answer lists them.</td><td>The person</td></tr>
+    <tr><td><code>caller_is_child</code></td><td><code>rpc_refused</code></td><td>The call is not for an account that a parent manages.</td><td>Nobody</td></tr>
+    <tr><td><code>caller_is_non_human</code></td><td><code>rpc_refused</code></td><td>The call, or this use of it, is not for a non-human identity.</td><td>Nobody</td></tr>
+    <tr><td><code>caller_by_glass</code></td><td><code>rpc_refused</code></td><td>An owner who came in past the tenant's rule may only repair the rule and the way in.</td><td>Nobody</td></tr>
+    <tr><td><code>recovery_hold</code></td><td><code>rpc_refused</code></td><td>The session got its account back a short while ago, and may change nothing until the hold ends.</td><td>The person</td></tr>
+    <tr><td><code>caller_other_tenant</code></td><td><code>rpc_refused</code></td><td>The token is not for the tenant the request names.</td><td>The app</td></tr>
+    <tr><td><code>caller_tenant_role</code></td><td><code>rpc_refused</code></td><td>The caller's role in the tenant is lower than the call asks.</td><td>The tenant</td></tr>
+    <tr><td><code>caller_tenant_duty</code></td><td><code>rpc_refused</code></td><td>The caller is an admin without the duty the call asks.</td><td>The tenant</td></tr>
+    <tr><td><code>caller_not_of_project</code></td><td><code>rpc_refused</code></td><td>The caller has no part in the project the request names, or there is no such project.</td><td>The project</td></tr>
+    <tr><td><code>caller_project_role</code></td><td><code>rpc_refused</code></td><td>The caller's role in the project is lower than the call asks.</td><td>The project</td></tr>
+    <tr><td><code>caller_names_themself</code></td><td><code>rpc_refused</code></td><td>The call may not be made about the caller's own account.</td><td>Nobody</td></tr>
+    <tr><td><code>caller_not_operator</code></td><td><code>rpc_refused</code></td><td>The caller is no platform admin of this server.</td><td>You</td></tr>
+    <tr><td><code>call_reason_invalid</code></td><td><code>rpc_refused</code></td><td>The product's staff gave no reason, or the reason is too long or is not one line of text.</td><td>The app</td></tr>
+    <tr><td><code>product_unknown</code></td><td><code>rpc_refused</code></td><td>The product named is no active project's, or another's than the one whose host or key the call came by.</td><td>The app</td></tr>
+    <tr><td><code>named_two</code></td><td><code>rpc_refused</code></td><td>The request names two different things where it may name one.</td><td>The app</td></tr>
+    <tr><td><code>named_above_caller</code></td><td><code>rpc_refused</code></td><td>The person named stands above the caller, so the caller may not act on them.</td><td>Nobody</td></tr>
+    <tr><td><code>named_identity_unknown</code></td><td><code>rpc_refused</code></td><td>There is no such non-human identity, or it is not one the caller may know of.</td><td>The app</td></tr>
+    <tr><td><code>named_identity_above</code></td><td><code>rpc_refused</code></td><td>The non-human identity has a role above the caller's, so only somebody above both may touch it.</td><td>Nobody</td></tr>
+    <tr><td><code>named_identity_held_above</code></td><td><code>rpc_refused</code></td><td>The non-human identity was suspended by somebody above the caller.</td><td>Nobody</td></tr>
+    <tr><td><code>named_child_unknown</code></td><td><code>rpc_refused</code></td><td>There is no such child, or the caller is no guardian of theirs.</td><td>Nobody</td></tr>
+    <tr><td><code>grant_above_caller</code></td><td><code>rpc_refused</code></td><td>The role to be given is higher than the caller may give.</td><td>Nobody</td></tr>
+    <tr><td><code>field_not_callers</code></td><td><code>rpc_refused</code></td><td>The request fills a field that is not the caller's to fill.</td><td>The app</td></tr>
+    <tr><td><code>tenant_suspended</code></td><td><code>rpc_refused</code></td><td>The tenant is suspended.</td><td>The project</td></tr>
+    <tr><td><code>tenant_takes_no_non_human</code></td><td><code>rpc_refused</code></td><td>The tenant lets nobody bring in a non-human identity.</td><td>The tenant</td></tr>
+    <tr><td><code>credential_needed</code></td><td><code>rpc_refused</code></td><td>The call takes a machine credential, and none came with it.</td><td>The app</td></tr>
+    <tr><td><code>credential_refused</code></td><td><code>rpc_refused</code></td><td>The machine credential is not valid for the call. Another line says why.</td><td>The app</td></tr>
+    <tr><td><code>credential_unknown</code></td><td><code>rpc_refused</code></td><td>No machine credential of the kind the call takes has this public id.</td><td>The app</td></tr>
+    <tr><td><code>credential_secret</code></td><td><code>rpc_refused</code></td><td>The secret is not the machine credential's.</td><td>The app</td></tr>
+    <tr><td><code>credential_two</code></td><td><code>rpc_refused</code></td><td>Two machine credentials came with the call, and it would take either.</td><td>The app</td></tr>
+    <tr><td><code>credential_revoked</code></td><td><code>rpc_refused</code></td><td>The machine credential was revoked.</td><td>The project</td></tr>
+    <tr><td><code>credential_other_project</code></td><td><code>rpc_refused</code></td><td>The machine credential belongs to another project than the request names.</td><td>The app</td></tr>
+    <tr><td><code>operator_not_set_up</code></td><td><code>rpc_refused</code></td><td>This server has no project for its staff, or no secret to make its first platform admin with.</td><td>You</td></tr>
+    <tr><td><code>operator_secret_wrong</code></td><td><code>rpc_refused</code></td><td>The server's secret is missing or wrong.</td><td>Look into it</td></tr>
+    <tr><td><code>first_admin_off</code></td><td><code>rpc_refused</code></td><td>This server makes no first platform admin by its secret.</td><td>You</td></tr>
+    <tr><td><code>first_admin_exists</code></td><td><code>rpc_refused</code></td><td>There is a platform admin already, so the server's secret makes no other.</td><td>Look into it</td></tr>
+    <tr><td><code>first_admin_held</code></td><td><code>rpc_refused</code></td><td>An account of the staff project has the address the first platform admin was to have.</td><td>You</td></tr>
+    <tr><td><code>first_admin_invalid</code></td><td><code>rpc_refused</code></td><td>The address of the first platform admin is no address.</td><td>The app</td></tr>
+    <tr><td><code>platform_admin_unknown</code></td><td><code>rpc_refused</code></td><td>The staff project has no account with this id.</td><td>The app</td></tr>
+    <tr><td><code>platform_admin_unsuited</code></td><td><code>rpc_refused</code></td><td>The account is not one that may be a platform admin.</td><td>The app</td></tr>
+    <tr><td><code>platform_admin_last</code></td><td><code>rpc_refused</code></td><td>The last person who is a platform admin keeps the role, and their account stays.</td><td>Nobody</td></tr>
+    <tr><td><code>request_id_reused</code></td><td><code>rpc_refused</code></td><td>The client_request_id was used for another request.</td><td>The app</td></tr>
+    <tr><td><code>request_id_invalid</code></td><td><code>rpc_refused</code></td><td>The client_request_id is too long, or has a character it may not have.</td><td>The app</td></tr>
+    <tr><td><code>listeners_off</code></td><td><code>rpc_refused</code></td><td>This server, or this project's owners, may add no listener.</td><td>You</td></tr>
+    <tr><td><code>listener_unknown</code></td><td><code>rpc_refused</code></td><td>The project has no listener with this id.</td><td>The app</td></tr>
+    <tr><td><code>listener_url_invalid</code></td><td><code>rpc_refused</code></td><td>The URL of the listener is not an https URL that can be called.</td><td>The app</td></tr>
+    <tr><td><code>listener_url_unreachable</code></td><td><code>rpc_refused</code></td><td>The host of the listener's URL has no public address the server may call.</td><td>The project</td></tr>
+    <tr><td><code>listener_event_unknown</code></td><td><code>rpc_refused</code></td><td>The listener asks for an event that does not exist, or for one twice.</td><td>The app</td></tr>
+    <tr><td><code>listeners_too_many</code></td><td><code>rpc_refused</code></td><td>The project has as many listeners as it may have.</td><td>The project</td></tr>
+    <tr><td><code>listener_secret_key_absent</code></td><td><code>rpc_refused</code></td><td>The server has no key to encrypt the listener's secret with.</td><td>You</td></tr>
+    <tr><td><code>audit_cursor_invalid</code></td><td><code>rpc_refused</code></td><td>The cursor is not one the audit list gave.</td><td>The app</td></tr>
+  </table>
+
+  <h4>Members and invitations</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>member_unknown</code></td><td><code>rpc_refused</code></td><td>The person named has no place in the tenant that the call could change.</td><td>The app</td></tr>
+    <tr><td><code>member_is_caller</code></td><td><code>rpc_refused</code></td><td>The caller named themself in a call that only somebody else may make about them.</td><td>Nobody</td></tr>
+    <tr><td><code>member_last_owner</code></td><td><code>rpc_refused</code></td><td>The change would leave the tenant without an active owner who can sign in.</td><td>The person</td></tr>
+    <tr><td><code>member_made_by_tenant</code></td><td><code>rpc_refused</code></td><td>An account the tenant made tried to leave the tenant by itself.</td><td>The tenant</td></tr>
+    <tr><td><code>member_suspended</code></td><td><code>rpc_refused</code></td><td>The person is suspended in the tenant, or their place there ended and only an admin's word brings them back.</td><td>The tenant</td></tr>
+    <tr><td><code>member_removed</code></td><td><code>rpc_refused</code></td><td>The tenant removed the person, so its domain alone does not let them in again.</td><td>The tenant</td></tr>
+    <tr><td><code>member_ended</code></td><td><code>rpc_refused</code></td><td>The person's place in the tenant reached its end, so its domain alone does not open it again.</td><td>The tenant</td></tr>
+    <tr><td><code>member_owner_out</code></td><td><code>rpc_refused</code></td><td>A non-human identity cannot come back to a tenant its owner has no active place in.</td><td>Nobody</td></tr>
+    <tr><td><code>guests_not_taken</code></td><td><code>rpc_refused</code></td><td>The tenant's rule takes no guests.</td><td>The tenant</td></tr>
+    <tr><td><code>guests_not_let_elsewhere</code></td><td><code>rpc_refused</code></td><td>The tenant that controls the address does not let it be used in this other tenant.</td><td>The tenant</td></tr>
+    <tr><td><code>place_address_not_own</code></td><td><code>rpc_refused</code></td><td>The address to belong by is not a proved one of the caller's.</td><td>The person</td></tr>
+    <tr><td><code>place_address_not_taken</code></td><td><code>rpc_refused</code></td><td>The tenant's rule does not take the address to belong by.</td><td>The tenant</td></tr>
+    <tr><td><code>place_address_fixed</code></td><td><code>rpc_refused</code></td><td>The tenant's rule keeps each member to the address they belong by.</td><td>The tenant</td></tr>
+    <tr><td><code>place_address_gone</code></td><td><code>rpc_refused</code></td><td>The address a paused place hung on is gone, and the person asked to come back by no other.</td><td>The person</td></tr>
+    <tr><td><code>place_end_invalid</code></td><td><code>rpc_refused</code></td><td>The end of a place is not a moment the service can keep.</td><td>The app</td></tr>
+    <tr><td><code>domain_join_no_address</code></td><td><code>rpc_refused</code></td><td>The caller has no proved address, so no domain lets them join.</td><td>The person</td></tr>
+    <tr><td><code>domain_join_not_offered</code></td><td><code>rpc_refused</code></td><td>The caller's addresses do not let them join the tenant; the caller is not told which rule refused.</td><td>The tenant</td></tr>
+    <tr><td><code>staff_reason_needed</code></td><td><code>rpc_refused</code></td><td>A person of the project's staff changed who is in a tenant without a reason that can be kept.</td><td>The app</td></tr>
+    <tr><td><code>staff_role_invalid</code></td><td><code>rpc_refused</code></td><td>The staff may appoint an owner or an admin, and named another role.</td><td>The app</td></tr>
+    <tr><td><code>staff_target_unknown</code></td><td><code>rpc_refused</code></td><td>The project has no such tenant, or no such account.</td><td>The app</td></tr>
+    <tr><td><code>staff_target_unsuited</code></td><td><code>rpc_refused</code></td><td>The account is not a person who can sign in with a proved address.</td><td>The app</td></tr>
+    <tr><td><code>staff_tenant_unclaimed</code></td><td><code>rpc_refused</code></td><td>Nobody has claimed the tenant yet, so it has no members to add to.</td><td>The app</td></tr>
+    <tr><td><code>staff_tenant_governed</code></td><td><code>rpc_refused</code></td><td>An owner or an admin of the tenant can still sign in, so its own people decide.</td><td>Nobody</td></tr>
+    <tr><td><code>phone_digests_invalid</code></td><td><code>rpc_refused</code></td><td>The digests of phone numbers to look for are too few, too many, or not SHA-256 digests.</td><td>The app</td></tr>
+    <tr><td><code>phone_tenant_unread</code></td><td><code>rpc_refused</code></td><td>The credential may not read the tenant it named; it is not told whether there is one.</td><td>The app</td></tr>
+    <tr><td><code>invitation_not_found</code></td><td><code>rpc_refused</code></td><td>The invitation does not exist, or not for whoever asks; the caller is not told which.</td><td>The tenant</td></tr>
+    <tr><td><code>invitation_not_open</code></td><td><code>rpc_refused</code></td><td>The invitation was accepted or revoked before.</td><td>The tenant</td></tr>
+    <tr><td><code>invitation_expired</code></td><td><code>rpc_refused</code></td><td>The invitation has expired.</td><td>The tenant</td></tr>
+    <tr><td><code>invitation_address_invalid</code></td><td><code>rpc_refused</code></td><td>The address to invite is not a single mailbox.</td><td>The tenant</td></tr>
+    <tr><td><code>invitation_role_invalid</code></td><td><code>rpc_refused</code></td><td>The invitation offers a role that none can.</td><td>The tenant</td></tr>
+    <tr><td><code>invitation_note_invalid</code></td><td><code>rpc_refused</code></td><td>The inviter's note is too long, not one line, or on an invitation that takes none.</td><td>The tenant</td></tr>
+    <tr><td><code>invitation_end_invalid</code></td><td><code>rpc_refused</code></td><td>The invitation gives a place an end that is past, or an end to somebody who is no guest.</td><td>The tenant</td></tr>
+    <tr><td><code>invitation_address_unkept</code></td><td><code>rpc_refused</code></td><td>The project keeps no address on a tenant's domain, so none can be written to with an invitation.</td><td>The project</td></tr>
+    <tr><td><code>invitation_too_many</code></td><td><code>rpc_refused</code></td><td>The tenant, the inviter or the invited address reached its limit of invitations, to a tenant or to look after a child.</td><td>The project</td></tr>
+    <tr><td><code>invitation_too_soon</code></td><td><code>rpc_refused</code></td><td>The same address was invited to the same tenant, or by the same guardian, a moment ago.</td><td>Nobody</td></tr>
+    <tr><td><code>invitation_not_proved</code></td><td><code>rpc_refused</code></td><td>The caller has the invited address, and has not proved it.</td><td>The person</td></tr>
+    <tr><td><code>invitation_other_address</code></td><td><code>rpc_refused</code></td><td>The invitation is for an address that is not the caller's.</td><td>The person</td></tr>
+    <tr><td><code>invitation_inviter_gone</code></td><td><code>rpc_refused</code></td><td>The inviter can no longer give the role the invitation offers.</td><td>The tenant</td></tr>
+    <tr><td><code>invitation_no_sign_up</code></td><td><code>rpc_refused</code></td><td>The project does not let an invited person make an account by the invitation alone.</td><td>The project</td></tr>
+    <tr><td><code>invitation_name_invalid</code></td><td><code>rpc_refused</code></td><td>The name for the new account is missing, too long, or holds what a name cannot.</td><td>The person</td></tr>
+    <tr><td><code>invitation_address_held</code></td><td><code>rpc_refused</code></td><td>Somebody has an account with the invited address already.</td><td>The person</td></tr>
+    <tr><td><code>ask_for_pages</code></td><td><code>rpc_refused</code></td><td>The list has more than 1,000 rows, and the caller asked for no page of it.</td><td>The app</td></tr>
+    <tr><td><code>invitation_account_off</code></td><td><code>rpc_refused</code></td><td>The account the invitation was for may not be used any more.</td><td>The tenant</td></tr>
+    <tr><td><code>invitation_hands_over</code></td><td><code>rpc_refused</code></td><td>An admin asked for a password to hand over, or named an address to recover somebody else's account by.</td><td>Nobody</td></tr>
+    <tr><td><code>made_accounts_not_admitted</code></td><td><code>rpc_refused</code></td><td>The project does not let this tenant make accounts for its people.</td><td>The project</td></tr>
+    <tr><td><code>made_account_invalid</code></td><td><code>rpc_refused</code></td><td>The name, the domain or the display name of an account to make cannot be used.</td><td>The tenant</td></tr>
+    <tr><td><code>made_account_refused</code></td><td><code>rpc_refused</code></td><td>The tenant may not make an account at the address; the answer carries the reason.</td><td>The tenant</td></tr>
+    <tr><td><code>made_account_unknown</code></td><td><code>rpc_refused</code></td><td>The tenant did not make the account, or its holder has no place in the tenant.</td><td>The tenant</td></tr>
+    <tr><td><code>made_delivery_elsewhere</code></td><td><code>rpc_refused</code></td><td>A set-up link was to go to an address that is neither the account's nor on the tenant's domains.</td><td>The tenant</td></tr>
+    <tr><td><code>made_code_for_proved</code></td><td><code>rpc_refused</code></td><td>A set-up code was asked for an account whose holder proved an address or a number.</td><td>Nobody</td></tr>
+    <tr><td><code>setup_not_open</code></td><td><code>rpc_refused</code></td><td>The set-up link or code was used, replaced, ended or has expired, or its account may not be set up.</td><td>The person</td></tr>
+    <tr><td><code>setup_code_wrong</code></td><td><code>rpc_refused</code></td><td>The name and the set-up code do not belong together.</td><td>The person</td></tr>
+    <tr><td><code>take_back_not_ours</code></td><td><code>rpc_refused</code></td><td>The address to take back is not on a domain the tenant verified.</td><td>The tenant</td></tr>
+    <tr><td><code>take_back_no_request</code></td><td><code>rpc_refused</code></td><td>The call to take an address back carries no id to know it by when it comes again.</td><td>The app</td></tr>
+    <tr><td><code>release_not_asked</code></td><td><code>rpc_refused</code></td><td>The address the tenant said yes to is not asking to be let go now.</td><td>The tenant</td></tr>
+    <tr><td><code>release_made_by_tenant</code></td><td><code>rpc_refused</code></td><td>The tenant made the account, and such an account is never let go.</td><td>Nobody</td></tr>
+  </table>
+
+  <h4>Merging, app passwords and mail sign-in</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>merge_off</code></td><td><code>rpc_refused</code></td><td>The project does not let people merge accounts.</td><td>The project</td></tr>
+    <tr><td><code>merge_proof_not_named</code></td><td><code>rpc_refused</code></td><td>A merge names no proof of the other account.</td><td>The app</td></tr>
+    <tr><td><code>merge_nobody_has_it</code></td><td><code>rpc_refused</code></td><td>The name that was proved is nobody's, or its holder never proved it.</td><td>The person</td></tr>
+    <tr><td><code>merge_same_account</code></td><td><code>rpc_refused</code></td><td>The proof is of the caller's own account.</td><td>The person</td></tr>
+    <tr><td><code>merge_changed_hands</code></td><td><code>rpc_refused</code></td><td>What was proved went from one account to another while the merge began.</td><td>The person</td></tr>
+    <tr><td><code>merge_needs_more_proof</code></td><td><code>rpc_refused</code></td><td>The proof would not open the own space of the other account.</td><td>The person</td></tr>
+    <tr><td><code>merge_non_human</code></td><td><code>rpc_refused</code></td><td>One of the two accounts is a non-human identity.</td><td>Nobody</td></tr>
+    <tr><td><code>merge_anonymous</code></td><td><code>rpc_refused</code></td><td>One of the two accounts has no name yet, and is upgraded instead.</td><td>The person</td></tr>
+    <tr><td><code>merge_not_active</code></td><td><code>rpc_refused</code></td><td>One of the two accounts is closed, switched off, waits to be deleted or was merged before.</td><td>Nobody</td></tr>
+    <tr><td><code>merge_tenants_own</code></td><td><code>rpc_refused</code></td><td>A tenant made one of the two accounts.</td><td>The tenant</td></tr>
+    <tr><td><code>merge_held_by_tenant</code></td><td><code>rpc_refused</code></td><td>One tenant's ways are the only ones one of the two accounts has.</td><td>The tenant</td></tr>
+    <tr><td><code>merge_kept_elsewhere</code></td><td><code>rpc_refused</code></td><td>Another system keeps one of the two accounts and goes on changing it.</td><td>Nobody</td></tr>
+    <tr><td><code>merge_child</code></td><td><code>rpc_refused</code></td><td>A guardian manages one of the two accounts.</td><td>Nobody</td></tr>
+    <tr><td><code>merge_guardian_and_child</code></td><td><code>rpc_refused</code></td><td>One of the two is a guardian of the other.</td><td>Nobody</td></tr>
+    <tr><td><code>merge_password_to_change</code></td><td><code>rpc_refused</code></td><td>The other account has a password that somebody else chose and nobody changed yet.</td><td>The person</td></tr>
+    <tr><td><code>merge_in_recovery_hold</code></td><td><code>rpc_refused</code></td><td>One of the two accounts was got back lately and changes nothing until the hold is over.</td><td>The person</td></tr>
+    <tr><td><code>merge_two_in_directory</code></td><td><code>rpc_refused</code></td><td>A tenant's directory knows the two accounts as different people.</td><td>The tenant</td></tr>
+    <tr><td><code>merge_too_many_names</code></td><td><code>rpc_refused</code></td><td>Together the two have more addresses, numbers or provider accounts than the project allows.</td><td>The person</td></tr>
+    <tr><td><code>merge_last_owner</code></td><td><code>rpc_refused</code></td><td>Joining the two places would leave a tenant without an active owner.</td><td>The person</td></tr>
+    <tr><td><code>app_passwords_off</code></td><td><code>rpc_refused</code></td><td>The project has no app passwords.</td><td>The project</td></tr>
+    <tr><td><code>app_password_name_invalid</code></td><td><code>rpc_refused</code></td><td>The name of an app password is missing, too long or has a control character.</td><td>The app</td></tr>
+    <tr><td><code>app_password_resource_unknown</code></td><td><code>rpc_refused</code></td><td>An app password was asked for a service that is no resource server of the project.</td><td>The app</td></tr>
+    <tr><td><code>app_password_no_issued_address</code></td><td><code>rpc_refused</code></td><td>The project issued the account no address, and the request names none.</td><td>The project</td></tr>
+    <tr><td><code>app_password_address_not_yours</code></td><td><code>rpc_refused</code></td><td>The request names an identifier that is not an address of the caller's.</td><td>The app</td></tr>
+    <tr><td><code>app_password_address_not_ready</code></td><td><code>rpc_refused</code></td><td>The address is not proved, is suspended, or only gets the account back.</td><td>The person</td></tr>
+    <tr><td><code>app_password_not_allowed_there</code></td><td><code>rpc_refused</code></td><td>The tenant that controls the address does not allow app passwords.</td><td>The tenant</td></tr>
+    <tr><td><code>app_password_too_many</code></td><td><code>rpc_refused</code></td><td>The account has as many app passwords as one may have.</td><td>The person</td></tr>
+    <tr><td><code>app_password_unknown</code></td><td><code>rpc_refused</code></td><td>The caller never had the app password the request names.</td><td>The app</td></tr>
+    <tr><td><code>app_password_check_not_filled_in</code></td><td><code>rpc_refused</code></td><td>A mail service asked about no address or no password.</td><td>The app</td></tr>
+    <tr><td><code>mail_sign_in_nobody</code></td><td><code>rpc_refused</code></td><td>A mail program signed in as an address that is no active one of anybody's.</td><td>The person</td></tr>
+    <tr><td><code>mail_sign_in_wrong</code></td><td><code>rpc_refused</code></td><td>A mail program sent a password that is not one for the address.</td><td>The person</td></tr>
+    <tr><td><code>mail_sign_in_ended</code></td><td><code>rpc_refused</code></td><td>A mail program sent an app password that has ended.</td><td>The person</td></tr>
+    <tr><td><code>mail_sign_in_other_address</code></td><td><code>rpc_refused</code></td><td>A mail program sent an app password that goes with another address of the same person.</td><td>The person</td></tr>
+    <tr><td><code>mail_sign_in_other_service</code></td><td><code>rpc_refused</code></td><td>A mail program sent an app password that was made for another service.</td><td>The person</td></tr>
+    <tr><td><code>mail_sign_in_account_closed</code></td><td><code>rpc_refused</code></td><td>The account of the address may not sign in.</td><td>Nobody</td></tr>
+    <tr><td><code>mail_sign_in_locked</code></td><td><code>rpc_refused</code></td><td>Too many wrong passwords were tried on the account of the address. The right app password still opens it.</td><td>The person</td></tr>
+    <tr><td><code>mail_sign_in_tenant_forbids</code></td><td><code>rpc_refused</code></td><td>The tenant that controls the address does not allow this kind of password.</td><td>The tenant</td></tr>
+    <tr><td><code>mail_sign_in_no_place</code></td><td><code>rpc_refused</code></td><td>The account has no active place in the tenant that controls the address.</td><td>The tenant</td></tr>
+  </table>
+
+  <h4>Messages and requests for help</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>mail_not_set_up</code></td><td><code>rpc_refused</code></td><td>The project has no relay, or no address it may send mail under.</td><td>The project</td></tr>
+    <tr><td><code>text_not_set_up</code></td><td><code>rpc_refused</code></td><td>The project has no channel that takes texts to a phone.</td><td>The project</td></tr>
+    <tr><td><code>address_unreachable</code></td><td><code>rpc_refused</code></td><td>Mail to the address came back, so none is sent there for a while.</td><td>The person</td></tr>
+    <tr><td><code>relay_refused</code></td><td><code>rpc_refused</code></td><td>The relay, or every channel to a phone, did not take a message somebody waits for.</td><td>You</td></tr>
+    <tr><td><code>delivery_report_invalid</code></td><td><code>rpc_refused</code></td><td>A report of the relay names no message, or no outcome.</td><td>The app</td></tr>
+    <tr><td><code>sender_lookup_failed</code></td><td><code>rpc_refused</code></td><td>The records of a sender's domain could not be looked up just now.</td><td>You</td></tr>
+    <tr><td><code>invitation_token_missing</code></td><td><code>rpc_refused</code></td><td>A report of an unexpected invitation carries no token.</td><td>The app</td></tr>
+    <tr><td><code>invitation_unwanted</code></td><td><code>rpc_refused</code></td><td>Whoever reads the address reported an invitation of this company in the last 30 days.</td><td>The tenant</td></tr>
+    <tr><td><code>invitations_held</code></td><td><code>rpc_refused</code></td><td>So many of the company's invitations were reported that it sends none for now.</td><td>The tenant</td></tr>
+    <tr><td><code>help_address_invalid</code></td><td><code>rpc_refused</code></td><td>A request for help names no address.</td><td>The app</td></tr>
+    <tr><td><code>help_status_invalid</code></td><td><code>rpc_refused</code></td><td>The state to list requests for help by is not one of theirs.</td><td>The app</td></tr>
+    <tr><td><code>help_cursor_invalid</code></td><td><code>rpc_refused</code></td><td>The cursor of a list of requests for help is not one this service gave.</td><td>The app</td></tr>
+    <tr><td><code>help_request_unknown</code></td><td><code>rpc_refused</code></td><td>The project has no such request for help.</td><td>The app</td></tr>
+    <tr><td><code>help_request_closed</code></td><td><code>rpc_refused</code></td><td>The request for help was closed already.</td><td>Nobody</td></tr>
+  </table>
+
+  <h4>Non-human identities</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>non_human_off</code></td><td><code>rpc_refused</code></td><td>Non-human identities are switched off on this server.</td><td>You</td></tr>
+    <tr><td><code>non_human_console_off</code></td><td><code>rpc_refused</code></td><td>The console may not do this to a project's non-human identities.</td><td>You</td></tr>
+    <tr><td><code>non_human_invalid</code></td><td><code>rpc_refused</code></td><td>A field of the request is missing or cannot be read. The answer names it.</td><td>The app</td></tr>
+    <tr><td><code>non_human_networks_invalid</code></td><td><code>rpc_refused</code></td><td>The list of allowed networks has an entry that is no network, or is too long.</td><td>The app</td></tr>
+    <tr><td><code>non_human_admins_only</code></td><td><code>rpc_refused</code></td><td>The project lets only its admins make non-human identities, or the caller is a guest.</td><td>The project</td></tr>
+    <tr><td><code>non_human_owner_unfit</code></td><td><code>rpc_refused</code></td><td>The account named as owner is not there, or may not own a non-human identity.</td><td>The person</td></tr>
+    <tr><td><code>non_human_limit</code></td><td><code>rpc_refused</code></td><td>The owner has as many non-human identities as the project allows.</td><td>The project</td></tr>
+    <tr><td><code>non_human_request_reused</code></td><td><code>rpc_refused</code></td><td>The request id was used before for another non-human identity.</td><td>The app</td></tr>
+    <tr><td><code>non_human_receipt_ended</code></td><td><code>rpc_refused</code></td><td>The request was carried out before, and what it made has changed hands, was suspended or is gone.</td><td>The app</td></tr>
+    <tr><td><code>non_human_companys_own</code></td><td><code>rpc_refused</code></td><td>The identity is a company's own, and this is not done with one.</td><td>Nobody</td></tr>
+    <tr><td><code>non_human_not_active</code></td><td><code>rpc_refused</code></td><td>The non-human identity is not active.</td><td>The person</td></tr>
+    <tr><td><code>non_human_not_suspended</code></td><td><code>rpc_refused</code></td><td>The non-human identity is active already.</td><td>The app</td></tr>
+    <tr><td><code>non_human_suspended_above</code></td><td><code>rpc_refused</code></td><td>Somebody above the caller suspended the non-human identity.</td><td>Nobody</td></tr>
+    <tr><td><code>non_human_removed</code></td><td><code>rpc_refused</code></td><td>The company removed the identity, and the caller is not one who may let it in again.</td><td>The tenant</td></tr>
+    <tr><td><code>non_human_enrol_again</code></td><td><code>rpc_refused</code></td><td>The caller signed in too long ago to add a key.</td><td>The person</td></tr>
+    <tr><td><code>non_human_enrol_two_steps</code></td><td><code>rpc_refused</code></td><td>The caller signed in with one step, and adding a key takes two.</td><td>The person</td></tr>
+    <tr><td><code>non_human_company_missing</code></td><td><code>rpc_refused</code></td><td>The identity is a company's own, and the assertion names no company.</td><td>The app</td></tr>
+    <tr><td><code>non_human_network</code></td><td><code>rpc_refused</code></td><td>The company does not take non-human identities from the caller's network.</td><td>The tenant</td></tr>
+    <tr><td><code>non_human_key_old</code></td><td><code>rpc_refused</code></td><td>The key was first added longer ago than the company or the project allows.</td><td>The owner</td></tr>
+    <tr><td><code>non_human_adder_out</code></td><td><code>rpc_refused</code></td><td>Whoever first added the key does not manage the company's identities now.</td><td>The owner</td></tr>
+    <tr><td><code>non_human_owner_out</code></td><td><code>rpc_refused</code></td><td>The identity's owner has a place in the company that is not active.</td><td>The owner</td></tr>
+    <tr><td><code>non_human_owner_away</code></td><td><code>rpc_refused</code></td><td>The identity's owner was not in the company lately enough for its rule.</td><td>The owner</td></tr>
+  </table>
+
+  <h4>Programs that act for somebody</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>programs_off</code></td><td><code>rpc_refused</code></td><td>The project lets no program act for its people.</td><td>The project</td></tr>
+    <tr><td><code>program_unknown</code></td><td><code>rpc_refused</code></td><td>No such program. One of another project, and an app that acts for nobody, are answered alike.</td><td>The app</td></tr>
+    <tr><td><code>program_not_let</code></td><td><code>rpc_refused</code></td><td>The program may not act there: the project, the company, its rule or the account says no.</td><td>The tenant</td></tr>
+    <tr><td><code>program_needs_admin</code></td><td><code>rpc_refused</code></td><td>The company takes only programs that its admins allowed, and they have not said so of this one.</td><td>The tenant</td></tr>
+    <tr><td><code>program_needs_proof</code></td><td><code>rpc_refused</code></td><td>The person has to prove more before a program may act there; the details name the steps.</td><td>The person</td></tr>
+    <tr><td><code>program_request_unknown</code></td><td><code>rpc_refused</code></td><td>The request is unknown, ran out, or was opened by another account first.</td><td>The person</td></tr>
+    <tr><td><code>program_request_changed</code></td><td><code>rpc_refused</code></td><td>The request, or what may be allowed there, changed after the page read it.</td><td>The person</td></tr>
+    <tr><td><code>program_request_answered</code></td><td><code>rpc_refused</code></td><td>The request was answered already in another way, or its answer was traded.</td><td>The person</td></tr>
+    <tr><td><code>programs_waiting</code></td><td><code>rpc_refused</code></td><td>As many requests from the network wait for an answer as may.</td><td>Look into it</td></tr>
+    <tr><td><code>programs_ask_too_often</code></td><td><code>rpc_refused</code></td><td>The network asked too often within the last minute.</td><td>Look into it</td></tr>
+    <tr><td><code>program_scopes_invalid</code></td><td><code>rpc_refused</code></td><td>The answer names no scope, or one that the request does not offer in that place.</td><td>The app</td></tr>
+    <tr><td><code>program_actor_unknown</code></td><td><code>rpc_refused</code></td><td>No such non-human identity of the caller, or it may not act there.</td><td>The person</td></tr>
+    <tr><td><code>program_end_invalid</code></td><td><code>rpc_refused</code></td><td>The moment a grant should end has passed already.</td><td>The person</td></tr>
+    <tr><td><code>program_grants_too_many</code></td><td><code>rpc_refused</code></td><td>The person has as many live grants as the project lets one have.</td><td>The person</td></tr>
+    <tr><td><code>program_note_invalid</code></td><td><code>rpc_refused</code></td><td>A note or a reason is too long, or holds characters that cannot be shown.</td><td>The person</td></tr>
+    <tr><td><code>program_ask_not_needed</code></td><td><code>rpc_refused</code></td><td>The company need not be asked: the program may act there already, or no admin could allow it.</td><td>The person</td></tr>
+    <tr><td><code>program_code_wrong</code></td><td><code>rpc_refused</code></td><td>No request waits under the code that was typed.</td><td>The person</td></tr>
+    <tr><td><code>program_code_tries</code></td><td><code>rpc_refused</code></td><td>This account typed too many codes within the last minute, or its network did.</td><td>The person</td></tr>
+    <tr><td><code>program_address_invalid</code></td><td><code>rpc_refused</code></td><td>The client id is an address that no program can be known by.</td><td>The app</td></tr>
+    <tr><td><code>program_document_invalid</code></td><td><code>rpc_refused</code></td><td>The program's address serves no document that says who it is.</td><td>The app</td></tr>
+    <tr><td><code>program_silent</code></td><td><code>rpc_refused</code></td><td>The host of the program's address does not answer, and nothing read before counts any more.</td><td>The app</td></tr>
+    <tr><td><code>program_redirect_invalid</code></td><td><code>rpc_refused</code></td><td>The program never named the address its answer should go to, or named none where it has several.</td><td>The app</td></tr>
+    <tr><td><code>program_answer_not_here</code></td><td><code>rpc_refused</code></td><td>A program that registered itself asks for its answer at a web address, and the project does not send it there.</td><td>The project</td></tr>
+    <tr><td><code>program_registration_off</code></td><td><code>rpc_refused</code></td><td>The project takes no program that registers itself.</td><td>The project</td></tr>
+    <tr><td><code>program_registration_invalid</code></td><td><code>rpc_refused</code></td><td>What a program sent to register itself is malformed, too long or names an address no answer goes to.</td><td>The app</td></tr>
+    <tr><td><code>program_registrations_too_many</code></td><td><code>rpc_refused</code></td><td>The network registered as many programs as it may within an hour, or the project keeps too many unused ones.</td><td>Look into it</td></tr>
+    <tr><td><code>program_ask_invalid</code></td><td><code>rpc_refused</code></td><td>The request has no S256 challenge, another response type than code, or a state that is too long.</td><td>The app</td></tr>
+    <tr><td><code>program_answer_invalid</code></td><td><code>rpc_refused</code></td><td>A parameter comes twice, is malformed or is missing.</td><td>The app</td></tr>
+    <tr><td><code>program_service_invalid</code></td><td><code>rpc_refused</code></td><td>The request names no service of the project, several at once, or none where there are several.</td><td>The app</td></tr>
+    <tr><td><code>program_scope_unknown</code></td><td><code>rpc_refused</code></td><td>None of the scopes asked for is one the service has and the program may ask for.</td><td>The app</td></tr>
+    <tr><td><code>program_grant_unknown</code></td><td><code>rpc_refused</code></td><td>No such live grant of the caller, or of the company or project they look after.</td><td>The person</td></tr>
+    <tr><td><code>program_proof_wrong</code></td><td><code>rpc_refused</code></td><td>The program did not show who it is: no such program, a wrong secret, or a signed word that proves nothing.</td><td>The app</td></tr>
+    <tr><td><code>program_trade_invalid</code></td><td><code>rpc_refused</code></td><td>The redirect or the verifier is not that of the request the code belongs to.</td><td>The app</td></tr>
+    <tr><td><code>program_code_dead</code></td><td><code>rpc_refused</code></td><td>The code is unknown, ran out, or belongs to another program.</td><td>The app</td></tr>
+    <tr><td><code>program_code_reused</code></td><td><code>rpc_refused</code></td><td>The code was traded before; the grant it made is ended.</td><td>Look into it</td></tr>
+    <tr><td><code>program_renewal_dead</code></td><td><code>rpc_refused</code></td><td>The refresh token is unknown, belongs to another program, or its grant is over.</td><td>The app</td></tr>
+    <tr><td><code>program_renewal_reused</code></td><td><code>rpc_refused</code></td><td>A refresh token came back long after it was traded; its grant is ended.</td><td>Look into it</td></tr>
+    <tr><td><code>program_code_waits</code></td><td><code>rpc_refused</code></td><td>Nobody answered the request of the program yet.</td><td>The person</td></tr>
+    <tr><td><code>program_code_too_soon</code></td><td><code>rpc_refused</code></td><td>The program asked again sooner than it was told to.</td><td>The app</td></tr>
+    <tr><td><code>program_code_denied</code></td><td><code>rpc_refused</code></td><td>The person said no.</td><td>The person</td></tr>
+    <tr><td><code>program_code_over</code></td><td><code>rpc_refused</code></td><td>The code the program shows ran out.</td><td>The person</td></tr>
+    <tr><td><code>program_grant_type_off</code></td><td><code>rpc_refused</code></td><td>The kind of grant is none that is taken here, or the project has it turned off.</td><td>The project</td></tr>
+    <tr><td><code>service_secret_wrong</code></td><td><code>rpc_refused</code></td><td>No such service, or not its secret.</td><td>The app</td></tr>
+    <tr><td><code>program_which_missing</code></td><td><code>rpc_refused</code></td><td>The call does not say which grants to end.</td><td>The project</td></tr>
+    <tr><td><code>program_reason_missing</code></td><td><code>rpc_refused</code></td><td>The call needs a reason, as the people it touches are told it.</td><td>The project</td></tr>
+    <tr><td><code>program_word_invalid</code></td><td><code>rpc_refused</code></td><td>The word is none that can be said here, or names a reach, a name or a mark that does not go with it.</td><td>The project</td></tr>
+    <tr><td><code>program_word_not_by_name</code></td><td><code>rpc_refused</code></td><td>The program registered itself, so its id is a new one each time and nothing said of it would last.</td><td>The project</td></tr>
+    <tr><td><code>program_word_stale</code></td><td><code>rpc_refused</code></td><td>Somebody changed the word on the program after the caller read it.</td><td>The project</td></tr>
+    <tr><td><code>program_mark_invalid</code></td><td><code>rpc_refused</code></td><td>The mark is not on a host the project names for marks.</td><td>The project</td></tr>
+    <tr><td><code>program_cursor_invalid</code></td><td><code>rpc_refused</code></td><td>The cursor is none of this list.</td><td>The project</td></tr>
+    <tr><td><code>program_token_off</code></td><td><code>rpc_refused</code></td><td>The project or the company lets nobody make tokens by hand.</td><td>The project</td></tr>
+    <tr><td><code>program_token_name_invalid</code></td><td><code>rpc_refused</code></td><td>The name of a token is missing, too long, or holds characters that cannot be shown.</td><td>The person</td></tr>
+    <tr><td><code>service_unknown</code></td><td><code>rpc_refused</code></td><td>No such service of the project.</td><td>The project</td></tr>
+    <tr><td><code>service_invalid</code></td><td><code>rpc_refused</code></td><td>What a service says of itself is missing or malformed: its name, its places, a scope, or a label.</td><td>The project</td></tr>
+    <tr><td><code>service_taken</code></td><td><code>rpc_refused</code></td><td>Another service of the project has this resource.</td><td>The project</td></tr>
+    <tr><td><code>services_too_many</code></td><td><code>rpc_refused</code></td><td>The project has as many services as it may.</td><td>The project</td></tr>
+    <tr><td><code>service_revision_stale</code></td><td><code>rpc_refused</code></td><td>Somebody changed the service after the caller read it.</td><td>The project</td></tr>
+    <tr><td><code>service_resource_invalid</code></td><td><code>rpc_refused</code></td><td>The resource of a service is neither an https address nor a urn, or has a fragment or a user.</td><td>The project</td></tr>
+  </table>
+
+  <h4>Proofs and new accounts</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>proof_request_invalid</code></td><td><code>rpc_refused</code></td><td>A proof was asked for or answered with a field missing, too many, or that does not fit its way.</td><td>The app</td></tr>
+    <tr><td><code>proof_way_not_allowed</code></td><td><code>rpc_refused</code></td><td>The project does not let anybody prove by this way.</td><td>The project</td></tr>
+    <tr><td><code>proof_way_not_taken</code></td><td><code>rpc_refused</code></td><td>The company on the domain of the address takes its addresses proved by other ways.</td><td>The tenant</td></tr>
+    <tr><td><code>proof_not_assured</code></td><td><code>rpc_refused</code></td><td>The project asks apps to show that they are genuine, and this one sent no valid assurance token.</td><td>The app</td></tr>
+    <tr><td><code>proof_needs_session</code></td><td><code>rpc_refused</code></td><td>A proof for a session or for one call was asked for without a session.</td><td>The app</td></tr>
+    <tr><td><code>proof_session_held</code></td><td><code>rpc_refused</code></td><td>The session got its account back and changes nothing until its hold is over.</td><td>The person</td></tr>
+    <tr><td><code>proof_anonymous_first</code></td><td><code>rpc_refused</code></td><td>An account without a name was to prove something other than the first name it is given.</td><td>The app</td></tr>
+    <tr><td><code>proof_phone_of_child</code></td><td><code>rpc_refused</code></td><td>A child was to prove a phone number, which is not collected.</td><td>Nobody</td></tr>
+    <tr><td><code>proof_identifier_unknown</code></td><td><code>rpc_refused</code></td><td>The identifier named is not one of the caller's.</td><td>The app</td></tr>
+    <tr><td><code>proof_not_yours</code></td><td><code>rpc_refused</code></td><td>The name is not one of the caller's, who has to add it first.</td><td>The person</td></tr>
+    <tr><td><code>proof_address_not_own</code></td><td><code>rpc_refused</code></td><td>The project signs nobody in by an address that is not from a public mail provider.</td><td>The project</td></tr>
+    <tr><td><code>proof_address_offered</code></td><td><code>rpc_refused</code></td><td>The address was offered to an account whose holder has not taken it yet.</td><td>The person</td></tr>
+    <tr><td><code>proof_address_unreachable</code></td><td><code>rpc_refused</code></td><td>Mail to the address came back, and it is not tried again yet.</td><td>The person</td></tr>
+    <tr><td><code>proof_mail_not_set_up</code></td><td><code>rpc_refused</code></td><td>The project has no way to send mail, so no code can go out.</td><td>The project</td></tr>
+    <tr><td><code>proof_asked_too_soon</code></td><td><code>rpc_refused</code></td><td>A code went to this address or number a moment ago.</td><td>The person</td></tr>
+    <tr><td><code>proof_too_many_guesses</code></td><td><code>rpc_refused</code></td><td>The address or number took too many wrong answers lately.</td><td>The person</td></tr>
+    <tr><td><code>proof_out_of_tries</code></td><td><code>rpc_refused</code></td><td>The proof took as many wrong answers as it may.</td><td>The person</td></tr>
+    <tr><td><code>proof_answer_wrong</code></td><td><code>rpc_refused</code></td><td>The answer was wrong.</td><td>The person</td></tr>
+    <tr><td><code>proof_not_found</code></td><td><code>rpc_refused</code></td><td>No proof of this id can be used here: it is unknown, voided, or not meant for this.</td><td>The app</td></tr>
+    <tr><td><code>proof_of_another_session</code></td><td><code>rpc_refused</code></td><td>The proof was begun by another session.</td><td>The app</td></tr>
+    <tr><td><code>proof_expired</code></td><td><code>rpc_refused</code></td><td>The proof was answered after its time.</td><td>The person</td></tr>
+    <tr><td><code>proof_used</code></td><td><code>rpc_refused</code></td><td>The proof was used already, and this is no repeat of the answer that used it.</td><td>The person</td></tr>
+    <tr><td><code>proof_opens_nothing</code></td><td><code>rpc_refused</code></td><td>What was proved is right and opens no account.</td><td>The person</td></tr>
+    <tr><td><code>proof_of_another_account</code></td><td><code>rpc_refused</code></td><td>The proofs, or the proof and the session, are of different accounts.</td><td>The person</td></tr>
+    <tr><td><code>proof_account_not_listed</code></td><td><code>rpc_refused</code></td><td>The account picked is not one the proof can open.</td><td>The app</td></tr>
+    <tr><td><code>proof_name_held</code></td><td><code>rpc_refused</code></td><td>Another account holds what the caller has just proved.</td><td>The person</td></tr>
+    <tr><td><code>proof_account_of_company</code></td><td><code>rpc_refused</code></td><td>An account a company made takes no name of its own.</td><td>The tenant</td></tr>
+    <tr><td><code>proof_no_accounts_made</code></td><td><code>rpc_refused</code></td><td>The company's sign-in lets in only people who have an account.</td><td>The tenant</td></tr>
+    <tr><td><code>proof_no_joiner</code></td><td><code>rpc_refused</code></td><td>Nobody waits for the address any more, so it is not taken from its holder.</td><td>The tenant</td></tr>
+    <tr><td><code>proof_password_to_change</code></td><td><code>rpc_refused</code></td><td>The password was right and has to be changed before a session opens.</td><td>The person</td></tr>
+    <tr><td><code>sign_up_by_password_off</code></td><td><code>rpc_refused</code></td><td>The project makes no accounts with a password.</td><td>The project</td></tr>
+    <tr><td><code>sign_up_by_username_off</code></td><td><code>rpc_refused</code></td><td>The project makes no accounts with a username.</td><td>The project</td></tr>
+    <tr><td><code>sign_up_by_passkey_off</code></td><td><code>rpc_refused</code></td><td>The project makes no accounts with a passkey.</td><td>The project</td></tr>
+    <tr><td><code>sign_up_by_code_off</code></td><td><code>rpc_refused</code></td><td>The project makes no accounts with a code or a link by mail.</td><td>The project</td></tr>
+    <tr><td><code>sign_up_child</code></td><td><code>rpc_refused</code></td><td>A child's account is made by a guardian.</td><td>Nobody</td></tr>
+    <tr><td><code>sign_up_username_taken</code></td><td><code>rpc_refused</code></td><td>Somebody has the username.</td><td>The person</td></tr>
+    <tr><td><code>upgrade_not_anonymous</code></td><td><code>rpc_refused</code></td><td>The account to upgrade has a name already.</td><td>The app</td></tr>
+    <tr><td><code>reauthentication_not_for_caller</code></td><td><code>rpc_refused</code></td><td>Only an adult with an account of their own approves an action.</td><td>Nobody</td></tr>
+    <tr><td><code>reauthentication_key_missing</code></td><td><code>rpc_refused</code></td><td>The person has no passkey that may approve an action.</td><td>The person</td></tr>
+    <tr><td><code>reauthentication_failed</code></td><td><code>rpc_refused</code></td><td>The approval was not for this person and this action, or was used, or came too late.</td><td>Look into it</td></tr>
+  </table>
+
+  <h4>Sessions and entering a tenant</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>session_over</code></td><td><code>rpc_refused</code></td><td>The session of the refresh token has ended. The line says for what reason, and the caller is not told.</td><td>The person</td></tr>
+    <tr><td><code>session_unknown</code></td><td><code>rpc_refused</code></td><td>The caller has no live session with that id.</td><td>The app</td></tr>
+    <tr><td><code>session_tenant_invalid</code></td><td><code>rpc_refused</code></td><td>The tenant id a renewal names is not the shape of one, so the refresh token was not read.</td><td>The app</td></tr>
+    <tr><td><code>session_not_named</code></td><td><code>rpc_refused</code></td><td>The call ends one session and named none.</td><td>The app</td></tr>
+    <tr><td><code>session_ends_need_proof</code></td><td><code>rpc_refused</code></td><td>Ending every session asks for the password, or for a recent way of the person's own where they have none.</td><td>The person</td></tr>
+    <tr><td><code>session_not_signed</code></td><td><code>rpc_refused</code></td><td>The key that signs access tokens could not be reached, so nothing was used or written. The line before it has the cause.</td><td>You</td></tr>
+    <tr><td><code>entry_more_proof</code></td><td><code>rpc_refused</code></td><td>The tenant's rule asks for more than the session proved. The refresh token was kept.</td><td>The person</td></tr>
+    <tr><td><code>entry_address_gone</code></td><td><code>rpc_refused</code></td><td>The address the person belongs to the tenant by was taken back or is suspended. The refresh token was kept.</td><td>The tenant</td></tr>
+    <tr><td><code>entry_ended</code></td><td><code>rpc_refused</code></td><td>The place in the tenant had an end, and it passed. The refresh token was kept.</td><td>The tenant</td></tr>
+    <tr><td><code>entry_network</code></td><td><code>rpc_refused</code></td><td>The tenant's rule takes people only from networks this call did not come from. The refresh token was kept.</td><td>The tenant</td></tr>
+    <tr><td><code>entry_past_rule</code></td><td><code>rpc_refused</code></td><td>Somebody asked to come in past the tenant's rule whom the rule does not name, who is no active owner, or who has no two steps of their own.</td><td>Look into it</td></tr>
+    <tr><td><code>qr_login_not_named</code></td><td><code>rpc_refused</code></td><td>The call names no QR sign-in.</td><td>The app</td></tr>
+    <tr><td><code>qr_login_unknown</code></td><td><code>rpc_refused</code></td><td>No QR sign-in of this project has that id.</td><td>The app</td></tr>
+    <tr><td><code>qr_login_expired</code></td><td><code>rpc_refused</code></td><td>The QR sign-in ran out before it was decided.</td><td>The person</td></tr>
+    <tr><td><code>qr_login_not_pending</code></td><td><code>rpc_refused</code></td><td>The QR sign-in was decided already.</td><td>The app</td></tr>
+    <tr><td><code>qr_login_number_wrong</code></td><td><code>rpc_refused</code></td><td>The number typed is not the one the new device shows. The QR sign-in is over.</td><td>Look into it</td></tr>
+    <tr><td><code>qr_login_not_set_up</code></td><td><code>rpc_refused</code></td><td>The project has no page a QR code could open.</td><td>The project</td></tr>
+    <tr><td><code>qr_login_in_hold</code></td><td><code>rpc_refused</code></td><td>A session that got the account back approved a QR sign-in before its hold was over.</td><td>The person</td></tr>
+  </table>
+
+  <h4>Project settings</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>project_unknown</code></td><td><code>rpc_refused</code></td><td>The project named is not there, or is suspended.</td><td>The app</td></tr>
+    <tr><td><code>project_not_named</code></td><td><code>rpc_refused</code></td><td>A call that is about one project did not say which.</td><td>The app</td></tr>
+    <tr><td><code>setting_unknown</code></td><td><code>rpc_refused</code></td><td>The settings sent have a key this server does not know.</td><td>The app</td></tr>
+    <tr><td><code>setting_invalid</code></td><td><code>rpc_refused</code></td><td>A setting is not one of its possible values, or does not agree with another setting. The sentence names it.</td><td>The app</td></tr>
+    <tr><td><code>setting_in_use</code></td><td><code>rpc_refused</code></td><td>What is stored for the project does not allow the change: it has companies, or it has addresses.</td><td>The project</td></tr>
+    <tr><td><code>setting_shuts_out</code></td><td><code>rpc_refused</code></td><td>The change would leave companies with a door nobody can come in by.</td><td>The project</td></tr>
+    <tr><td><code>settings_version_old</code></td><td><code>rpc_refused</code></td><td>Somebody changed the project's settings after the version the call read.</td><td>The app</td></tr>
+    <tr><td><code>sender_domain_not_verified</code></td><td><code>rpc_refused</code></td><td>The sender's address is on a domain the project has not verified.</td><td>The project</td></tr>
+    <tr><td><code>server_key_missing</code></td><td><code>rpc_refused</code></td><td>The server has no key to encrypt a project's secrets with.</td><td>You</td></tr>
+    <tr><td><code>provider_secret_needed</code></td><td><code>rpc_refused</code></td><td>The client id, the issuer or an address changed, so the secret kept for the old one is not used. The sentence names the setting.</td><td>You</td></tr>
+    <tr><td><code>address_key_none</code></td><td><code>rpc_refused</code></td><td>A new address key was asked for a project that keeps no digests.</td><td>The project</td></tr>
+    <tr><td><code>address_key_too_soon</code></td><td><code>rpc_refused</code></td><td>A new address key was asked for while the key from before is still in use.</td><td>The project</td></tr>
+    <tr><td><code>address_key_given</code></td><td><code>rpc_refused</code></td><td>Somebody sent an address key. The server makes them itself.</td><td>The app</td></tr>
+    <tr><td><code>sign_up_by_invitation_only</code></td><td><code>rpc_refused</code></td><td>The project makes accounts only for people somebody invited.</td><td>The project</td></tr>
+    <tr><td><code>console_action_off</code></td><td><code>rpc_refused</code></td><td>The console does not let the owners of projects do this.</td><td>You</td></tr>
+  </table>
+
+  <h4>Tenants, rules and domains</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>tenant_unknown</code></td><td><code>rpc_refused</code></td><td>The project has no tenant with this id.</td><td>The app</td></tr>
+    <tr><td><code>tenant_name_invalid</code></td><td><code>rpc_refused</code></td><td>A tenant's name is blank, too long, holds characters nobody sees, or reads as an address or a web page.</td><td>The person</td></tr>
+    <tr><td><code>tenant_not_made_here</code></td><td><code>rpc_refused</code></td><td>The project lets only its staff, or nobody, make tenants.</td><td>The project</td></tr>
+    <tr><td><code>tenant_maker_needs_address</code></td><td><code>rpc_refused</code></td><td>Whoever makes a tenant has no proved address to belong to it by, or named one that is not theirs.</td><td>The person</td></tr>
+    <tr><td><code>tenant_too_many_made</code></td><td><code>rpc_refused</code></td><td>The account made as many tenants as the host allows in its window.</td><td>You</td></tr>
+    <tr><td><code>tenant_latent</code></td><td><code>rpc_refused</code></td><td>Nobody claimed the tenant yet, so it is not suspended, restored or given an owner.</td><td>The project</td></tr>
+    <tr><td><code>tenant_unanswered</code></td><td><code>rpc_refused</code></td><td>A tenant with no creator, owner or admin is not restored, as nobody answers for it.</td><td>The project</td></tr>
+    <tr><td><code>tenant_changed_meanwhile</code></td><td><code>rpc_refused</code></td><td>Somebody else changed the tenant, its people or its addresses between the read and the write.</td><td>The tenant</td></tr>
+    <tr><td><code>tenant_cursor_invalid</code></td><td><code>rpc_refused</code></td><td>The cursor of a list is not one this service gave.</td><td>The app</td></tr>
+    <tr><td><code>tenant_reason_invalid</code></td><td><code>rpc_refused</code></td><td>The reason staff must give is blank, too long, or holds characters nobody sees.</td><td>The app</td></tr>
+    <tr><td><code>tenant_request_invalid</code></td><td><code>rpc_refused</code></td><td>A call about a tenant names nothing to act on, or names two that must be one.</td><td>The app</td></tr>
+    <tr><td><code>rule_invalid</code></td><td><code>rpc_refused</code></td><td>The rule has a field that is not allowed, that nobody could meet, or that contradicts another.</td><td>The app</td></tr>
+    <tr><td><code>rule_field_fixed</code></td><td><code>rpc_refused</code></td><td>The rule changes a field that only the product's staff may change for this tenant, or says otherwise there for a group.</td><td>The project</td></tr>
+    <tr><td><code>rule_stale</code></td><td><code>rpc_refused</code></td><td>Somebody saved the rule first, so the version the caller read is not the one that holds.</td><td>The tenant</td></tr>
+    <tr><td><code>rule_caller_shut_out</code></td><td><code>rpc_refused</code></td><td>Whoever makes the change could not come in afterwards from the session they have.</td><td>The tenant</td></tr>
+    <tr><td><code>rule_no_owner_left</code></td><td><code>rpc_refused</code></td><td>The change would leave no owner of the tenant able to come in.</td><td>The tenant</td></tr>
+    <tr><td><code>rule_tried_too_often</code></td><td><code>rpc_refused</code></td><td>The tenant tried as many rules as the project answers in a day.</td><td>The project</td></tr>
+    <tr><td><code>rule_needs_connection</code></td><td><code>rpc_refused</code></td><td>The rule takes only the tenant's own sign-in, and none is on.</td><td>The tenant</td></tr>
+    <tr><td><code>rule_needs_break_glass</code></td><td><code>rpc_refused</code></td><td>The rule takes only the tenant's own sign-in, and names no owner who may come in past it.</td><td>The tenant</td></tr>
+    <tr><td><code>rule_break_glass_not_owner</code></td><td><code>rpc_refused</code></td><td>Somebody named to come in past the rule is not an active owner, or the list would be empty.</td><td>The tenant</td></tr>
+    <tr><td><code>role_target_unknown</code></td><td><code>rpc_refused</code></td><td>Whoever was to get a role has no place in the tenant that could hold it.</td><td>The app</td></tr>
+    <tr><td><code>role_target_owner</code></td><td><code>rpc_refused</code></td><td>An owner's role is changed only by handing the tenant over.</td><td>The tenant</td></tr>
+    <tr><td><code>role_target_unfit</code></td><td><code>rpc_refused</code></td><td>The account cannot govern a tenant: it is no signed-up person with a proved address, or may not sign in.</td><td>The tenant</td></tr>
+    <tr><td><code>domain_invalid</code></td><td><code>rpc_refused</code></td><td>What was given is not a domain name.</td><td>The tenant</td></tr>
+    <tr><td><code>domain_public_mail</code></td><td><code>rpc_refused</code></td><td>The domain is a public mail provider's, and is nobody's to claim.</td><td>Nobody</td></tr>
+    <tr><td><code>domain_unknown</code></td><td><code>rpc_refused</code></td><td>The tenant has no domain with this id.</td><td>The app</td></tr>
+    <tr><td><code>domain_already_added</code></td><td><code>rpc_refused</code></td><td>The tenant has added the domain already.</td><td>The tenant</td></tr>
+    <tr><td><code>domain_elsewhere</code></td><td><code>rpc_refused</code></td><td>Another tenant has the domain verified and still proves it.</td><td>The tenant</td></tr>
+    <tr><td><code>domain_too_many_attempts</code></td><td><code>rpc_refused</code></td><td>The tenant added or checked as many domains as the host allows in its window.</td><td>You</td></tr>
+    <tr><td><code>domain_method_not_offered</code></td><td><code>rpc_refused</code></td><td>The domain was to be proved in a way that is not offered.</td><td>The app</td></tr>
+    <tr><td><code>domain_record_not_published</code></td><td><code>rpc_refused</code></td><td>The domain's DNS has no record with the tenant's value, or could not be read.</td><td>The tenant</td></tr>
+    <tr><td><code>domain_waits_for_staff</code></td><td><code>rpc_refused</code></td><td>More people outside the tenant use the domain than the project lets a tenant take without its staff.</td><td>The project</td></tr>
+    <tr><td><code>domain_in_use</code></td><td><code>rpc_refused</code></td><td>Somebody belongs to the tenant by an address on the domain that was to be given up.</td><td>The tenant</td></tr>
+    <tr><td><code>domain_not_verified</code></td><td><code>rpc_refused</code></td><td>The domain is not verified, so it neither lets anybody join nor stands for another.</td><td>The tenant</td></tr>
+    <tr><td><code>domain_alias_invalid</code></td><td><code>rpc_refused</code></td><td>The two domains cannot stand for each other: one is the other, an alias itself, or has aliases.</td><td>The tenant</td></tr>
+    <tr><td><code>domain_alias_names_held</code></td><td><code>rpc_refused</code></td><td>Two different accounts hold the same name on the two domains, or one of them has a name that the tenant keeps for nobody on the other.</td><td>The tenant</td></tr>
+    <tr><td><code>mailboxes_not_yours</code></td><td><code>rpc_refused</code></td><td>The product said that the mailboxes on the domain open with this login, and a tenant does not take that back.</td><td>The person</td></tr>
+    <tr><td><code>mailbox_behind_login</code></td><td><code>rpc_refused</code></td><td>The mail would go to a mailbox that opens with this login, where a code or a link proves nothing. The company on the domain makes the accounts there, and its admins help with a lost password.</td><td>The person</td></tr>
+    <tr><td><code>domain_of_the_product</code></td><td><code>rpc_refused</code></td><td>Only the product's mail service gives out and takes back a domain under one of the product's own, and it touches no other. Nobody signs up with an address there: the company that has the name makes the accounts.</td><td>The app</td></tr>
+    <tr><td><code>address_not_ours</code></td><td><code>rpc_refused</code></td><td>The address to give is not on a domain the tenant verified.</td><td>The tenant</td></tr>
+    <tr><td><code>address_held</code></td><td><code>rpc_refused</code></td><td>Another account holds the address that was to be given or kept, or a non-human identity has another one on this domain.</td><td>The tenant</td></tr>
+    <tr><td><code>address_kept</code></td><td><code>rpc_refused</code></td><td>The tenant keeps the address for nobody, so no account gets it and nobody is invited to it.</td><td>The person</td></tr>
+    <tr><td><code>address_target_unknown</code></td><td><code>rpc_refused</code></td><td>The account to give an address to has no place in the tenant.</td><td>The tenant</td></tr>
+    <tr><td><code>group_invalid</code></td><td><code>rpc_refused</code></td><td>A group has no name, or the call names no group or nobody, too many people, or one person to go in and out.</td><td>The app</td></tr>
+    <tr><td><code>group_unknown</code></td><td><code>rpc_refused</code></td><td>The project, or the tenant, has no group with this id.</td><td>The app</td></tr>
+    <tr><td><code>group_name_taken</code></td><td><code>rpc_refused</code></td><td>The project, or the tenant, has a group of this name already.</td><td>The app</td></tr>
+    <tr><td><code>group_account_unknown</code></td><td><code>rpc_refused</code></td><td>The account to put in a group is not one of the project's, or has no place in the tenant.</td><td>The app</td></tr>
+    <tr><td><code>group_in_rule</code></td><td><code>rpc_refused</code></td><td>A rule of the tenant is for the group, so the group cannot be removed.</td><td>The tenant</td></tr>
+    <tr><td><code>group_in_use</code></td><td><code>rpc_refused</code></td><td>An app, or the tenant's rule for programs, names the group that was to be removed.</td><td>The tenant</td></tr>
+    <tr><td><code>group_by_directory</code></td><td><code>rpc_refused</code></td><td>The tenant's directory sends the group, so only the directory changes it.</td><td>The tenant</td></tr>
+  </table>
+
+  <h4>Ways of proving</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>code_wrong</code></td><td><code>rpc_refused</code></td><td>A mailed or texted code, the secret of a link, an authenticator's code or a recovery code did not match, or was used.</td><td>The person</td></tr>
+    <tr><td><code>password_answer_wrong</code></td><td><code>rpc_refused</code></td><td>A password fitted no account it was tried on, or the account is locked, has none, or changed it meanwhile.</td><td>The person</td></tr>
+    <tr><td><code>passkey_wrong</code></td><td><code>rpc_refused</code></td><td>A passkey's answer did not hold: another challenge, an unknown passkey, one of another account, a counter that did not move on, or a challenge that ran out or was used.</td><td>The person</td></tr>
+    <tr><td><code>passkey_exists</code></td><td><code>rpc_refused</code></td><td>The passkey to add is one the project has already.</td><td>The person</td></tr>
+    <tr><td><code>passkey_not_found</code></td><td><code>rpc_refused</code></td><td>The account has no passkey with the id the call names.</td><td>The app</td></tr>
+    <tr><td><code>passkeys_unavailable</code></td><td><code>rpc_refused</code></td><td>The project has no relying party for this request, or its settings for one do not hold. The line passkeys_unavailable says which.</td><td>The project</td></tr>
+    <tr><td><code>second_step_alone</code></td><td><code>rpc_refused</code></td><td>An authenticator or a recovery code was asked for without an earlier step that says whose.</td><td>The app</td></tr>
+    <tr><td><code>way_not_set_up</code></td><td><code>rpc_refused</code></td><td>The account has nothing to answer with for this way: no passkey, or no authenticator.</td><td>The person</td></tr>
+    <tr><td><code>way_unavailable</code></td><td><code>rpc_refused</code></td><td>The project has no sender for mail or for texts now.</td><td>The project</td></tr>
+    <tr><td><code>phone_country_not_allowed</code></td><td><code>rpc_refused</code></td><td>The project sends no texts to the country of the number.</td><td>The project</td></tr>
+    <tr><td><code>return_not_allowed</code></td><td><code>rpc_refused</code></td><td>The address to come back to is not one the project allows.</td><td>The app</td></tr>
+    <tr><td><code>provider_not_offered</code></td><td><code>rpc_refused</code></td><td>The project does not offer the sign-in provider, or not in the form that was asked for.</td><td>The project</td></tr>
+    <tr><td><code>provider_answer_invalid</code></td><td><code>rpc_refused</code></td><td>A provider's answer did not hold: another state, a code the provider refused, or a token that is not for this proof.</td><td>The project</td></tr>
+    <tr><td><code>provider_unreachable</code></td><td><code>rpc_refused</code></td><td>The sign-in provider did not answer. The line provider_unreachable has the cause.</td><td>You</td></tr>
+    <tr><td><code>provider_set_up_wrong</code></td><td><code>rpc_refused</code></td><td>The sign-in provider does not take the project's client, or its address cannot be one.</td><td>The project</td></tr>
+    <tr><td><code>native_token_used</code></td><td><code>rpc_refused</code></td><td>A token of a provider's kit was used before.</td><td>The app</td></tr>
+  </table>
+
+  <h4>Words and looks</h4>
+  <table>
+    <tr><th>Reason</th><th>Message</th><th>Meaning</th><th>Who can act</th></tr>
+    <tr><td><code>message_kind_unknown</code></td><td><code>rpc_refused</code></td><td>The kind named is not one of the messages this service sends.</td><td>The app</td></tr>
+    <tr><td><code>words_refused</code></td><td><code>rpc_refused</code></td><td>The words leave out a required value, name one their kind has not, hold an address or are too long.</td><td>The project</td></tr>
+    <tr><td><code>words_changed_since</code></td><td><code>rpc_refused</code></td><td>Somebody saved these words after the version the call read.</td><td>The app</td></tr>
+    <tr><td><code>typed_address</code></td><td><code>rpc_refused</code></td><td>A text shown as a company's or a person's own reads as an address.</td><td>The person</td></tr>
+    <tr><td><code>language_unknown</code></td><td><code>rpc_refused</code></td><td>The language is not a BCP 47 tag in its usual form.</td><td>The app</td></tr>
+    <tr><td><code>look_invalid</code></td><td><code>rpc_refused</code></td><td>A value of the project's look cannot be shown where it is meant for.</td><td>The project</td></tr>
+    <tr><td><code>look_colour</code></td><td><code>rpc_refused</code></td><td>The project's colour is not of the form #rrggbb.</td><td>The project</td></tr>
+    <tr><td><code>look_mark_host</code></td><td><code>rpc_refused</code></td><td>The mark is not an https address on a host the project names for marks.</td><td>The project</td></tr>
+    <tr><td><code>look_name_missing</code></td><td><code>rpc_refused</code></td><td>The project has no name set, so nothing that shows one is sent.</td><td>The project</td></tr>
+    <tr><td><code>look_changed_since</code></td><td><code>rpc_refused</code></td><td>Somebody saved the company's look after the version the call read.</td><td>The app</td></tr>
+    <tr><td><code>look_staff_clears_only</code></td><td><code>rpc_refused</code></td><td>The product's staff tried to write in a company's look, which they may only clear.</td><td>Nobody</td></tr>
+    <tr><td><code>link_base_missing</code></td><td><code>rpc_refused</code></td><td>The project has no address set for the links in its mail, so a mail with a link is not sent.</td><td>The project</td></tr>
+    <tr><td><code>tenant_not_shown</code></td><td><code>rpc_refused</code></td><td>The company a preview names is not one of the project's.</td><td>The app</td></tr>
+    <tr><td><code>test_address_not_own</code></td><td><code>rpc_refused</code></td><td>A test message names an address that is not a proved one of the caller's own.</td><td>The person</td></tr>
+    <tr><td><code>test_address_channel</code></td><td><code>rpc_refused</code></td><td>A test of a mail names a number, or one of a text names an address.</td><td>The app</td></tr>
+    <tr><td><code>test_address_not_kept</code></td><td><code>rpc_refused</code></td><td>The project keeps only a digest of the address, so nothing can be sent there.</td><td>The person</td></tr>
+    <tr><td><code>tests_too_many</code></td><td><code>rpc_refused</code></td><td>The project sent as many test messages as an hour allows.</td><td>The project</td></tr>
   </table>
 
   <h3>Notable startup events</h3>
   <table>
     <tr><th>Event</th><th>When</th></tr>
-    <tr><td><code>identity_service_starting</code></td><td>Process boot, before the datastore connection</td></tr>
-    <tr><td><code>jwt_key_ring_loaded</code></td><td>Production keys loaded successfully</td></tr>
-    <tr><td><code>jwt_signer_dev_key_generated</code></td><td>No JWT key file configured (<code>GATEWAY_JWT_KEYS_FILE</code>) — using a throwaway dev key, kid <code>dev</code> (warning)</td></tr>
-    <tr><td><code>using_dev_totp_encryption_key</code></td><td>No <code>GATEWAY_TOTP_ENCRYPTION_KEY</code> set (warning)</td></tr>
-    <tr><td><code>repo_driver_selected</code></td><td>The datastore driver chosen by <code>GATEWAY_REPO_DRIVER</code> (<code>postgres</code> / <code>sqlite</code> / <code>memory</code>) is built and connected. The <code>driver</code> field names the active backend.</td></tr>
-    <tr><td><code>identity_service_started</code></td><td>HTTP listener accepting connections</td></tr>
-    <tr><td><code>identity_service_shutting_down</code></td><td>Received SIGTERM/SIGINT</td></tr>
+    <tr><td><code>identity_service_starting</code></td><td>The process began, and has not reached the database yet.</td></tr>
+    <tr><td><code>jwt_signer_file</code>, <code>jwt_signer_kms_aws</code></td><td>The signing keys were loaded, from the file or from AWS KMS. The field <code>active_kid</code> names the one that signs.</td></tr>
+    <tr><td><code>jwt_signer_dev_key_generated</code></td><td>No file of signing keys is set (<code>GATEWAY_JWT_KEYS_FILE</code>), so the server signs with a throwaway key, <code>kid</code> <code>dev</code> (warning).</td></tr>
+    <tr><td><code>using_dev_totp_encryption_key</code></td><td>No <code>GATEWAY_TOTP_ENCRYPTION_KEY</code> is set (warning).</td></tr>
+    <tr><td><code>phone_codes_captured_to_email</code></td><td>Codes to a phone are mailed to the mail catcher of the machine instead of being sent, so no phone is proved (warning). It is for a machine of a developer: no server that people use may log it. The field <code>channels</code> names which codes.</td></tr>
+    <tr><td><code>server_ready</code></td><td>The database is connected and its schema is up to date. The field <code>projects</code> counts the projects it holds.</td></tr>
+    <tr><td><code>identity_service_started</code></td><td>The server accepts connections.</td></tr>
+    <tr><td><code>identity_service_shutting_down</code></td><td>The process was told to stop.</td></tr>
+  </table>
+
+  <h3 id="something-to-put-right">Lines that ask for something</h3>
+  <table>
+    <tr><th>Event</th><th>When, and what to do</th></tr>
+    <tr><td><code>passkeys_unavailable</code></td><td>A passkey was asked for where the project has none that fits. The field <code>why</code> says what is wrong with the settings, and <code>host</code> where the caller came from. The project puts its <code>passkeys</code> settings right. It is only a debug line for a project that has set up no passkeys at all.</td></tr>
+    <tr><td><code>hosted_answer_not_kept</code></td><td>A person came back from a provider, but their sign-in was over by then, had an answer already, or could not be written. They go back to the app with <code>error=server_error</code> and begin again. A few are people who waited too long. Many at once are the database: read the field <code>error</code>.</td></tr>
   </table>
 
   <h2>Health endpoints</h2>
-  <Code code={`# Liveness — always returns 200 if the process is up.
-curl -sf http://localhost/health
-curl -sf http://localhost/healthz`} lang="bash" />
+  <Code code={`# Is the process up? Always 200 while it runs.
+curl -sf http://localhost/livez
+# Does it reach its database? 200, or 503 within two seconds.
+curl -sf http://localhost/readyz`} lang="bash" />
   <p>
-    Both are exempt from auth and CORS. There is no readiness probe
-    distinct from liveness; if the datastore connection fails at boot, the
-    process exits with <code>identity_server_init_failed</code>.
+    Neither asks for a token. Restart a server by <code>/livez</code>, and send it
+    requests by <code>/readyz</code>. <code>/health</code> and{" "}
+    <code>/healthz</code> answer as <code>/livez</code> does. A server that cannot
+    reach its database when it starts ends at once, with{" "}
+    <code>identity_server_init_failed</code>.
   </p>
 
   <h2>Metrics</h2>
@@ -324,52 +987,152 @@ curl -sf http://localhost/healthz`} lang="bash" />
     exact same metrics under the same names and bounded labels (never user,
     tenant, or free-text labels):
   </p>
-  <ul>
-    <li><code>identity_rpc_requests_total</code> (labels: <code>rpc</code>, <code>code</code>)</li>
-    <li><code>identity_rpc_duration_seconds</code> (labels: <code>rpc</code>, <code>code</code>)</li>
-    <li><code>identity_session_lookup_duration_seconds</code> (labels: <code>outcome</code>)</li>
-    <li><code>identity_token_tenant_lookup_duration_seconds</code> (labels: <code>outcome</code>)</li>
-    <li><code>identity_sweeper_runs_total</code> and <code>identity_sweeper_errors_total</code> (labels: <code>job</code>)</li>
-    <li><code>identity_email_send_dropped_total</code> (labels: <code>op</code>)</li>
-    <li><code>identity_managed_help_limited_total</code> (labels: <code>outcome</code>)</li>
-  </ul>
+  <h3>Requests</h3>
+  <table>
+    <tr><th>Metric</th><th>Labels</th><th>What it counts</th></tr>
+    <tr><td><code>identity_rpc_requests_total</code></td><td><code>rpc</code>, <code>code</code></td><td>Calls served, by how they ended.</td></tr>
+    <tr><td><code>identity_rpc_duration_seconds</code></td><td><code>rpc</code>, <code>code</code></td><td>How long a call took.</td></tr>
+    <tr><td><code>identity_session_lookup_duration_seconds</code></td><td><code>outcome</code></td><td>How long it took to see whether a token's session still lives.</td></tr>
+    <tr><td><code>identity_token_tenant_lookup_duration_seconds</code></td><td><code>outcome</code></td><td>How long it took to see whether a token's tenant is active.</td></tr>
+    <tr><td><code>identity_gate_refusals_total</code></td><td><code>procedure</code>, <code>reason</code></td><td>Calls refused before their handler ran, by the call and the reason from the tables above.</td></tr>
+    <tr><td><code>identity_older_calls_total</code></td><td><code>call</code>, <code>project</code></td><td>Calls of the <a href="/identity/docs/auth/signing-in">older kind</a>, which are served only until every app has moved.</td></tr>
+    <tr><td><code>identity_operator_secret_total</code></td><td><code>procedure</code>, <code>served</code></td><td>Calls that came with the server's admin secret, and whether the secret opened them.</td></tr>
+  </table>
   <p>
-    Credential emails (password reset, sign-in code, magic link, and the
-    verification email a sign-in refused for an unverified address sends) are
-    sent in the background, at most 128 at once per instance. One requested while
-    all 128 are in flight is dropped, though the request still gets its usual
-    answer. <code>identity_email_send_dropped_total&#123;op&#125;</code> counts every
-    drop; the <code>email_send_dropped_at_capacity</code> warning is logged
-    at most once per <code>op</code> per minute, with the number
-    <code>dropped</code> since its previous line.
+    Ask one question of <code>identity_older_calls_total</code> before you
+    upgrade to a release without the older calls: has it stood still for a week,
+    for every project? While it moves, somebody uses an app that has not moved.
+    Each such call also writes one line <code>older_call</code> with the call and
+    the code it was answered with. The request line of the same
+    <code>trace_id</code> names the app.
   </p>
+
+  <h3>Messages</h3>
+  <table>
+    <tr><th>Metric</th><th>Labels</th><th>What it counts</th></tr>
+    <tr><td><code>identity_messages_total</code></td><td><code>project</code>, <code>kind</code>, <code>whose</code>, <code>result</code></td><td>Mails and texts to people. <code>whose</code> is the address they left under: <code>project</code>, <code>host</code>, or <code>host_instead</code> where the project has an address of its own and it could not be used. <code>result</code> is <code>sent</code>, <code>dropped</code> (nobody wants it any more), <code>lost</code> (no relay took it in time) or <code>unkept</code> (it went, and no row says so).</td></tr>
+    <tr><td><code>identity_messages_oldest_waiting_seconds</code></td><td><code>project</code></td><td>How long the oldest message has waited for a relay to take it. It is 0 where none waits.</td></tr>
+    <tr><td><code>identity_message_reports_total</code></td><td><code>project</code>, <code>outcome</code></td><td>Messages that came back (<code>bounced</code>) or that their reader marked as unwanted (<code>complained</code>).</td></tr>
+    <tr><td><code>identity_invitation_reports_total</code></td><td><code>project</code>, <code>what</code></td><td>Invitations their reader did not expect (<code>reported</code>), and tenants whose invitations are held for it (<code>held</code>).</td></tr>
+    <tr><td><code>identity_help_requests_total</code></td><td><code>project</code>, <code>outcome</code></td><td>Requests for help of people who cannot sign in: <code>filed</code>, <code>told</code> (the admins of the person's tenant were told), <code>duplicate</code> (they were told of this person within a day), <code>limited</code> (they were told as often as a day allows), <code>too_many</code> (enough of that address wait), <code>dropped</code> (the server had too many to file) or <code>failed</code>. Each request is counted once.</td></tr>
+  </table>
+
+  <h3>Events, apps and staff</h3>
+  <table>
+    <tr><th>Metric</th><th>Labels</th><th>What it counts</th></tr>
+    <tr><td><code>identity_events_oldest_waiting_seconds</code></td><td><code>project_id</code></td><td>How long the oldest event has waited for a listener to take it. It is 0 where none waits.</td></tr>
+    <tr><td><code>identity_app_refusals_total</code></td><td><code>client_id</code>, <code>reason</code></td><td>Openings of an app that were refused: the word of the door, <code>no_line</code> where no line of access fits, a code of the protocol, or <code>secret</code>.</td></tr>
+    <tr><td><code>identity_app_untold_oldest_seconds</code></td><td><code>project_id</code></td><td>How long ago the oldest app session ended whose app has not taken the word yet.</td></tr>
+    <tr><td><code>identity_app_blind</code></td><td><code>project_id</code></td><td>Apps with people inside that learned nothing in a day of who left. Each shows in the list of apps with an empty <code>closes_by</code>.</td></tr>
+    <tr><td><code>identity_staff_acts_total</code></td><td><code>what</code></td><td>What the project's staff did to a tenant, such as <code>owner_appointed</code>. The reason they gave is in the audit list, not here.</td></tr>
+  </table>
+
+  <h3>Programs</h3>
   <p>
-    With managed accounts on,
-    <code>identity_managed_help_limited_total&#123;outcome&#125;</code> counts
-    the help requests about a managed account that a daily cap kept from its
-    tenant: <code>tenant_limited</code> when the tenant had its
-    <code>GATEWAY_MANAGED_HELP_MAX_PER_TENANT</code> notices for the day,
-    <code>source_limited</code> when one client had caused its
-    <code>GATEWAY_MANAGED_HELP_MAX_PER_SOURCE</code>.
+    The numbers of <a href="/identity/docs/auth/programs">programs that act for people</a>. None names a program, a
+    person or a tenant.
   </p>
+  <table>
+    <tr><th>Metric</th><th>Labels</th><th>What it counts</th></tr>
+    <tr><td><code>identity_program_grants_made_total</code></td><td><code>known_by</code></td><td>Grants that programs were given, by how the program is known: <code>address</code>, <code>registration</code>, <code>app</code>, or <code>by_hand</code> for a token somebody made by hand.</td></tr>
+    <tr><td><code>identity_program_grants_ended_total</code></td><td><code>reason</code></td><td>Grants of programs that ended.</td></tr>
+    <tr><td><code>identity_program_refusals_total</code></td><td><code>reason</code></td><td>Uses of a grant that were refused.</td></tr>
+    <tr><td><code>identity_program_answers_total</code></td><td><code>answer</code></td><td>Answers of people to a program that asked: <code>yes</code> or <code>no</code>.</td></tr>
+    <tr><td><code>identity_program_questions_total</code></td><td><code>answer</code></td><td>Questions of services about a token: <code>active</code>, <code>inactive</code> or <code>remembered</code>.</td></tr>
+    <tr><td><code>identity_program_documents_total</code></td><td><code>result</code></td><td>Documents and lists of keys of programs that were fetched: <code>good</code>, <code>bad</code> or <code>silent</code>.</td></tr>
+    <tr><td><code>identity_program_registrations_total</code></td><td>none</td><td>Programs that registered themselves.</td></tr>
+  </table>
+
+  <h3 id="work-by-the-clock">Work by the clock</h3>
+  <p>
+    The server does some work by the clock: it sends what waits, ends what ran
+    out and deletes what is no longer needed. Each piece runs for every project,
+    and may run on several instances at once.
+  </p>
+  <table>
+    <tr><th>Metric</th><th>Labels</th><th>What it counts</th></tr>
+    <tr><td><code>identity_sweeper_runs_total</code></td><td><code>node_type</code></td><td>Rounds of one piece of work that ended.</td></tr>
+    <tr><td><code>identity_sweeper_errors_total</code></td><td><code>node_type</code></td><td>Rounds that failed. The line <code>sweep_failed</code> has the cause.</td></tr>
+  </table>
+  <table>
+    <tr><th><code>node_type</code></th><th>How often</th><th>What it does</th></tr>
+    <tr><td><code>messages</code></td><td>Every second</td><td>Sends the messages that wait.</td></tr>
+    <tr><td><code>help</code></td><td>Every second</td><td>Files the requests for help and tells the admins.</td></tr>
+    <tr><td><code>events</code></td><td>Every second</td><td>Sends the events that wait to the project's listeners.</td></tr>
+    <tr><td><code>app_words</code></td><td>Every 5 seconds, and at once when a session ends</td><td>Tells apps which of their sessions ended.</td></tr>
+    <tr><td><code>sessions</code></td><td>Every minute</td><td>Ends the sessions whose time is over.</td></tr>
+    <tr><td><code>app_sessions</code></td><td>Every minute</td><td>Ends the app sessions whose time is over, and measures how the apps are told.</td></tr>
+    <tr><td><code>programs</code></td><td>Every minute</td><td>Ends the grants of programs whose time or whose grounds are over.</td></tr>
+    <tr><td><code>guests</code></td><td>Every 5 minutes</td><td>Ends the places in a tenant that had an end.</td></tr>
+    <tr><td><code>passkey_challenges</code></td><td>Every 10 minutes</td><td>Deletes passkey challenges nobody answered.</td></tr>
+    <tr><td><code>proofs</code></td><td>Every hour</td><td>Deletes the proofs that are over.</td></tr>
+    <tr><td><code>anonymous_accounts</code></td><td>Every hour</td><td>Deletes the anonymous accounts nobody came back to.</td></tr>
+    <tr><td><code>old_sessions</code></td><td>Every hour</td><td>Deletes the sessions that ended a while ago.</td></tr>
+    <tr><td><code>guardian_invitations</code></td><td>Every hour</td><td>Deletes the invitations to a second guardian that ran out.</td></tr>
+    <tr><td><code>guests_ending</code></td><td>Every hour</td><td>Tells each guest whose place ends within a week, once.</td></tr>
+    <tr><td><code>deleted_accounts</code></td><td>Every hour</td><td>Deletes the accounts whose waiting time after a deletion is over.</td></tr>
+    <tr><td><code>password_resets</code></td><td>Every hour</td><td>Deletes the reset links that ran out.</td></tr>
+    <tr><td><code>old_app_sessions</code></td><td>Every hour</td><td>Deletes the app sessions that ended a while ago.</td></tr>
+    <tr><td><code>old_programs</code></td><td>Every hour</td><td>Deletes the requests, tokens and grants of programs that ran out or ended a while ago.</td></tr>
+    <tr><td><code>connections</code></td><td>Every hour</td><td>Looks at every tenant's own sign-in, and tells its admins when one is broken or its certificate runs out.</td></tr>
+    <tr><td><code>directory_people</code></td><td>Every hour</td><td>Lets go of what a directory asked for and nobody decided.</td></tr>
+    <tr><td><code>quiet_directories</code></td><td>Every hour</td><td>Writes the line <code>directories_quiet</code> for the directories that were not heard from in a day.</td></tr>
+    <tr><td><code>old_events</code></td><td>Every hour</td><td>Deletes the events every listener has taken.</td></tr>
+    <tr><td><code>client_requests</code></td><td>Every hour</td><td>Deletes the answers kept for a call that is sent twice.</td></tr>
+    <tr><td><code>audit_events</code></td><td>Every hour</td><td>Deletes audit lines older than <code>ways.times.audit_kept_days</code>.</td></tr>
+    <tr><td><code>sent_messages</code></td><td>Every hour</td><td>Deletes the rows of messages that went a while ago.</td></tr>
+    <tr><td><code>help_requests</code></td><td>Every hour</td><td>Deletes the requests for help that were closed.</td></tr>
+    <tr><td><code>invitation_reports</code></td><td>Every hour</td><td>Deletes the reports on invitations that no longer count.</td></tr>
+    <tr><td><code>senders</code></td><td>Every hour</td><td>Looks up the records of every sender's domain that is due, and turns a sender on or off by them.</td></tr>
+    <tr><td><code>idle_non_human_identities</code></td><td>Every hour</td><td>Suspends the non-human identities nobody used.</td></tr>
+    <tr><td><code>spent_non_human_keys</code></td><td>Every hour</td><td>Deletes keys that stopped long ago.</td></tr>
+    <tr><td><code>native_token_redemptions</code></td><td>Every hour</td><td>Deletes the marks that keep a provider's token from being used twice.</td></tr>
+    <tr><td><code>attested_devices</code></td><td>Every hour</td><td>Deletes devices not seen for <code>GATEWAY_ASSURANCE_DEVICE_RETENTION_DAYS</code>.</td></tr>
+    <tr><td><code>assurance_challenges</code></td><td>Every hour</td><td>Deletes the challenges of a device check that ran out.</td></tr>
+    <tr><td><code>attached_logins</code></td><td>Every day</td><td>Stops the <a href="/identity/docs/users/attached-logins">attached logins</a> nobody used for a while.</td></tr>
+    <tr><td><code>undeliverable</code></td><td>Every day</td><td>Forgets which addresses mail came back from, once their pause is over.</td></tr>
+    <tr><td><code>password_keys</code></td><td>Every day</td><td>Finds what is still kept under a key that is going away.</td></tr>
+    <tr><td><code>address_keys</code></td><td>Every day</td><td>Takes away an address key whose time is over.</td></tr>
+  </table>
   <Code code={`curl -s http://localhost:9090/metrics | head`} lang="bash" />
 
   <h2>Recommended dashboards</h2>
   <ul>
-    <li><strong>Auth attempt rate</strong> grouped by RPC name — login, signup, refresh — split by success / failure.</li>
-    <li><strong>Lockout rate</strong> from the <code>account_locked</code> audit-event log line.</li>
-    <li><strong>JWKS fetches</strong> — high traffic on <code>/.well-known/jwks.json</code> typically means downstream services are not caching.</li>
-    <li><strong>Datastore latency</strong> — request tail latencies should track datastore (Postgres/SQLite) tail latencies; a divergence usually means goroutine contention in the service layer.</li>
+    <li><strong>Sign-ins started and finished, by way.</strong> The line <code>proof_started</code> says that somebody was sent a code or shown a page, and <code>proof_finished</code> that they came back with the right answer. Both have the <code>way</code>; the second has the <code>outcome</code>. A password begins and ends in one call, so it has only the second. Divide one by the other for each way.</li>
+    <li><strong>Refusals by reason</strong>, from <code>auth_refused</code> and <code>rpc_refused</code>, with <code>tenant_id</code> beside it. One reason that jumps in one tenant is a rule somebody changed there. One that jumps in all of them is a release.</li>
+    <li><strong>Sessions ended, by reason</strong>, from the line <code>session_ended</code>. The page on auditing <a href="/identity/docs/operations/audit-logging#why-a-session-ended">lists the reasons</a>.</li>
+    <li><strong>Older calls</strong>, one row for each project and call of <code>identity_older_calls_total</code>, with the day it last moved.</li>
+    <li><strong>Messages</strong>: sent, dropped and lost for each project, and those that came back out of those sent.</li>
+    <li><strong>JWKS fetches.</strong> Many of <code>/.well-known/jwks.json</code> mean that a service does not cache the keys.</li>
+    <li><strong>Database latency</strong> beside the slowest requests. Where the two part, the time is lost in the server.</li>
   </ul>
 
   <h2>Alerts</h2>
-  <ul>
-    <li><strong>Auto-generated key in prod.</strong> Alert on any occurrence of <code>jwt_signer_dev_key_generated</code> or <code>using_dev_totp_encryption_key</code> in production logs.</li>
-    <li><strong>Wrong backend in prod.</strong> Alert if <code>repo_driver_selected</code> reports anything other than <code>postgres</code> in production — <code>sqlite</code> is single-node only and <code>memory</code> is non-durable.</li>
-    <li><strong>Refusal spike.</strong> A burst of one <code>reason</code> on <code>auth_refused</code> or <code>rpc_refused</code> points at its cause: <code>token_audience</code> or <code>token_invalid</code> after a key or audience change, <code>refresh_token_replay</code> on many accounts for a stolen-token wave, <code>token_project_mismatch</code> for tokens replayed across projects.</li>
-    <li><strong>Spike in lockouts.</strong> A burst of <code>login_failure</code> followed by <code>account_locked</code> on multiple users typically means a credential-stuffing attack.</li>
-    <li><strong>Credential mail shed.</strong> Alert when <code>identity_email_send_dropped_total</code> increases: users asked for a reset, code or link that was never sent, usually because a flood of requests from many addresses is filling the send slots.</li>
-    <li><strong>Managed help capped.</strong> Alert when <code>identity_managed_help_limited_total</code> increases: a tenant is being flooded with help requests, or a locked-out member keeps asking and its owners and admins have stopped being told.</li>
-    <li><strong>Datastore unreachable.</strong> Repeated <code>identity_server_init_failed</code> at boot is a hard outage; the process exits and the orchestrator restarts.</li>
-  </ul>
+  <p>
+    Each of these says that somebody has to do something. Start with these
+    numbers and set your own once you know what is usual for you.
+  </p>
+  <table>
+    <tr><th>Alert</th><th>When</th><th>What to do</th></tr>
+    <tr><td>A development key in production</td><td>Any <code>jwt_signer_dev_key_generated</code> or <code>using_dev_totp_encryption_key</code></td><td>Set the key and start the server again. Tokens signed with a throwaway key stop working at every start.</td></tr>
+    <tr><td>The host's SAML certificate ends</td><td>Any <code>saml_idp_certificate_expires</code> (under 30 days are left, <code>not_after</code> says when) or <code>saml_idp_certificate_expired</code>. Each is written at a start.</td><td>Give the server a new key and certificate, give apps the new certificate, and start it again. An ended certificate does not stop the server.</td></tr>
+    <tr><td>The server does not start</td><td><code>identity_server_init_failed</code>, more than once</td><td>The line has the cause. Most often the database cannot be reached.</td></tr>
+    <tr><td>Refusals by reason</td><td>One <code>reason</code> in an hour is twice what it was in the same hour a week before</td><td><code>token_audience</code> or <code>token_invalid</code> follow a change of the keys or the audience. <code>refresh_token_replay</code> on many accounts is an app that keeps an old token, or stolen tokens. <code>entry_more_proof</code> in one tenant is a rule its admins changed.</td></tr>
+    <tr><td>Sign-ins are not finished</td><td>The share of <code>proof_finished</code> out of <code>proof_started</code> for one way is below half of the same hour a week before</td><td>Codes do not arrive, or a provider does not answer. See the messages and the line <code>provider_unreachable</code>.</td></tr>
+    <tr><td>Guessing at passwords</td><td><code>password_answer_wrong</code>, <code>code_wrong</code> or <code>account_locked</code> rise for many accounts at once</td><td>Somebody tries passwords from a list. Turn on two steps for the tenants it is aimed at.</td></tr>
+    <tr><td>Messages wait</td><td><code>identity_messages_oldest_waiting_seconds</code> over 300</td><td>The relay takes nothing. News is kept and sent once it does.</td></tr>
+    <tr><td>A message was lost</td><td>Any <code>identity_messages_total</code> with <code>result="lost"</code></td><td>Somebody was not told. The line <code>message_not_told</code> has the kind and the reason.</td></tr>
+    <tr><td>Mail leaves under the host's name</td><td>Any <code>identity_messages_total</code> with <code>whose="host_instead"</code></td><td>The records of the project's sender do not hold. <code>CheckSender</code> says which.</td></tr>
+    <tr><td>Mail comes back</td><td><code>identity_message_reports_total</code> is over 2 in 100 of the messages a project sent that day, once it sent 50</td><td>Find the kind in the lines <code>message_reported</code>. Mailboxes soon refuse a sender with more.</td></tr>
+    <tr><td>Invitations of a tenant are held</td><td>Any <code>identity_invitation_reports_total</code> with <code>what="held"</code></td><td>The line <code>invitations_held</code> names the tenant. Somebody may use it to write to strangers.</td></tr>
+    <tr><td>Help is limited</td><td><code>identity_help_requests_total</code> with <code>outcome="limited"</code> or <code>"dropped"</code> rises</td><td>One address or network floods a tenant with requests, or somebody who is locked out keeps asking and nobody helps.</td></tr>
+    <tr><td>Events wait</td><td><code>identity_events_oldest_waiting_seconds</code> over 300</td><td>A listener does not answer. Mend it or delete it. Nothing is lost while events wait.</td></tr>
+    <tr><td>An app is not told who left</td><td><code>identity_app_untold_oldest_seconds</code> over 300</td><td>The lines <code>app not told</code> name the app. One app is its owner's to mend. All of them are yours.</td></tr>
+    <tr><td>Work that stands still</td><td><code>identity_sweeper_runs_total</code> has not moved for three times as long as the table says, or <code>identity_sweeper_errors_total</code> rises</td><td>The line <code>sweep_failed</code> has the cause. While <code>sessions</code> stands still, nobody is signed out when their time is over, though a refresh is refused all the same.</td></tr>
+    <tr><td>The admin secret is used</td><td>Any <code>identity_operator_secret_total</code> once there is a <a href="/identity/docs/operations/platform-admins">platform admin</a></td><td>A program still has the secret, or somebody tries it. Change it, and see where the call came from.</td></tr>
+    <tr><td>Staff gave a tenant an owner</td><td>Any <code>identity_staff_acts_total</code> with <code>what="owner_appointed"</code> or <code>"member_added"</code></td><td>Read the reason in the audit list. It is how a tenant that lost its owner is helped, and how one would be taken over.</td></tr>
+    <tr><td>A tenant tries many rules</td><td>Any line <code>rule tries reached the day's limit</code></td><td>Each try says how many people a rule would shut out. Ask the tenant what they need, as so many tries may be a search for who is there.</td></tr>
+    <tr><td>Somebody came in past a tenant's rule</td><td>Any line <code>past_rule_entered</code></td><td>The tenant's own sign-in may be down. Ask its owner whether they need help.</td></tr>
+    <tr><td>Sessions ended for a bad reason</td><td><code>session_ended</code> with <code>renewal_reused</code> or <code>account_suspended</code> rises</td><td>Stolen or doubled refresh tokens, or a directory that switches many people off.</td></tr>
+  </table>
 </DocsLayout>

@@ -1,22 +1,17 @@
 package email
 
-import (
-	"context"
-	"slices"
+import "go.uber.org/zap"
 
-	"go.uber.org/zap"
-)
-
-type logFieldsKey struct{}
-
-// ContextWithLogFields returns ctx carrying fields that every line a Chain or
-// LogOnly transport logs for a Send under ctx includes, so a caller can tie
-// those lines to its own record. Fields already on ctx are kept.
-func ContextWithLogFields(ctx context.Context, fields ...zap.Field) context.Context {
-	return context.WithValue(ctx, logFieldsKey{}, slices.Concat(logFieldsFrom(ctx), fields))
-}
-
-func logFieldsFrom(ctx context.Context) []zap.Field {
-	fields, _ := ctx.Value(logFieldsKey{}).([]zap.Field)
+// sendFields are the fields every line about sending m has: the redacted
+// recipient, and the message's ID and Kind where it has them. The subject is
+// not among them, as it may hold a sign-in code.
+func sendFields(m Message) []zap.Field {
+	fields := []zap.Field{zap.String("to", Redact(m.To))}
+	if m.ID != "" {
+		fields = append(fields, zap.String("message_id", m.ID))
+	}
+	if m.Kind != "" {
+		fields = append(fields, zap.String("kind", m.Kind))
+	}
 	return fields
 }

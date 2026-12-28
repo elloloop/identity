@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
@@ -9,30 +10,57 @@ import (
 var (
 	exactVersion   = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 	nodeVersionSet = regexp.MustCompile(`node-version: [^$]`)
+	bufSetUp       = regexp.MustCompile(`uses: bufbuild/buf-setup-action@.*\n\s+with:\n\s+version: '([^']*)'`)
+	bufSetUpUsed   = regexp.MustCompile(`uses: bufbuild/buf-setup-action@`)
 )
 
-// Node is a toolchain, so it is pinned to a patch release (AGENTS.md §10),
-// once per workflow, and CI's review-gate job and the docs build agree.
-// pnpm is pinned exactly too.
+// Node and pnpm are toolchains, so each is pinned to a patch release (AGENTS.md
+// §10), once per workflow. ci.yml builds the documentation site to test it and
+// docs.yml to publish it, so the two agree.
 func TestWorkflowNodeAndPnpmArePinnedExactly(t *testing.T) {
 	root := repoRoot(t)
 	ci := readFile(t, filepath.Join(root, ".github", "workflows", "ci.yml"))
 	docs := readFile(t, filepath.Join(root, ".github", "workflows", "docs.yml"))
 
-	versions := map[string]string{}
-	for name, wf := range map[string]string{"ci.yml": ci, "docs.yml": docs} {
-		versions[name] = workflowEnvPin(t, wf, "NODE_VERSION")
-		if !exactVersion.MatchString(versions[name]) {
-			t.Errorf("%s must pin NODE_VERSION to an exact x.y.z, not %q", name, versions[name])
+	for _, tool := range []string{"NODE_VERSION", "PNPM_VERSION"} {
+		inCI, inDocs := workflowEnvPin(t, ci, tool), workflowEnvPin(t, docs, tool)
+		if !exactVersion.MatchString(inCI) {
+			t.Errorf("ci.yml must pin %s to an exact x.y.z, not %q", tool, inCI)
 		}
+		if inCI != inDocs {
+			t.Errorf("%s: ci.yml %s, docs.yml %s; want one version", tool, inCI, inDocs)
+		}
+	}
+	for name, wf := range map[string]string{"ci.yml": ci, "docs.yml": docs} {
 		if nodeVersionSet.MatchString(wf) {
 			t.Errorf("%s sets node-version other than from NODE_VERSION", name)
 		}
 	}
-	if versions["ci.yml"] != versions["docs.yml"] {
-		t.Errorf("NODE_VERSION: ci.yml %s, docs.yml %s; want one version", versions["ci.yml"], versions["docs.yml"])
+}
+
+// What buf generates and what it refuses depend on its release, so every
+// workflow sets up the same one.
+func TestWorkflowsSetUpOneBuf(t *testing.T) {
+	folder := filepath.Join(repoRoot(t), ".github", "workflows")
+	files, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if pnpm := workflowEnvPin(t, docs, "PNPM_VERSION"); !exactVersion.MatchString(pnpm) {
-		t.Errorf("docs.yml must pin PNPM_VERSION to an exact x.y.z, not %q", pnpm)
+	usedBy := map[string]string{}
+	for _, file := range files {
+		wf := readFile(t, filepath.Join(folder, file.Name()))
+		pins := bufSetUp.FindAllStringSubmatch(wf, -1)
+		if len(pins) != len(bufSetUpUsed.FindAllString(wf, -1)) {
+			t.Errorf("%s sets up buf without a version", file.Name())
+		}
+		for _, pin := range pins {
+			if !exactVersion.MatchString(pin[1]) {
+				t.Errorf("%s must pin buf to an exact x.y.z, not %q", file.Name(), pin[1])
+			}
+			usedBy[pin[1]] = file.Name()
+		}
+	}
+	if len(usedBy) != 1 {
+		t.Errorf("the workflows set up buf in these versions, want one: %v", usedBy)
 	}
 }

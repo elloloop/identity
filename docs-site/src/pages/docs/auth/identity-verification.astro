@@ -49,17 +49,25 @@ import { Code } from "astro-expressive-code/components";
     Each project chooses who verifies its people. One project's provider,
     endpoint and key are never used for another project.
   </p>
-  <Code code={`# The project's own Azure AI Face resource
-{"idv": {"source": "project", "provider": "azure",
-         "azure": {"endpoint": "https://acme-face.cognitiveservices.azure.com"}}}
-# and its key, write-only:
-#   AdminSetProjectSecret / SetProjectSecret  name: idv.azure.key
-
-# The host's provider (GATEWAY_IDV_PROVIDER)
-{"idv": {"source": "host_default"}}
-
-# No identity verification
-{"idv": {"source": "none"}}`} lang="json" />
+  <p>The project's own Azure AI Face resource:</p>
+  <Code lang="json" title="settings of a project" code={`{
+  "idv": {
+    "source": "project",
+    "provider": "azure",
+    "azure": { "endpoint": "https://acme-face.cognitiveservices.azure.com" }
+  }
+}`} />
+  <p>
+    Its key can be written and never read. It is the secret{" "}
+    <code>idv.azure.key</code> of <code>SetProjectSecret</code> (or{" "}
+    <code>AdminSetProjectSecret</code>).
+  </p>
+  <p>
+    The host's provider, which <code>GATEWAY_IDV_PROVIDER</code> names:
+  </p>
+  <Code lang="json" title="settings of a project" code={`{ "idv": { "source": "host_default" } }`} />
+  <p>No identity verification:</p>
+  <Code lang="json" title="settings of a project" code={`{ "idv": { "source": "none" } }`} />
   <ul>
     <li>
       <code>idv.source</code> empty is <code>none</code>, except in the
@@ -76,7 +84,7 @@ import { Code } from "astro-expressive-code/components";
       Azure AI services resource (<code>https://NAME.cognitiveservices.azure.com</code>,
       no path, port or query), since people's selfies are sent there, and
       every connection to it goes through the
-      <a href="/docs/installation/configuration#project-supplied-hosts">outbound address guard</a>.
+      <a href="/identity/docs/installation/configuration#project-supplied-hosts">outbound address guard</a>.
       The key is kept for the endpoint it was entered for: changing the
       endpoint while it is stored and the source is <code>project</code> is
       refused, and it never opens for another endpoint, so clear it, change
@@ -107,14 +115,15 @@ import { Code } from "astro-expressive-code/components";
     before they get a session. The requirement is a project setting, so one
     project's requirement never reaches another project's users.
   </p>
-  <Code code={`# The project's own requirement
-{"idv": {"required": true}}
-
-# The server's requirement (GATEWAY_IDV_REQUIRED), taken by this project
-{"idv": {"required_source": "host_default"}}
-
-# No requirement, whatever the server says
-{"idv": {"required_source": "none"}}`} lang="json" />
+  <p>The project's own requirement:</p>
+  <Code lang="json" title="settings of a project" code={`{ "idv": { "required": true } }`} />
+  <p>
+    The server's requirement (<code>GATEWAY_IDV_REQUIRED</code>), taken by this
+    project:
+  </p>
+  <Code lang="json" title="settings of a project" code={`{ "idv": { "required_source": "host_default" } }`} />
+  <p>No requirement, whatever the server says:</p>
+  <Code lang="json" title="settings of a project" code={`{ "idv": { "required_source": "none" } }`} />
 
   <p>
     <code>idv.required_source</code> is <code>project</code> (the default:
@@ -133,10 +142,10 @@ import { Code } from "astro-expressive-code/components";
   <p>
     Where a project requires verification, every sign-in that would issue a
     session (password, OAuth, passkey, passwordless, QR, recovery email) and
-    every use of a delegated non-human identity grant returns
-    <code>FAILED_PRECONDITION: identity verification required</code> until
-    the user has an approved verification. Clients route those errors to the
-    verification flow.
+    every request of a program to act for them is refused
+    (<code>FAILED_PRECONDITION: identity verification required</code> for a call)
+    until the user has an approved verification. Clients route those errors to
+    the verification flow.
   </p>
 
   <h2>Flow</h2>

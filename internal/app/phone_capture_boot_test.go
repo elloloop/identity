@@ -21,11 +21,10 @@ func TestNew_PhoneCodeCaptureBootsOnlyOnALocalDeployment(t *testing.T) {
 			SMSProvider:              config.SMSProviderLocalCapture,
 			TemplateMessageProvider:  config.TemplateMessageProviderLocalCapture,
 			JWTIssuer:                issuer,
-			AppBaseURL:               "http://localhost:9002",
 		}
 	}
 
-	_, err := New(bootDeps(t, capture("https://auth.example.com")))
+	_, err := New(t.Context(), bootDeps(t, capture("https://auth.example.com")))
 	if err == nil {
 		t.Fatal("capture with a public issuer booted")
 	}
@@ -36,11 +35,11 @@ func TestNew_PhoneCodeCaptureBootsOnlyOnALocalDeployment(t *testing.T) {
 	core, logs := observer.New(zapcore.WarnLevel)
 	deps := bootDeps(t, capture("http://localhost:9002"))
 	deps.Logger = zap.New(core)
-	built, err := New(deps)
+	built, err := New(t.Context(), deps)
 	if err != nil {
 		t.Fatalf("capture on a local deployment: %v", err)
 	}
-	t.Cleanup(built.Stop)
+	stops(t, built)
 	if n := logs.FilterMessage("phone_codes_captured_to_email").Len(); n != 1 {
 		t.Errorf("got %d capture warnings at boot, want 1", n)
 	}

@@ -88,7 +88,7 @@ func TestProjectSecretBinding_ASMSOrCaptchaSecretStaysWithTheDestinationItWasEnt
 			f.projects.configs[f.projectID] = tc.config(IntegrationSourceNone)
 			require.NoError(t, f.set(tc.secret, value))
 			upsert := func(config string) error {
-				_, _, err := f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, config, nil)
+				_, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, config, nil)
 				return err
 			}
 			require.NoError(t, upsert(tc.config(IntegrationSourceProject)), "the source goes on once the secret is entered")
@@ -158,7 +158,7 @@ func TestProjectSecretBinding_TheAzureConnectionStringHasNoSeparateEndpointToRep
 		"a connection string": `{"phone":{"sms":{"provider":"azure","azure":{"from":"Acme","connection_string":"endpoint=https://other.communication.azure.com/;accesskey=x"}}}}`,
 		"a sealed one":        `{"phone":{"sms":{"provider":"azure","azure":{"from":"Acme","connection_string_enc":"planted"}}}}`,
 	} {
-		_, _, _ = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, config, nil)
+		_, _, _ = f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, config, nil)
 		now, err := ParseProjectConfig(f.storedConfig())
 		require.NoError(t, err, name)
 		got, err := testSecretVault().Open(f.projectID, ProjectSecretSMSAzureConnectionString, now.Phone.SMS.Azure.ConnectionStringEnc, now.Phone)

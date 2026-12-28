@@ -27,7 +27,7 @@ func FuzzVerify(f *testing.F) {
 	f.Add("\x00\x00\x00\x00") // control bytes
 
 	f.Fuzz(func(t *testing.T, code string) {
-		ok := VerifyCode(secret, code)
+		ok := verifyCode(secret, code)
 		// Must not panic — reaching here proves that.
 
 		// Count digits in the input (mirroring VerifyCode's normalization).

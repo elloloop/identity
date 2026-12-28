@@ -24,7 +24,6 @@ const (
 	// testNativeMixedCaseProject is a project id with capitals, which a native
 	// client sends as its product verbatim.
 	testNativeMixedCaseProject = "Proj-MixedCase"
-	testNativeAdminSecret      = "native-admin-secret"
 	nativeProductClaimEvent    = "native_product_claimed"
 )
 
@@ -109,14 +108,10 @@ type nativeProductFixture struct {
 
 func newNativeProductFixture(t *testing.T) *nativeProductFixture {
 	t.Helper()
-	f := &nativeProductFixture{adminFixture: newAdminFixture(testNativeAdminSecret), claims: newFakeNativeProductStore()}
+	f := &nativeProductFixture{adminFixture: newAdminFixture(), claims: newFakeNativeProductStore()}
 	f.claims.known = map[string]bool{testNativeProjectA: true, testNativeProjectB: true, testNativeMixedCaseProject: true}
 	f.svc.WithNativeProducts(f.claims)
 	return f
-}
-
-func (f *nativeProductFixture) call(projectID string) OperatorCall {
-	return OperatorCall{Credentials: asAdmin(testNativeAdminSecret), ProjectID: projectID}
 }
 
 func TestNormalizeNativeProduct(t *testing.T) {
@@ -153,19 +148,19 @@ func TestAdminNativeProducts_ClaimListReleaseAndAudit(t *testing.T) {
 	f := newNativeProductFixture(t)
 	ctx := context.Background()
 
-	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), "  Acme-Kids"))
-	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProduct), "claiming a held selector again is a no-op")
+	require.NoError(t, f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeProjectA, "  Acme-Kids"))
+	require.NoError(t, f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeProjectA, testNativeProduct), "claiming a held selector again is a no-op")
 	assert.Equal(t, 1, f.audit.countByEventType(nativeProductClaimEvent), "a claim that changes nothing records nothing")
 
-	got, err := f.svc.AdminListNativeProducts(ctx, f.call(testNativeProjectA))
+	got, err := f.svc.AdminListNativeProducts(asOperator(ctx), testNativeProjectA)
 	require.NoError(t, err)
 	assert.Equal(t, []string{testNativeProduct}, got)
-	other, err := f.svc.AdminListNativeProducts(ctx, f.call(testNativeProjectB))
+	other, err := f.svc.AdminListNativeProducts(asOperator(ctx), testNativeProjectB)
 	require.NoError(t, err)
 	assert.Empty(t, other, "a selector is listed for its holder only")
 
-	require.NoError(t, f.svc.AdminReleaseNativeProduct(ctx, f.call(testNativeProjectA), "ACME-KIDS"))
-	got, err = f.svc.AdminListNativeProducts(ctx, f.call(testNativeProjectA))
+	require.NoError(t, f.svc.AdminReleaseNativeProduct(asOperator(ctx), testNativeProjectA, "ACME-KIDS"))
+	got, err = f.svc.AdminListNativeProducts(asOperator(ctx), testNativeProjectA)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
@@ -183,11 +178,11 @@ func TestAdminNativeProducts_ClaimListReleaseAndAudit(t *testing.T) {
 func TestAdminNativeProducts_AProjectCannotTakeAnothersSelector(t *testing.T) {
 	f := newNativeProductFixture(t)
 	ctx := context.Background()
-	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProduct))
+	require.NoError(t, f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeProjectA, testNativeProduct))
 
-	err := f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectB), testNativeProduct)
+	err := f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeProjectB, testNativeProduct)
 	require.ErrorIs(t, err, ErrAlreadyExists)
-	err = f.svc.AdminReleaseNativeProduct(ctx, f.call(testNativeProjectB), testNativeProduct)
+	err = f.svc.AdminReleaseNativeProduct(asOperator(ctx), testNativeProjectB, testNativeProduct)
 	require.ErrorIs(t, err, ErrNotFound)
 
 	holder, held, err := f.claims.ProjectIDForNativeProduct(ctx, testNativeProduct)
@@ -204,12 +199,12 @@ func TestAdminNativeProducts_AProjectIDCannotBeClaimedByAnotherProject(t *testin
 	ctx := context.Background()
 
 	for _, product := range []string{testNativeProjectB, "PROJ-B", strings.ToLower(testNativeMixedCaseProject), strings.ToUpper(testNativeMixedCaseProject)} {
-		err := f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), product)
+		err := f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeProjectA, product)
 		require.ErrorIs(t, err, ErrInvalidArgument, product)
 	}
 	assert.Empty(t, f.claims.claims, "a refused claim holds nothing")
-	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProjectA), "a project may claim its own id")
-	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeMixedCaseProject), strings.ToLower(testNativeMixedCaseProject)),
+	require.NoError(t, f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeProjectA, testNativeProjectA), "a project may claim its own id")
+	require.NoError(t, f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeMixedCaseProject, strings.ToLower(testNativeMixedCaseProject)),
 		"a project may claim its own id in another case")
 }
 
@@ -218,52 +213,48 @@ func TestAdminNativeProducts_AProjectIDCannotBeClaimedByAnotherProject(t *testin
 func TestAdminNativeProducts_AMissingProjectIsNotFoundBeforeAlreadyExists(t *testing.T) {
 	f := newNativeProductFixture(t)
 	ctx := context.Background()
-	require.NoError(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProduct))
+	require.NoError(t, f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeProjectA, testNativeProduct))
 
-	err := f.svc.AdminClaimNativeProduct(ctx, f.call("proj-gone"), testNativeProduct)
+	err := f.svc.AdminClaimNativeProduct(asOperator(ctx), "proj-gone", testNativeProduct)
 	require.ErrorIs(t, err, ErrNotFound, "the selector is held by another project, but the project does not exist")
 	require.NotErrorIs(t, err, ErrAlreadyExists)
 }
 
 func TestAdminNativeProducts_OnlyTheOperatorMayClaim(t *testing.T) {
-	f := newTenantOperatorFixture(t, testAdminSecret)
-	claims := newFakeNativeProductStore()
-	f.svc.WithNativeProducts(claims)
-	ctx := context.Background()
+	f := newNativeProductFixture(t)
 
-	calls := map[string]func(OperatorCredentials) error{
-		"claim": func(c OperatorCredentials) error {
-			return f.svc.AdminClaimNativeProduct(ctx, OperatorCall{Credentials: c, ProjectID: "proj"}, testNativeProduct)
+	calls := map[string]func(context.Context) error{
+		"claim": func(ctx context.Context) error {
+			return f.svc.AdminClaimNativeProduct(ctx, testNativeProjectA, testNativeProduct)
 		},
-		"release": func(c OperatorCredentials) error {
-			return f.svc.AdminReleaseNativeProduct(ctx, OperatorCall{Credentials: c, ProjectID: "proj"}, testNativeProduct)
+		"release": func(ctx context.Context) error {
+			return f.svc.AdminReleaseNativeProduct(ctx, testNativeProjectA, testNativeProduct)
 		},
-		"list": func(c OperatorCredentials) error {
-			_, err := f.svc.AdminListNativeProducts(ctx, OperatorCall{Credentials: c, ProjectID: "proj"})
+		"list": func(ctx context.Context) error {
+			_, err := f.svc.AdminListNativeProducts(ctx, testNativeProjectA)
 			return err
 		},
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
-			require.ErrorIs(t, call(asTenantOperator(f.key.RawKey)), ErrPermissionDenied, "a tenant_operator key answers for a tenant, not for routing")
-			require.ErrorIs(t, call(asAdmin("wrong")), ErrPermissionDenied)
-			require.ErrorIs(t, call(OperatorCredentials{}), ErrPermissionDenied)
+			require.ErrorIs(t, call(gateAdmitted(t.Context(), "ClaimNativeProduct", "bob", false)), ErrPermissionDenied, "an admin of a tenant answers for it, not for routing")
+			require.ErrorIs(t, call(t.Context()), ErrPermissionDenied, "no gate was asked")
 		})
 	}
-	assert.Empty(t, claims.claims, "a refused call claims nothing")
+	assert.Empty(t, f.claims.claims, "a refused call claims nothing")
 }
 
 func TestAdminNativeProducts_RefusalsAndUnwired(t *testing.T) {
 	f := newNativeProductFixture(t)
 	ctx := context.Background()
 
-	require.ErrorIs(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), "not valid!"), ErrInvalidArgument)
-	require.ErrorIs(t, f.svc.AdminClaimNativeProduct(ctx, OperatorCall{Credentials: asAdmin(testNativeAdminSecret)}, testNativeProduct), ErrInvalidArgument, "a project is required")
-	require.ErrorIs(t, f.svc.AdminReleaseNativeProduct(ctx, f.call(testNativeProjectA), testNativeProduct), ErrNotFound, "releasing a selector nobody holds")
+	require.ErrorIs(t, f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeProjectA, "not valid!"), ErrInvalidArgument)
+	require.ErrorIs(t, f.svc.AdminClaimNativeProduct(asOperator(ctx), "", testNativeProduct), ErrInvalidArgument, "a project is required")
+	require.ErrorIs(t, f.svc.AdminReleaseNativeProduct(asOperator(ctx), testNativeProjectA, testNativeProduct), ErrNotFound, "releasing a selector nobody holds")
 
 	f.svc.WithNativeProducts(nil)
-	require.ErrorIs(t, f.svc.AdminClaimNativeProduct(ctx, f.call(testNativeProjectA), testNativeProduct), ErrUnimplemented, "without a control plane there is nothing to claim in")
-	_, err := f.svc.AdminListNativeProducts(ctx, f.call(testNativeProjectA))
+	require.ErrorIs(t, f.svc.AdminClaimNativeProduct(asOperator(ctx), testNativeProjectA, testNativeProduct), ErrUnimplemented, "without a control plane there is nothing to claim in")
+	_, err := f.svc.AdminListNativeProducts(asOperator(ctx), testNativeProjectA)
 	require.ErrorIs(t, err, ErrUnimplemented)
 }
 
@@ -371,29 +362,4 @@ func mapKeys(m map[string]int64) []string {
 		keys = append(keys, k)
 	}
 	return keys
-}
-
-// A native login resolves its product through the claims alone: a project
-// that never claimed a selector is not reached by it, and a failing lookup is
-// an error, not a fall-through to the product read as a project id.
-func TestNativeOAuthLogin_RoutesByClaimsOnly(t *testing.T) {
-	repo := newFakeRepo()
-	signer := newNativeTokenSigner(t)
-	projects := &fakeActiveProjects{active: map[string]*AdminProject{
-		"proj-acme":  nativeProjWithAuds("proj-acme", "scope-acme"),
-		"proj-other": nativeProjWithAuds("proj-other", "scope-other"),
-	}}
-	svc := newNativeTestAuthService(t, repo, signer, projects, nil)
-
-	tok := signer.googleToken(t, "g-unclaimed", "u@example.com", nativeGoogleAud)
-	_, err := svc.NativeOAuthLogin(context.Background(), NativeOAuthLoginParams{Provider: "google", IDToken: tok, Product: "unclaimed"})
-	require.ErrorIs(t, err, ErrInvalidArgument, "an unclaimed selector that is no project's id reaches no project")
-
-	failing := newFakeNativeProductStore()
-	failing.err = errors.New("claims unavailable")
-	svc.WithNativeProductRoutes(failing)
-	tok = signer.googleToken(t, "g-failing", "u2@example.com", nativeGoogleAud)
-	_, err = svc.NativeOAuthLogin(context.Background(), NativeOAuthLoginParams{Provider: "google", IDToken: tok, Product: "proj-other"})
-	require.Error(t, err)
-	assert.False(t, errors.Is(err, ErrInvalidArgument), "an infrastructure failure is not the client's error: %v", err)
 }

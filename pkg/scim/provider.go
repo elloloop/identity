@@ -3,7 +3,10 @@ package scim
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -20,6 +23,10 @@ const (
 	maxPageSize     = 500
 )
 
+// retryAfter is how many seconds a client told ErrTooMany waits before it sends
+// the request again.
+const retryAfter = "60"
+
 // DefaultBasePath is where a host usually mounts the SCIM surface.
 const DefaultBasePath = "/scim/v2"
 
@@ -32,10 +39,12 @@ const (
 )
 
 // Provider serves the SCIM /Users surface and the discovery endpoints over a
-// Store. It is mounted by the host once the host has authenticated the
-// request and resolved its project.
+// Store, and /Groups over a GroupStore where WithGroups gave it one. It is
+// mounted by the host once the host has authenticated the request and resolved
+// its project.
 type Provider struct {
-	store Store
+	store  Store
+	groups GroupStore
 }
 
 // NewProvider returns a Provider backed by store. store is required.
@@ -62,6 +71,10 @@ func (p *Provider) Handler(basePath string) http.Handler {
 	mux.HandleFunc(m.base+pathResourceTypes, m.handleResourceTypes)
 	mux.HandleFunc(m.base+pathUsers, m.handleUsersCollection)
 	mux.HandleFunc(m.usersPath()+"/", m.handleUserItem)
+	if m.groups != nil {
+		mux.HandleFunc(m.groupsPath(), m.handleGroupsCollection)
+		mux.HandleFunc(m.groupsPath()+"/", m.handleGroupItem)
+	}
 	return mux
 }
 
@@ -103,8 +116,8 @@ func (p *mount) handleUserItem(w http.ResponseWriter, r *http.Request) {
 
 func (p *mount) createUser(w http.ResponseWriter, r *http.Request) {
 	var body Resource
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalidValue", err.Error())
+	if bad := decodeJSON(r, &body); bad != nil {
+		writeBadBody(w, bad)
 		return
 	}
 	if strings.TrimSpace(body.UserName) == "" {
@@ -116,7 +129,9 @@ func (p *mount) createUser(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	p.writeResource(w, http.StatusCreated, created)
+	resource := toResource(created, p.usersPath())
+	w.Header().Set("Location", resource.Meta.Location)
+	writeJSON(w, http.StatusCreated, resource)
 }
 
 func (p *mount) getUser(w http.ResponseWriter, r *http.Request, id string) {
@@ -130,8 +145,8 @@ func (p *mount) getUser(w http.ResponseWriter, r *http.Request, id string) {
 
 func (p *mount) replaceUser(w http.ResponseWriter, r *http.Request, id string) {
 	var body Resource
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalidValue", err.Error())
+	if bad := decodeJSON(r, &body); bad != nil {
+		writeBadBody(w, bad)
 		return
 	}
 	// PUT is a full replace that writes the login identifier unconditionally, so
@@ -157,15 +172,15 @@ func (p *mount) replaceUser(w http.ResponseWriter, r *http.Request, id string) {
 
 func (p *mount) patchUser(w http.ResponseWriter, r *http.Request, id string) {
 	var body PatchRequest
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalidValue", err.Error())
+	if bad := decodeJSON(r, &body); bad != nil {
+		writeBadBody(w, bad)
 		return
 	}
 	patch, err := body.toUserPatch()
 	if err != nil {
-		// An unmodelled attribute / op, or a patch that touches nothing this
-		// server stores, is rejected explicitly rather than silently ignored.
-		// A remove of the required login identifier is a mutability violation.
+		// An unknown op, a value that cannot be, or a patch without operations
+		// is rejected explicitly rather than silently ignored. A remove of the
+		// required login identifier is a mutability violation.
 		var me *mutabilityError
 		if errors.As(err, &me) {
 			writeError(w, http.StatusBadRequest, "mutability", me.Error())
@@ -223,27 +238,10 @@ func (p *mount) listUsers(w http.ResponseWriter, r *http.Request) {
 // externalId eq) from the query string.
 func parseListFilter(r *http.Request) (ListFilter, error) {
 	q := r.URL.Query()
-	f := ListFilter{StartIndex: 1, Count: defaultPageSize}
-
-	if v := q.Get("startIndex"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			return f, errors.New("startIndex must be a positive integer")
-		}
-		f.StartIndex = n
-	}
-	if v := q.Get("count"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
-			return f, errors.New("count must be a non-negative integer")
-		}
-		// count=0 is the RFC 7644 §3.4.2.4 "totalResults only" request — it is
-		// preserved (not clamped to the page size) and yields zero resources in
-		// listUsers. A positive count above the cap is clamped.
-		if n > maxPageSize {
-			n = maxPageSize
-		}
-		f.Count = n
+	var f ListFilter
+	var err error
+	if f.StartIndex, f.Count, err = parsePage(q); err != nil {
+		return f, err
 	}
 
 	if raw := strings.TrimSpace(q.Get("filter")); raw != "" {
@@ -251,7 +249,8 @@ func parseListFilter(r *http.Request) (ListFilter, error) {
 		if err != nil {
 			return f, err
 		}
-		switch strings.ToLower(attr) {
+		f.Filtered = true
+		switch normalizeAttrPath(attr) {
 		case "username":
 			f.UserName = val
 		case "email", "emails", "emails.value":
@@ -265,30 +264,85 @@ func parseListFilter(r *http.Request) (ListFilter, error) {
 	return f, nil
 }
 
+// parsePage reads the page a list is asked for: the 1-based startIndex, which
+// is 1 where there is none, and the count, which is then defaultPageSize.
+func parsePage(q url.Values) (startIndex, count int, err error) {
+	startIndex, count = 1, defaultPageSize
+	if v := q.Get("startIndex"); v != "" {
+		startIndex, err = strconv.Atoi(v)
+		if err != nil || startIndex < 1 {
+			return 0, 0, errors.New("startIndex must be a positive integer")
+		}
+	}
+	if v := q.Get("count"); v != "" {
+		count, err = strconv.Atoi(v)
+		if err != nil || count < 0 {
+			return 0, 0, errors.New("count must be a non-negative integer")
+		}
+	}
+	// count=0 is the RFC 7644 §3.4.2.4 "totalResults only" request — it is
+	// preserved (not clamped to the page size) and yields zero resources. A
+	// positive count above the cap is clamped.
+	return startIndex, min(count, maxPageSize), nil
+}
+
+// eqFilter is an attribute path, eq and what follows. The path may hold a
+// selector, and a selector may hold spaces.
+var eqFilter = regexp.MustCompile(`(?s)^\s*((?:[^\s\[]|\[[^\]]*\])+)\s+(?i:eq)\s+(".*)$`)
+
 // parseEqFilter parses the single-term SCIM equality filter
 // `<attr> eq "<value>"` (the only operator enterprises require for user
-// lookup). It returns the attribute and the unquoted value.
+// lookup). It returns the attribute and the value, which is read as the JSON
+// string it is (RFC 7644 §3.4.2.2). That refuses a second term after it as
+// well: an answer to the first term alone could be the wrong person.
 func parseEqFilter(raw string) (attr, value string, err error) {
-	parts := strings.SplitN(raw, " ", 3)
-	if len(parts) != 3 || !strings.EqualFold(parts[1], "eq") {
+	parts := eqFilter.FindStringSubmatch(raw)
+	if parts == nil {
 		return "", "", errors.New(`filter must be of the form: <attribute> eq "<value>"`)
 	}
-	v := strings.TrimSpace(parts[2])
-	if len(v) < 2 || v[0] != '"' || v[len(v)-1] != '"' {
-		return "", "", errors.New("filter value must be a quoted string")
+	if err := json.Unmarshal([]byte(parts[2]), &value); err != nil {
+		return "", "", errors.New("filter value must be one quoted string")
 	}
-	return parts[0], v[1 : len(v)-1], nil
+	return parts[1], value, nil
+}
+
+// badBody is the answer to a request body that cannot be read.
+type badBody struct {
+	status   int
+	scimType string
+	detail   string
 }
 
 // decodeJSON parses a SCIM request body into dst. Unknown fields are
 // tolerated on purpose: SCIM clients (Okta/Entra) send the full resource
 // including attributes this server does not model, and rejecting those would
-// break interoperability. Only structurally malformed JSON is an error.
-func decodeJSON(r *http.Request, dst any) error {
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		return errors.New("malformed JSON body")
+// break interoperability. Only structurally malformed JSON is an error, and an
+// active that is neither true nor false, and a body longer than the host lets
+// through with http.MaxBytesReader.
+func decodeJSON(r *http.Request, dst any) *badBody {
+	raw, err := io.ReadAll(r.Body)
+	var tooLong *http.MaxBytesError
+	if errors.As(err, &tooLong) {
+		return &badBody{
+			status: http.StatusRequestEntityTooLarge,
+			detail: "the body is longer than " + strconv.FormatInt(tooLong.Limit, 10) + " bytes",
+		}
 	}
-	return nil
+	if err == nil {
+		err = json.Unmarshal(raw, dst)
+	}
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, errActiveValue):
+		return &badBody{status: http.StatusBadRequest, scimType: "invalidValue", detail: errActiveValue.Error()}
+	default:
+		return &badBody{status: http.StatusBadRequest, scimType: "invalidValue", detail: "malformed JSON body"}
+	}
+}
+
+func writeBadBody(w http.ResponseWriter, bad *badBody) {
+	writeError(w, bad.status, bad.scimType, bad.detail)
 }
 
 func (p *mount) writeResource(w http.ResponseWriter, status int, u User) {
@@ -322,6 +376,12 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "invalidValue", err.Error())
 	case errors.Is(err, ErrForbidden):
 		writeError(w, http.StatusForbidden, "", err.Error())
+	case errors.Is(err, ErrTooMany):
+		w.Header().Set("Retry-After", retryAfter)
+		writeError(w, http.StatusTooManyRequests, "", err.Error())
+	case errors.Is(err, ErrUnauthenticated):
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeError(w, http.StatusUnauthorized, "", err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "", "internal error")
 	}

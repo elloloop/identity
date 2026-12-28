@@ -1,0 +1,12 @@
+Subject: Your code to sign in to {product}
+Button: Or sign in here
+
+Hello {name},
+
+Use this code to sign in to {product}:
+
+{code}
+
+It works for {expires_in}.
+
+{link}

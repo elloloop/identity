@@ -17,22 +17,17 @@ func (s *ControlPlaneAdminService) WithProjectSecrets(secrets *ProjectSecrets) *
 	return s
 }
 
-// operatorSecretsCall admits an operator call on a project's secrets: the
-// admin secret or a platform admin, never a tenant_operator credential, whose
-// authority is a tenant's and not the project's. It returns the context bound
-// to the operator, which records who acted.
-func (s *ControlPlaneAdminService) operatorSecretsCall(ctx context.Context, call OperatorCall, access operatorAccess) (context.Context, error) {
-	op, err := s.authorize(ctx, call.Credentials, access)
+// operatorSecretsCall admits an operator call on a project's secrets. It
+// returns the context bound to the operator, which records who acted.
+func (s *ControlPlaneAdminService) operatorSecretsCall(ctx context.Context, projectID string) (context.Context, error) {
+	op, err := s.authorize(ctx)
 	if err != nil {
 		return nil, err
-	}
-	if op.isCredential() {
-		return nil, ErrPermissionDenied
 	}
 	if s.secrets == nil {
 		return nil, ErrUnimplemented
 	}
-	if strings.TrimSpace(call.ProjectID) == "" {
+	if strings.TrimSpace(projectID) == "" {
 		return nil, fmt.Errorf("%w: missing project_id", ErrInvalidArgument)
 	}
 	return op.bind(ctx), nil
@@ -40,84 +35,44 @@ func (s *ControlPlaneAdminService) operatorSecretsCall(ctx context.Context, call
 
 // AdminSetProjectSecret sets the project's secret called name, or clears it
 // when value is empty (ProjectSecrets.Set). The value is never returned.
-func (s *ControlPlaneAdminService) AdminSetProjectSecret(ctx context.Context, call OperatorCall, name, value string) (ProjectSecretStatus, error) {
-	ctx, err := s.operatorSecretsCall(ctx, call, operatorWrite)
+func (s *ControlPlaneAdminService) AdminSetProjectSecret(ctx context.Context, projectID, name, value string) (ProjectSecretStatus, error) {
+	ctx, err := s.operatorSecretsCall(ctx, projectID)
 	if err != nil {
 		return ProjectSecretStatus{}, err
 	}
-	return s.secrets.Set(ctx, call.ProjectID, name, value)
+	return s.secrets.Set(ctx, projectID, name, value)
 }
 
 // AdminListProjectSecrets reports whether the project has set each secret it
 // can hold, and when (ProjectSecrets.List).
-func (s *ControlPlaneAdminService) AdminListProjectSecrets(ctx context.Context, call OperatorCall) ([]ProjectSecretStatus, error) {
-	ctx, err := s.operatorSecretsCall(ctx, call, operatorRead)
+func (s *ControlPlaneAdminService) AdminListProjectSecrets(ctx context.Context, projectID string) ([]ProjectSecretStatus, error) {
+	ctx, err := s.operatorSecretsCall(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	return s.secrets.List(ctx, call.ProjectID)
+	return s.secrets.List(ctx, projectID)
 }
 
 // admitProjectCall admits a console call on one of the caller's projects: a
 // console account that is an owner or admin of the project
-// (admitProjectUsers). A change also needs a session no recovery hold binds,
-// a sign-in within console.reauthentication_max_age_seconds, and a live
-// session that proved a second factor, as enrolling a non-human identity's key
-// does: a secret is a credential, and one planted by a stolen session would
-// outlive it. It returns the request scoped to the project, recording the
-// console account as the actor, the caller with the console's settings, and
-// the project's canonical id, which every later step uses in place of the id
-// as the caller sent it.
-func (s *ProjectConsoleService) admitProjectCall(ctx context.Context, call ConsoleCall, change bool) (context.Context, consoleCaller, string, error) {
-	// A change's session check reads the console session through the auth
-	// service, so without it no change can be told to have a second factor:
-	// every change call is unimplemented, never let through.
-	if change && s.nonHumanIdentities == nil {
-		return nil, consoleCaller{}, "", ErrUnimplemented
+// (admitProjectUsers). It returns the request scoped to the project, recording
+// the console account as the actor, the caller with the console's settings, and
+// the project's canonical id, which every later step uses in place of the id as
+// the caller sent it. What the session has to have shown for a change is the
+// gate's rule (identity.Asks).
+func (s *ProjectConsoleService) admitProjectCall(ctx context.Context, call ConsoleCall) (context.Context, consoleCaller, string, error) {
+	if err := requireProjectNamed(call.ProjectID); err != nil {
+		return nil, consoleCaller{}, "", err
 	}
-	var (
-		caller consoleCaller
-		err    error
-	)
-	if change {
-		caller, err = s.requireConsoleChange(ctx, call.CallerID, call.SignIn)
-	} else {
-		caller, err = s.requireConsoleAccount(ctx, call.CallerID)
-	}
+	caller, err := s.requireConsoleAccount(ctx, call.CallerID)
 	if err != nil {
 		return nil, consoleCaller{}, "", err
 	}
-	projectCtx, admitted, err := s.admitProjectUsers(ctx, caller, call.ProjectID)
+	projectCtx, project, err := s.admitProjectUsers(ctx, caller, call.ProjectID)
 	if err != nil {
 		return nil, consoleCaller{}, "", err
 	}
-	if change {
-		if err := s.requireSecretSession(ctx, call, caller); err != nil {
-			return nil, consoleCaller{}, "", err
-		}
-	}
-	return audit.ContextWithActor(projectCtx, call.CallerID), caller, admitted.project.ID, nil
-}
-
-// requireSecretSession holds a change to a project's secrets, or to where its
-// emailed links point (requireLinkBaseAuthority), to a recent sign-in and to
-// a console session the server still holds that proved a second factor
-// (consoleSession reads it).
-func (s *ProjectConsoleService) requireSecretSession(ctx context.Context, call ConsoleCall, caller consoleCaller) error {
-	if !signedInWithin(s.nowFunc(), call.SignIn.AuthTimeSec, caller.settings.reauthenticationMaxAge()) {
-		return ErrConsoleReauthenticationRequired
-	}
-	live, secondFactor, err := s.consoleSession(ctx, call)
-	if err != nil {
-		return err
-	}
-	if !live {
-		return ErrConsoleReauthenticationRequired
-	}
-	if !secondFactor {
-		return ErrProjectSecretSecondFactorRequired
-	}
-	return nil
+	return audit.ContextWithActor(projectCtx, call.CallerID), caller, project.ID, nil
 }
 
 // SetProjectSecret sets the call's project's secret called name, or clears it
@@ -126,7 +81,7 @@ func (s *ProjectConsoleService) SetProjectSecret(ctx context.Context, call Conso
 	if s.secrets == nil {
 		return ProjectSecretStatus{}, ErrUnimplemented
 	}
-	ctx, caller, projectID, err := s.admitProjectCall(ctx, call, true)
+	ctx, caller, projectID, err := s.admitProjectCall(ctx, call)
 	if err != nil {
 		return ProjectSecretStatus{}, err
 	}
@@ -152,7 +107,7 @@ func (s *ProjectConsoleService) ListProjectSecrets(ctx context.Context, call Con
 	if s.secrets == nil {
 		return nil, ErrUnimplemented
 	}
-	ctx, _, projectID, err := s.admitProjectCall(ctx, call, false)
+	ctx, _, projectID, err := s.admitProjectCall(ctx, call)
 	if err != nil {
 		return nil, err
 	}

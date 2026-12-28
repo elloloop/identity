@@ -28,10 +28,3 @@ func lockXact(ctx context.Context, tx pgx.Tx, op, key string) error {
 	}
 	return nil
 }
-
-// autoformLockKey serialises every write that decides which tenant an email
-// domain's signups join within a project: auto-formation, a new claim on the
-// domain, and a claim becoming verified.
-func autoformLockKey(projectID, domain string) string {
-	return advisoryKey("tenant_autoform", projectID, strings.ToLower(domain))
-}

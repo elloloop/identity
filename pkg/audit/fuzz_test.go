@@ -10,7 +10,7 @@ import (
 // FuzzLog fuzzes the WithDetails map by routing fuzz-generated key/value
 // strings through Log. Contract:
 //   - Log must never panic on any combination of detail keys/values;
-//   - the underlying NodeWriter must be invoked exactly once (the
+//   - the underlying Writer must be invoked exactly once (the
 //     best-effort contract still requires the write to happen);
 //   - the encoded details payload must be valid JSON with the fuzz-supplied
 //     key present (so we exercise the sortedJSON path with adversarial input).
@@ -45,19 +45,9 @@ func FuzzLog(f *testing.F) {
 			t.Fatalf("expected exactly 1 write, got %d", writer.callCount())
 		}
 
-		// Sanity: the details field should be a string. We don't decode it
-		// — sortedJSON is exercised by existing unit tests — but we do
-		// assert the field exists and is non-empty (it always contains at
-		// least "{}").
-		call := writer.lastCall()
-		if len(call.Ops) != 1 {
-			t.Fatalf("expected 1 op, got %d", len(call.Ops))
-		}
-		details, ok := call.Ops[0].Data[fieldDetails].(string)
-		if !ok {
-			t.Fatalf("details field is not a string: %T", call.Ops[0].Data[fieldDetails])
-		}
-		if details == "" {
+		// Sanity: we don't decode the details (sortedJSON is exercised by
+		// unit tests of its own), but they always hold at least "{}".
+		if writer.last().Details == "" {
 			t.Fatalf("details field is empty string")
 		}
 	})

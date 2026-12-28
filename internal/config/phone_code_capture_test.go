@@ -14,14 +14,11 @@ func localCaptureConfig() *Config {
 	c.SMSProvider = SMSProviderLocalCapture
 	c.TemplateMessageProvider = TemplateMessageProviderLocalCapture
 	c.JWTIssuer = "http://localhost:8080"
-	c.AppBaseURL = "http://localhost"
-	c.EmailLinkBaseURL = "http://127.0.0.1:3010"
-	c.TenantInvitationPageURL = "http://localhost:3010/invite"
+	c.ProjectLookJSON = `{"link_base":"http://127.0.0.1:3010"}`
 	c.PasskeyRPID = "localhost"
 	c.PasskeyOrigin = "http://localhost:3000"
 	c.PasskeyRelyingPartiesJSON = `[{"host":"localhost","rp_id":"localhost","origins":["http://localhost:3000"]}]`
 	c.DefaultProjectAuthDomains = "localhost,auth.localhost"
-	c.CookieDomain = ".localhost"
 	c.AllowedOrigins = "http://localhost:3000, http://127.0.0.1:3001"
 	c.OAuthAllowedReturnURLs = "http://localhost:3000/,http://localhost:3001/"
 	return c
@@ -29,7 +26,12 @@ func localCaptureConfig() *Config {
 
 func TestValidatePhoneCodeCapture_ALocalDeploymentStarts(t *testing.T) {
 	for name, c := range map[string]*Config{
-		"both channels": localCaptureConfig(),
+		"both channels, with a local link base": localCaptureConfig(),
+		"a look that cannot be read": func() *Config {
+			c := localCaptureConfig()
+			c.ProjectLookJSON = "https://hub.example.com"
+			return c
+		}(),
 		"the defaults, by SMS": func() *Config {
 			c := baseSMSConfig()
 			c.SMSEnabled, c.SMSProvider = true, SMSProviderLocalCapture
@@ -41,7 +43,7 @@ func TestValidatePhoneCodeCapture_ALocalDeploymentStarts(t *testing.T) {
 			return c
 		}(),
 	} {
-		if err := c.Validate(); err != nil {
+		if err := validated(c); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -56,17 +58,13 @@ func TestValidatePhoneCodeCapture_RefusesADeploymentThatIsNotLocal(t *testing.T)
 		{"GATEWAY_JWT_ISSUER", func(c *Config) { c.JWTIssuer = "identity" }},
 		{"GATEWAY_JWT_ISSUER", func(c *Config) { c.JWTIssuer = "http://localhost.example.com" }},
 		{"GATEWAY_JWT_ISSUER", func(c *Config) { c.JWTIssuer = "http://localhost@example.com" }},
-		{"GATEWAY_APP_BASE_URL", func(c *Config) { c.AppBaseURL = "https://app.example.com" }},
-		{"GATEWAY_EMAIL_LINK_BASE_URL", func(c *Config) { c.EmailLinkBaseURL = "https://hub.example.com" }},
-		{"GATEWAY_TENANT_INVITATION_PAGE_URL", func(c *Config) { c.TenantInvitationPageURL = "https://app.example.com/join" }},
-		{"GATEWAY_TENANT_MEMBERS_PAGE_URL", func(c *Config) { c.TenantMembersPageURL = "https://app.example.com/members" }},
+		{"GATEWAY_PROJECT_LOOK", func(c *Config) { c.ProjectLookJSON = `{"link_base":"https://hub.example.com"}` }},
 		{"GATEWAY_PASSKEY_RP_ID", func(c *Config) { c.PasskeyRPID = "example.com" }},
 		{"GATEWAY_PASSKEY_ORIGIN", func(c *Config) { c.PasskeyOrigin = "https://example.com" }},
 		{"GATEWAY_PASSKEY_RELYING_PARTIES", func(c *Config) {
 			c.PasskeyRelyingPartiesJSON = `[{"host":"auth.example.com","rp_id":"example.com","origins":["https://example.com"]}]`
 		}},
 		{"GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS", func(c *Config) { c.DefaultProjectAuthDomains = "localhost,auth.example.com" }},
-		{"GATEWAY_COOKIE_DOMAIN", func(c *Config) { c.CookieDomain = ".example.com" }},
 		{"GATEWAY_ALLOWED_ORIGINS", func(c *Config) { c.AllowedOrigins = "http://localhost:3000,https://app.example.com" }},
 		{"GATEWAY_ALLOWED_ORIGINS", func(c *Config) { c.AllowedOrigins = "https://*.previews.example.app" }},
 		{"GATEWAY_ALLOWED_ORIGINS", func(c *Config) { c.AllowedOrigins = "http://0.0.0.0:3000" }},
@@ -95,7 +93,7 @@ func TestValidatePhoneCodeCapture_RefusesADeploymentThatIsNotLocal(t *testing.T)
 			c := localCaptureConfig()
 			channel.only(c)
 			tc.mutate(c)
-			err := c.Validate()
+			err := validated(c)
 			if err == nil {
 				t.Errorf("%s capture with a non-loopback %s: want a refusal", channel.name, tc.env)
 				continue
@@ -114,22 +112,22 @@ func TestValidatePhoneCodeCapture_ARealProviderIsNotHeldToLoopback(t *testing.T)
 	c.SMSTwilioAccountSID, c.SMSTwilioAuthToken, c.SMSTwilioFrom = "AC", "tok", "+15005550006"
 	c.TemplateMessageProvider = ""
 	c.JWTIssuer = "https://auth.example.com"
-	c.AppBaseURL = "https://app.example.com"
-	if err := c.Validate(); err != nil {
+	c.ProjectLookJSON = `{"link_base":"https://app.example.com"}`
+	if err := validated(c); err != nil {
 		t.Fatalf("twilio on a public deployment: %v", err)
 	}
 	// A capture name left on a switched-off SMS channel captures nothing.
 	c.SMSEnabled = false
 	c.SMSProvider = SMSProviderLocalCapture
-	if err := c.Validate(); err != nil {
+	if err := validated(c); err != nil {
 		t.Fatalf("local_capture with SMS off: %v", err)
 	}
 }
 
 func TestValidatePhoneCodeCapture_TheRefusalHidesCredentialsInAURL(t *testing.T) {
 	c := localCaptureConfig()
-	c.AppBaseURL = "https://user:hunter2@app.example.com"
-	err := c.Validate()
+	c.ProjectLookJSON = `{"link_base":"https://user:hunter2@app.example.com"}`
+	err := validated(c)
 	if err == nil || strings.Contains(err.Error(), "hunter2") {
 		t.Fatalf("want a refusal that hides the password, got %v", err)
 	}

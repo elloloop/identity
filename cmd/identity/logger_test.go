@@ -14,6 +14,7 @@ import (
 
 	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/observability/otlplogtest"
+	"github.com/elloloop/identity/internal/store/storetest"
 	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/sms"
 )
@@ -26,7 +27,7 @@ func TestMain(m *testing.M) {
 		main()
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	storetest.Main(m, os.Getenv("GATEWAY_TEST_POSTGRES_DSN"))
 }
 
 func runIdentity(t *testing.T, args string, env ...string) (int, string, string) {
@@ -101,7 +102,7 @@ func TestMain_EveryExitPathFlushesTheExport(t *testing.T) {
 		{
 			name:     "fatal at boot",
 			args:     "",
-			env:      []string{"GATEWAY_REPO_DRIVER=bogus"},
+			env:      []string{"GATEWAY_REVOCATION_MODE=bogus"},
 			wantCode: 1,
 			wantLogs: []string{"identity_service_starting", "identity_server_init_failed"},
 		},

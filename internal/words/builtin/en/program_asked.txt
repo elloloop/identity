@@ -1,0 +1,14 @@
+Subject: Somebody asks {tenant} to allow a program
+
+Hello {name},
+
+Somebody in {tenant} wants a program to act for them in {product}. It cannot do so before an admin allows it.
+
+It is the program that calls itself {program}, from {host}. The name is its own word: a program can call itself anything.
+
+Who asks: {account}
+When: {asked_at}
+
+Open {product} and look at the programs of {tenant} to say yes or no. Say yes only if you know whose program it is. Until you do, nothing changes.
+
+You get one mail like this a day at most, so look there for what others asked.

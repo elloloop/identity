@@ -432,3 +432,172 @@ func TestClaims_KindRoundTrip(t *testing.T) {
 	assert.Empty(t, claims.Kind)
 	assert.NotContains(t, Claims{Sub: "u"}.ClaimsMap(time.Now(), time.Minute), "kind")
 }
+
+// openingKinds are the kinds of token this server signs for a session, each with the names of its claims.
+func openingKinds() map[string]struct {
+	claims Claims
+	names  []string
+} {
+	human := Claims{
+		Sub: "user-1", Email: "alice@acme.example", EmailVerified: true, Name: "Alice", Role: "admin", Tenant: "default",
+		Project: "proj-1", Kind: "human", SID: "sid-1", Audience: []string{"https://api.example.com"},
+		Issuer: "https://identity.example.com", AuthTime: 1_700_000_000, AMR: []string{"email"}, Opens: OpensAccount,
+	}
+	with := func(change func(c *Claims)) Claims {
+		c := human
+		change(&c)
+		return c
+	}
+	every := []string{
+		"sub", "email", "name", "role", "tenant", "avatar_url", "iat", "exp", "project", "kind", "sid", "aud", "iss",
+	}
+	and := func(more ...string) []string { return append(append([]string{}, every...), more...) }
+	return map[string]struct {
+		claims Claims
+		names  []string
+	}{
+		"a human in their own space": {human, and("email_verified", "auth_time", "amr", "opens")},
+		"a human in a tenant": {
+			with(func(c *Claims) { c.Tenant, c.TenantRole, c.Opens = "acme", "member", OpensTenants }),
+			and("email_verified", "auth_time", "amr", "opens", "tenant_role"),
+		},
+		"an admin with some duties": {
+			with(func(c *Claims) { c.Tenant, c.TenantRole, c.TenantDuties = "acme", "admin", []string{"people"} }),
+			and("email_verified", "auth_time", "amr", "opens", "tenant_role", "tenant_duties"),
+		},
+		"an owner past the rule": {
+			with(func(c *Claims) { c.Tenant, c.TenantRole, c.BreakGlass = "acme", "owner", true }),
+			and("email_verified", "auth_time", "amr", "opens", "tenant_role", "break_glass"),
+		},
+		"a child": {
+			with(func(c *Claims) { c.Child, c.IsMinor = true, true }),
+			and("email_verified", "auth_time", "amr", "opens", "child", "is_minor"),
+		},
+		"an account without a name": {
+			with(func(c *Claims) { c.Email, c.EmailVerified, c.Anonymous, c.AMR, c.AuthTime = "", false, true, nil, 0 }),
+			and("opens", "anonymous"),
+		},
+		"a non-human identity": {
+			Claims{
+				Sub: "robot-1", Name: "Builder", Tenant: "default", Project: "proj-1", Kind: "non_human", SID: "sid-2",
+				Audience: []string{"https://api.example.com"}, Issuer: "https://identity.example.com",
+				AuthTime: 1_700_000_000, Opens: OpensAccount,
+			},
+			and("auth_time", "opens"),
+		},
+		"a ticket": {
+			with(func(c *Claims) { c.Purpose, c.Opens = PurposePickTenant, "" }),
+			and("email_verified", "auth_time", "amr", "purpose"),
+		},
+		"a ticket whose fields say what it opens": {
+			with(func(c *Claims) {
+				c.Purpose, c.TenantRole, c.TenantDuties = PurposePickTenant, "admin", []string{"people"}
+				c.BreakGlass, c.Child = true, true
+			}),
+			and("email_verified", "auth_time", "amr", "purpose"),
+		},
+		"a ticket that carries something": {
+			with(func(c *Claims) { c.Purpose, c.Carried = "dob_completion", []byte(`{"new":true}`) }),
+			and("email_verified", "auth_time", "amr", "purpose", "carried"),
+		},
+		"a token that carries something and has no purpose": {
+			with(func(c *Claims) { c.Carried = []byte(`{"new":true}`) }),
+			and("email_verified", "auth_time", "amr", "opens"),
+		},
+	}
+}
+
+// The names of the claims of each kind of token are a closed list: a verifier elsewhere may refuse one it does not
+// know, so a new name is added here on purpose or not at all.
+func TestClaimNames(t *testing.T) {
+	t.Parallel()
+	for name, kind := range openingKinds() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := make([]string, 0, len(kind.names))
+			for claim := range kind.claims.ClaimsMap(time.Now(), time.Minute) {
+				got = append(got, claim)
+			}
+			assert.ElementsMatch(t, kind.names, got)
+		})
+	}
+
+	t.Run("one that says nothing new is what it always was", func(t *testing.T) {
+		t.Parallel()
+		now := time.Unix(1_700_000_000, 0)
+		got, err := json.Marshal(Claims{
+			Sub: "user-1", Email: "alice@acme.example", Name: "Alice", Role: "member", Tenant: "default", Kind: "human",
+		}.ClaimsMap(now, time.Minute))
+		require.NoError(t, err)
+		assert.Equal(t, `{"avatar_url":"","email":"alice@acme.example","email_verified":false,"exp":1700000060,`+
+			`"iat":1700000000,"kind":"human","name":"Alice","role":"member","sub":"user-1","tenant":"default"}`, string(got))
+	})
+}
+
+func TestVerifyReadsWhatATokenOpens(t *testing.T) {
+	t.Parallel()
+	s := newMemSigner(t, "test-kid")
+
+	t.Run("each of the five is read back", func(t *testing.T) {
+		t.Parallel()
+		got, err := VerifyAccessToken(signedToken(t, s, Claims{
+			Sub: "user-1", Opens: OpensTenants, TenantRole: "admin", TenantDuties: []string{"people", "domains"},
+			BreakGlass: true, Child: true,
+		}, time.Minute), s, "", "", false)
+		require.NoError(t, err)
+		assert.Equal(t, OpensTenants, got.Opens)
+		assert.Equal(t, "admin", got.TenantRole)
+		assert.Equal(t, []string{"people", "domains"}, got.TenantDuties)
+		assert.True(t, got.BreakGlass)
+		assert.True(t, got.Child)
+	})
+
+	t.Run("a token of before has none of them and verifies", func(t *testing.T) {
+		t.Parallel()
+		got, err := VerifyAccessToken(signedToken(t, s, Claims{Sub: "user-1", Tenant: "default"}, time.Minute), s, "", "", false)
+		require.NoError(t, err)
+		assert.Empty(t, got.Opens)
+		assert.Empty(t, got.TenantRole)
+		assert.Nil(t, got.TenantDuties)
+		assert.False(t, got.BreakGlass)
+		assert.False(t, got.Child)
+		assert.Nil(t, got.Carried)
+	})
+
+	for name, claim := range map[string]map[string]any{
+		"opens with another word":     {"opens": "everything"},
+		"opens with no word":          {"opens": ""},
+		"opens as a boolean":          {"opens": true},
+		"a role that is a number":     {"tenant_role": 1},
+		"duties that are no list":     {"tenant_duties": "people"},
+		"duties that are not words":   {"tenant_duties": []any{"people", 1}},
+		"duties that name none":       {"tenant_duties": []any{}},
+		"break_glass as a string":     {"break_glass": "true"},
+		"child as a number":           {"child": 1},
+		"nothing where a word is":     {"opens": nil},
+		"something only tickets have": {"carried": map[string]any{"new": true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			claims := Claims{Sub: "user-1"}.ClaimsMap(time.Now(), time.Minute)
+			for k, v := range claim {
+				claims[k] = v
+			}
+			token, err := s.SignClaims(context.Background(), claims)
+			require.NoError(t, err)
+			_, err = VerifyAccessToken(token, s, "", "", false)
+			require.Error(t, err)
+			_, err = VerifyRequestToken(token, s, "", false)
+			require.Error(t, err)
+		})
+	}
+
+	t.Run("a ticket gives back what it carries, to the last digit", func(t *testing.T) {
+		t.Parallel()
+		carried := `{"at_ms":1700000000123,"big":9007199254740993,"ids":["a","b"]}`
+		ticket := signedToken(t, s, Claims{Sub: "user-1", Purpose: "dob_completion", Carried: []byte(carried)}, time.Minute)
+		got, err := VerifyPurposeToken(ticket, s, "", "", false, "dob_completion")
+		require.NoError(t, err)
+		assert.Equal(t, carried, string(got.Carried))
+	})
+}

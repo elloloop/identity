@@ -1,0 +1,12 @@
+Subject: You already have an account in {product}
+
+Hello {name},
+
+Somebody tried to make a new account in {product} with this email address. The address has an account already, so no new one was made.
+
+When: {asked_at}
+Device: {asked_from}
+
+If this was you, go back to {product} and sign in with this address.
+
+If it was not you, you do not have to do anything. Your account is as it was.

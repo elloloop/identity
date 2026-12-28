@@ -4,6 +4,13 @@
 
 Accepted (2026-06-11).
 
+**Superseded in part** (2026-12-25) by
+[ADR-0028](0028-one-account-many-ways-in.md): an account has any number of
+addresses, phone numbers and other names, each a row of its own, and is found
+by any of them. Login is no longer always by email, and `users.email` is for
+showing. What stays is decision 1: the pool of people is a project's and not a
+tenant's. Decisions 2 and 3 are history.
+
 **Amended** (2026-09-25): which layer normalizes is now explicit. The service
 canonicalizes every address it stores or looks up on the sign-up, sign-in,
 SCIM, directory-lookup, admin-invite, email-change and tenant-invitation

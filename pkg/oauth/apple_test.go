@@ -9,9 +9,13 @@ import (
 	"encoding/pem"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func generateTestECDSAKey(tb testing.TB) string {
@@ -494,5 +498,72 @@ func TestApple_UserPayloadName(t *testing.T) {
 	}
 	if id.Name != "John Doe" {
 		t.Errorf("expected Name 'John Doe', got %q", id.Name)
+	}
+}
+
+func TestAppleExchangeAllowUnverified(t *testing.T) {
+	t.Parallel()
+	for _, c := range []providerAnswer{
+		{
+			name: "verified", claims: map[string]any{"email": "Alice@Acme.example", "email_verified": "true"},
+			email: "alice@acme.example", verified: true,
+		},
+		{name: "no address", claims: nil, refused: ErrIdentityVerification},
+		{
+			name: "not verified, as a word", claims: map[string]any{"email": "alice@acme.example", "email_verified": "false"},
+			email: "alice@acme.example", refused: ErrEmailNotVerified,
+		},
+		{
+			name: "not verified, as a bool", claims: map[string]any{"email": "alice@acme.example", "email_verified": false},
+			email: "alice@acme.example", refused: ErrEmailNotVerified,
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			p := newProviderWithToken(t)
+			p.gives(t, c.claims)
+			apple := NewApple(AppleConfig{
+				ClientID: providerClient, TeamID: "team-1", KeyID: "key-1", PrivateKey: generateTestECDSAKey(t),
+				TokenURL: p.URL("/token"), JWKSURL: p.URL("/jwks"), Issuer: providerIssuer, Now: nowFunc(providerNow),
+			})
+			c.holds(t, func(allow bool) (*Identity, error) {
+				id, err := apple.Exchange(context.Background(), ExchangeParams{
+					Code: "code-1", AllowUnverifiedEmail: allow,
+					AppleUserPayload: `{"name":{"firstName":" Alice ","lastName":"Example"},"email":"b@beta.example"}`,
+				})
+				if err == nil {
+					assert.Equal(t, "Alice Example", id.Name, "the name in the form is read whatever the address")
+					assert.Empty(t, id.OrganisationDomain)
+				}
+				return id, err
+			})
+		})
+	}
+}
+
+func TestAppleAuthorizationURL(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ set, want string }{
+		"Apple's own":         {"", "https://appleid.apple.com/auth/authorize"},
+		"the one that is set": {"https://apple.example.com/authorize", "https://apple.example.com/authorize"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			apple := NewApple(AppleConfig{ClientID: "com.example.web", AuthorizationURL: tc.set}).(Authorizer)
+			address, err := apple.AuthorizationURL(t.Context(), "https://app.example.com/callback", "state-1", "challenge-1")
+			require.NoError(t, err)
+
+			got, err := url.Parse(address)
+			require.NoError(t, err)
+			asked := got.Query()
+			got.RawQuery = ""
+			assert.Equal(t, tc.want, got.String())
+			for field, want := range map[string]string{
+				"client_id": "com.example.web", "redirect_uri": "https://app.example.com/callback",
+				"response_mode": "form_post", "state": "state-1", "code_challenge": "challenge-1",
+			} {
+				assert.Equal(t, want, asked.Get(field), field)
+			}
+		})
 	}
 }

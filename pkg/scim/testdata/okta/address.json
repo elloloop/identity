@@ -1,0 +1,16 @@
+{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+  "id": "u-1",
+  "externalId": "00u1a2b3c4d5e6f7g8h9",
+  "userName": "alice.jones@acme.example",
+  "name": { "givenName": "Alice", "familyName": "Jones" },
+  "emails": [
+    { "primary": false, "value": "alice@example.com", "type": "home" },
+    { "primary": true, "value": "alice.jones@acme.example", "type": "work" }
+  ],
+  "displayName": "Alice Jones",
+  "locale": "en-US",
+  "groups": [],
+  "active": true,
+  "meta": { "resourceType": "User" }
+}

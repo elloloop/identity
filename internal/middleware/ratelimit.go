@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/service"
@@ -17,7 +18,6 @@ import (
 // path bucket). The in-memory implementation is per-replica; a Redis-backed
 // variant can replace it without changing call sites.
 type RateLimiter interface {
-	Allow(key string, now time.Time) bool
 	// AllowWithin is Allow under a tighter limit a caller chose for itself:
 	// the stricter of the limiter's own limit, the ceiling the operator set,
 	// and limit. A limit of 0 or less chooses none, and a limit above the
@@ -281,8 +281,10 @@ func MatchPathLimit(limits []PathLimit, path string) (PathLimit, bool) {
 //
 // The client IP comes from ClientIPHeader (set by ClientIPMiddleware), so
 // this middleware must be installed after it. Rate-limited responses
-// return 429 with a Retry-After header of the limit's window.
-func RateLimitMiddleware(limits []PathLimit, logger *zap.Logger) func(http.Handler) http.Handler {
+// return 429 with a Retry-After header of the limit's window, and a call of
+// the contract hears RESOURCE_EXHAUSTED in the protocol it came by. now is
+// the clock the windows are counted by.
+func RateLimitMiddleware(limits []PathLimit, now func() time.Time, logger *zap.Logger) func(http.Handler) http.Handler {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
@@ -290,12 +292,14 @@ func RateLimitMiddleware(limits []PathLimit, logger *zap.Logger) func(http.Handl
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			pl, ok := MatchPathLimit(limits, r.URL.Path)
 			clientIP := r.Header.Get(ClientIPHeader)
-			if !ok || !pl.Counts(r.Header.Get) || pl.Allow(service.ProjectScopeFromContext(r.Context()), clientIP, time.Now()) {
+			if !ok || !pl.Counts(r.Header.Get) || pl.Allow(service.ProjectScopeFromContext(r.Context()), clientIP, now()) {
 				next.ServeHTTP(w, r)
 				return
 			}
 			w.Header().Set("Retry-After", strconv.Itoa(pl.RetryAfterSeconds()))
-			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+			if !refuse(w, r, connect.CodeResourceExhausted, "rate limit exceeded") {
+				http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+			}
 			logger.Info(
 				"rate_limit_exceeded",
 				zap.String("path", r.URL.Path),

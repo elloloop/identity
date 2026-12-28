@@ -6,7 +6,7 @@ import (
 )
 
 // A refusal line is the only record of some refusals (a token issued for
-// another project, a hosted sign-in's CSRF mismatch) and is the trail of a
+// another project, a hosted sign-in on another provider's path) and is the trail of a
 // stolen refresh token, so the process-wide log sampler, which counts per
 // message and would let a flood of one refusal drop another, never sees
 // these lines (IsRefusalMessage). Refusals that a caller with no credential
@@ -16,7 +16,7 @@ import (
 // (guarded) are sampled too, but against a generous budget of their own, so a
 // flood of one is capped without ever being thinned to the level of a
 // scanner's noise. Every other reason is always written: it takes a
-// credential to cause.
+// credential to cause, or a call that is limited by the network it comes from.
 
 // Sampling of a high-volume reason: the first sampleInitial lines in each
 // sampleWindow are written, then every sampleThereafter-th. These are the
@@ -38,34 +38,54 @@ const (
 
 // highVolume are the reasons a caller holding no credential can cause as
 // often as it can send a request: a missing, malformed, expired or misdirected
-// token, a refresh token or one-time code that is not one, a sign-in state
-// that is not ours, an assertion that is garbage or names no key of the
-// project, and an identity past its rate limit.
+// token, one that looks like an app's or a program's, a refresh token or
+// one-time code that is not one, a sign-in state that is not ours, an assertion
+// that is garbage or names no key of the project, an identity past its rate
+// limit, a machine credential that is none, a request that names two where one
+// is asked for, a mail program's sign-in with a name or a password that is not
+// right, a directory's call without its token, and what an app sent that is not
+// right or no longer good.
 var highVolume = map[Reason]bool{
-	MissingBearer:       true,
-	TokenInvalid:        true,
-	TokenExpired:        true,
-	TokenAudience:       true,
-	TokenPurpose:        true,
-	RefreshTokenMissing: true,
-	RefreshTokenInvalid: true,
-	OAuthStateInvalid:   true,
-	OAuthCodeInvalid:    true,
-	CodeExchangeFailed:  true,
-	Malformed:           true,
-	AssertionInvalid:    true,
-	KeyUnknown:          true,
-	RateLimited:         true,
+	MissingBearer:         true,
+	TokenInvalid:          true,
+	TokenExpired:          true,
+	TokenAudience:         true,
+	TokenPurpose:          true,
+	TokenOfAProgram:       true,
+	RefreshTokenMissing:   true,
+	RefreshTokenInvalid:   true,
+	OAuthStateInvalid:     true,
+	OAuthCodeInvalid:      true,
+	Malformed:             true,
+	AssertionInvalid:      true,
+	KeyUnknown:            true,
+	RateLimited:           true,
+	CredentialRefused:     true,
+	NamedTwo:              true,
+	MailSignInNobody:      true,
+	MailSignInWrong:       true,
+	MailSignInEnded:       true,
+	DirectoryTokenMissing: true,
+	DirectoryTokenUnknown: true,
+	DirectoryTokenNone:    true,
+	DirectoryProjectOff:   true,
+	AppUnknown:            true,
+	AppStateInvalid:       true,
+	AppRequestInvalid:     true,
+	AppRequestUnknown:     true,
+	AppRequestsTooMany:    true,
+	AppSecretWrong:        true,
+	AppSecretTries:        true,
+	AppSessionEnded:       true,
 }
 
 // guarded are the reasons that must not be lost to a flood of cheap refused
 // requests, yet that a caller holding no credential can still cause: a token
 // issued for another project, the end of a token's session, and a hosted
-// sign-in's CSRF or provider mismatch (the callback is a browser redirect
+// sign-in's provider mismatch (the callback is a browser redirect
 // anyone can send). They are the only record of the attempt, so they are
 // written far longer than a high-volume reason, but not without bound.
 var guarded = map[Reason]bool{
-	OAuthCSRFMismatch:     true,
 	OAuthProviderMismatch: true,
 	TokenProjectMismatch:  true,
 	SessionRevoked:        true,

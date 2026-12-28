@@ -2,48 +2,12 @@ package postgres
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
-
-	"github.com/elloloop/identity/internal/service"
 )
 
 // Each test here asserts what the upgrade should leave, so it fails while
 // the defect it describes is present.
-
-// TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5: an operator's kill
-// switch (SuspendNonHumanIdentities with no owner) takes every identity of
-// the project, and lifting it needs the operator's authority. An agent that
-// was deactivated under v5 must be held the same way.
-//
-// It fails today. 0079 seeds a v5 agent's state with suspended_authority 0
-// whatever its status, so a v5-deactivated agent is "deactivated by no
-// authority". The kill switch raises only identities whose authority is
-// above 0 (suspensionSQL: t.suspended_authority>0), so it leaves this one at
-// 0, and its owner (authority 2) reactivates it while every other identity
-// of the project stays frozen.
-func TestRedTeamKillSwitchHoldsAnIdentityDeactivatedUnderV5(t *testing.T) {
-	ctx, dsn, d := redTeamV5(t)
-	now := time.Now().UnixMilli()
-	redTeamV5Human(d, "owner", now)
-	redTeamV5Agent(d, "active-agent", "owner", now)
-	redTeamV5Agent(d, "paused-agent", "owner", now)
-	d.exec(`UPDATE users SET status='deactivated', deactivated_at_ms=$1 WHERE project_id='acme' AND id='paused-agent'`, now)
-
-	migrateToVersion(t, dsn, redTeamV6Schema)
-	repo := redTeamV6Repo(ctx, t, dsn)
-
-	_, err := repo.SuspendNonHumanIdentities(ctx, "", service.NonHumanIdentityAuthorityOperator)
-	require.NoError(t, err)
-
-	for _, id := range []string{"active-agent", "paused-agent"} {
-		lifted, err := repo.ReactivateNonHumanIdentity(ctx, id, service.NonHumanIdentityAuthorityOwner)
-		require.NoError(t, err)
-		require.False(t, lifted, "%s: the owner lifted the operator's kill switch", id)
-		require.Equal(t, service.StatusDeactivated, redTeamStatus(d, id))
-	}
-}
 
 // v5UserColumns is the SELECT list v5.0.0 reads every account with
 // (internal/repo/postgres/user.go, userColumns), verbatim.

@@ -21,7 +21,7 @@ func TestUpgradeSteps(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	require.NoError(t, truncateAll(ctx, dsn))
-	projects, _, _ := newTenantDomainStores(ctx, t, dsn)
+	projects := newProjectStore(ctx, t, dsn)
 
 	const (
 		step  = "store_test_step"

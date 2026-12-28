@@ -2,7 +2,6 @@ package oauth
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -151,7 +150,7 @@ func (o *oidcExchanger) resolve(ctx context.Context) (*oidcDiscoveryDocument, *j
 	// since no expected issuer is known.
 	if o.cfg.IssuerURL != "" && !sameIssuer(doc.Issuer, o.cfg.IssuerURL) {
 		return nil, nil, fmt.Errorf("%w: discovery issuer %q does not match configured issuer",
-			ErrCodeExchangeFailed, doc.Issuer)
+			errNoDescription, doc.Issuer)
 	}
 
 	if o.jwks == nil || o.jwks.url != doc.JWKSURI {
@@ -170,14 +169,14 @@ func sameIssuer(a, b string) bool {
 
 func (o *oidcExchanger) AuthorizationURL(ctx context.Context, redirectURI, state, codeChallenge string) (string, error) {
 	if o.cfg.ClientID == "" {
-		return "", fmt.Errorf("%w: client credentials not configured", ErrCodeExchangeFailed)
+		return "", errNoClient
 	}
 	doc, _, err := o.resolve(ctx)
 	if err != nil {
 		return "", err
 	}
 	if strings.TrimSpace(doc.AuthorizationEndpoint) == "" {
-		return "", fmt.Errorf("%w: discovery document missing authorization_endpoint", ErrCodeExchangeFailed)
+		return "", fmt.Errorf("%w: discovery document missing authorization_endpoint", errNoDescription)
 	}
 
 	params := url.Values{}
@@ -188,6 +187,7 @@ func (o *oidcExchanger) AuthorizationURL(ctx context.Context, redirectURI, state
 	if err := addPKCEParams(params, state, codeChallenge); err != nil {
 		return "", err
 	}
+	params.Set("nonce", codeChallenge)
 	return buildAuthorizationURL(doc.AuthorizationEndpoint, params)
 }
 
@@ -196,7 +196,7 @@ func (o *oidcExchanger) Exchange(ctx context.Context, params ExchangeParams) (*I
 		return nil, fmt.Errorf("%w: missing authorization code", ErrCodeExchangeFailed)
 	}
 	if o.cfg.ClientID == "" || o.cfg.ClientSecret == "" {
-		return nil, fmt.Errorf("%w: client credentials not configured", ErrCodeExchangeFailed)
+		return nil, errNoClient
 	}
 
 	doc, jwks, err := o.resolve(ctx)
@@ -213,77 +213,57 @@ func (o *oidcExchanger) Exchange(ctx context.Context, params ExchangeParams) (*I
 	if err != nil {
 		return nil, err
 	}
+	if !holdsNonce(claims.Nonce, params.CodeVerifier) {
+		return nil, errOtherSignIn
+	}
 
 	// The email and its verified flag MUST come from the same source. We
 	// trust the id_token's email together with its own email_verified; we
 	// never let a userinfo verified flag vouch for a different address (a
 	// matching sub only proves same user, not same address). userinfo is a
 	// best-effort gap-filler: fetched only when the id_token lacks the
-	// email or a display name, and — once an email is established — its
-	// failure is non-fatal.
-	email := strings.ToLower(strings.TrimSpace(claims.Email))
-	emailVerified := claims.EmailVerified != nil && *claims.EmailVerified
-	name := strings.TrimSpace(claims.Name)
-	avatarURL := strings.TrimSpace(claims.Picture)
+	// email or a display name. Its failure is an error only for a caller who
+	// needs an address that the id_token does not have.
+	id := &Identity{
+		ProviderUserID: claims.Sub,
+		Email:          normalEmail(claims.Email),
+		Name:           strings.TrimSpace(claims.Name),
+		AvatarURL:      strings.TrimSpace(claims.Picture),
+		Provider:       o.providerKey(),
+	}
+	id.EmailVerified = id.Email != "" && claims.EmailVerified != nil && *claims.EmailVerified
 
-	if email == "" || name == "" {
+	if id.Email == "" || id.Name == "" {
 		userinfo, uErr := fetchOIDCUserInfo(ctx, o.client, doc.UserinfoEndpoint, tr.AccessToken)
-		switch {
-		case uErr != nil && email == "":
-			// No email in the id_token and userinfo is unavailable — we
-			// cannot establish a verified address, so the login fails.
+		if uErr != nil && id.Email == "" && !params.AllowUnverifiedEmail {
 			return nil, uErr
-		case uErr != nil:
-			// The id_token already supplied the email; userinfo was only a
-			// best-effort source for the display name. Proceed without it.
-		case userinfo != nil:
-			// OIDC Core 5.3.2: the userinfo sub MUST match the id_token sub
-			// before any of its fields are trusted.
-			if userinfo.Sub != "" && userinfo.Sub != claims.Sub {
-				return nil, fmt.Errorf("%w: userinfo sub does not match id_token sub", ErrIdentityVerification)
-			}
-			if email == "" && userinfo.Email != "" {
-				// Email AND its verified flag both come from userinfo.
-				email = strings.ToLower(strings.TrimSpace(userinfo.Email))
-				emailVerified = userinfo.EmailVerified != nil && *userinfo.EmailVerified
-			}
-			if name == "" {
-				name = strings.TrimSpace(userinfo.Name)
-			}
-			if name == "" {
-				name = strings.TrimSpace(userinfo.PreferredUsername)
-			}
-			if avatarURL == "" {
-				avatarURL = strings.TrimSpace(userinfo.Picture)
-			}
+		}
+		// OIDC Core 5.3.2: the userinfo sub MUST match the id_token sub
+		// before any of its fields are trusted. One that does not say whom it
+		// is about fills nothing.
+		switch {
+		case userinfo == nil || userinfo.Sub == "":
+		case userinfo.Sub != claims.Sub:
+			return nil, fmt.Errorf("%w: userinfo sub does not match id_token sub", ErrIdentityVerification)
+		default:
+			userinfo.fill(id)
 		}
 	}
 
-	if email == "" {
-		return nil, fmt.Errorf("%w: missing email", ErrIdentityVerification)
+	if err := refuseUnvouched(params.AllowUnverifiedEmail, id.Email, id.EmailVerified); err != nil {
+		return nil, err
 	}
-	if !emailVerified {
-		return nil, fmt.Errorf("%w: %s", ErrEmailNotVerified, email)
-	}
-
-	return &Identity{
-		ProviderUserID: claims.Sub,
-		Email:          email,
-		EmailVerified:  true,
-		Name:           name,
-		AvatarURL:      avatarURL,
-		Provider:       o.providerKey(),
-	}, nil
+	return id, nil
 }
 
 // oidcIDClaims is the subset of a generic OIDC id_token we consume.
 type oidcIDClaims struct {
 	Sub           string `json:"sub"`
-	Azp           string `json:"azp"`
 	Email         string `json:"email"`
 	EmailVerified *bool  `json:"email_verified"`
 	Name          string `json:"name"`
 	Picture       string `json:"picture"`
+	Nonce         string `json:"nonce"`
 }
 
 func (o *oidcExchanger) verifyIDToken(ctx context.Context, jwks *jwksCache, raw, issuer string) (*oidcIDClaims, error) {
@@ -293,42 +273,12 @@ func (o *oidcExchanger) verifyIDToken(ctx context.Context, jwks *jwksCache, raw,
 	}
 
 	var claims oidcIDClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return nil, fmt.Errorf("%w: decode claims: %w", ErrIdentityVerification, err)
-	}
-
-	if iss := tok.Issuer(); iss != issuer {
-		return nil, fmt.Errorf("%w: bad iss: %s", ErrIdentityVerification, iss)
-	}
-	if err := checkAudience(tok, o.cfg.ClientID); err != nil {
+	if err := decodeClaims(payload, &claims); err != nil {
 		return nil, err
 	}
-	// OIDC Core 3.1.3.7: when the token carries multiple audiences, the
-	// authorized party (azp) MUST be present and equal to our client_id.
-	if auds := tok.Audience(); len(auds) > 1 && claims.Azp != o.cfg.ClientID {
-		return nil, fmt.Errorf("%w: azp does not match client_id for multi-audience token", ErrIdentityVerification)
-	}
-	now := o.cfg.Now()
-	// exp is REQUIRED (OIDC Core 2). A token without it would never expire,
-	// so refuse it rather than treating expiry as optional.
-	exp := tok.Expiration()
-	if exp.IsZero() {
-		return nil, fmt.Errorf("%w: missing exp", ErrIdentityVerification)
-	}
-	if now.After(exp) {
-		return nil, fmt.Errorf("%w: token expired", ErrIdentityVerification)
-	}
-	// iat is also REQUIRED (OIDC Core 2).
-	iat := tok.IssuedAt()
-	if iat.IsZero() {
-		return nil, fmt.Errorf("%w: missing iat", ErrIdentityVerification)
-	}
-	if iat.After(now.Add(2 * time.Minute)) {
-		return nil, fmt.Errorf("%w: iat in the future", ErrIdentityVerification)
-	}
 
-	if claims.Sub == "" {
-		return nil, fmt.Errorf("%w: missing sub", ErrIdentityVerification)
+	if err := checkIDToken(tok, issuer, o.cfg.ClientID, o.cfg.Now()); err != nil {
+		return nil, err
 	}
 	return &claims, nil
 }

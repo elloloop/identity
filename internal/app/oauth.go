@@ -1,7 +1,9 @@
 package app
 
 import (
+	"net/http"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -16,8 +18,11 @@ import (
 // (FailedPrecondition). The accepted audiences are resolved per-request from
 // the project scope (env seed for the default project, config_json for others),
 // so the verifier itself holds only the shared JWKS caches — no audiences are
-// baked in at construction.
-func buildNativeOAuthVerifier(cfg *config.Config, logger *zap.Logger) *oauth.NativeVerifier {
+// baked in at construction. It fetches the keys through client from where
+// endpoints says, and holds a token's times against now.
+func buildNativeOAuthVerifier(
+	cfg *config.Config, client *http.Client, endpoints oauth.Endpoints, now func() time.Time, logger *zap.Logger,
+) *oauth.NativeVerifier {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
@@ -30,22 +35,26 @@ func buildNativeOAuthVerifier(cfg *config.Config, logger *zap.Logger) *oauth.Nat
 		zap.Int("default_project_apple_audiences", len(cfg.NativeOAuthAppleAudienceList())),
 		zap.Int("default_project_microsoft_audiences", len(cfg.NativeOAuthMicrosoftAudienceList())),
 	)
-	return oauth.NewNativeVerifier(oauth.NativeVerifierConfig{})
+	return oauth.NewNativeVerifier(endpoints.OnNative(oauth.NativeVerifierConfig{HTTPClient: client, Now: now}))
 }
 
 // buildOAuthRegistry constructs an oauth.Registry from the gateway
 // configuration: each provider envOAuthProviders lists, built by
-// newEnvOAuthProvider to sign in through its env client.
+// newEnvOAuthProvider to sign in through its env client. Every provider is
+// called through client, at the addresses endpoints gives where the env names
+// none, and the times in its tokens are held against now.
 //
 // The returned registry is never nil so the AuthService can call
 // (*Registry).Len() unconditionally.
-func buildOAuthRegistry(cfg *config.Config, logger *zap.Logger) *oauth.Registry {
+func buildOAuthRegistry(
+	cfg *config.Config, client *http.Client, endpoints oauth.Endpoints, now func() time.Time, logger *zap.Logger,
+) *oauth.Registry {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
 	r := oauth.NewRegistry()
 	for _, p := range envOAuthProviders(cfg) {
-		if e, ok := newEnvOAuthProvider(cfg, p.key, p.kind, p.clientID, p.clientSecret); ok {
+		if e, ok := newEnvOAuthProvider(cfg, client, endpoints, now, p); ok {
 			r.Register(p.key, e)
 		}
 	}
@@ -55,7 +64,8 @@ func buildOAuthRegistry(cfg *config.Config, logger *zap.Logger) *oauth.Registry 
 			"oauth_disabled_no_providers_configured",
 			zap.String("hint",
 				"set GATEWAY_OAUTH_GOOGLE_CLIENT_ID/SECRET, GATEWAY_OAUTH_MICROSOFT_CLIENT_ID/SECRET, "+
-					"GATEWAY_OAUTH_GITHUB_CLIENT_ID/SECRET, GATEWAY_OAUTH_APPLE_..., or "+
+					"GATEWAY_OAUTH_GITHUB_CLIENT_ID/SECRET, GATEWAY_OAUTH_X_CLIENT_ID/SECRET, "+
+					"GATEWAY_OAUTH_APPLE_..., or "+
 					"GATEWAY_OAUTH_OIDC_ENABLED + GATEWAY_OAUTH_OIDC_... to enable OAuth login"),
 		)
 	} else {
@@ -91,6 +101,8 @@ func envOAuthProviders(cfg *config.Config) []envOAuthProvider {
 		envOAuthProvider{"microsoft", "microsoft", cfg.MicrosoftClientID, cfg.MicrosoftClientSecret})
 	add(cfg.GitHubClientID != "" && cfg.GitHubClientSecret != "",
 		envOAuthProvider{"github", "github", cfg.GitHubClientID, cfg.GitHubClientSecret})
+	add(cfg.XClientID != "" && cfg.XClientSecret != "",
+		envOAuthProvider{"x", "x", cfg.XClientID, cfg.XClientSecret})
 	add(cfg.AppleClientID != "" && cfg.AppleTeamID != "" && cfg.AppleKeyID != "" && cfg.ApplePrivateKey != "",
 		envOAuthProvider{"apple", "apple", cfg.AppleClientID, ""})
 	add(cfg.OIDCEnabled,
@@ -99,29 +111,35 @@ func envOAuthProviders(cfg *config.Config) []envOAuthProvider {
 }
 
 // envOAuthProviderBuilder rebuilds the env provider registered under a key
-// with another client, for a host override (ADR-0019) whose base is an env
-// provider.
-func envOAuthProviderBuilder(cfg *config.Config) service.EnvOAuthProviderBuilder {
+// with another client of the provider, for a host override (ADR-0019) whose
+// base is an env provider. It is reached as buildOAuthRegistry's are.
+func envOAuthProviderBuilder(
+	cfg *config.Config, client *http.Client, endpoints oauth.Endpoints, now func() time.Time,
+) service.EnvOAuthProviderBuilder {
 	return func(provider, clientID, clientSecret string) (oauth.Exchanger, bool) {
 		for _, p := range envOAuthProviders(cfg) {
 			if p.key == provider {
-				return newEnvOAuthProvider(cfg, p.key, p.kind, clientID, clientSecret)
+				p.clientID, p.clientSecret = clientID, clientSecret
+				return newEnvOAuthProvider(cfg, client, endpoints, now, p)
 			}
 		}
 		return nil, false
 	}
 }
 
-// newEnvOAuthProvider builds the env provider of kind, registered under key,
-// signing in through clientID and clientSecret with every other setting from
-// the env, or reports false for a kind it does not know. Apple has no client
-// secret, so clientSecret is ignored for it.
-func newEnvOAuthProvider(cfg *config.Config, key, kind, clientID, clientSecret string) (oauth.Exchanger, bool) {
-	switch kind {
+// newEnvOAuthProvider builds p with every setting that is not p's own from the
+// env, or reports false for a kind it does not know. An address the env names
+// wins over the one endpoints gives. Apple has no client secret, so p's is
+// ignored for it, and the generic OIDC provider is reached where its issuer
+// says. GitHub and X hand out no token with times in it, so they need no clock.
+func newEnvOAuthProvider(
+	cfg *config.Config, client *http.Client, endpoints oauth.Endpoints, now func() time.Time, p envOAuthProvider,
+) (oauth.Exchanger, bool) {
+	switch p.kind {
 	case "google":
-		return oauth.NewGoogle(oauth.GoogleConfig{
-			ClientID:         clientID,
-			ClientSecret:     clientSecret,
+		return oauth.NewGoogle(endpoints.OnGoogle(oauth.GoogleConfig{
+			ClientID:         p.clientID,
+			ClientSecret:     p.clientSecret,
 			Prompt:           cfg.OAuthPrompt,
 			AuthorizationURL: cfg.GoogleAuthorizationURL,
 			TokenURL:         cfg.GoogleTokenURL,
@@ -129,38 +147,54 @@ func newEnvOAuthProvider(cfg *config.Config, key, kind, clientID, clientSecret s
 			DiscoveryURL:     cfg.GoogleDiscoveryURL,
 			UserinfoURL:      cfg.GoogleUserinfoURL,
 			Issuer:           cfg.GoogleIssuer,
-		}), true
+			HTTPClient:       client,
+			Now:              now,
+		})), true
 	case "microsoft":
-		return oauth.NewMicrosoft(oauth.MicrosoftConfig{
-			ClientID:       clientID,
-			ClientSecret:   clientSecret,
+		return oauth.NewMicrosoft(endpoints.OnMicrosoft(oauth.MicrosoftConfig{
+			ClientID:       p.clientID,
+			ClientSecret:   p.clientSecret,
 			Prompt:         cfg.OAuthPrompt,
 			TenantID:       cfg.MicrosoftTenantID,
 			AllowedTenants: cfg.MicrosoftAllowedTenantList(),
-		}), true
+			HTTPClient:     client,
+			Now:            now,
+		})), true
 	case "github":
-		return oauth.NewGitHub(oauth.GitHubConfig{
-			ClientID:     clientID,
-			ClientSecret: clientSecret,
-		}), true
+		return oauth.NewGitHub(endpoints.OnGitHub(oauth.GitHubConfig{
+			ClientID:     p.clientID,
+			ClientSecret: p.clientSecret,
+			HTTPClient:   client,
+		})), true
+	case "x":
+		return oauth.NewX(endpoints.OnX(oauth.XConfig{
+			ClientID:     p.clientID,
+			ClientSecret: p.clientSecret,
+			AskAddress:   cfg.XAskAddress,
+			HTTPClient:   client,
+		})), true
 	case "apple":
-		return oauth.NewApple(oauth.AppleConfig{
-			ClientID:   clientID,
+		return oauth.NewApple(endpoints.OnApple(oauth.AppleConfig{
+			ClientID:   p.clientID,
 			TeamID:     cfg.AppleTeamID,
 			KeyID:      cfg.AppleKeyID,
 			PrivateKey: cfg.ApplePrivateKey,
-		}), true
+			HTTPClient: client,
+			Now:        now,
+		})), true
 	case "oidc":
 		// Generic, config-driven OIDC provider: an arbitrary
 		// standards-compliant IdP (Okta, Auth0, Keycloak, a self-hosted
 		// issuer) under its configured key.
 		return oauth.NewOIDC(oauth.GenericOIDCConfig{
-			ProviderKey:  key,
+			ProviderKey:  p.key,
 			IssuerURL:    cfg.OIDCIssuer,
 			DiscoveryURL: cfg.OIDCDiscoveryURL,
-			ClientID:     clientID,
-			ClientSecret: clientSecret,
+			ClientID:     p.clientID,
+			ClientSecret: p.clientSecret,
 			Scopes:       cfg.OIDCScopeList(),
+			HTTPClient:   client,
+			Now:          now,
 		}), true
 	}
 	return nil, false

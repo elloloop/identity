@@ -86,7 +86,7 @@ func TestValidate_OutboundNAT64PrefixesRefusesMalformedList(t *testing.T) {
 			clearGatewayEnv(t)
 			cfg := Load()
 			cfg.OutboundNAT64Prefixes = raw
-			err := cfg.Validate()
+			err := validated(cfg)
 			if err == nil || !strings.Contains(err.Error(), "GATEWAY_OUTBOUND_NAT64_PREFIXES") {
 				t.Fatalf("Validate = %v, want a refusal naming GATEWAY_OUTBOUND_NAT64_PREFIXES", err)
 			}
@@ -120,7 +120,7 @@ func TestValidate_OutboundAllowCIDRsRefusesMalformedList(t *testing.T) {
 			clearGatewayEnv(t)
 			cfg := Load()
 			cfg.OutboundAllowCIDRs = raw
-			err := cfg.Validate()
+			err := validated(cfg)
 			if err == nil || !strings.Contains(err.Error(), "GATEWAY_OUTBOUND_ALLOW_CIDRS") {
 				t.Fatalf("Validate = %v, want a refusal naming GATEWAY_OUTBOUND_ALLOW_CIDRS", err)
 			}

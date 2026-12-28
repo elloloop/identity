@@ -7,9 +7,27 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	jwtpkg "github.com/elloloop/identity/pkg/jwt"
 )
+
+// TestJWKSMiddleware_ServesTheKeys: anybody may fetch the keys a token is checked with, and keep them for an hour.
+func TestJWKSMiddleware_ServesTheKeys(t *testing.T) {
+	t.Parallel()
+	signer := testSigner(t)
+	want, err := jwtpkg.JWKS(signer)
+	require.NoError(t, err)
+	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the keys are answered here") })
+
+	answer := httptest.NewRecorder()
+	JWKSMiddleware(signer)(next).ServeHTTP(answer, httptest.NewRequest(http.MethodGet, "/.well-known/jwks.json", nil))
+
+	assert.Equal(t, http.StatusOK, answer.Code)
+	assert.Equal(t, "application/json", answer.Header().Get("Content-Type"))
+	assert.Equal(t, "public, max-age=3600", answer.Header().Get("Cache-Control"))
+	assert.JSONEq(t, string(want), answer.Body.String())
+}
 
 // TestJWKSMiddleware_NonJWKSPath_PassesThrough verifies that requests for
 // other paths fall through to the next handler.

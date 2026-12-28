@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/elloloop/identity/internal/config"
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/origin"
 )
 
@@ -24,6 +25,11 @@ type ProjectScope struct {
 
 	// ProjectID is the resolved control-plane project id.
 	ProjectID string
+
+	// Suspended says the project is suspended. Only a scope resolved by the
+	// project's id can say so, as no request reaches a suspended project by a
+	// credential or a hostname.
+	Suspended bool
 
 	// StorageScopeID is the physical storage scope the project maps onto.
 	// It is distinct from ProjectID (a project is a logical entity that
@@ -65,26 +71,13 @@ type ProjectScope struct {
 	// none, which allows no return URL unless it is the default project.
 	ReturnURLs ProjectReturnURLs
 
-	// Branding is the project's transactional-email branding, parsed from
-	// its config_json. Empty fields fall back to the global defaults
-	// (resolveBranding) so a zero-config project's mail is byte-compatible
-	// with today's.
-	Branding ProjectBrandingConfig
-
-	// Links is the project's links section: the addresses its emails and
-	// QR login point at. See ProjectLinksConfig.
-	Links ProjectLinksConfig
-
 	// Passkey is the project's WebAuthn relying-party identity, parsed from
 	// its config_json: its own, or the server's where its source is
 	// host_default.
 	Passkey ProjectPasskeyConfig
 
-	// LoginDefaults is the project-wide login-method policy applied to users
-	// whose sign-in no tenant governs (governsSignIn), parsed from config_json. It is layered UNDER
-	// any tenant LoginPolicy (tenant overrides project overrides global) by
-	// the login-path enforcement. The zero value imposes no restriction, so
-	// a project that configures none behaves exactly as before.
+	// LoginDefaults says who may sign up to the project, its password rule
+	// and when an account is locked, parsed from config_json.
 	LoginDefaults ProjectLoginConfig
 
 	// OAuth is the project's own hosted-flow OAuth providers, parsed from
@@ -150,11 +143,6 @@ type ProjectScope struct {
 	ManagedHelp ProjectManagedHelpConfig
 	Retention   ProjectRetentionConfig
 
-	// RecoveryEmails is the project's recovery-email policy, parsed from
-	// config_json. Zero (disabled) for a project that configures none and
-	// for the env default project.
-	RecoveryEmails ProjectRecoveryEmailsConfig
-
 	// Phone is the project's phone-verification policy, parsed from
 	// config_json. Zero for a project that configures none and for the env
 	// default project: the deployment's behaviour, unchanged.
@@ -190,6 +178,13 @@ type ProjectScope struct {
 	// browser page served on one project's host can be made to send another
 	// project's key, so what must stay on a project's own host refuses it.
 	ResolvedByCredential bool
+
+	// Pinned is true for the scope of a request that named no project, by its
+	// host or by a key, and so is of the server's own. Such a scope says what
+	// the environment does: who may enter, and where the project is. What the
+	// project's stored settings say is not in it yet, and has to be read
+	// before anything is decided by it.
+	Pinned bool
 }
 
 // CORSUsesHostDefault reports whether the server's GATEWAY_ALLOWED_ORIGINS
@@ -230,6 +225,147 @@ func (s *ProjectScope) RateLimitPerIP(surface RateLimitSurface) int {
 		return 0
 	}
 	return s.RateLimits.perIP(surface)
+}
+
+// Origin is the https origin the project's own pages are at, and whether the
+// project owns it: its primary auth domain, else the server's issuer for the
+// server's own project alone. It is empty for a project with neither. The host
+// a request came to is never asked, as whoever calls writes it.
+func (s *ProjectScope) Origin(cfg *config.Config) (address string, own bool) {
+	if s.PrimaryAuthDomain != "" {
+		return authDomainOrigin(s.PrimaryAuthDomain), true
+	}
+	if cfg.IsDefaultProject(s.ProjectID) {
+		return cfg.JWTIssuer, false
+	}
+	return "", false
+}
+
+// checkOwnRelyingParty holds the relying party the project names itself to
+// what makes it safe to serve: the rules of its block, and that no other
+// project has verified a domain at or under it.
+func (s *ProjectScope) checkOwnRelyingParty(cfg *config.Config) error {
+	if err := s.Passkey.checkOwnRelyingParty(s.AuthDomains, cfg.PasskeyHostRPIDs()); err != nil {
+		return err
+	}
+	if s.PasskeyRPIDShared {
+		return errPasskeyRPIDSharedWithProject
+	}
+	return nil
+}
+
+// PasskeyFault says why the project's own relying party serves no passkey, and
+// is empty where it does and where the project's passkeys are not its own: with
+// source none it has none, and with host_default they are the server's.
+func (s *ProjectScope) PasskeyFault(cfg *config.Config) string {
+	if s.Passkey.usesHostRelyingParty() || s.Passkey.hasNoPasskeys() {
+		return ""
+	}
+	if err := s.checkOwnRelyingParty(cfg); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// RefusesSignIn is why the project does not let the holder of n sign in, with
+// the errors of the access rule, or nil where it does. A name that comes with
+// an address is judged by the lists, and an address of which only a digest is
+// kept by its domain, so a blocked domain stays blocked. Any other name is
+// judged by the mode alone, as no list can name it.
+func (s *ProjectScope) RefusesSignIn(cfg *config.Config, n identity.Name) error {
+	admitted := usernameAccountsAdmitted(s.Access)
+	if email := listedAs(n); email != "" {
+		admitted = accessPermits(cfg, s.Access, email, false)
+	}
+	if !admitted {
+		return ErrAccessNotAllowed
+	}
+	return nil
+}
+
+// RefusesSignUp is why the project makes no account for n, or nil where it
+// does. invited says that somebody of the project asked for the person, which
+// stands in for the sign-up that invite mode and the setting "admin" forbid. It
+// lifts neither a list, a blocked domain nor a kind of account that is off.
+//
+// Whatever is not a username is an account of accounts.email_signup.
+func (s *ProjectScope) RefusesSignUp(cfg *config.Config, n identity.Name, invited bool) error {
+	if n.Kind == identity.KindUsername {
+		if !invited {
+			return usernameSelfSignupRefusal(s)
+		}
+		if s.Accounts.usernameSignup() == SignupOff {
+			return ErrAccountKindOff
+		}
+		return s.RefusesSignIn(cfg, n)
+	}
+	if err := s.RefusesSignIn(cfg, n); err != nil {
+		return err
+	}
+	mode := s.Accounts.emailSignup()
+	if invited && mode == SignupAdmin {
+		return nil
+	}
+	if !invited && s.Access.mode() == AccessModeInvite {
+		return ErrSignupByInvitationOnly
+	}
+	return selfSignupRefusal(mode)
+}
+
+// listedAs is the form the project's lists compare n in: the address it comes
+// with, or a domain with nobody before it. It is empty for a name with neither.
+func listedAs(n identity.Name) canonicalEmail {
+	switch {
+	case n.Address != "":
+		return canonicalize(n.Address)
+	case n.Domain != "":
+		return canonicalize("@" + n.Domain)
+	default:
+		return ""
+	}
+}
+
+// AdmitsTenantInvitations reports whether an open invitation to a tenant lets
+// an address make its own account in a project that takes people by invitation.
+func (s *ProjectScope) AdmitsTenantInvitations() bool {
+	return s.Access.mode() == AccessModeInvite && s.Access.AdmitTenantInvitations && s.Accounts.emailSignup() == SignupSelf
+}
+
+// AdmitsDomainJoin reports whether an address on a domain whose tenant lets its
+// people join makes its own account in a project that takes people by
+// invitation.
+func (s *ProjectScope) AdmitsDomainJoin() bool {
+	return s.Access.mode() == AccessModeInvite && s.Access.AdmitDomainJoin && s.Accounts.emailSignup() == SignupSelf
+}
+
+// AdmitsManagedAccounts reports whether a tenant createdBy made may have
+// accounts made for its people. createdBy is empty for a tenant staff made.
+// One made through self-service needs the project's second switch as well.
+func (s *ProjectScope) AdmitsManagedAccounts(cfg *config.Config, createdBy string) bool {
+	if cfg == nil || !cfg.ManagedAccountsEnabled || !s.Access.AdmitManagedAccounts {
+		return false
+	}
+	return createdBy == "" || s.Access.AdmitManagedAccountsSelfService
+}
+
+// AdmitsDirectoryAccounts reports whether the directory of a tenant createdBy
+// made may make accounts for its people. A project that takes people by
+// invitation takes them only from a tenant that may have accounts made for it
+// by hand too: any other would let in whom it likes, on a domain of its own.
+func (s *ProjectScope) AdmitsDirectoryAccounts(cfg *config.Config, createdBy string) bool {
+	return s.Access.mode() != AccessModeInvite || s.AdmitsManagedAccounts(cfg, createdBy)
+}
+
+// RequiresIdentityCheck reports whether the project's people must pass identity
+// verification.
+func (s *ProjectScope) RequiresIdentityCheck(cfg *config.Config) bool {
+	return s.IDV.requires(cfg, s.ProjectID)
+}
+
+// AuthPolicy is the sign-in policy in force for the project on a server
+// configured by cfg.
+func (s *ProjectScope) AuthPolicy(cfg *config.Config) AuthPolicy {
+	return resolveAuthPolicy(cfg, s)
 }
 
 type projectScopeCtxKey struct{}
@@ -288,6 +424,7 @@ type ResolvedProject struct {
 	IDV           ProjectIDVConfig
 
 	ID                 string
+	Suspended          bool
 	StorageScopeID     string
 	PrimaryAuthDomain  string
 	CORSAllowedOrigins origin.Allowlist
@@ -295,8 +432,6 @@ type ResolvedProject struct {
 	AuthDomains        []string
 	PasskeyRPIDShared  bool
 	ReturnURLs         ProjectReturnURLs
-	Branding           ProjectBrandingConfig
-	Links              ProjectLinksConfig
 	Passkey            ProjectPasskeyConfig
 	LoginDefaults      ProjectLoginConfig
 	OAuth              ProjectOAuthConfig
@@ -311,7 +446,6 @@ type ResolvedProject struct {
 	Invitations        ProjectInvitationsConfig
 	ManagedHelp        ProjectManagedHelpConfig
 	Retention          ProjectRetentionConfig
-	RecoveryEmails     ProjectRecoveryEmailsConfig
 	Phone              ProjectPhoneConfig
 	NonHumanIdentities ProjectNonHumanIdentitiesConfig
 	OIDCProvider       ProjectOIDCProviderConfig
@@ -326,6 +460,7 @@ type ResolvedProject struct {
 func (rp *ResolvedProject) Scope() *ProjectScope {
 	return &ProjectScope{
 		ProjectID:          rp.ID,
+		Suspended:          rp.Suspended,
 		StorageScopeID:     rp.StorageScopeID,
 		PrimaryAuthDomain:  rp.PrimaryAuthDomain,
 		CORSAllowedOrigins: rp.CORSAllowedOrigins,
@@ -333,8 +468,6 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		AuthDomains:        rp.AuthDomains,
 		PasskeyRPIDShared:  rp.PasskeyRPIDShared,
 		ReturnURLs:         rp.ReturnURLs,
-		Branding:           rp.Branding,
-		Links:              rp.Links,
 		Passkey:            rp.Passkey,
 		LoginDefaults:      rp.LoginDefaults,
 		OAuth:              rp.OAuth,
@@ -353,7 +486,6 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 		AgeGate:            rp.AgeGate,
 		EmailDelivery:      rp.EmailDelivery,
 		IDV:                rp.IDV,
-		RecoveryEmails:     rp.RecoveryEmails,
 		Phone:              rp.Phone,
 		NonHumanIdentities: rp.NonHumanIdentities,
 		OIDCProvider:       rp.OIDCProvider,
@@ -369,10 +501,12 @@ func (rp *ResolvedProject) Scope() *ProjectScope {
 // deployments whose driver has no control plane pass a nil resolver and the
 // middleware pins every request to the default project.
 //
-// Both methods return (nil, nil) for a clean miss — an unknown key or an
-// unmapped hostname — and a non-nil error only for an infrastructure
-// failure. A resolver must NOT resolve a suspended project or a revoked
-// credential; those are misses.
+// Every method returns (nil, nil) for a clean miss — an unknown key, an
+// unmapped hostname or an unknown id — and a non-nil error only for an
+// infrastructure failure. A request must never reach a suspended project or
+// use a revoked credential, so both are misses by credential and by hostname.
+// By its id a suspended project is found, and says that it is suspended: the
+// host's operator may work in one, and whoever else asks refuses it.
 type ProjectResolver interface {
 	// ResolveByCredential resolves the active project a credential public
 	// id belongs to.
@@ -380,4 +514,7 @@ type ProjectResolver interface {
 	// ResolveByHostname resolves the active project a serving hostname maps
 	// onto (case-insensitive).
 	ResolveByHostname(ctx context.Context, hostname string) (*ResolvedProject, error)
+	// ResolveByID resolves the project with an id, active or suspended
+	// (ResolvedProject.Suspended).
+	ResolveByID(ctx context.Context, projectID string) (*ResolvedProject, error)
 }

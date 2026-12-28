@@ -1,0 +1,16 @@
+Subject: There is a new way into your account in {product}
+
+Hello {name},
+
+There is a new way to sign in to your account in {product}.
+
+What is new: {what}
+Which one: {which}
+When: {asked_at}
+Device: {asked_from}
+
+If this was you, you do not have to do anything.
+
+If it was not you, open {product} now, look at the ways into your account, and remove the ones that are not yours.
+
+If you need help, ask {support}.

@@ -3,371 +3,190 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 import { Code } from "astro-expressive-code/components";
 ---
 
-<DocsLayout title="Anonymous identity">
-  <h1>Anonymous identity</h1>
+<DocsLayout title="Anonymous accounts">
+  <h1>Anonymous accounts</h1>
   <p>
-    Anonymous sign-in creates a <em>real</em> account that holds no credential
-    of any kind — no email, no password, no provider identity, no passkey. It
-    has a stable id, so a client can own data before asking anyone to sign up,
-    and it can later gain a credential <strong>without changing that id</strong>.
-    It is the equivalent of Firebase Anonymous Authentication.
+    An anonymous account is a real account that has no name yet: no address, no
+    phone, no password. It has an id that stays, so an app can keep a visitor's data
+    before it asks them to sign up. When the visitor does sign up, the id is the same
+    and nothing has to be moved.
   </p>
   <p>
-    An anonymous account is reachable only through its refresh token. There is
-    no credential to recover with, so <strong>losing the refresh token loses
-    the account</strong>. Persist it as durably as you would a session.
-  </p>
-
-  <h2>How it differs from client assurance</h2>
-  <p>
-    <a href={`${import.meta.env.BASE_URL}/docs/auth/assurance`}>Client
-    assurance</a> answers <em>"is this a genuine app on genuine hardware?"</em>
-    and carries no subject at all. Anonymous identity answers <em>"who is
-    this?"</em> with an account that really exists. They compose: assurance
-    gates who may call, anonymous identity decides who they are. Use assurance
-    to keep anonymous account creation from being farmed.
+    Only its refresh token opens it, so{" "}
+    <strong>whoever loses the refresh token loses the account</strong>. Such an
+    account enters no tenant, and nobody finds it by an address.
   </p>
 
-  <h2>Enabling it</h2>
-  <p>
-    Off by default. For the default project:
-  </p>
-  <Code
-    lang="bash"
-    code={`GATEWAY_ANONYMOUS_ENABLED=true
+  <h2 id="enabling">Enabling it</h2>
+  <p>It is off at first. A project turns it on in its settings:</p>
+  <Code lang="json" title="settings of a project" code={`{
+  "anonymous": { "enabled": true }
+}`} />
+  <p>For the default project it is a setting of the deployment:</p>
+  <Code lang="bash" code={`GATEWAY_ANONYMOUS_ENABLED=true
 
-# Strongly recommended: require a valid assurance token to mint an account.
-# Needs GATEWAY_ASSURANCE_ENABLED=true, or the server refuses to boot.
-GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE=true
-
-# Days of inactivity before an anonymous account is reaped (default 30,
-# raised automatically to exceed GATEWAY_REFRESH_EXPIRY_SECONDS when left
-# unset — see Retention). 0 disables the sweep.
-GATEWAY_ANONYMOUS_RETENTION_DAYS=30`}
-  />
+# Ask for an assurance token before an account is made. It needs
+# GATEWAY_ASSURANCE_ENABLED=true, or the server does not start.
+GATEWAY_ANONYMOUS_REQUIRE_ASSURANCE=true`} />
   <p>
-    Any other project enables it in its own <code>config_json</code>:
-  </p>
-  <Code
-    lang="json"
-    code={`{
-  "anonymous": {
-    "enabled": true
-  }
-}`}
-  />
-  <p>
-    <code>enabled</code> is the only key. How long anonymous users are kept is
-    the project's <code>retention.anonymous_days</code>, within the range the
-    server operator allows (see <a href="#retention">Retention</a>).
+    <a href="/identity/docs/auth/assurance">Client assurance</a> says that the call
+    comes from your own app. Without it a script can make accounts as fast as the
+    limit for one network lets it (<code>GATEWAY_RATE_LIMIT_SIGNUP_PER_IP</code>).
   </p>
 
-  <h2 id="access-mode">Sign-in is independent of the access mode</h2>
+  <h3 id="access-mode">It does not follow the access mode</h3>
   <p>
-    <code>access.mode</code> (<code>open</code> / <code>allowlist</code> /
-    <code>invite</code> / <code>closed</code>) governs which
-    <strong>email-identified humans</strong> may sign up, log in, and accept
-    invitations. Anonymous sign-in is a different question and has its own
-    switch. A project running <code>mode: closed</code> — admitting no new
-    identified users at all — still hands out anonymous sessions when
-    <code>anonymous.enabled</code> is true.
-  </p>
-  <p>
-    This matches Firebase, where anonymous auth is its own provider toggle and
-    does not fire the blocking functions that gate identified sign-ups. It is
-    not a hole in default-DENY: the anonymous switch is itself default-off, and
-    a wide-open <code>mode: open</code> project does not get anonymous sign-in
-    either. Control anonymous traffic with assurance and rate limits, not with
-    the access mode.
-  </p>
-  <p>
-    <strong>Upgrading is not independent of it.</strong>
-    <code>UpgradeAnonymousAccount</code> is enforced with <em>signup</em>
-    semantics, because attaching a credential is what provisions an
-    email-identified account in the project's namespace. Under
-    <code>invite</code>, <code>closed</code>, or an off-list
-    <code>allowlist</code> it returns <code>PERMISSION_DENIED</code>, and the
-    account stays anonymous.
-  </p>
-  <p>
-    This matters at the default: <code>GATEWAY_DEFAULT_PROJECT_ACCESS_MODE</code>
-    defaults to <code>closed</code>. Enabling only the
-    <code>GATEWAY_ANONYMOUS_*</code> variables above gives you working
-    anonymous sign-in and an upgrade path that <em>always</em> fails. Open the
-    project (<code>mode: open</code>, or allowlist/invite as appropriate) for
-    the upgrade half to work at all.
+    <code>access.mode</code> says who may sign up with an address. A project that is{" "}
+    <code>closed</code> still makes anonymous accounts where{" "}
+    <code>anonymous.enabled</code> is on. Giving such an account a name is a sign-up,
+    so that does follow the access mode: in a closed project it is refused with{" "}
+    <code>PERMISSION_DENIED</code>, and the account stays anonymous. The default
+    project is closed at first (<code>GATEWAY_DEFAULT_PROJECT_ACCESS_MODE</code>).
   </p>
 
-  <h2>Signing in</h2>
+  <h2 id="signing-in">Signing in</h2>
   <p>
-    <code>SignInAnonymously</code> takes no arguments and needs no
-    authentication. Every call mints a <strong>new</strong> account — there is
-    nothing to authenticate against, so the server cannot recognise a returning
-    client. Call it once, persist the refresh token, and use
-    <code>RefreshToken</code> from then on.
+    <code>SignInAnonymously</code> takes nothing and makes a{" "}
+    <strong>new</strong> account each time. Call it once, keep the refresh token, and
+    use <code>RefreshToken</code> from then on.
   </p>
-  <Code
-    lang="bash"
-    code={`curl -X POST https://auth.example.com/identity.v1.IdentityService/SignInAnonymously \\
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SignInAnonymously \\
   -H 'Content-Type: application/json' \\
-  -H 'X-Assurance-Token: <token>' \\
-  -d '{}'`}
-  />
-  <Code
-    lang="json"
-    code={`{
-  "user": { "id": "usr_2f9c...", "isAnonymous": true, "email": "" },
+  -H "X-Assurance-Token: $ASSURANCE_TOKEN" \\
+  -d '{}'`} />
+  <Code lang="json" code={`{
+  "user": { "id": "u-2f9c", "isAnonymous": true },
   "accessToken": "eyJhbGciOi...",
   "refreshToken": "rt_9a41...",
   "expiresIn": 3600
-}`}
-  />
-
-  <h3>The <code>anonymous</code> claim</h3>
+}`} />
   <p>
-    Access tokens for anonymous accounts carry <code>"anonymous": true</code>.
-    It is emitted only when true, so tokens for identified users are unchanged.
-  </p>
-  <p>
-    Downstream services <strong>must</strong> check it before granting anything
-    that assumes a verified human. An anonymous <code>sub</code> is cheap to
-    mint, and <code>email</code> is empty rather than
-    absent-because-unverified — code that only tests "is there a sub?" will
-    treat a freshly farmed account as a user.
+    The access token has <code>"anonymous": true</code>, and only such a token has
+    the claim. <strong>Your services have to read it</strong> before they grant
+    anything that is meant for a known person: anybody can have such an account.
   </p>
 
-  <h2>Upgrading to a permanent account</h2>
+  <h2 id="upgrading">Upgrading to a permanent account</h2>
   <p>
-    <code>UpgradeAnonymousAccount</code> attaches a credential to the
-    <strong>calling</strong> account and preserves its id. Everything written
-    against that id — rows in your own database, uploaded files, purchases —
-    stays attached to the same subject, so there is no data migration.
+    <code>UpgradeAnonymousAccount</code> gives the caller's account its first name.
+    The account is the one of the access token, so nobody upgrades another's. The
+    plainest way is a proof: the visitor proves an address, a phone or an account at
+    a provider for one call, and the call takes the <code>proof_id</code>.
   </p>
-  <p>
-    It requires an authenticated anonymous caller. The account is taken from
-    the access token; there is no <code>user_id</code> field, so one account
-    can never upgrade another.
-  </p>
-  <Code
-    lang="bash"
-    code={`curl -X POST https://auth.example.com/identity.v1.IdentityService/UpgradeAnonymousAccount \\
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
   -H 'Content-Type: application/json' \\
-  -H 'Authorization: Bearer <anonymous access token>' \\
-  -d '{"password": {"email": "user@example.com", "password": "...", "name": "Ada"}}'`}
-  />
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "use": "PROOF_USE_ONE_CALL", "way": "WAY_EMAIL_CODE", "address": "alice@acme.example" }'
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "81d3aa07", "code": "482913" }'
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/UpgradeAnonymousAccount \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "81d3aa07" }'`} />
+  <Code lang="json" code={`{
+  "user": { "id": "u-2f9c", "email": "alice@acme.example", "emailVerified": true },
+  "accessToken": "eyJhbGciOi...",
+  "refreshToken": "rt_5c07...",
+  "expiresIn": 3600
+}`} />
   <p>
-    Or with a federated credential — the server performs the provider code
-    exchange itself, so the client never asserts the identity:
-  </p>
-  <Code
-    lang="json"
-    title="request body (federated credential)"
-    code={`{
-  "oauth": {
-    "provider": "google",
-    "code": "4/0Ab...",
-    "redirectUri": "https://app.example.com/callback",
-    "codeVerifier": "..."
-  }
-}`}
-  />
-  <h3>What the response contains depends on the arm</h3>
-  <p>
-    Both arms return the same user id with <code>isAnonymous: false</code>.
-    They differ on whether you get a session:
-  </p>
-  <ul>
-    <li>
-      <strong>OAuth</strong> — when the address the provider asserted is
-      the one stored, it is provider-verified, so the response carries a
-      <strong>new token pair</strong>. The reissue is required, not a
-      convenience: your old access token still asserts
-      <code>anonymous: true</code> and downstream services would keep
-      believing it until it expired. Discard the old pair. When it is not
-      (a <code>+tag</code> outside Gmail is stored without the tag), the
-      address is unproven and, with
-      <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code> on, the response is
-      the password arm's below: empty tokens, a verification email, and the
-      anonymous session revoked. Redeeming that verification email voids the
-      provider link, since the tagged address did not prove the stored one:
-      the user then signs in with an email code or link, or a password reset,
-      and links the provider again while signed in.
-    </li>
-    <li>
-      <strong>Password, with <code>GATEWAY_AUTH_REQUIRE_VERIFIED_EMAIL</code>
-      on (the default)</strong> — the address is only asserted, so no session
-      is issued. <code>accessToken</code> and <code>refreshToken</code> come
-      back <strong>empty</strong>, <code>expiresIn</code> is <code>0</code>, a
-      verification email is sent, and the anonymous session is revoked. Route
-      the user to "check your email", then to a normal login. Do not discard
-      your tokens expecting replacements — there are none, and the old ones
-      have already been revoked.
-    </li>
-    <li>
-      <strong>Password, with the gate off</strong> — behaves like the OAuth
-      arm and returns a new pair.
-    </li>
-  </ul>
-  <p>
-    The gate exists so the upgrade is never more powerful than
-    <code>PasswordSignup</code>, which withholds a session on an unverified
-    address for the same reason: otherwise anyone could mint an anonymous
-    account and trade it for a live session asserting an address they do not
-    own.
+    Take the new tokens in place of the old: the old access token still says{" "}
+    <code>anonymous</code> until it expires. From then on the account is like any
+    other. A second address, a phone or a provider is added to it with{" "}
+    <code>AddIdentifier</code>, as <a href="/identity/docs/users/ways-in">Ways in</a>{" "}
+    says.
   </p>
 
-  <h3>Errors</h3>
+  <h3 id="with-a-password">With a password</h3>
+  <Code lang="bash" code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/UpgradeAnonymousAccount \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "password": { "email": "alice@acme.example", "password": "a long pass phrase", "name": "Alice" } }'`} />
+  <p>
+    Nobody has proved the address yet. A mail goes to it, and where the project
+    wants proved addresses, the answer is <code>OK</code> with{" "}
+    <strong>empty tokens</strong>. Look at <code>accessToken</code>, and send the
+    person to their mail. The answer does not say whether somebody already has the
+    address, as that would tell a stranger. Its holder is told by mail.
+  </p>
+
+  <h3 id="refusals">Refusals</h3>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Refusals">
   <table>
     <thead>
-      <tr><th>Code</th><th>When</th></tr>
+      <tr><th scope="col">Refusal</th><th scope="col">When</th></tr>
     </thead>
     <tbody>
       <tr>
-        <td><code>UNIMPLEMENTED</code></td>
-        <td>anonymous sign-in is not enabled for the project</td>
+        <td><code>FAILED_PRECONDITION</code></td>
+        <td>The project makes no anonymous accounts, or the account has a name already.</td>
       </tr>
       <tr>
         <td><code>PERMISSION_DENIED</code></td>
-        <td>assurance is required and the token is missing or invalid</td>
-      </tr>
-      <tr>
-        <td><code>UNAUTHENTICATED</code></td>
-        <td>upgrade called without an access token</td>
-      </tr>
-      <tr>
-        <td><code>FAILED_PRECONDITION</code></td>
-        <td>the calling account is not anonymous (it already has a credential)</td>
+        <td>The assurance token is missing or not good, or the access mode lets this address not sign up.</td>
       </tr>
       <tr>
         <td><code>ALREADY_EXISTS</code></td>
         <td>
-          the email or provider identity already belongs to another account.
-          The two accounts are <strong>not</strong> merged — which one should
-          survive is your application's decision, not the server's. Sign the
-          user into the existing account and migrate what you need.
-        </td>
-      </tr>
-      <tr>
-        <td><code>PERMISSION_DENIED</code></td>
-        <td>
-          the project's access mode forbids provisioning this account —
-          <code>closed</code> (the default), <code>invite</code>, or an
-          off-list <code>allowlist</code>. The account remains anonymous.
+          Somebody has what was proved. It is told only to whoever proved it. The
+          anonymous account is <strong>not</strong> merged into the other one: sign
+          the person in to that one, and move what your app keeps for them.
         </td>
       </tr>
       <tr>
         <td><code>INVALID_ARGUMENT</code></td>
-        <td>no credential set, or the password fails the strength policy</td>
-      </tr>
-      <tr>
-        <td>—</td>
-        <td>
-          <strong>Not an error:</strong> a successful password upgrade with
-          the verification gate on returns <code>OK</code> with empty tokens.
-          Branch on <code>accessToken == ""</code>, not on a status code.
-        </td>
+        <td>None of the three was sent, or more than one, or the password is too weak.</td>
       </tr>
     </tbody>
   </table>
+  </div>
 
   <h2 id="retention">Retention</h2>
   <p>
-    Anonymous accounts are reaped after the project's
-    <code>retention.anonymous_days</code> of inactivity, or after
-    <code>GATEWAY_ANONYMOUS_RETENTION_DAYS</code> (default 30) where the
-    project chose none, measured from the <strong>last token
-    refresh</strong>, not from creation.
-    An account that keeps refreshing is never reaped. Their rows cascade, so
-    the account's tokens and sessions go with it.
+    An anonymous account that nobody uses is deleted. The time runs from the last{" "}
+    <code>RefreshToken</code>, so one that is in use stays. An account that got a
+    name is never deleted by this.
   </p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Retention">
+  <table>
+    <thead>
+      <tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Meaning</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>retention.anonymous_days</code></td>
+        <td>the deployment's</td>
+        <td>A project's own number of days.</td>
+      </tr>
+      <tr>
+        <td><code>GATEWAY_ANONYMOUS_RETENTION_DAYS</code></td>
+        <td><code>30</code></td>
+        <td>For projects that choose none. <code>0</code> deletes none.</td>
+      </tr>
+      <tr>
+        <td><code>GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN</code>, <code>GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX</code></td>
+        <td><code>1</code>, <code>0</code></td>
+        <td>What a project may choose between. <code>0</code> as the most is 10,000 days.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
   <p>
-    Upgrading takes an account out of the sweep's reach permanently: the sweep
-    matches on the anonymous flag, which the upgrade clears.
-  </p>
-  <p>
-    The window must exceed <code>GATEWAY_REFRESH_EXPIRY_SECONDS</code>: reaping
-    an account while its refresh token is still valid would destroy a session
-    the client still holds and cannot re-establish. What happens when it does
-    not depends on whether you set it:
-  </p>
-  <ul>
-    <li>
-      <strong>Set explicitly</strong> — the server <strong>refuses to
-      boot</strong>, naming both variables. You asked for a window it cannot
-      honour.
-    </li>
-    <li>
-      <strong>Left unset</strong> — the default (30) is <strong>raised</strong>
-      to one day past your refresh lifetime, and the adjustment is logged once
-      at boot as <code>anonymous_retention_raised</code>. A deployment that
-      never enabled anonymous sign-in must not fail to start over a value it
-      never chose, so with a 60-day refresh lifetime the effective window is
-      61 days, not 30. Set the variable explicitly if you need a specific
-      number — for a privacy statement, say.
-    </li>
-  </ul>
-  <p>
-    <strong>A project chooses its own window within the operator's
-    range.</strong> The operator sets
-    <code>GATEWAY_ANONYMOUS_RETENTION_DAYS_MIN</code> and
-    <code>GATEWAY_ANONYMOUS_RETENTION_DAYS_MAX</code>; a project's
-    <code>retention.anonymous_days</code> must lie within them, and never
-    below one day past the refresh lifetime. The sweep runs for every
-    project, each under its own window, and a write outside the range is
-    refused. The attested-device sweep still covers the boot-default project
-    only.
+    The time is always at least a day longer than a refresh token lasts
+    (<code>GATEWAY_REFRESH_EXPIRY_SECONDS</code>), so no account goes while its token
+    still works. A number you set that is too short stops the server at its start. If
+    you set none, the default is raised, and the log says{" "}
+    <code>anonymous_retention_raised</code>.
   </p>
 
-  <h2 id="disabling">Turning it off is destructive</h2>
+  <h2 id="disabling">Turning it off</h2>
   <p>
-    <code>GATEWAY_ANONYMOUS_ENABLED=false</code> is not a pause. It refuses
-    <code>RefreshToken</code> for every <em>existing</em> anonymous user
-    immediately — and a refresh token is that account's only credential, so
-    those sessions become unrecoverable at once.
-  </p>
-  <p>
-    It then destroys them. The activity clock only advances on a successful
-    refresh, so every anonymous account goes idle by construction; and the
-    retention sweep is gated solely on
-    <code>GATEWAY_ANONYMOUS_RETENTION_DAYS</code>, not on the enable flag, so
-    one window later (30 days at defaults) it hard-deletes them and their
-    cascaded rows. The users who lose data are the active ones.
-  </p>
-  <p>
-    Before disabling, either set
-    <code>GATEWAY_ANONYMOUS_RETENTION_DAYS=0</code> first — which stops the
-    sweep and leaves the rows in place, unreachable but recoverable if you
-    re-enable — or drive users through <code>UpgradeAnonymousAccount</code>
-    while the feature is still on, so they hold a real credential before the
-    switch flips.
-  </p>
-
-  <h2>Operational notes</h2>
-  <ul>
-    <li>
-      <strong>Rate limits.</strong> <code>SignInAnonymously</code> has its own
-      per-IP budget, the size of <code>GATEWAY_RATE_LIMIT_SIGNUP_PER_IP</code>,
-      because what it does is account creation. Enabling anonymous
-      sign-in without assurance or a meaningful quota gives the internet an
-      unbounded row-insert primitive.
-    </li>
-    <li>
-      <strong>Audit.</strong> Creation logs <code>anonymous_signin</code> and
-      the upgrade logs <code>anonymous_upgraded</code>, both with the account
-      id as actor. Since the id is preserved, the pair is the account's whole
-      origin story.
-    </li>
-    <li>
-      <strong>Schema.</strong> Migration 0028 (Postgres) / 0013 (SQLite) adds
-      the flag and rebuilds the per-project email unique index as a partial
-      index over non-empty addresses, so any number of anonymous users coexist
-      while uniqueness still binds for everyone who has an address. On a large
-      <code>users</code> table, pre-build the replacement with
-      <code>CREATE INDEX CONCURRENTLY</code> before deploying.
-    </li>
-  </ul>
-
-  <p>
-    Design rationale and rejected alternatives: <code>docs/adr/0013-anonymous-identity.md</code>.
+    Turning it off stops new accounts. The ones that are there have only their
+    refresh token, so ask those people to{" "}
+    <a href="#upgrading">give their account a name</a> first.
   </p>
 </DocsLayout>

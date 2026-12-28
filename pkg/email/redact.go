@@ -2,9 +2,15 @@ package email
 
 import (
 	"net/mail"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
+
+// addressInText is an address in somebody else's words, with the angle brackets
+// around it. The part before the "@" may be quoted, and the "@" may be written
+// as it is in the address of a page.
+var addressInText = regexp.MustCompile(`<?(?:"[^"]*"|[^\s<>()\[\]{}",;:]*)(?:@|%40)[^\s<>()\[\]{}",;:]*>?`)
 
 // Redact returns a privacy-safe representation of an email address for use
 // in logs and metrics labels: the first character of the local part,
@@ -26,4 +32,11 @@ func Redact(s string) string {
 	}
 	first, _ := utf8.DecodeRuneInString(s)
 	return string(first) + "***" + s[at:]
+}
+
+// RedactText returns text with "<address>" in place of every email address in
+// it. A mail server's reply often repeats the address it refuses, so its words
+// go through RedactText before they are logged or kept.
+func RedactText(text string) string {
+	return addressInText.ReplaceAllString(text, "<address>")
 }

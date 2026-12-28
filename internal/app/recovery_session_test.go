@@ -9,37 +9,18 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+
 	identitypb "github.com/elloloop/identity/gen/go/identity/v1"
 	identityconnect "github.com/elloloop/identity/gen/go/identity/v1/identityv1connect"
 	"github.com/elloloop/identity/internal/config"
-	"github.com/elloloop/identity/internal/repo/memory"
-	"github.com/elloloop/identity/internal/service"
+	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/pkg/email"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 	"github.com/elloloop/identity/pkg/passkeys"
-	"github.com/stretchr/testify/require"
-	"go.uber.org/zap"
 )
-
-// recoveryProject resolves every request to one project whose recovery
-// emails sign in.
-type recoveryProject struct{}
-
-func (recoveryProject) ResolveByCredential(context.Context, string) (*service.ResolvedProject, error) {
-	return nil, nil
-}
-
-func (recoveryProject) ResolveByHostname(context.Context, string) (*service.ResolvedProject, error) {
-	return &service.ResolvedProject{
-		ID:             "project-recovery",
-		StorageScopeID: "tenant",
-		EmailDelivery:  service.ProjectEmailDeliveryConfig{Source: service.IntegrationSourceHostDefault},
-		Access:         service.ProjectAccessConfig{Mode: service.AccessModeOpen},
-		RecoveryEmails: service.ProjectRecoveryEmailsConfig{Enabled: true, SignIn: true},
-		Passkey:        service.ProjectPasskeyConfig{Source: service.IntegrationSourceHostDefault},
-		AgeGate:        service.ProjectAgeGateConfig{Source: service.IntegrationSourceHostDefault},
-	}, nil
-}
 
 // codeMailbox keeps every message sent, for a test to read the codes in.
 type codeMailbox struct {
@@ -87,30 +68,49 @@ func authed[T any](msg *T, token string) *connect.Request[T] {
 }
 
 // recoveryDeployment is replicas of one deployment on one store, whose
-// project lets recovery emails sign in: an owner signed in with an emailed
-// code, and a session the owner's recovery email opened.
+// project mails codes: an owner signed in with an emailed code, and a session
+// the owner's recovery email opened.
 type recoveryDeployment struct {
-	repo                      *memory.Repo
 	replicas                  []identityconnect.IdentityServiceClient
 	ownerID                   string
 	ownerToken, recoveryToken string
+	logs                      *observer.ObservedLogs
+}
+
+// refusedFor returns why the last call that was refused was, which the servers' log alone says.
+func (d *recoveryDeployment) refusedFor(t *testing.T) refusal.Reason {
+	t.Helper()
+	lines := d.logs.Filter(func(line observer.LoggedEntry) bool {
+		return line.Message == refusal.MsgAuth || line.Message == refusal.MsgRPC
+	}).All()
+	require.NotEmpty(t, lines)
+	why, _ := lines[len(lines)-1].ContextMap()["reason"].(string)
+	return refusal.Reason(why)
 }
 
 func newRecoveryDeployment(t *testing.T, cfg *config.Config, replicas int) *recoveryDeployment {
 	t.Helper()
 	ctx := context.Background()
 	cfg.PasswordlessSignupEnabled = true
-	d := &recoveryDeployment{repo: memory.New()}
+	cfg.SMTPFrom = "relay@example.com"
+	core, logs := observer.New(zap.InfoLevel)
+	d := &recoveryDeployment{logs: logs}
 	mail := &codeMailbox{}
 	signer := jwttest.NewSigner(t, "recovery-session-test-key")
 	pk, err := passkeys.NewWebAuthnService(passkeys.Config{RPID: "localhost", RPName: "Identity test", Origin: "http://localhost:9002"})
 	require.NoError(t, err)
+	deps, _ := onDatabase(t, Deps{
+		Config: cfg, Logger: zap.New(core), Signer: signer, Passkeys: pk, EmailTransport: mail,
+		TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
+	})
+	// A code is mailed only in a project that has a name to put in the message, and an address to send it from: the host's.
+	// Extra addresses get an account back only where the project has them.
+	_, err = storeOf(deps.Repo).Exec(keptIn(t, cfg.DefaultProjectID),
+		`UPDATE projects SET config_json = config_json || '{"look":{"source":"host_default","name":"Acme"},"recovery_emails":{"enabled":true,"sign_in":true}}'::jsonb WHERE id = $1`,
+		cfg.DefaultProjectID)
+	require.NoError(t, err)
 	for range replicas {
-		built, err := New(Deps{
-			Config: cfg, Logger: zap.NewNop(), Signer: signer, Repo: d.repo, DB: d.repo, Passkeys: pk,
-			TOTPKey: []byte("01234567890123456789012345678901"), TOTPRecoveryPepper: []byte("test-recovery-pepper!@#$%^&*()_+ABCDEFGH"),
-			EmailTransport: mail, ProjectResolver: recoveryProject{},
-		})
+		built, err := New(t.Context(), deps)
 		require.NoError(t, err)
 		server := httptest.NewServer(built.Handler)
 		t.Cleanup(server.Close)
@@ -149,18 +149,20 @@ func (d *recoveryDeployment) securityChangesRefused(t *testing.T, client identit
 	link := &identitypb.LinkIdentityRequest{Provider: "google", Code: "code", RedirectUri: "http://localhost:9002/cb"}
 	_, err = client.LinkIdentity(ctx, authed(link, d.recoveryToken))
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "the removed address's session links no provider: %v", err)
+	require.NotEqual(t, refusal.OAuthStateInvalid, d.refusedFor(t), "it is refused before the sign-in at the provider is looked at")
 
 	_, err = client.BeginPasskeyRegistration(ctx, authed(&identitypb.BeginPasskeyRegistrationRequest{DeviceName: "Key"}, d.ownerToken))
 	require.NoError(t, err, "the owner's session is untouched")
 	_, err = client.LinkIdentity(ctx, authed(link, d.ownerToken))
-	require.NotEqual(t, connect.CodeUnauthenticated, connect.CodeOf(err), "the owner's session is not refused a link: %v", err)
+	require.Error(t, err)
+	require.Equal(t, refusal.OAuthStateInvalid, d.refusedFor(t), "the owner's session may link: only no sign-in at the provider was begun: %v", err)
 }
 
-// Under GATEWAY_REVOCATION_MODE=ttl, the default, nothing ends an access
-// token before it expires, so the recovery session's token still
-// authenticates once the owner removes the address. It makes no account
-// security change, though: it names the address that opened it, which the
-// account no longer holds.
+// Under GATEWAY_REVOCATION_MODE=ttl, the default, the check of an access
+// token reads no session, so the recovery session's token still passes it
+// once the owner removes the address. Its own space is another matter:
+// whoever enters it has the session itself read. That one has ended, so it
+// neither lists anything nor makes an account security change.
 func TestRecoveryEmailRemoval_InTTLModeTheTokenMakesNoSecurityChange(t *testing.T) {
 	ctx := context.Background()
 	cfg := newTestConfig()
@@ -171,17 +173,16 @@ func TestRecoveryEmailRemoval_InTTLModeTheTokenMakesNoSecurityChange(t *testing.
 
 	_, err := client.RemoveRecoveryEmail(ctx, authed(&identitypb.RemoveRecoveryEmailRequest{Email: "spare@example.net"}, d.ownerToken))
 	require.NoError(t, err)
-	listed, err := client.ListRecoveryEmails(ctx, authed(&identitypb.ListRecoveryEmailsRequest{}, d.recoveryToken))
-	require.NoError(t, err, "in ttl mode the token authenticates until it expires")
-	require.Zero(t, listed.Msg.HoldUntil, "and no hold is left to stop it")
+	_, err = client.ListRecoveryEmails(ctx, authed(&identitypb.ListRecoveryEmailsRequest{}, d.recoveryToken))
+	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "the token names a session that has ended: %v", err)
 	d.securityChangesRefused(t, client)
 }
 
 // Under GATEWAY_REVOCATION_MODE=session, removing a recovery email ends the
 // session it opened at once on the replica that removed it, its session
 // cache warm and all. Another replica's cache passes the token until its
-// TTL, but the session makes no account security change there: it names an
-// address the account no longer holds, and the store says it has ended.
+// TTL, but whoever enters their own space has the session itself read, and
+// the store says it has ended. So that replica refuses it at once too.
 func TestRecoveryEmailRemoval_EndsItsSessionAtOnceOnThisReplicaAndHoldsItOnOthers(t *testing.T) {
 	ctx := context.Background()
 	cfg := newTestConfig()
@@ -202,6 +203,6 @@ func TestRecoveryEmailRemoval_EndsItsSessionAtOnceOnThisReplicaAndHoldsItOnOther
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "the replica that removed the address refuses its session at once: %v", err)
 
 	_, err = there.ListRecoveryEmails(ctx, authed(&identitypb.ListRecoveryEmailsRequest{}, d.recoveryToken))
-	require.NoError(t, err, "another replica's cache passes the token until its TTL")
+	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "another replica's cache still holds the session active: %v", err)
 	d.securityChangesRefused(t, there)
 }

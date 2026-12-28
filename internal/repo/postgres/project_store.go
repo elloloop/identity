@@ -10,14 +10,14 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/service"
+	"github.com/elloloop/identity/internal/store"
 )
 
 // This file implements the control-plane ProjectStore for the identity
 // redesign. It is a self-contained, additive store layered on top of
 // migration 0013's control-plane tables (projects, project_credentials,
 // project_auth_domains). It deliberately does NOT touch the existing
-// service.Repository interface or the memory driver — those gain
-// project/tenant support in later slices.
+// service.Repository interface.
 //
 // Unlike the data-plane *pgRepository (which scopes every query by
 // tenant_id), the control-plane tables are platform-global: projects ARE
@@ -183,19 +183,6 @@ func (s *ProjectStore) createProject(ctx context.Context, p *Project) (string, e
 	return id, nil
 }
 
-// ListProjectIDs returns the id of every project, in id order.
-func (s *ProjectStore) ListProjectIDs(ctx context.Context) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id FROM projects ORDER BY id`)
-	if err != nil {
-		return nil, wrapPgErr("ListProjectIDs", err)
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, wrapPgErr("ListProjectIDs", err)
-	}
-	return ids, nil
-}
-
 // GetProjectByID returns the project with the given id, or (nil, nil) when
 // no such project exists.
 func (s *ProjectStore) GetProjectByID(ctx context.Context, projectID string) (*Project, error) {
@@ -342,8 +329,8 @@ func (s *ProjectStore) EnsureDefaultProject(ctx context.Context, projectID, stor
 // current config_version equals expectedVersion — an optimistic-concurrency
 // compare-and-swap. On a match it bumps config_version, stamps updated_at_ms,
 // and returns the stored value and the new version. An empty/whitespace blob is
-// normalised to "{}" (no per-project overrides). The blob is cast to jsonb so a
-// non-object/malformed value is rejected by Postgres at write time.
+// normalised to "{}" (no per-project overrides). store.Projects writes the row, as it
+// does for the settings themselves, so one statement sets this column.
 //
 // A zero-row UPDATE is ambiguous — either the project does not exist, or a
 // concurrent writer advanced the version — so it re-reads the row to tell them
@@ -356,31 +343,22 @@ func (s *ProjectStore) updateProjectConfig(ctx context.Context, projectID string
 	if strings.TrimSpace(configJSON) == "" {
 		configJSON = "{}"
 	}
-	const q = `
-		UPDATE projects
-		   SET config_json = $2::jsonb,
-		       config_version = config_version + 1,
-		       updated_at_ms = $4
-		 WHERE id = $1 AND config_version = $3
-		 RETURNING config_json, config_version`
-	var stored string
-	var newVersion int64
-	err := s.pool.QueryRow(ctx, q, projectID, configJSON, expectedVersion, nowMs()).Scan(&stored, &newVersion)
-	if noRows(err) {
-		var cur int64
-		verr := s.pool.QueryRow(ctx, `SELECT config_version FROM projects WHERE id = $1`, projectID).Scan(&cur)
-		if noRows(verr) {
-			return "", 0, fmt.Errorf("%w: project", service.ErrNotFound)
-		}
-		if verr != nil {
-			return "", 0, wrapPgErr("UpdateProjectConfig", verr)
-		}
-		return "", 0, service.ErrProjectConfigConflict
-	}
+	saved, err := store.NewProjects(store.New(s.pool.inner)).Save(ctx, projectID, expectedVersion, configJSON, nowMs())
 	if err != nil {
 		return "", 0, wrapPgErr("UpdateProjectConfig", err)
 	}
-	return stored, newVersion, nil
+	if saved == nil {
+		var cur int64
+		err := s.pool.QueryRow(ctx, `SELECT config_version FROM projects WHERE id = $1`, projectID).Scan(&cur)
+		if noRows(err) {
+			return "", 0, fmt.Errorf("%w: project", service.ErrNotFound)
+		}
+		if err != nil {
+			return "", 0, wrapPgErr("UpdateProjectConfig", err)
+		}
+		return "", 0, service.ErrProjectConfigConflict
+	}
+	return saved.ConfigJSON, saved.ConfigVersion, nil
 }
 
 // getProjectConfig returns a project's stored config_json ("{}" when unset)

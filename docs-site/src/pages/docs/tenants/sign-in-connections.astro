@@ -1,0 +1,184 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Sign-In Connections">
+  <h1>Sign-In Connections</h1>
+  <p>
+    A sign-in connection is a tenant's own identity provider: the page where its
+    people sign in at work. Its answer counts for addresses on the tenant's{" "}
+    <a href="/identity/docs/concepts/multi-tenancy#domains">verified domains</a>{" "}
+    and for no others. A tenant has one that is on for each domain at most.
+  </p>
+  <p>
+    Owners change connections, with a passkey or two steps within the last few
+    minutes. Admins with the <code>security</code> duty read them. Every owner and
+    admin is told of a change.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.company_sign_in</code></td><td>Lets a tenant connect its own sign-in (OpenID Connect or SAML), and its people come in by it.</td><td>on, off</td><td>on</td></tr>
+  </table>
+
+  <h2 id="openid-connect">OpenID Connect</h2>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetSignInConnection \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "clientRequestId": "51c0", "clientSecret": "...",
+        "connection": { "tenantId": "3f9c...", "name": "Acme",
+          "oidc": { "issuer": "https://login.acme.example", "clientId": "identity" } } }'
+# -> { "connection": { "id": "e07b...", "state": "CONNECTION_STATE_DRAFT",
+#      "redirectUri": "https://auth.example.com/company/3f9c.../return", ... } }`}
+    lang="bash"
+  />
+  <ol>
+    <li>Register an application at the provider, and take its issuer, client id and client secret.</li>
+    <li>Send them with <code>SetSignInConnection</code>.</li>
+    <li>Type the <code>redirect_uri</code> of the answer into the application at the provider.</li>
+  </ol>
+  <p>
+    The client secret is kept encrypted, and no call reads it back. Sent empty,
+    it stays as it is. When the issuer or the client id changes, it is asked for
+    again: a secret is never sent to another issuer than the one it was typed
+    for.
+  </p>
+  <p>
+    Some issuers serve many organisations. Anybody with an account there could
+    then claim an address, so such a connection is refused until{" "}
+    <code>must_match</code> names a claim that only the tenant's own organisation
+    has:
+  </p>
+  <table>
+    <tr><th>Provider</th><th>Claim</th><th>Its value</th></tr>
+    <tr><td>Google (<code>https://accounts.google.com</code>)</td><td><code>hd</code></td><td>The organisation's main domain: <code>acme.example</code></td></tr>
+    <tr><td>Microsoft Entra, at an issuer for every organisation</td><td><code>tid</code></td><td>The id of the organisation's directory</td></tr>
+  </table>
+
+  <h2 id="saml">SAML</h2>
+  <p>
+    Send the provider's metadata, as text in <code>metadata_xml</code> or as an{" "}
+    <code>https</code> address in <code>metadata_url</code>. At the provider, type
+    the <code>entity_id</code> of the answer, and its <code>redirect_uri</code> as
+    the address that answers are posted to.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetSignInConnection \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "clientRequestId": "51c1",
+        "connection": { "tenantId": "3f9c...", "name": "Acme",
+          "saml": { "metadataUrl": "https://login.acme.example/metadata" } } }'
+# -> { "connection": { "entityId": "https://auth.example.com/company/3f9c...",
+#      "redirectUri": "https://auth.example.com/company/3f9c.../return", ... } }`}
+    lang="bash"
+  />
+  <ul>
+    <li>
+      An answer counts only when the provider signed it and this server asked for
+      it. A sign-in that begins at the provider's own page is refused: link its
+      tile to the app instead.
+    </li>
+    <li>
+      The answer names one address, which has to be on a domain the connection
+      speaks for.
+    </li>
+    <li>
+      A provider's certificate runs out one day. Owners and admins are told 30
+      days, 7 days and one day before. With <code>metadata_url</code> the new
+      certificate is found by itself; with <code>metadata_xml</code> an owner
+      pastes the new metadata. Once the last certificate has ended nobody comes in
+      this way, and an owner enters{" "}
+      <a href="/identity/docs/tenants/rule#break-glass">past the rule</a> to put it right.
+    </li>
+  </ul>
+
+  <h2 id="fields">Every field</h2>
+  <table>
+    <tr><th>Field of a connection</th><th>What it is</th></tr>
+    <tr><td><code>id</code>, <code>tenant_id</code>, <code>name</code></td><td>Its id, whose it is, and what the button says.</td></tr>
+    <tr><td><code>oidc</code></td><td><code>issuer</code>, <code>client_id</code>, <code>must_match</code>, and <code>address_claim</code>: the claim that carries the address, <code>email</code> where it is empty.</td></tr>
+    <tr><td><code>saml</code></td><td><code>metadata_xml</code> or <code>metadata_url</code>.</td></tr>
+    <tr><td><code>redirect_uri</code>, <code>entity_id</code></td><td>What to type at the provider.</td></tr>
+    <tr><td><code>state</code></td><td><code>CONNECTION_STATE_DRAFT</code>, <code>CONNECTION_STATE_ON</code> or <code>CONNECTION_STATE_OFF</code>.</td></tr>
+    <tr><td><code>domain_id</code></td><td>The one domain it speaks for, with its aliases. Empty: every domain of the tenant that no other connection names. A tenant that took over another keeps both providers this way.</td></tr>
+    <tr><td><code>makes_accounts</code></td><td>Whether somebody with no account gets one by signing in through it. The account is the tenant's. Off, only people who have an account come in.</td></tr>
+    <tr><td><code>replaces_connection_id</code></td><td>On a draft with changes to a connection that is on: which one.</td></tr>
+    <tr><td><code>trier_user_id</code></td><td>A member an owner named to try the draft, where no owner has an address on its domain.</td></tr>
+    <tr><td><code>tried_at</code>, <code>last_used_at</code></td><td>When it was tried, and when somebody last came in by it.</td></tr>
+    <tr><td><code>version</code></td><td>Sent back as <code>expected_version</code>, so nobody overwrites a change they have not seen.</td></tr>
+  </table>
+
+  <h2 id="trying-it">Trying it</h2>
+  <p>
+    A new connection is a draft, and signs nobody in. An owner tries it from the
+    session they are in: the provider must name an address of theirs on the
+    domain. That turns the connection on.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "use": "PROOF_USE_SESSION", "way": "WAY_COMPANY", "connectionId": "e07b...",
+        "redirectUri": "https://app.example.com/signed-in" }'
+# -> { "proofId": "c5a1...", "redirectUrl": "https://login.acme.example/..." }
+
+# The browser goes to redirectUrl and comes back to the app with code and state, or with a SAML answer.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "c5a1...", "redirect": { "code": "...", "state": "..." } }'
+# -> { "proved": { ... } }`}
+    lang="bash"
+  />
+  <p>
+    A change to a connection that is on is a draft beside it. The one that is on
+    works as it did until the draft was tried, and then the draft takes its
+    place. So a wrong setting shuts nobody out. A member signs in with the same two
+    calls and <code>PROOF_USE_SIGN_IN</code>.
+  </p>
+  <p>What a person sees when their provider's answer does not count:</p>
+  <table>
+    <tr><th>What happened</th><th>What the app can say</th></tr>
+    <tr><td>The address is on another domain</td><td>"This sign-in is for addresses at acme.example."</td></tr>
+    <tr><td>Nobody has an account by that address, and <code>makes_accounts</code> is off</td><td>"Ask Acme to invite you."</td></tr>
+    <tr><td>The tenant has people who belong by other addresses, and this may be one of them</td><td>"Have you been here before?" They sign in to the account they have and add the address, or get a new one (<code>make_account</code>).</td></tr>
+    <tr><td>The provider does not answer, or refuses this server</td><td>"Acme's sign-in does not work just now." Owners and admins are told once, not each time.</td></tr>
+  </table>
+
+  <h2 id="the-only-way">Making it the only way</h2>
+  <p>
+    A connection that is on is one more way in. To make it the only one, the
+    tenant's <a href="/identity/docs/tenants/rule">rule</a> says so. The
+    door <code>ours</code> asks only the tenant's own addresses for it, and{" "}
+    <code>address_ways</code> has such an address proved in no other way, also
+    where it is used elsewhere:
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetTenantRule \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "expectedVersion": "4", "tryOnly": true,
+        "rule": { "tenantId": "3f9c...", "guestsAllowed": true,
+                  "ours": { "ways": [ "WAY_COMPANY" ], "address": "ADDRESS_RULE_ON_OUR_DOMAINS" },
+                  "addressWays": [ "WAY_COMPANY" ] } }'
+# -> { "saved": false, "membersWithoutAWay": 1, ... }`}
+    lang="bash"
+  />
+  <p>
+    Try it first, as here: the count is of people with no address on the
+    tenant's domains, who would be shut out. The rule must name an owner who may
+    come in past it. <code>RemoveSignInConnection</code>, and turning one off, are
+    refused while somebody could enter the tenant in no other way.
+  </p>
+
+  <h2 id="after-an-upgrade">After an upgrade</h2>
+  <p>
+    A connection that a server upgrade brought over from a login policy is a
+    draft. <code>ListSignInConnections</code> shows it. Its client secret was not
+    brought: an owner types it again with <code>SetSignInConnection</code> and
+    tries the connection. Until then people come in by the other ways the rule
+    allows.
+  </p>
+</DocsLayout>

@@ -20,7 +20,6 @@ import (
 const (
 	testWhatsAppToken   = "EAAB-test-token-value-0123456789"
 	testWhatsAppNumber  = "104500000000001"
-	secretsTestProject  = "project-acme"
 	secretsTestSetAtSec = 1_800_000_000
 )
 
@@ -44,13 +43,12 @@ func sealForTest(t *testing.T, vault *ProjectSecretVault, projectID, name, value
 type secretsFixture struct {
 	*adminFixture
 	projectID string
-	creds     OperatorCredentials
 }
 
 func newSecretsFixture(t *testing.T) *secretsFixture {
 	t.Helper()
-	f := &secretsFixture{adminFixture: newAdminFixture(policyAdminSecret), creds: OperatorCredentials{AdminSecret: policyAdminSecret}}
-	id, err := f.svc.AdminCreateProject(context.Background(), f.creds, "Acme", "scope-acme")
+	f := &secretsFixture{adminFixture: newAdminFixture()}
+	id, err := f.svc.AdminCreateProject(asOperator(context.Background()), "Acme", "scope-acme")
 	require.NoError(t, err)
 	f.projectID = id
 	secrets := NewProjectSecrets(f.projects, testSecretVault(), audit.NewLogger(f.audit, "test-project", zap.NewNop()))
@@ -59,12 +57,8 @@ func newSecretsFixture(t *testing.T) *secretsFixture {
 	return f
 }
 
-func (f *secretsFixture) call() OperatorCall {
-	return OperatorCall{Credentials: f.creds, ProjectID: f.projectID}
-}
-
 func (f *secretsFixture) set(name, value string) error {
-	_, err := f.svc.AdminSetProjectSecret(context.Background(), f.call(), name, value)
+	_, err := f.svc.AdminSetProjectSecret(asOperator(context.Background()), f.projectID, name, value)
 	return err
 }
 
@@ -107,18 +101,18 @@ func TestProjectSecrets_SetThenListShowsOnlySetAndWhen(t *testing.T) {
 	f := newSecretsFixture(t)
 	ctx := context.Background()
 
-	before, err := f.svc.AdminListProjectSecrets(ctx, f.call())
+	before, err := f.svc.AdminListProjectSecrets(asOperator(ctx), f.projectID)
 	require.NoError(t, err)
 	require.Len(t, before, len(projectSecretDefs))
 	assert.False(t, before[0].Set)
 	assert.Zero(t, before[0].SetAtMs)
 
-	status, err := f.svc.AdminSetProjectSecret(ctx, f.call(), ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
+	status, err := f.svc.AdminSetProjectSecret(asOperator(ctx), f.projectID, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
 	require.NoError(t, err)
 	assert.True(t, status.Set)
 	assert.Equal(t, int64(secretsTestSetAtSec)*1000, status.SetAtMs)
 
-	after, err := f.svc.AdminListProjectSecrets(ctx, f.call())
+	after, err := f.svc.AdminListProjectSecrets(asOperator(ctx), f.projectID)
 	require.NoError(t, err)
 	assert.Equal(t, status, after[0])
 	encoded, err := json.Marshal(after)
@@ -129,7 +123,7 @@ func TestProjectSecrets_SetThenListShowsOnlySetAndWhen(t *testing.T) {
 	// returns neither.
 	assert.NotContains(t, f.storedConfig(), testWhatsAppToken)
 	assert.Contains(t, f.storedConfig(), "access_token_enc")
-	read, _, err := f.svc.GetProjectConfig(ctx, f.creds, f.projectID)
+	read, _, err := f.svc.GetProjectConfig(asOperator(ctx), f.projectID)
 	require.NoError(t, err)
 	assert.NotContains(t, read, testWhatsAppToken)
 	assert.NotContains(t, read, "access_token_enc")
@@ -196,19 +190,18 @@ func TestProjectSecrets_KeyMissingIsAServerConfigurationError(t *testing.T) {
 func TestProjectSecrets_OperatorAuthority(t *testing.T) {
 	f := newSecretsFixture(t)
 	ctx := context.Background()
-	bad := OperatorCall{Credentials: OperatorCredentials{AdminSecret: "wrong"}, ProjectID: f.projectID}
-	_, err := f.svc.AdminSetProjectSecret(ctx, bad, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
+	_, err := f.svc.AdminSetProjectSecret(ctx, f.projectID, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
 	require.ErrorIs(t, err, ErrPermissionDenied)
-	_, err = f.svc.AdminListProjectSecrets(ctx, bad)
+	_, err = f.svc.AdminListProjectSecrets(gateAdmitted(ctx, "ListProjectSecrets", "bob", false), f.projectID)
 	require.ErrorIs(t, err, ErrPermissionDenied)
-	_, err = f.svc.AdminSetProjectSecret(ctx, OperatorCall{Credentials: f.creds}, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
+	_, err = f.svc.AdminSetProjectSecret(asOperator(ctx), "", ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
 	require.ErrorIs(t, err, ErrInvalidArgument, "a project is required")
-	_, err = f.svc.AdminSetProjectSecret(ctx, OperatorCall{Credentials: f.creds, ProjectID: "no-such-project"}, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
+	_, err = f.svc.AdminSetProjectSecret(asOperator(ctx), "no-such-project", ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
 	require.ErrorIs(t, err, ErrNotFound)
 	assert.Empty(t, f.audit.events)
 
-	unwired := newAdminFixture(policyAdminSecret)
-	_, err = unwired.svc.AdminSetProjectSecret(ctx, f.call(), ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
+	unwired := newAdminFixture()
+	_, err = unwired.svc.AdminSetProjectSecret(asOperator(ctx), f.projectID, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
 	require.ErrorIs(t, err, ErrUnimplemented)
 }
 
@@ -219,14 +212,14 @@ func TestProjectSecrets_AWholeConfigWriteKeepsTheSecretItNeverReads(t *testing.T
 
 	// A host's admin screen reads the config, which carries no secret, edits
 	// it and writes it back.
-	read, version, err := f.svc.GetProjectConfig(ctx, f.creds, f.projectID)
+	read, version, err := f.svc.GetProjectConfig(asOperator(ctx), f.projectID)
 	require.NoError(t, err)
 	var config map[string]any
 	require.NoError(t, json.Unmarshal([]byte(read), &config))
 	config["phone"] = map[string]any{"whatsapp": map[string]any{"source": IntegrationSourceProject, "phone_number_id": testWhatsAppNumber}}
 	edited, err := json.Marshal(config)
 	require.NoError(t, err)
-	_, _, err = f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, string(edited), &version)
+	_, _, err = f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, string(edited), &version)
 	require.NoError(t, err, "the stored token completes the project's own sender")
 
 	vault := testSecretVault()
@@ -340,18 +333,14 @@ func TestHostDefault_OnlyTheOperatorAssignsItUnlessTheHostLetsOwners(t *testing.
 // may edit the sections the secrets belong to.
 func newSecretsConsole(t *testing.T) (*consoleFixture, ConsoleCall) {
 	t.Helper()
-	nhi := newNonHumanIdentityConsoleFixture(t)
-	nhi.openConsoleSession(true)
-	f := nhi.consoleFixture
+	f := newUsersFixture(t)
 	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_editable_settings": ["phone", "email_delivery"]}}`
 	auditLog := audit.NewLogger(f.audit, testConsoleProject, zap.NewNop()).
-		WithProjectScoper(func(ctx context.Context) (audit.NodeWriter, string) {
-			return f.audit, requestProjectID(ctx, testConsoleProject)
-		})
+		WithProjectScoper(func(ctx context.Context) string { return requestProjectID(ctx, testConsoleProject) })
 	secrets := NewProjectSecrets(f.settings, testSecretVault(), auditLog)
 	f.svc.secrets = secrets
 	f.svc.serverConfig = &config.Config{}
-	return f, ConsoleCall{CallerID: testConsoleOwner, SignIn: f.recentSignIn(), ProjectID: testUsersProject}
+	return f, ConsoleCall{CallerID: testConsoleOwner, ProjectID: testUsersProject}
 }
 
 func TestConsoleSecrets_AnOwnerSetsAndReadsStatusOnly(t *testing.T) {
@@ -401,68 +390,6 @@ func TestConsoleSecrets_OnlyAMemberMaySetOne(t *testing.T) {
 	assert.NotContains(t, f.settings.config[testUsersProject], "access_token_enc")
 }
 
-func TestConsoleSecrets_SettingOneNeedsARecentSignInAndAnUnheldSession(t *testing.T) {
-	f, call := newSecretsConsole(t)
-	stale := call
-	stale.SignIn.AuthTimeSec = f.now.Add(-(defaultConsoleReauthMaxAgeSeconds*time.Second + time.Second)).Unix()
-	_, err := f.svc.SetProjectSecret(consoleCtx(), stale, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
-	require.ErrorIs(t, err, ErrConsoleReauthenticationRequired)
-	noAuthTime := call
-	noAuthTime.SignIn.AuthTimeSec = 0
-	_, err = f.svc.SetProjectSecret(consoleCtx(), noAuthTime, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
-	require.ErrorIs(t, err, ErrConsoleReauthenticationRequired)
-	assert.NotContains(t, f.settings.config[testUsersProject], "access_token_enc")
-
-	_, err = f.svc.ListProjectSecrets(consoleCtx(), stale)
-	require.NoError(t, err, "reading status needs no recent sign-in")
-}
-
-func TestConsoleSecrets_SettingOneNeedsALiveSessionWithASecondFactor(t *testing.T) {
-	sessionOf := func(f *consoleFixture) *SessionRecord {
-		return f.repos.of(testConsoleProject).sessions["node-session"]
-	}
-	set := func(f *consoleFixture, call ConsoleCall) error {
-		_, err := f.svc.SetProjectSecret(consoleCtx(), call, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
-		return err
-	}
-
-	t.Run("a session with a second factor", func(t *testing.T) {
-		f, call := newSecretsConsole(t)
-		require.NoError(t, set(f, call))
-		assert.Contains(t, f.settings.config[testUsersProject], "access_token_enc")
-	})
-	t.Run("no second factor", func(t *testing.T) {
-		f, call := newSecretsConsole(t)
-		sessionOf(f).SecondFactor = false
-		require.ErrorIs(t, set(f, call), ErrProjectSecretSecondFactorRequired)
-		assert.NotContains(t, f.settings.config[testUsersProject], "access_token_enc")
-		assert.Empty(t, f.audit.events)
-		_, err := f.svc.ListProjectSecrets(consoleCtx(), call)
-		require.NoError(t, err, "reading status needs no second factor")
-	})
-	t.Run("a revoked session", func(t *testing.T) {
-		f, call := newSecretsConsole(t)
-		sessionOf(f).RevokedAtMs = 1
-		require.ErrorIs(t, set(f, call), ErrConsoleReauthenticationRequired)
-		assert.NotContains(t, f.settings.config[testUsersProject], "access_token_enc")
-	})
-	t.Run("no session in the store", func(t *testing.T) {
-		f, call := newSecretsConsole(t)
-		f.repos.of(testConsoleProject).sessions = nil
-		require.ErrorIs(t, set(f, call), ErrConsoleReauthenticationRequired)
-	})
-	t.Run("a call that names no session", func(t *testing.T) {
-		f, call := newSecretsConsole(t)
-		call.SignIn.SessionID = ""
-		require.ErrorIs(t, set(f, call), ErrConsoleReauthenticationRequired)
-	})
-	t.Run("another account's session", func(t *testing.T) {
-		f, call := newSecretsConsole(t)
-		sessionOf(f).UserID = "user-someone-else"
-		require.ErrorIs(t, set(f, call), ErrConsoleReauthenticationRequired)
-	})
-}
-
 func TestConsoleSecrets_OwnersSetOnlyTheSecretsOfTheSectionsTheyMayEdit(t *testing.T) {
 	f, call := newSecretsConsole(t)
 	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_editable_settings": ["access"]}}`
@@ -484,16 +411,6 @@ func TestConsoleSecrets_OwnersSetOnlyTheSecretsOfTheSectionsTheyMayEdit(t *testi
 	require.NoError(t, err, "status is readable whatever sections are editable")
 }
 
-func TestConsoleSecrets_WithoutTheAuthServiceNoChangeIsMade(t *testing.T) {
-	f, call := newSecretsConsole(t)
-	f.svc.nonHumanIdentities = nil
-	_, err := f.svc.SetProjectSecret(consoleCtx(), call, ProjectSecretWhatsAppAccessToken, testWhatsAppToken)
-	require.ErrorIs(t, err, ErrUnimplemented, "a session that cannot be read cannot be shown to hold a second factor")
-	assert.NotContains(t, f.settings.config[testUsersProject], "access_token_enc")
-	_, err = f.svc.ListProjectSecrets(consoleCtx(), call)
-	require.NoError(t, err, "reading status needs no session")
-}
-
 func TestConsoleSecrets_UnwiredIsUnimplemented(t *testing.T) {
 	f, call := newSecretsConsole(t)
 	f.svc.secrets = nil
@@ -508,7 +425,7 @@ func TestConsoleSettings_OwnersChooseTheHostDefaultOnlyWhereTheHostLetsThem(t *t
 	f.settings.config[testConsoleProject] = `{"access": {"mode": "invite"}, "console": {"owner_editable_settings": ["phone"]}}`
 	update := func() error {
 		_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
-		_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject,
+		_, _, err := f.updateSettings(consoleCtx(), call.CallerID, testUsersProject,
 			`{"phone":{"whatsapp":{"source":"host_default"}}}`, version, "", "")
 		return err
 	}
@@ -528,7 +445,7 @@ func TestConsoleSettings_OwnersMayChooseTheirOwnSenderOrNone(t *testing.T) {
 	require.NoError(t, err)
 
 	_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
-	_, _, err = f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject,
+	_, _, err = f.updateSettings(consoleCtx(), call.CallerID, testUsersProject,
 		`{"phone":{"whatsapp":{"source":"project","phone_number_id":"`+testWhatsAppNumber+`"}}}`, version, "", "")
 	require.NoError(t, err, "the token an owner set completes their own sender")
 	got, err := testSecretVault().Open(testUsersProject, ProjectSecretWhatsAppAccessToken, mustCiphertext(t, f.settings.config[testUsersProject]), nil)
@@ -553,7 +470,7 @@ func TestAdoptHostDefaults(t *testing.T) {
 		"a project with its own sender":         {`{"phone":{"channels":["message"],"message_template":"c","message_language":"en","whatsapp":{"source":"project","phone_number_id":"1","access_token_enc":"x"}}}`, host, false},
 		"a host with no default":                {`{"phone":{"channels":["message"],"message_template":"c"}}`, HostDefaults{}, false},
 		"a source left empty is not a choice":   {`{"phone":{"channels":["message"],"message_template":"c","whatsapp":{"source":""}}}`, host, true},
-		"another section survives":              {`{"branding":{"product_name":"Acme"},"phone":{"channels":["message"],"message_template":"c"}}`, host, true},
+		"another section survives":              {`{"look":{"name":"Acme"},"phone":{"channels":["message"],"message_template":"c"}}`, host, true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -568,8 +485,8 @@ func TestAdoptHostDefaults(t *testing.T) {
 			parsed, err := ParseProjectConfig(next)
 			require.NoError(t, err)
 			assert.Equal(t, IntegrationSourceHostDefault, parsed.Phone.WhatsApp.Source)
-			if strings.Contains(tc.config, "branding") {
-				assert.Equal(t, "Acme", parsed.Branding.ProductName)
+			if strings.Contains(tc.config, "look") {
+				assert.Equal(t, "Acme", parsed.Look.Name)
 			}
 		})
 	}
@@ -596,7 +513,7 @@ func TestHostDefaultAdoption_RunsOnceAndAuditsEachProject(t *testing.T) {
 	ctx := context.Background()
 	using := f.projectID
 	f.projects.configs[using] = `{"phone":{"channels":["message"],"message_template":"c"}}`
-	idle, err := f.svc.AdminCreateProject(ctx, f.creds, "Idle", "scope-idle")
+	idle, err := f.svc.AdminCreateProject(asOperator(ctx), "Idle", "scope-idle")
 	require.NoError(t, err)
 	f.projects.configs[idle] = `{}`
 
@@ -604,7 +521,7 @@ func TestHostDefaultAdoption_RunsOnceAndAuditsEachProject(t *testing.T) {
 	slices.SortFunc(f.projects.listed, func(a, b *ProjectSummary) int { return strings.Compare(a.ID, b.ID) })
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
 	auditLog := audit.NewLogger(f.audit, "test-project", zap.NewNop())
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true}, auditLog, zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true}, auditLog)
 
 	result, err := adoption.Run(ctx)
 	require.NoError(t, err)
@@ -619,7 +536,7 @@ func TestHostDefaultAdoption_RunsOnceAndAuditsEachProject(t *testing.T) {
 
 	// A project made after the upgrade starts at none, and a later boot leaves
 	// it so.
-	late, err := f.svc.AdminCreateProject(ctx, f.creds, "Late", "scope-late")
+	late, err := f.svc.AdminCreateProject(asOperator(ctx), "Late", "scope-late")
 	require.NoError(t, err)
 	f.projects.configs[late] = `{"phone":{"channels":["message"],"message_template":"c"}}`
 	again, err := adoption.Run(ctx)
@@ -640,9 +557,9 @@ func TestHostDefaultAdoption_ReachesOnlyProjectsThatExistedWhenItBegan(t *testin
 	f := newSecretsFixture(t)
 	ctx := context.Background()
 	older := f.projectID
-	newer, err := f.svc.AdminCreateProject(ctx, f.creds, "Newer", "scope-newer")
+	newer, err := f.svc.AdminCreateProject(asOperator(ctx), "Newer", "scope-newer")
 	require.NoError(t, err)
-	during, err := f.svc.AdminCreateProject(ctx, f.creds, "During", "scope-during")
+	during, err := f.svc.AdminCreateProject(asOperator(ctx), "During", "scope-during")
 	require.NoError(t, err)
 	for _, id := range []string{older, newer, during} {
 		f.projects.configs[id] = usesChan
@@ -655,7 +572,7 @@ func TestHostDefaultAdoption_ReachesOnlyProjectsThatExistedWhenItBegan(t *testin
 	slices.SortFunc(f.projects.listed, func(a, b *ProjectSummary) int { return strings.Compare(a.ID, b.ID) })
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
 	auditLog := audit.NewLogger(f.audit, "test-project", zap.NewNop())
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true}, auditLog, zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true}, auditLog)
 	adoption.nowFunc = func() time.Time { return time.UnixMilli(began) }
 
 	// The first attempt fails after recording when it began.
@@ -692,7 +609,7 @@ func TestHostDefaultAdoption_AnUnparseableConfigIsSkippedAndTheStepStaysPending(
 	f := newSecretsFixture(t)
 	ctx := context.Background()
 	healthy := f.projectID
-	damaged, err := f.svc.AdminCreateProject(ctx, f.creds, "Damaged", "scope-damaged")
+	damaged, err := f.svc.AdminCreateProject(asOperator(ctx), "Damaged", "scope-damaged")
 	require.NoError(t, err)
 	f.projects.configs[healthy] = usesChannel
 	f.projects.configs[damaged] = broken
@@ -700,7 +617,7 @@ func TestHostDefaultAdoption_AnUnparseableConfigIsSkippedAndTheStepStaysPending(
 	slices.SortFunc(f.projects.listed, func(a, b *ProjectSummary) int { return strings.Compare(a.ID, b.ID) })
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
 	auditLog := audit.NewLogger(f.audit, "test-project", zap.NewNop())
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true}, auditLog, zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{TemplateMessages: true}, auditLog)
 
 	result, err := adoption.Run(ctx)
 	require.NoError(t, err)
@@ -734,7 +651,7 @@ func TestHostDefaultAdoption_AHostWithNoDefaultGrantsNothing(t *testing.T) {
 	f.projects.configs[f.projectID] = `{"phone":{"channels":["message"],"message_template":"c"}}`
 	f.projects.listed = []*ProjectSummary{{ID: f.projectID}}
 	steps := &fakeUpgradeSteps{done: map[string]int64{}}
-	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{}, audit.NewLogger(f.audit, "test-project", zap.NewNop()), zap.NewNop())
+	adoption := NewHostDefaultAdoption(f.projects, steps, HostDefaults{}, audit.NewLogger(f.audit, "test-project", zap.NewNop()))
 
 	result, err := adoption.Run(context.Background())
 	require.NoError(t, err)
@@ -750,7 +667,7 @@ func TestUpsertProjectConfig_NeverSetsOrClearsAProjectSecret(t *testing.T) {
 	stored := f.storedConfig()
 	events := len(f.audit.events)
 	upsert := func(config string) error {
-		_, _, err := f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, config, nil)
+		_, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, config, nil)
 		return err
 	}
 
@@ -790,7 +707,7 @@ func TestUpsertProjectConfig_NeverSetsOrClearsAProjectSecret(t *testing.T) {
 	for _, event := range f.audit.events[events:] {
 		assert.Equal(t, string(audit.EventProjectConfigUpdated), event)
 	}
-	read, _, err := f.svc.GetProjectConfig(ctx, f.creds, f.projectID)
+	read, _, err := f.svc.GetProjectConfig(asOperator(ctx), f.projectID)
 	require.NoError(t, err)
 	assert.NotContains(t, read, "access_token_enc", "a read-modify-write of GetProjectConfig carries no secret")
 }
@@ -817,7 +734,7 @@ func TestConfigWrites_RefuseAKeySpelledTwoWays(t *testing.T) {
 		require.NoError(t, f.set(ProjectSecretWhatsAppAccessToken, testWhatsAppToken))
 		stored, events := f.storedConfig(), len(f.audit.events)
 		for name, config := range cases {
-			_, _, err := f.svc.UpsertProjectConfig(ctx, f.creds, f.projectID, config, nil)
+			_, _, err := f.svc.UpsertProjectConfig(asOperator(ctx), f.projectID, config, nil)
 			require.ErrorIs(t, err, ErrInvalidArgument, name)
 			assert.NotContains(t, err.Error(), forged, name)
 			assert.Equal(t, stored, f.storedConfig(), "%s: the stored config is unchanged", name)
@@ -832,7 +749,7 @@ func TestConfigWrites_RefuseAKeySpelledTwoWays(t *testing.T) {
 		stored, events := f.settings.config[testUsersProject], len(f.audit.events)
 		for name, config := range cases {
 			_, version, _ := f.settings.GetProjectConfig(context.Background(), testUsersProject)
-			_, _, err := f.svc.UpdateProjectSettings(consoleCtx(), call.CallerID, call.SignIn, testUsersProject, config, version, "", "")
+			_, _, err := f.updateSettings(consoleCtx(), call.CallerID, testUsersProject, config, version, "", "")
 			require.Error(t, err, name)
 			assert.NotContains(t, err.Error(), forged, name)
 			assert.Equal(t, stored, f.settings.config[testUsersProject], "%s: the stored config is unchanged", name)

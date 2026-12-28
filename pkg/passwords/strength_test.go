@@ -5,15 +5,20 @@ import (
 	"testing"
 )
 
+// validateStrength is the check by the rules that hold everywhere.
+func validateStrength(password string) []string {
+	return ValidateStrengthWithPolicy(password, StrengthPolicy{})
+}
+
 func TestValidateStrength_Strong(t *testing.T) {
-	issues := ValidateStrength("Str0ng!Pass#9")
+	issues := validateStrength("Str0ng!Pass#9")
 	if len(issues) != 0 {
 		t.Errorf("expected no issues for strong password, got %v", issues)
 	}
 }
 
 func TestValidateStrength_RejectsNUL(t *testing.T) {
-	issues := ValidateStrength("Str0ng!Pass#9\x00")
+	issues := validateStrength("Str0ng!Pass#9\x00")
 	found := false
 	for _, issue := range issues {
 		if strings.Contains(issue, "NUL") {
@@ -27,7 +32,7 @@ func TestValidateStrength_RejectsNUL(t *testing.T) {
 }
 
 func TestValidateStrength_TooShort(t *testing.T) {
-	issues := ValidateStrength("Ab1!")
+	issues := validateStrength("Ab1!")
 	found := false
 	for _, issue := range issues {
 		if strings.Contains(issue, "at least 8") {
@@ -42,7 +47,7 @@ func TestValidateStrength_TooShort(t *testing.T) {
 
 func TestValidateStrength_TooLong(t *testing.T) {
 	long := strings.Repeat("Aa1!", 40) // 160 chars
-	issues := ValidateStrength(long)
+	issues := validateStrength(long)
 	found := false
 	for _, issue := range issues {
 		if strings.Contains(issue, "at most 72") {
@@ -56,7 +61,7 @@ func TestValidateStrength_TooLong(t *testing.T) {
 }
 
 func TestValidateStrength_NoUppercase(t *testing.T) {
-	issues := ValidateStrength("lowercase1!")
+	issues := validateStrength("lowercase1!")
 	found := false
 	for _, issue := range issues {
 		if strings.Contains(issue, "uppercase") {
@@ -70,7 +75,7 @@ func TestValidateStrength_NoUppercase(t *testing.T) {
 }
 
 func TestValidateStrength_NoLowercase(t *testing.T) {
-	issues := ValidateStrength("UPPERCASE1!")
+	issues := validateStrength("UPPERCASE1!")
 	found := false
 	for _, issue := range issues {
 		if strings.Contains(issue, "lowercase") {
@@ -84,7 +89,7 @@ func TestValidateStrength_NoLowercase(t *testing.T) {
 }
 
 func TestValidateStrength_NoDigit(t *testing.T) {
-	issues := ValidateStrength("NoDigits!Here")
+	issues := validateStrength("NoDigits!Here")
 	found := false
 	for _, issue := range issues {
 		if strings.Contains(issue, "digit") {
@@ -98,7 +103,7 @@ func TestValidateStrength_NoDigit(t *testing.T) {
 }
 
 func TestValidateStrength_NoSpecial(t *testing.T) {
-	issues := ValidateStrength("NoSpecial1Here")
+	issues := validateStrength("NoSpecial1Here")
 	found := false
 	for _, issue := range issues {
 		if strings.Contains(issue, "special") {
@@ -114,7 +119,7 @@ func TestValidateStrength_NoSpecial(t *testing.T) {
 func TestValidateStrength_CommonPassword(t *testing.T) {
 	commonCases := []string{"password", "12345678", "Password", "QWERTY"}
 	for _, pw := range commonCases {
-		issues := ValidateStrength(pw)
+		issues := validateStrength(pw)
 		found := false
 		for _, issue := range issues {
 			if strings.Contains(issue, "too common") {
@@ -129,7 +134,7 @@ func TestValidateStrength_CommonPassword(t *testing.T) {
 }
 
 func TestValidateStrength_Empty(t *testing.T) {
-	issues := ValidateStrength("")
+	issues := validateStrength("")
 	if len(issues) == 0 {
 		t.Error("expected issues for empty password")
 	}
@@ -141,7 +146,7 @@ func TestValidateStrength_Empty(t *testing.T) {
 
 func TestValidateStrength_AllRulesFail(t *testing.T) {
 	// "pass" is < 8 chars, no uppercase, no digit, no special, and is common
-	issues := ValidateStrength("pass")
+	issues := validateStrength("pass")
 	expectedSubstrings := []string{
 		"at least 8",
 		"uppercase",
@@ -165,7 +170,7 @@ func TestValidateStrength_AllRulesFail(t *testing.T) {
 
 func TestValidateStrength_ExactMinLength(t *testing.T) {
 	// Exactly 8 chars, meets all rules
-	issues := ValidateStrength("Abcde1!x")
+	issues := validateStrength("Abcde1!x")
 	for _, issue := range issues {
 		if strings.Contains(issue, "at least 8") {
 			t.Errorf("password of exactly 8 chars should not fail min length check, got %v", issues)
@@ -175,7 +180,7 @@ func TestValidateStrength_ExactMinLength(t *testing.T) {
 
 func TestValidateStrength_ExactMaxLength(t *testing.T) {
 	base := "Aa1!" + strings.Repeat("x", 68)
-	issues := ValidateStrength(base)
+	issues := validateStrength(base)
 	for _, issue := range issues {
 		if strings.Contains(issue, "at most 72") {
 			t.Errorf("password of exactly 72 bytes should not fail max length check, got %v", issues)

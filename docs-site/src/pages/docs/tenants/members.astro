@@ -1,0 +1,325 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { Code } from "astro-expressive-code/components";
+---
+
+<DocsLayout title="Members">
+  <h1>Members</h1>
+  <p>
+    Who belongs to a tenant, as what, and by which address. Owners and admins
+    with the <code>people</code> duty look after members. Where somebody else may
+    make a call, this page says so.
+  </p>
+
+  <h2 id="inviting">Inviting somebody</h2>
+  <p>
+    <code>CreateTenantInvitation</code> sends a mail to an address. An owner or
+    admin gives a role up to their own. Nobody is invited as an owner.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/CreateTenantInvitation \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "email": "alice@acme.example", "role": "guest",
+        "endsAt": "2030-06-30T00:00:00Z", "language": "de", "clientRequestId": "a81e" }'
+# -> { "invitation": { "id": "77d0...", "status": "pending", ... },
+#      "emailSendStatus": "EMAIL_SEND_STATUS_SENT" }`}
+    lang="bash"
+  />
+  <ul>
+    <li><code>role</code> is <code>guest</code>, <code>member</code> or <code>admin</code>.</li>
+    <li><code>ends_at</code> is for a guest: their place then ends by itself. Left out, it is as the tenant's <a href="/identity/docs/tenants/rule">rule</a> says.</li>
+    <li><code>language</code> is the one the mail goes out in, for an address with no account yet.</li>
+    <li><code>note</code> is a line of up to 280 characters for the person to read.</li>
+    <li><code>client_request_id</code> makes it safe to send the call again: no second mail goes out.</li>
+  </ul>
+  <p>
+    The mail holds a link with a token. Whoever holds the token may call{" "}
+    <code>GetTenantInvitation</code>, with no session: it says which tenant, who
+    invites, and to which address, for the page the link opens. The link alone
+    proves no address. The person asks for a code, and one code is enough, also
+    when they have an account under another address:
+  </p>
+  <Code
+    code={`# Signed in to the account they already have, they prove the invited address with a code ...
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/StartProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "use": "PROOF_USE_SESSION", "way": "WAY_EMAIL_CODE",
+        "address": "alice@acme.example", "invitationToken": "..." }'
+# -> { "proofId": "b27d...", "codeSent": { ... } }
+
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/FinishProof \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "proofId": "b27d...", "code": "481920" }'
+
+# ... and accept. The address is added to their account in the same call.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/AcceptTenantInvitation \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "token": "...", "proofId": "b27d..." }'
+# -> { "membership": { "role": "guest", ... }, "accessToken": "...", "expiresIn": 900 }`}
+    lang="bash"
+  />
+  <p>
+    <code>AcceptTenantInvitation</code> is the person's own call, from a session
+    that opens their own space. Somebody who already belongs and accepts another
+    invitation moves their place to the invited address. The token of the answer
+    is there when they already meet the tenant's rule; where it is missing,{" "}
+    <a href="/identity/docs/concepts/multi-tenancy#choosing-a-tenant-for-a-token">choosing the tenant</a>{" "}
+    says what is asked for.
+  </p>
+  <p>
+    Somebody with no account may set a name and a password instead, with{" "}
+    <code>SignUpWithTenantInvitation</code>: the token holder's call, with no
+    session. <code>ListTenantInvitations</code> shows owners and admins what is
+    open, and <code>RevokeTenantInvitation</code> takes one back.
+  </p>
+  <p>
+    A tenant can also let people join by themselves, without an invitation, once
+    they have proved an address on one of its domains:{" "}
+    <code>ListJoinableTenants</code> shows them the tenant, and{" "}
+    <code>JoinTenantByDomain</code> takes them in. An owner or admin turns it on
+    for each <a href="/identity/docs/concepts/multi-tenancy#domains">domain</a>.
+  </p>
+
+  <h2 id="roles">Roles and duties</h2>
+  <table>
+    <tr><th>Role</th><th>What they do</th></tr>
+    <tr><td><code>owner</code></td><td>Everything. Alone may change sign-in connections, remove a domain, hold the directory's token, and give duties.</td></tr>
+    <tr><td><code>admin</code></td><td>What their duties say. With no duties named: all of them.</td></tr>
+    <tr><td><code>member</code></td><td>Belongs to the tenant, and administers nothing.</td></tr>
+    <tr><td><code>guest</code></td><td>The same, through a door of their own that may ask for more.</td></tr>
+  </table>
+  <table>
+    <tr><th>Duty</th><th>What it lets an admin do</th></tr>
+    <tr><td><code>people</code></td><td>Invite members and guests, pause and remove them, look after the tenant's addresses and <a href="#groups">groups</a>. An admin with this duty alone makes nobody an admin.</td></tr>
+    <tr><td><code>domains</code></td><td>Add and verify domains.</td></tr>
+    <tr><td><code>security</code></td><td>Change the rule, and read the connections and the audit log.</td></tr>
+    <tr><td><code>non_human</code></td><td>Look after the <a href="/identity/docs/users/non-human-identities">non-human identities</a> in the tenant.</td></tr>
+  </table>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/SetTenantMemberRole \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "userId": "0d3f...", "role": "admin", "duties": [ "people" ] }'`}
+    lang="bash"
+  />
+  <p>
+    <code>SetTenantMemberRole</code> asks for a passkey or two steps within the
+    last few minutes. Only an owner sends <code>duties</code>, and only an owner or
+    an admin with every duty gives or takes the admin role. An admin may name
+    themself to step down. <strong>Nobody reaches somebody who stands above
+    them</strong>: an admin cannot pause, reset or remove an owner, nor can an
+    admin with one duty do so to an admin with all of them. A new owner is made by{" "}
+    <code>TransferTenantOwnership</code>, which is the owner's call.
+  </p>
+  <p>
+    <code>ListTenantMembers</code> is open to every owner and admin. It shows the
+    address each person belongs by, and none of their others.
+  </p>
+
+  <h2 id="the-address">The address a place hangs on</h2>
+  <p>
+    A place hangs on one address of the person's account. Two ways move it:
+  </p>
+  <ul>
+    <li>
+      The person does it: <code>SetMembershipAddress</code> names another address
+      of their own that they have proved, from a session that opens their own
+      space. The tenant's rule has to take that address. On a paused place the
+      call only asks, and an owner or admin says yes with{" "}
+      <code>RestoreTenantMember</code>.
+    </li>
+    <li>
+      The tenant offers one: <code>GiveAddress</code> gives a member an address on
+      a verified domain of the tenant, with no code. An owner, an admin or the
+      product's staff may call it. Nothing signs in by the address until the
+      person takes it, so a tenant adds no way into somebody's account by itself.
+    </li>
+  </ul>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/GiveAddress \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "userId": "0d3f...",
+        "address": "alice@acme.example", "movePlace": true }'
+# -> { "address": { "address": "alice@acme.example", "offered": true, ... } }
+
+# The person takes it, in their own space. With movePlace their place then hangs on it.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/UpdateIdentifier \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $THEIR_ACCESS_TOKEN" \\
+  -d '{ "identifierId": "f1b8...", "accept": true }'`}
+    lang="bash"
+  />
+  <p>
+    An account the tenant made has the address at once. An address that somebody
+    else holds is refused.
+  </p>
+
+  <h2 id="your-domains">Addresses on your domains</h2>
+  <p>
+    <code>ListTenantAddresses</code> shows owners and admins every address on the
+    tenant's verified domains that is used in the project, also by people who are
+    no members. It says nothing else about them.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.addresses_listed</code></td><td>Shows people's addresses to the members and admins of their tenant. Off: no list of members, and no list of the caller's tenants, carries one.</td><td>on, off</td><td>on</td></tr>
+    <tr><td><code>ways.attached_unused_days</code></td><td>After how many days without use a phone or an address attached to an account a tenant made stops signing in. There is no never, as numbers change hands.</td><td>1 to 3650</td><td>90</td></tr>
+    <tr><td><code>ways.times.new_address_days</code></td><td>For how many days a password still finds an account by an address that was taken back, so that its holder can sign in and add another.</td><td>0 to 365</td><td>30</td></tr>
+  </table>
+  <table>
+    <tr><th>In the list</th><th>What it means</th></tr>
+    <tr><td><code>is_member</code></td><td>They belong to the tenant by this address.</td></tr>
+    <tr><td><code>from_before</code></td><td>They had it before the tenant came, and have not proved it since. No place hangs on it.</td></tr>
+    <tr><td><code>offered</code></td><td>The tenant gave it, and the member has not taken it yet.</td></tr>
+    <tr><td><code>attached</code></td><td>Phones and addresses the holder attached to an account the tenant made. See <a href="/identity/docs/users/attached-logins">Attached Logins</a>.</td></tr>
+    <tr><td><code>release_asks</code></td><td>Only the tenant's ways open this account, and its holder asks to have it as their own.</td></tr>
+  </table>
+  <p>
+    <strong>Taking one back.</strong> <code>TakeBackAddress</code> takes an address
+    from whoever holds it, a member or not. It is for owners and admins, with a
+    passkey or two steps within the last few minutes. From then on the address
+    opens no account; open invitations to it and its app passwords end, and the
+    next person to have it starts with nothing of the last.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/TakeBackAddress \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "address": "alice@acme.example", "clientRequestId": "c93b" }'
+# -> { "sessionsEnded": 2, "invitationsRevoked": 1, "appPasswordsEnded": 0 }`}
+    lang="bash"
+  />
+  <p>
+    <strong>Letting an account go.</strong> Somebody may have made their own
+    account with nothing but a work address. When the tenant's sign-in has become
+    the only way to use that address, only the tenant can open the account. The
+    person adds an address of their own and asks (<code>UpdateIdentifier</code>{" "}
+    with <code>ask_release</code>). An owner or admin sees the ask in the list and
+    says yes with <code>ReleaseAccount</code>, after a recent passkey or two steps:
+    the named address becomes the person's own way in, everybody is signed out of
+    the account, and the tenant keeps its addresses. An account the tenant itself
+    made is not let go.
+  </p>
+
+  <h2 id="pausing">Pausing, ending and leaving</h2>
+  <table>
+    <tr><th>Call</th><th>Who may</th><th>What happens</th></tr>
+    <tr>
+      <td><code>SuspendTenantMember</code></td>
+      <td>Owner, admin</td>
+      <td>The place is paused: no new token names the tenant, and one that does runs out within minutes. The person's other tenants stay as they are. Nothing is lost.</td>
+    </tr>
+    <tr>
+      <td><code>RestoreTenantMember</code></td>
+      <td>Owner, admin</td>
+      <td>The place is back, as it was. It also says yes to another address the person asked to belong by.</td>
+    </tr>
+    <tr>
+      <td><code>SetMembershipEnd</code></td>
+      <td>Owner, admin</td>
+      <td>Says when a place ends by itself. It is then paused, and can be restored.</td>
+    </tr>
+    <tr>
+      <td><code>RemoveTenantMember</code></td>
+      <td>Owner, admin; anybody for themself, to leave, but not with an account the tenant made</td>
+      <td>The place ends. Sent again, it answers zeros.</td>
+    </tr>
+  </table>
+  <p>
+    When somebody is removed or leaves, every address of theirs on the tenant's
+    domains is taken back. Another tenant where they belong by one of those pauses
+    their place. Non-human identities of theirs are suspended in the tenant. A person with an
+    account of their own keeps it, with their other addresses, their passkeys and
+    their other tenants. An account the tenant made ends with the place.
+  </p>
+  <p>
+    The last active owner can be neither paused nor removed, and cannot leave
+    before somebody else is an owner.
+  </p>
+
+  <h2 id="groups">Groups</h2>
+  <p>
+    A group is a named set of people of one tenant. An app of the tenant, or its
+    rule, can name a group instead of each person.
+  </p>
+  <table>
+    <tr><th>Call</th><th>Who may</th><th>What happens</th></tr>
+    <tr>
+      <td><code>SetTenantGroup</code></td>
+      <td>Owner, admin</td>
+      <td>Makes a group, or changes its name and description. No two groups of a tenant have the same name.</td>
+    </tr>
+    <tr>
+      <td><code>ChangeTenantGroupMembers</code></td>
+      <td>Owner, admin</td>
+      <td>Puts people in and takes people out in one step, up to 200 together. Everybody named has a place in the tenant. What the group opened to somebody ends at once when they are taken out.</td>
+    </tr>
+    <tr>
+      <td><code>RemoveTenantGroup</code></td>
+      <td>Owner, admin</td>
+      <td>Removes a group. It is refused with <code>FAILED_PRECONDITION</code> while an app or the rule names it.</td>
+    </tr>
+    <tr>
+      <td><code>ListTenantGroups</code></td>
+      <td>Owner, admin; the product, with a <a href="/identity/docs/operations/platform-admins#programs">credential that reads directories</a></td>
+      <td>Shows the tenant's groups, or those of one person.</td>
+    </tr>
+    <tr>
+      <td><code>ListTenantGroupMembers</code></td>
+      <td>The same</td>
+      <td>Shows an owner, an admin or the product who is in a group.</td>
+    </tr>
+  </table>
+  <ul>
+    <li>
+      Being in a group that an app or the rule names opens something. Only an owner,
+      or an admin with the duty <code>security</code>, changes who is in such a one.
+    </li>
+    <li>
+      The tenant's <a href="/identity/docs/operations/scim">directory</a> may send
+      groups. They have <code>by_directory</code> set, and only the directory changes
+      them.
+    </li>
+    <li>Whoever leaves the tenant leaves its groups.</li>
+    <li>
+      The project's own groups (<code>CreateGroup</code>) are another list. Neither
+      shows in the other.
+    </li>
+  </ul>
+
+  <h2 id="without-a-mailbox">Somebody without a mailbox</h2>
+  <p>
+    A pupil at a school may have a name on the school's domain and no mail. An
+    owner or admin, with a recent passkey or two steps, has{" "}
+    <code>ResetManagedAccount</code> make a code to hand over. It is only for an
+    account the tenant made, with no address or number that was ever proved.
+  </p>
+  <Code
+    code={`curl -sX POST https://auth.example.com/identity.v1.IdentityService/ResetManagedAccount \\
+  -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -d '{ "tenantId": "3f9c...", "userId": "0d3f...", "handOver": true }'
+# -> { "setupCode": "K7QM2XWD9HTR", ... }
+
+# The person types the code and their name, and sets a password. No session is asked for.
+curl -sX POST https://auth.example.com/identity.v1.IdentityService/SignUpWithTenantInvitation \\
+  -H 'Content-Type: application/json' \\
+  -d '{ "token": "K7QM2XWD9HTR", "accountName": "alice@acme.example",
+        "name": "Alice", "password": "..." }'`}
+    lang="bash"
+  />
+  <p>
+    The code is shown once. A new one ends the one before, and the fifth wrong try
+    ends it too. For somebody with a mailbox, send <code>delivery_address</code>{" "}
+    instead: a set-up link goes there.
+  </p>
+  <table>
+    <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
+    <tr><td><code>ways.times.setup_code_seconds</code></td><td>How long a set-up code lasts that an admin hands to a person with no mailbox, in seconds.</td><td>300 to 604800 (7 days)</td><td>3600</td></tr>
+  </table>
+</DocsLayout>

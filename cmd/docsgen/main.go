@@ -35,6 +35,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/elloloop/identity/internal/identity"
 )
 
 func main() {
@@ -71,7 +73,7 @@ func main() {
 	if err != nil {
 		fail(fmt.Errorf("parse audit events: %w", err))
 	}
-	services, err := generateServices(root)
+	services, err := generateServices(root, identity.Asks)
 	if err != nil {
 		fail(fmt.Errorf("generate services: %w", err))
 	}
@@ -552,7 +554,7 @@ func renderServerSettings(vars []ConfigVar) ([]byte, error) {
 const envNamePrefix = "GATEWAY_"
 
 // envNameConst is the Go constant naming the variable name, such as
-// EnvEmailBrandFrom for GATEWAY_EMAIL_BRAND_FROM.
+// EnvJwtIssuer for GATEWAY_JWT_ISSUER.
 func envNameConst(name string) string {
 	var b strings.Builder
 	b.WriteString("Env")
@@ -678,9 +680,7 @@ var categoryRules = []categoryRule{
 	{"GATEWAY_WEBHOOKS_", "Webhooks / eventing"},
 	{"GATEWAY_OUTBOUND_", "Outbound connections"},
 	{"GATEWAY_SCIM_", "SCIM provisioning"},
-	{"GATEWAY_REPO_DRIVER", "Datastore"},
 	{"GATEWAY_POSTGRES_", "Datastore"},
-	{"GATEWAY_SQLITE_", "Datastore"},
 	{"GATEWAY_DEFAULT_PROJECT", "Projects & tenancy"},
 	{"GATEWAY_DEFAULT_TENANT", "Projects & tenancy"},
 	{"GATEWAY_SELF_SERVICE_TENANTS_", "Projects & tenancy"},
@@ -799,8 +799,7 @@ func isConditionalAntecedent(val string, loc []int) bool {
 
 // scanRequired walks the repository for string literals that mark a GATEWAY_*
 // variable as required (a boot-time validation message). This is how
-// conditional requirements — e.g. the SQLite path, the Postgres DSN, the
-// OTLP endpoint, the SMS/CAPTCHA provider credentials — are discovered from
+// conditional requirements — e.g. the Postgres DSN, the OTLP endpoint, the SMS/CAPTCHA provider credentials — are discovered from
 // code rather than hand-listed.
 //
 // Two precision rules keep the Required column honest:

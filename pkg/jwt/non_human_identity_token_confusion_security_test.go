@@ -17,8 +17,7 @@ import (
 // Token confusion across the profiles identity signs (ADR-0025 §1, §12,
 // guardrail G10): a human's and a non-human identity's access tokens share
 // one profile and are told apart by `kind` alone, so `kind` must be covered
-// by the signature; and the delegated profile, which carries `act`, never
-// passes as a session token, nor a session token as a delegated one.
+// by the signature.
 
 // withClaims is token with its claims replaced by edit's result and its
 // header and signature kept.
@@ -56,29 +55,4 @@ func TestAccessToken_KindIsCoveredByTheSignature(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
-}
-
-func TestDelegatedToken_IsNotASessionToken(t *testing.T) {
-	signer := jwttest.NewSigner(t, "server-key")
-	now := time.Now().Unix()
-	delegated, err := signer.SignDelegatedAccessToken(context.Background(), jwt.DelegatedAccessClaims{
-		Sub: "nhi-1", Kind: "non_human", Actor: jwt.DelegatedActor{Sub: "user-1"},
-		Issuer: "https://identity.example.test", Project: "proj-acme", Audience: []string{"https://api.example.test"},
-		ClientID: "client-1", Scope: "read", GrantID: "grant-1", SID: "sid-1", JWTID: jwttest.NewJTI(),
-		IssuedAt: now, ExpiresAt: now + 60,
-	})
-	require.NoError(t, err)
-	_, err = jwt.VerifyAccessToken(delegated, signer, "", "", false)
-	require.Error(t, err, "a delegated token passed as a session token, without its act")
-}
-
-func TestNonHumanSessionToken_IsNotADelegatedToken(t *testing.T) {
-	signer := jwttest.NewSigner(t, "server-key")
-	token, err := signer.SignAccessToken(context.Background(), jwt.Claims{
-		Sub: "nhi-1", Project: "proj-acme", Kind: "non_human", Issuer: "https://identity.example.test",
-		Audience: []string{"https://api.example.test"}, SID: "sid-1",
-	}, time.Minute)
-	require.NoError(t, err)
-	_, err = jwt.VerifyDelegatedAccessToken(token, signer, "https://identity.example.test", "proj-acme", "https://api.example.test")
-	require.Error(t, err, "a non-human identity's own session token passed as a token acting for a human")
 }
