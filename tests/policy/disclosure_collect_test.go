@@ -24,20 +24,18 @@ const (
 
 // fakeGH answers `gh api <path>` from fixtures, one file per API path, and
 // logs every path it is asked for. A fixture may hold several JSON documents,
-// one per page: `--jq` runs over each, as gh's --paginate does. With the raw
-// Accept header the fixture is returned as is. A path with no fixture fails,
-// as an API error would, and so does the first call to a path whose fixture
-// has a ".fail-once" twin.
+// one per page: `--jq` runs over each, as gh's --paginate does. A path with no
+// fixture fails, as an API error would, and so does the first call to a path
+// whose fixture has a ".fail-once" twin.
 const fakeGH = `#!/usr/bin/env bash
 set -euo pipefail
 [ "$1" = api ] || { echo "fake gh: unexpected: $*" >&2; exit 64; }
 shift
-path= filter= raw=
+path= filter=
 while [ $# -gt 0 ]; do
   case "$1" in
     --paginate) shift ;;
     --jq) filter="$2"; shift 2 ;;
-    -H) [ "$2" = "Accept: application/vnd.github.raw" ] && raw=1; shift 2 ;;
     *) path="$1"; shift ;;
   esac
 done
@@ -45,7 +43,6 @@ echo "$path" >> "$FAKE_GH_DIR/calls"
 fixture="$FAKE_GH_DIR/fixtures/$(printf '%s' "$path" | sed -e 's#/#__#g' -e 's#?#@@#g')"
 if [ -e "$fixture.fail-once" ]; then rm "$fixture.fail-once"; echo "fake gh: HTTP 502 for $path" >&2; exit 1; fi
 [ -e "$fixture" ] || { echo "fake gh: HTTP 404 for $path" >&2; exit 1; }
-if [ -n "$raw" ]; then cat "$fixture"; exit 0; fi
 jq -r "$filter" "$fixture"
 `
 
@@ -60,8 +57,14 @@ type collectRun struct {
 // runCollect runs disclosure-collect.sh for kind against event (written to
 // the event file unless it is nil), with gh answering from fixtures (API
 // path -> body), and returns its stdout, stderr, exit status and the API
-// paths it read.
+// paths it read. There is no commit to fetch: see runCollectFrom.
 func runCollect(t *testing.T, kind string, event *string, fixtures map[string]string) collectRun {
+	t.Helper()
+	return runCollectFrom(t, t.TempDir(), kind, event, fixtures)
+}
+
+// runCollectFrom is runCollect with the commits of a server (served.server).
+func runCollectFrom(t *testing.T, server, kind string, event *string, fixtures map[string]string) collectRun {
 	t.Helper()
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Fatal("jq is required: the collect script and the fake gh both use it")
@@ -83,10 +86,13 @@ func runCollect(t *testing.T, kind string, event *string, fixtures map[string]st
 
 	//nolint:gosec // The command is the repository-owned collect script.
 	cmd := exec.Command("bash", filepath.Join(repoRoot(t), "scripts", "disclosure-collect.sh"), kind)
-	cmd.Env = append(withoutEnv(os.Environ(), "PATH", "GH_REPO", "GITHUB_EVENT_PATH", "FAKE_GH_DIR"),
+	cmd.Env = append(withoutEnv(os.Environ(),
+		"PATH", "GH_REPO", "GITHUB_EVENT_PATH", "GITHUB_SERVER_URL", "RUNNER_TEMP", "FAKE_GH_DIR"),
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"GH_REPO=acme/widgets",
 		"GITHUB_EVENT_PATH="+filepath.Join(dir, "event.json"),
+		"GITHUB_SERVER_URL=file://"+server,
+		"RUNNER_TEMP="+dir,
 		"FAKE_GH_DIR="+dir,
 	)
 	var out, errOut bytes.Buffer
@@ -126,6 +132,82 @@ func writeFile(t *testing.T, path, body string, mode os.FileMode) {
 	}
 }
 
+// served is the repository acme/widgets as a server serves it: any commit by
+// its id, whether a branch leads to it or not.
+type served struct {
+	t           *testing.T
+	server, dir string
+}
+
+func serve(t *testing.T) served {
+	t.Helper()
+	s := served{t: t, server: t.TempDir()}
+	s.dir = filepath.Join(s.server, "acme", "widgets")
+	if err := os.MkdirAll(s.dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	s.git("", "init", "--quiet", "--bare")
+	s.git("", "config", "uploadpack.allowAnySHA1InWant", "true")
+	return s
+}
+
+// git runs git in the repository with stdin, and returns what it printed.
+func (s served) git(stdin string, args ...string) string {
+	s.t.Helper()
+	cmd := exec.Command("git", args...) //nolint:gosec // G204: git, with arguments this file writes itself
+	cmd.Dir = s.dir
+	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Env = append(withoutEnv(os.Environ(), "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"),
+		"GIT_AUTHOR_NAME=Alice", "GIT_AUTHOR_EMAIL=alice@example.test",
+		"GIT_COMMITTER_NAME=Alice", "GIT_COMMITTER_EMAIL=alice@example.test")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		s.t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// removed, as the content of a file, takes the file away.
+const removed = "\x00removed"
+
+// commit makes a commit of the files (path -> content) changed since its first
+// parent, and returns its id.
+func (s served) commit(message string, files map[string]string, parents ...string) string {
+	s.t.Helper()
+	if len(parents) == 0 {
+		s.git("", "read-tree", "--empty")
+	} else {
+		s.git("", "read-tree", parents[0])
+	}
+	var index strings.Builder
+	blobs := map[string]string{}
+	for path, content := range files {
+		if content == removed {
+			fmt.Fprintf(&index, "0 %040d\t%s\x00", 0, path)
+			continue
+		}
+		if blobs[content] == "" {
+			blobs[content] = s.git(content, "hash-object", "-w", "--stdin")
+		}
+		fmt.Fprintf(&index, "100644 %s\t%s\x00", blobs[content], path)
+	}
+	s.git(index.String(), "update-index", "-z", "--index-info")
+	args := []string{"commit-tree", s.git("", "write-tree")}
+	for _, parent := range parents {
+		args = append(args, "-p", parent)
+	}
+	return s.git(message, args...)
+}
+
+// listed is a commit as the API lists it.
+func listed(message, sha string, parents ...string) string {
+	of := make([]string, len(parents))
+	for i, parent := range parents {
+		of[i] = `{"sha": "` + parent + `"}`
+	}
+	return `{"sha": "` + sha + `", "commit": {"message": "` + message + `"}, "parents": [` + strings.Join(of, ",") + `]}`
+}
+
 const permissionPath = "repos/acme/widgets/collaborators/alice/permission"
 
 // fixtures returns the given API answers plus alice's permission.
@@ -138,46 +220,75 @@ func fixtures(permission string, more map[string]string) map[string]string {
 const prEvent = `{"action": "synchronize", "pull_request": {"number": 7, "title": "Title line", "body": "Body line",
   "head": {"ref": "topic/branch"}, "commits": 3, "user": {"login": "alice"}}}`
 
-// A PR of three commits. The first adds a line the second removes, a line
-// that itself starts with "++", and a file the API gives no patch for; the
-// second deletes a file; the third merges the base branch in, and the
-// commits API has nothing for it (reading it would fail the test).
-var prFixtures = fixtures("admin", map[string]string{
-	"repos/acme/widgets/pulls/7/commits": `[{"sha": "c1", "commit": {"message": "first message"}, "parents": [{"sha": "p0"}]}]
-[{"sha": "c2", "commit": {"message": "second message"}, "parents": [{"sha": "c1"}]},
- {"sha": "c3", "commit": {"message": "Merge main"}, "parents": [{"sha": "c2"}, {"sha": "m9"}]}]`,
-	"repos/acme/widgets/commits/c1": `{"files": [{"filename": "main.go", "status": "added",
-  "patch": "@@ -0,0 +1,3 @@\n+added in c1\n+++doubled plus\n+tail"}]}
-{"files": [{"filename": "assets/big file.bin", "status": "added"}]}`,
-	"repos/acme/widgets/contents/assets/big%20file.bin?ref=c1": "raw\x00content",
-	"repos/acme/widgets/commits/c2": `{"files": [
-  {"filename": "main.go", "status": "modified", "patch": "@@ -1,3 +1,2 @@\n-added in c1\n context line\n+replaced"},
-  {"filename": "old.bin", "status": "removed"}]}`,
-})
+// servedPR is a PR of three commits. The first adds a line the second removes,
+// a line that itself starts with "++", and a binary file; the second deletes a
+// file; the third merges the base branch in.
+func servedPR(t *testing.T) (string, map[string]string) {
+	t.Helper()
+	s := serve(t)
+	p0 := s.commit("before", map[string]string{"old.bin": "gone\x00\n", "kept.go": "kept\n"})
+	c1 := s.commit("first message", map[string]string{
+		"main.go":             "added in c1\n++doubled plus\ntail\n",
+		"assets/big file.bin": "raw\x00content",
+	}, p0)
+	c2 := s.commit("second message", map[string]string{
+		"main.go": "++doubled plus\n@@ replaced\ntail\n",
+		"old.bin": removed,
+	}, c1)
+	m9 := s.commit("landed before", map[string]string{"landed.go": "landed already\n"}, p0)
+	c3 := s.commit("Merge main", map[string]string{"landed.go": "landed already\n"}, c2, m9)
+	return s.server, fixtures("admin", map[string]string{
+		"repos/acme/widgets/pulls/7/commits": "[" + listed("first message", c1, p0) + "]\n[" +
+			listed("second message", c2, c1) + "," + listed("Merge main", c3, c2, m9) + "]",
+	})
+}
 
 func TestDisclosureCollectPullRequest(t *testing.T) {
-	run := runCollect(t, "pr", ptr(prEvent), prFixtures)
+	server, answers := servedPR(t)
+	run := runCollectFrom(t, server, "pr", ptr(prEvent), answers)
 	run.expect(t, collectOK)
 	want := strings.Join([]string{
 		"Title line", "Body line", "topic/branch",
 		"first message", "second message", "Merge main",
-		// Commit c1, page by page: its added lines (one of them starts with
-		// "++"), then the whole patchless file, NULs dropped.
-		"main.go", "added in c1", "++doubled plus", "tail",
-		"assets/big file.bin",
+		// Commit c1: the files it changed, then its added lines (one of them
+		// starts with "++") and the whole binary file, NULs dropped.
+		"assets/big file.bin", "main.go",
 		"rawcontent",
+		"added in c1", "++doubled plus", "tail",
 		// Commit c2: "added in c1" is gone from the net diff, but was read
-		// from c1 above. Removed and context lines are not added lines.
-		"main.go", "replaced",
-		"old.bin",
+		// from c1 above. A removed file is only named, and lines that were
+		// removed or stayed are not added lines.
+		"main.go", "old.bin",
+		"@@ replaced",
 		// Commit c3, a merge: its message only.
 	}, "\n") + "\n"
 	if run.out != want {
 		t.Fatalf("collected:\n%s\nwant:\n%s", run.out, want)
 	}
-	for _, call := range run.calls {
-		if strings.Contains(call, "old.bin") || strings.HasSuffix(call, "/commits/c3") {
-			t.Errorf("read what it must not: %s", call)
+}
+
+// A commit is read whole however many files it changes, and however long they
+// are: the commits API lists 3000 at most, and no lines of a large one.
+func TestDisclosureCollectReadsACommitOfAnySize(t *testing.T) {
+	const many = 3100
+	files := make(map[string]string, many+1)
+	for i := range many {
+		files[fmt.Sprintf("f%04d", i)] = "a line of each\n"
+	}
+	files["long.txt"] = strings.Repeat("a line of a long file\n", 30_000) + "the last line of it\n"
+	s := serve(t)
+	p0 := s.commit("before", nil)
+	c1 := s.commit("a large change", files, p0)
+	event := strings.Replace(prEvent, `"commits": 3`, `"commits": 1`, 1)
+	run := runCollectFrom(t, s.server, "pr", &event, fixtures("admin", map[string]string{
+		"repos/acme/widgets/pulls/7/commits": "[" + listed("a large change", c1, p0) + "]",
+	}))
+	run.expect(t, collectOK)
+	for text, want := range map[string]int{
+		"\nf3099\n": 1, "\na line of each": many, "\na line of a long file": 30_000, "\nthe last line of it\n": 1,
+	} {
+		if got := strings.Count(run.out, text); got != want {
+			t.Errorf("read %q %d times, want %d", text, got, want)
 		}
 	}
 }
@@ -186,7 +297,8 @@ func TestDisclosureCollectPullRequest(t *testing.T) {
 // only the title or description reads every commit too: a run that read
 // less would replace a failing result with a passing one.
 func TestDisclosureCollectEveryEditReadsEveryCommit(t *testing.T) {
-	full := runCollect(t, "pr", ptr(prEvent), prFixtures)
+	server, answers := servedPR(t)
+	full := runCollectFrom(t, server, "pr", ptr(prEvent), answers)
 	full.expect(t, collectOK)
 	for name, changes := range map[string]string{
 		"title only": `{"title": {"from": "old"}}`,
@@ -196,7 +308,7 @@ func TestDisclosureCollectEveryEditReadsEveryCommit(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			event := strings.Replace(prEvent, `"action": "synchronize"`, `"action": "edited", "changes": `+changes, 1)
-			run := runCollect(t, "pr", &event, prFixtures)
+			run := runCollectFrom(t, server, "pr", &event, answers)
 			run.expect(t, collectOK)
 			if run.out != full.out || !slices.Equal(run.calls, full.calls) {
 				t.Fatalf("an edit read less than a push:\ncollected:\n%s\ncalls %q, want %q", run.out, run.calls, full.calls)
@@ -209,11 +321,13 @@ func TestDisclosureCollectEveryEditReadsEveryCommit(t *testing.T) {
 // queued PR: its message and its files are what lands on main.
 func TestDisclosureCollectMergeGroup(t *testing.T) {
 	event := `{"merge_group": {"base_sha": "b0", "head_sha": "h1", "head_ref": "gh-readonly-queue/main/pr-7-h1"}}`
-	run := runCollect(t, "merge-group", &event, map[string]string{
-		"repos/acme/widgets/compare/b0...h1": `{"total_commits": 2, "commits": [{"sha": "m1", "commit": {"message": "queued message (#7)"}, "parents": [{"sha": "b0"}]}]}
-{"total_commits": 2, "commits": [{"sha": "m2", "commit": {"message": "second queued (#8)"}, "parents": [{"sha": "m1"}]}]}`,
-		"repos/acme/widgets/commits/m1": `{"files": [{"filename": "x.go", "status": "modified", "patch": "@@ -1 +1 @@\n-old\n+new line"}]}`,
-		"repos/acme/widgets/commits/m2": `{"files": []}`,
+	s := serve(t)
+	b0 := s.commit("before", map[string]string{"x.go": "old\n"})
+	m1 := s.commit("queued message (#7)", map[string]string{"x.go": "new line\n"}, b0)
+	m2 := s.commit("second queued (#8)", nil, m1)
+	run := runCollectFrom(t, s.server, "merge-group", &event, map[string]string{
+		"repos/acme/widgets/compare/b0...h1": `{"total_commits": 2, "commits": [` + listed("queued message (#7)", m1, b0) + `]}
+{"total_commits": 2, "commits": [` + listed("second queued (#8)", m2, m1) + `]}`,
 	})
 	run.expect(t, collectOK)
 	if want := "queued message (#7)\nsecond queued (#8)\nx.go\nnew line\n"; run.out != want {
@@ -373,25 +487,10 @@ func TestDisclosureCollectRefusesWhatTheAPICannotList(t *testing.T) {
 			}
 		})
 	}
-	t.Run("files in one commit", func(t *testing.T) {
-		for files, want := range map[int]int{2999: collectOK, 3000: collectTooBig} {
-			names := make([]string, files)
-			for i := range names {
-				names[i] = fmt.Sprintf(`{"filename": "f%d", "status": "removed"}`, i)
-			}
-			event := strings.Replace(prEvent, `"commits": 3`, `"commits": 1`, 1)
-			run := runCollect(t, "pr", &event, fixtures("admin", map[string]string{
-				"repos/acme/widgets/pulls/7/commits": `[{"sha": "c1", "commit": {"message": "m"}, "parents": [{"sha": "p"}]}]`,
-				"repos/acme/widgets/commits/c1":      `{"files": [` + strings.Join(names, ",") + `]}`,
-			}))
-			run.expect(t, want)
-		}
-	})
 	t.Run("merge group commits", func(t *testing.T) {
 		event := `{"merge_group": {"base_sha": "b0", "head_sha": "h1"}}`
 		run := runCollect(t, "merge-group", &event, map[string]string{
 			"repos/acme/widgets/compare/b0...h1": `{"total_commits": 300, "commits": [{"sha": "m1", "commit": {"message": "m"}, "parents": [{"sha": "b0"}]}]}`,
-			"repos/acme/widgets/commits/m1":      `{"files": []}`,
 		})
 		run.expect(t, collectTooBig)
 	})
@@ -401,6 +500,7 @@ func TestDisclosureCollectRefusesWhatTheAPICannotList(t *testing.T) {
 // outside author.
 func TestDisclosureCollectFailsClosedOnAFailedRead(t *testing.T) {
 	oneCommit := strings.Replace(prEvent, `"commits": 3`, `"commits": 1`, 1)
+	s := serve(t)
 	for name, tc := range map[string]struct {
 		kind    string
 		event   *string
@@ -412,12 +512,8 @@ func TestDisclosureCollectFailsClosedOnAFailedRead(t *testing.T) {
 		"event not JSON":          {"issue", ptr("{"), nil},
 		"no author":               {"issue", ptr(`{"issue": {"title": "T"}}`), nil},
 		"commit list fails":       {"pr", ptr(prEvent), fixtures("admin", nil)},
-		"a commit fails": {"pr", ptr(oneCommit), fixtures("admin", map[string]string{
-			"repos/acme/widgets/pulls/7/commits": `[{"sha": "c1", "commit": {"message": "m"}, "parents": [{"sha": "p"}]}]`,
-		})},
-		"a file's content fails": {"pr", ptr(oneCommit), fixtures("admin", map[string]string{
-			"repos/acme/widgets/pulls/7/commits": `[{"sha": "c1", "commit": {"message": "m"}, "parents": [{"sha": "p"}]}]`,
-			"repos/acme/widgets/commits/c1":      `{"files": [{"filename": "secret/a.bin", "status": "added"}]}`,
+		"a commit the server does not have": {"pr", ptr(oneCommit), fixtures("admin", map[string]string{
+			"repos/acme/widgets/pulls/7/commits": "[" + listed("m", strings.Repeat("c1", 20), "p") + "]",
 		})},
 		"compare fails": {"merge-group", ptr(`{"merge_group": {"base_sha": "b0", "head_sha": "h1"}}`), nil},
 		"unknown kind":  {"wiki", ptr(`{}`), nil},
@@ -426,13 +522,7 @@ func TestDisclosureCollectFailsClosedOnAFailedRead(t *testing.T) {
 		"a review kind": {"review", ptr(`{"review": {"body": "R", "user": {"login": "alice"}}}`), fixtures("admin", nil)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			run := runCollect(t, tc.kind, tc.event, tc.answers)
-			run.expect(t, collectFailed)
-			// The masks are registered only in the check step, so an error
-			// never names a file.
-			if strings.Contains(run.stderr, "secret/a.bin") {
-				t.Fatalf("the error names the file: %s", run.stderr)
-			}
+			runCollectFrom(t, s.server, tc.kind, tc.event, tc.answers).expect(t, collectFailed)
 		})
 	}
 }
