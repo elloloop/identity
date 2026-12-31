@@ -17,17 +17,40 @@ import (
 	"github.com/elloloop/identity/internal/apps/apppages"
 )
 
+// What the sign-in says that it is for.
+const (
+	appsSignIn     = "account to open your app."
+	appsListSignIn = "account to see your apps."
+)
+
 // TestThePagesInABrowser goes through the pages as a person does: at the width of a small phone, by keyboard alone, and
 // with every screen looked over for what would keep somebody from reading or using it. The service behind them is
 // pagesHost, which answers from a few facts. What the whole service answers, and to whom, is held by its own tests.
 func TestThePagesInABrowser(t *testing.T) {
 	browser := newBrowser(t)
 
+	t.Run("the project's own mark is shown, and its letter where the mark does not load", func(t *testing.T) {
+		for _, down := range []bool{false, true} {
+			h := newPagesHost(t)
+			h.mark = "https://marks.example.com/mark.svg"
+			p := newPagesTab(t, browser, pagesPhone)
+			p.marks(h.mark, down)
+			p.goes(h.app.URL + "/start")
+			p.screen("Sign in to Example")
+			if down {
+				p.until(`document.querySelector('.brand .badge')?.textContent === 'E' && !document.querySelector('.brand img')`)
+			} else {
+				p.until(`document.querySelector('.brand img.mark')?.naturalWidth > 0`)
+			}
+			p.looksRight("the project's mark")
+		}
+	})
+
 	t.Run("an app opens after a code, a second step and a yes", func(t *testing.T) {
 		h := newPagesHost(t)
 		p := newPagesTab(t, browser, pagesPhone)
 		p.goes(h.app.URL + "/start")
-		p.screen("Sign in")
+		p.asksWho(appsSignIn)
 		assert.Equal(t, h.pages.URL+apps.SignInPath+"?request_id=request-1", p.reads(`location.href`))
 		p.types("Email address", pagesMember+kb.Enter)
 		p.screen("Look at your email")
@@ -40,7 +63,7 @@ func TestThePagesInABrowser(t *testing.T) {
 
 		p.showsSecondStep()
 		p.screen("Allow Reports?")
-		p.says("You are signed in as "+pagesMember, "Who you are", "Your email address", "Nothing is shared until you choose Allow.")
+		p.says(pagesMember, "Who you are", "Your email address", "Nothing is shared until you choose Allow.")
 		assert.Empty(t, h.noted(&h.brought), "the app hears nothing before the yes")
 		p.press("Allow")
 		p.arrives("Welcome to Reports")
@@ -56,7 +79,7 @@ func TestThePagesInABrowser(t *testing.T) {
 		h := newPagesHost(t)
 		p := newPagesTab(t, browser, pagesPhone)
 		p.goes(h.app.URL + "/start")
-		p.signsIn(pagesNewcomer)
+		p.signsIn(appsSignIn, pagesNewcomer)
 		p.screen("One more step")
 		p.press("Set a password")
 		p.screen("Set a password")
@@ -66,7 +89,7 @@ func TestThePagesInABrowser(t *testing.T) {
 		p.types("Email address", pagesNewcomer+kb.Enter)
 		p.screen("Look at your email")
 		p.says("If " + pagesNewcomer + " is an address of your account, a link is on its way to it.")
-		p.press("Go on")
+		p.press("Continue")
 
 		p.screen("One more step")
 		p.press("Use your password")
@@ -81,7 +104,7 @@ func TestThePagesInABrowser(t *testing.T) {
 		h := newPagesHost(t)
 		p := newPagesTab(t, browser, pagesPhone)
 		p.goes(h.app.URL + "/start")
-		p.screen("Sign in")
+		p.asksWho(appsSignIn)
 		p.press("Continue with Example ID")
 		p.screen("One more step")
 		assert.Equal(t, h.pages.URL+apps.SignInPath+"?request_id=request-1", p.reads(`location.href`))
@@ -102,9 +125,9 @@ func TestThePagesInABrowser(t *testing.T) {
 		h := newPagesHost(t)
 		p := newPagesTab(t, browser, pagesPhone)
 		p.goes(h.app.URL + "/start")
-		p.signsIn(pagesStranger)
+		p.signsIn(appsSignIn, pagesStranger)
 		p.screen("You have no access to this app")
-		p.says("You are signed in as " + pagesStranger)
+		p.says(pagesStranger)
 		page := p.reads(`document.title + location.href + document.documentElement.outerHTML`)
 		assert.NotContains(t, page, "Reports")
 		assert.NotContains(t, page, "Acme")
@@ -115,13 +138,13 @@ func TestThePagesInABrowser(t *testing.T) {
 		h := newPagesHost(t)
 		p := newPagesTab(t, browser, pagesPhone)
 		p.goes(h.app.URL + "/start")
-		p.signsIn(pagesStranger)
+		p.signsIn(appsSignIn, pagesStranger)
 		p.screen("You have no access to this app")
-		p.press("Use another account")
-		p.signsIn(pagesMember)
+		p.press(pagesAnother)
+		p.signsIn(appsSignIn, pagesMember)
 		p.showsSecondStep()
 		p.screen("Allow Reports?")
-		p.says("You are signed in as " + pagesMember)
+		p.says(pagesMember)
 		assert.Equal(t, []string{pagesStranger, pagesMember, pagesMember}, h.noted(&h.judged))
 	})
 
@@ -130,13 +153,13 @@ func TestThePagesInABrowser(t *testing.T) {
 		h.runsOutIn(time.Second)
 		p := newPagesTab(t, browser, pagesPhone)
 		p.goes(h.app.URL + "/start")
-		p.signsIn(pagesMember)
+		p.signsIn(appsSignIn, pagesMember)
 		p.screen("This request is over")
 		p.says("Nothing was shared with the app.")
 
 		h.runsOutIn(0)
 		p.press("Open Reports again")
-		p.signsIn(pagesMember)
+		p.signsIn(appsSignIn, pagesMember)
 		p.screen("One more step")
 	})
 
@@ -144,19 +167,19 @@ func TestThePagesInABrowser(t *testing.T) {
 		h := newPagesHost(t)
 		p := newPagesTab(t, browser, pagesPhone)
 		p.goes(h.pages.URL + apppages.AppsPath)
-		p.signsIn(pagesStranger)
+		p.signsIn(appsListSignIn, pagesStranger)
 		p.screen("Your apps")
 		p.says("There is no app for this account yet.")
-		assert.Equal(t, "0", p.reads(`document.querySelectorAll('a.tile').length`))
+		assert.Equal(t, "0", p.reads(`document.querySelectorAll('a.row').length`))
 
-		p.press("You are signed in as " + pagesStranger + ". Use another account")
-		p.signsIn(pagesMember)
+		p.press(pagesAnother)
+		p.signsIn(appsListSignIn, pagesMember)
 		p.screen("Your apps")
-		assert.Equal(t, "2", p.reads(`document.querySelectorAll('a.tile').length`))
+		assert.Equal(t, "2", p.reads(`document.querySelectorAll('a.row').length`))
 		p.says("Status", "Acme", "Reports", "You are Editor", "Asks for your authenticator app")
 		p.press("Reports You are Editor Asks for your authenticator app")
 		p.until(`location.pathname === ` + pagesQuoted(apps.SignInPath))
-		p.screen("Sign in")
+		p.asksWho(appsSignIn)
 	})
 
 	t.Run("the pages that only say something, or ask one thing", func(t *testing.T) {

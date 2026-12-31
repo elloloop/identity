@@ -5,13 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
-<title>You are signed out</title>
+<title>You are signed out{{with .Look.Name}} · {{.}}{{end}}</title>
 <style>{{.Style}}</style>
 </head>
 <body>
+<div class="card">
 <main>
+<div class="lead">
+<div class="brand">{{if or .Look.LogoURL .Look.Initial}}{{template "brand" .Look}}{{else}}<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.2l2.8 2.8 5.2-5.6"/></svg>{{end}}</div>
 <h1>You are signed out</h1>
-<p>Your sign-in to the app has ended. You can close this page.</p>
+<p>Your sign-in to the app has ended.</p>
+</div>
+<div class="does">
+<p>You can close this page.</p>
+</div>
 </main>
+</div>
+<footer class="foot">{{with .Look.Name}}<span>{{.}}</span>{{end}}</footer>
 </body>
 </html>

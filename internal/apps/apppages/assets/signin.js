@@ -3,8 +3,8 @@
 // to them, and sends them on to it, or says why not. It names the app only once the service has.
 (async () => {
   const {
-    Lapsed, MORE_PROOF, Refused, again, arrive, ask, attempt, call, dress, el, fail, forget, go, now, person, sentence, signedIn, signIn, step, wait,
-    wear, whomToAsk,
+    Lapsed, MORE_PROOF, Refused, again, arrive, ask, attempt, call, dress, el, fail, forget, glyph, go, now, sentence, signedIn, signIn,
+    step, wear, whomToAsk,
   } = prove;
 
   // What an app may read, by the words of its request.
@@ -26,7 +26,7 @@
   let runsOut = 0;   // The timer that fires when the request does.
 
   const another = {
-    label: 'Use another account', kind: 'link',
+    kind: 'account',
     work: () => {
       throw new Lapsed('');
     },
@@ -59,7 +59,8 @@
     }
     await ask({
       title: 'This request is over',
-      lead: [why ? sentence(why) : 'It was open for too long. Nothing was shared with the app.', start ? '' : 'Go back to the app and start again there.'],
+      lead: [why ? sentence(why) : 'It was open for too long. Nothing was shared with the app.'],
+      body: [start ? 'Open the app again to start over.' : 'Go back to the app and start again there.'],
       others: start ? [{ label: 'Open ' + app.clientName + ' again', kind: 'primary', work: () => go(start) }] : [],
     });
   }
@@ -72,8 +73,8 @@
   }
 
   // no is a page that the person cannot get past here, except as somebody else.
-  function no(title, lead, others = []) {
-    return ask({ title, lead: [...lead, person() && 'You are signed in as ' + person() + '.'], others: [...others, another] });
+  function no(title, [line, ...body], others = []) {
+    return ask({ title, lead: [line], body, others: [...others, another] });
   }
 
   // shut says why the door of the app's owner stays closed, whatever the person proves. It returns nothing where it
@@ -88,7 +89,7 @@
       case 'TENANT_SELECTION_REFUSAL_MORE_PROOF_NEEDED':
         return null;
       case 'TENANT_SELECTION_REFUSAL_NOT_A_MEMBER':
-        return no('You have no access to this app', ['If you think you should have, ask whoever sent you here.']);
+        return no('You have no access to this app', ['It is not open to this account.', 'If you think it should be, ask whoever sent you here, or use another account.']);
       case 'TENANT_SELECTION_REFUSAL_ADDRESS_GONE':
         return no('Your place at ' + company + ' is paused', ['The address you belong there by is no longer yours.', helper]);
       case 'TENANT_SELECTION_REFUSAL_ENDED':
@@ -105,14 +106,15 @@
     const reads = (asked.scopes || []).map((scope) => READS[scope] || 'What it calls "' + scope + '"');
     return ask({
       title: 'Allow ' + asked.clientName + '?',
-      lead: [
-        person() ? 'You are signed in as ' + person() + '. It asks to read:' : 'It asks to read:',
-        el('ul', { class: 'reads' }, reads.map((what) => el('li', {}, what))),
-        el('p', { class: 'quiet' }, 'Nothing is shared until you choose Allow.'),
+      ready: false,
+      lead: ['Nothing is shared until you choose Allow.'],
+      body: [
+        el('h2', { class: 'group' }, 'It asks to read'),
+        el('ul', {}, reads.map((what) => el('li', { class: 'line' }, glyph('check'), el('span', {}, what)))),
       ],
       others: [
+        { label: 'Deny', kind: 'second', work: () => decide(asked, false) },
         { label: 'Allow', kind: 'primary', work: () => decide(asked, true) },
-        { label: 'Deny', work: () => decide(asked, false) },
         another,
       ],
     });
@@ -150,7 +152,6 @@
       return no(name + ' asks for more than you can show', ['Nothing you can prove on this page opens it.', whomToAsk(look)]);
     }
     if (asked.consentRequired) return allow(asked);
-    wait('Opening ' + name);
     return attempt('Opening ' + name, () => decide(asked, true), another);
   }
 
@@ -160,7 +161,7 @@
     for (;;) {
       const asked = await attempt('Opening the app', read, another);
       if (typeof asked !== 'object') continue;
-      wear(asked.look);
+      asked.look = wear(asked.look);
       if (asked.clientName) app = { clientId: asked.clientId, clientName: asked.clientName };
       watch(asked.requestExpiresAtMs);
       changes = await judge(asked) === 'changed' ? changes + 1 : 0;
@@ -177,7 +178,7 @@
     }
     for (;;) {
       try {
-        if (!signedIn()) await signIn();
+        if (!signedIn()) await signIn({ to: 'open your app' });
         await open();
       } catch (err) {
         if (err instanceof Over) {

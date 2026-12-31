@@ -5,13 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
-<title>You said no</title>
+<title>You said no{{with .Look.Name}} · {{.}}{{end}}</title>
 <style>{{.Style}}</style>
 </head>
 <body>
+<div class="card">
 <main>
+<div class="lead">
+<div class="brand">{{if or .Look.LogoURL .Look.Initial}}{{template "brand" .Look}}{{else}}<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>{{end}}</div>
 <h1>You said no</h1>
-<p>Nothing was sent to the app. You can close this page, or go back to the app and start again.</p>
+<p>Nothing was sent to the app.</p>
+</div>
+<div class="does">
+<p>You can close this page, or go back to the app and start again.</p>
+</div>
 </main>
+</div>
+<footer class="foot">{{with .Look.Name}}<span>{{.}}</span>{{end}}</footer>
 </body>
 </html>

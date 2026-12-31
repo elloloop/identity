@@ -56,7 +56,7 @@ func TestAsk(t *testing.T) {
 	t.Parallel()
 	const id = "request-of-a-program"
 	frame, served := pageServed(t, grant.AskPage+"?"+url.Values{"request_id": {id}, "name": {"Notes Helper"}}.Encode())
-	assert.Equal(t, "Let a program act for you", frame.title)
+	assert.Equal(t, "Connect a program", frame.title)
 	pageOrder(t, served, wordsScript, askingScript, beginRequest)
 	assert.NotContains(t, served, beginCode)
 	assert.NotContains(t, served, id, "the page reads it out of its own address")
@@ -67,7 +67,7 @@ func TestAsk(t *testing.T) {
 func TestTypeCode(t *testing.T) {
 	t.Parallel()
 	frame, served := pageServed(t, grant.CodePage+"?"+url.Values{"code": {"BCDF-GHJK"}, "user_code": {"LMNP-QRST"}}.Encode())
-	assert.Equal(t, "Type the code", frame.title)
+	assert.Equal(t, "Enter the code", frame.title)
 	pageOrder(t, served, wordsScript, askingScript, beginCode)
 	assert.NotContains(t, served, beginRequest)
 	assert.NotContains(t, served, "BCDF")

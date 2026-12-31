@@ -9,14 +9,21 @@
 <style>{{.Style}}</style>
 </head>
 <body>
-<div id="brand" class="brand" hidden></div>
-<main id="page" data-captcha-provider="{{.Data.Captcha.Provider}}" data-captcha-key="{{.Data.Captcha.SiteKey}}" data-captcha-script="{{.Data.Captcha.Script}}">
-<h1>{{.Data.Title}}</h1>
+<div class="card">
+<main id="page" class="fresh" aria-busy="true"{{if .Look.Nobodys}} data-nobodys{{end}} data-captcha-provider="{{.Data.Captcha.Provider}}" data-captcha-key="{{.Data.Captcha.SiteKey}}" data-captcha-script="{{.Data.Captcha.Script}}">
+<div class="lead">
+<div class="brand">{{template "brand" .Look}}</div>
+<h1>Sign in</h1>
 <p>One moment.</p>
-<noscript><p class="wrong">This page needs JavaScript. Turn it on in your browser, then load the page again.</p></noscript>
+<noscript><p>This page needs JavaScript. Turn it on in your browser, then load the page again.</p></noscript>
+</div>
+<div class="does" aria-hidden="true">
+<div class="flow"><div class="bone"></div><div class="bone"></div></div>
+</div>
 </main>
+</div>
 <p id="status" class="unseen" role="status" aria-live="polite"></p>
-<footer id="foot" class="foot" hidden></footer>
+<footer id="foot" class="foot">{{with .Look.Name}}<span>{{.}}</span>{{end}}</footer>
 <script nonce="{{.Nonce}}">{{.Script}}</script>
 </body>
 </html>

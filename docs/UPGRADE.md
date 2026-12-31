@@ -1,5 +1,58 @@
 # Upgrade guide
 
+## Next — v8.1.0: the pages of sign-in and approval take the look of their project (no migration; no configuration)
+
+Nothing to do, unless a test or a script of yours drives these pages by their
+text: see the last points.
+
+- **What a person sees.** The pages where they sign in, allow a program, open an
+  app and sign out show one card over two quiet lights, in the project's own
+  colors, for a light and for a dark screen. The page that asks about a program
+  says first which program wants to get to which account: by its name where an
+  app of the project or the staff stand behind it, by its address where only
+  that was checked, and else as an unknown program. What a program calls itself
+  stands under that as its own word. Every permission is a row, with how many
+  there are over each group: what it can change first, then what it can read.
+  Where it acts and for how long come after. Above the buttons stand where the
+  answer goes and when to cancel. In a window with room for it, the list scrolls
+  inside the card and the buttons are always in view. Else the page scrolls: the
+  buttons are at its end until the first permission has been in view, and from
+  then on they stay at the bottom of the window; in a window that is less than
+  400 pixels high they are always at the end. A script that drives a small
+  window has to scroll to them. The exact names of what it asks for are under
+  "Details". The pages hold in a window of 320 pixels, at a zoom of 200% and
+  from right to left.
+- **The look comes from `look.color`, `look.logo_url` and `look.name`, and from
+  nothing new.** Each tone is worked out of the one color and moved until it can
+  be read, so any color will do. A project without a color gets an indigo, and
+  one without a mark the first letter of its name. The pages without a script,
+  such as the one after a sign-out, now have the look too: signed out, declined,
+  a problem, the question before a sign-out, and the page that posts an answer
+  to an app. So these load the project's mark from the host that
+  `look.logo_url` names, which they did not before.
+  At a host that no project has, none of the pages names one, where the server
+  was told the hosts of its default project.
+- **Titles and buttons have other words.** For whoever drives the pages by their
+  text:
+
+  | Was | Is |
+  |---|---|
+  | "Sign in", the title | "Sign in to", with the project's `look.name` where it has one |
+  | "Let this program act for you?" | The name of a program that is vouched for, else its address, or "An unknown program", with "wants to access your … account" |
+  | "Not now" | "Cancel" |
+  | "Use another account", where it says who is signed in | "Switch account" |
+  | "Type the code" | "Enter the code" |
+  | "Go on", "Go on without it" | "Continue", "Continue without it" |
+  | "You cannot let this program in" | "You cannot connect this program" |
+  | "Add your name" | "Add your name first" |
+  | "Go back to the program", "Go back to the other screen" | "Connected" or "Not connected" |
+
+  The titles of the pages about signing out, of a refusal and of a problem end
+  with the project's name in the browser's tab. "Allow" and "Deny" are as they
+  were.
+- **Nothing in the calls changed**: not which the pages make, nor their order,
+  what they send, where they send the browser or what the pages may load.
+
 ## Next — v8.0.1: one project's setting stops no move and no start (no migration; no configuration)
 
 Coming from 7, go to 8.0.1 at once and follow the entry of 8.0.0 below, with

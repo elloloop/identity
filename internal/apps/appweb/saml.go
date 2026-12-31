@@ -35,7 +35,7 @@ func (s *Web) samlSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if refused != nil {
-		s.pages.Post(w, *refused)
+		s.pages.Post(w, r, *refused)
 		return
 	}
 	remember(w, samlCookie, browser, samlCookieLasts, http.SameSiteLaxMode)
@@ -46,7 +46,7 @@ func (s *Web) samlSignIn(w http.ResponseWriter, r *http.Request) {
 // the app nothing.
 func (s *Web) samlAnswer(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Has(apps.SAMLDeclined) {
-		s.pages.Declined(w)
+		s.pages.Declined(w, r)
 		return
 	}
 	post, err := s.apps.SAMLAnswer(r.Context(), r.Form.Get("code"), remembered(r, samlCookie))
@@ -55,7 +55,7 @@ func (s *Web) samlAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	forget(w, samlCookie, http.SameSiteLaxMode)
-	s.pages.Post(w, post)
+	s.pages.Post(w, r, post)
 }
 
 // samlSignOut takes a SAML app's word that somebody signs out. What an app answers to a word of ours changes nothing
@@ -72,7 +72,7 @@ func (s *Web) samlSignOut(w http.ResponseWriter, r *http.Request) {
 	case post == nil:
 		http.Redirect(w, r, apps.SignedOutPath, http.StatusSeeOther)
 	default:
-		s.pages.Post(w, *post)
+		s.pages.Post(w, r, *post)
 	}
 }
 

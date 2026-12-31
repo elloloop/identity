@@ -5,20 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
-<title>Sign out?</title>
+<title>Sign out?{{with .Look.Name}} · {{.}}{{end}}</title>
 <style>{{.Style}}</style>
 </head>
 <body>
+<div class="card">
 <main>
+<div class="lead">
+<div class="brand">{{if or .Look.LogoURL .Look.Initial}}{{template "brand" .Look}}{{else}}<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12.5 8.5L16 12l-3.5 3.5"/></svg>{{end}}</div>
 <h1>Sign out?</h1>
-<p>{{with .Data.ClientName}}<strong>{{.}}</strong>{{else}}An app{{end}} asked to end your sign-in. Sign out only if you meant to. If you did not, close this page and nothing changes.</p>
-<form method="post" action="{{.Data.Action}}">
+<p>{{with .Data.ClientName}}<strong>{{.}}</strong>{{else}}An app{{end}} asked to end your sign-in.</p>
+</div>
+<div class="does">
+<p>Sign out only if you meant to. If you did not, close this page and nothing changes.</p>
+<form class="actions" method="post" action="{{.Data.Action}}">
 <input type="hidden" name="confirm_ticket" value="{{.Data.Ticket}}">
 <input type="hidden" name="client_id" value="{{.Data.ClientID}}">
 <input type="hidden" name="post_logout_redirect_uri" value="{{.Data.ReturnTo}}">
 <input type="hidden" name="state" value="{{.Data.State}}">
 <button class="primary" type="submit">Sign out</button>
 </form>
+</div>
 </main>
+</div>
+<footer class="foot">{{with .Look.Name}}<span>{{.}}</span>{{end}}</footer>
 </body>
 </html>

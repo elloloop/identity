@@ -25,11 +25,8 @@ func (s *Service) Look(ctx context.Context, tenantID string) (identity.Look, err
 	}
 	set := project.Look
 	look := identity.Look{
-		Name: set.Name, Color: set.Color, Support: set.Support, TermsURL: set.TermsURL, PrivacyURL: set.PrivacyURL,
+		Name: set.Name, Color: set.Color, LogoURL: MarkOf(set), Support: set.Support, TermsURL: set.TermsURL, PrivacyURL: set.PrivacyURL,
 		Languages: spokenOf(set.DefaultLanguage, own, s.library.Languages()),
-	}
-	if markAllowed(set.LogoHosts, set.LogoURL) {
-		look.LogoURL = set.LogoURL
 	}
 	tenant, err := s.shown(ctx, tenantID)
 	if err != nil {
@@ -211,6 +208,14 @@ func spokenOf(def string, own, shipped []string) []string {
 		}
 	}
 	return spoken
+}
+
+// MarkOf returns the mark that a project's look has, or nothing where its host is none that the project names.
+func MarkOf(look identity.ProjectLook) string {
+	if !markAllowed(look.LogoHosts, look.LogoURL) {
+		return ""
+	}
+	return look.LogoURL
 }
 
 // markAllowed says whether a mark is served from a host the project names. It is asked when a mark is shown as well

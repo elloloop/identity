@@ -81,9 +81,10 @@ const (
 func TestMain(m *testing.M) {
 	passwords.SetCostForTests(bcrypt.MinCost)
 	address := os.Getenv(databaseSetting)
-	// The servers under test read the settings of the shell, so it must hold none.
+	// The servers under test read the settings of the shell, so it must hold none. The database's name stays, as no server
+	// reads it and storetest runs this program once more.
 	for _, setting := range os.Environ() {
-		if name, _, _ := strings.Cut(setting, "="); strings.HasPrefix(name, "GATEWAY_") {
+		if name, _, _ := strings.Cut(setting, "="); strings.HasPrefix(name, "GATEWAY_") && name != databaseSetting {
 			if err := os.Unsetenv(name); err != nil {
 				log.Fatalf("unsetting %s: %v", name, err)
 			}

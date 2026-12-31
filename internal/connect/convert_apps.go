@@ -16,6 +16,7 @@ import (
 	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/internal/service"
 	"github.com/elloloop/identity/internal/store"
+	"github.com/elloloop/identity/internal/words"
 	"github.com/elloloop/identity/pkg/assurance"
 )
 
@@ -23,8 +24,8 @@ import (
 const turnstileOrigin = "https://challenges.cloudflare.com"
 
 // projectApps answers what the apps ask of sections of a project's settings that are not in ProjectWays or ProjectLook:
-// whether it opens other apps and within which bounds, and how its pages tell people from programs. It serves
-// apps.Settings and apppages.Settings. The project is the context's.
+// whether it opens other apps and within which bounds, and how its pages tell people from programs. It also says whose
+// the pages are. It serves apps.Settings and apppages.Settings. The project is the context's.
 type projectApps struct {
 	cfg      *config.Config
 	projects service.ProjectScopeReader
@@ -67,6 +68,12 @@ func (p projectApps) storedProvider(ctx context.Context, projectID string) (serv
 		return service.ProjectOIDCProviderConfig{}, nil
 	}
 	return project.OIDCProvider, nil
+}
+
+// Look returns whose pages they are.
+func (p projectApps) Look(ctx context.Context) apppages.Look {
+	own := identity.ProjectOf(ctx).Look
+	return apppages.Look{Name: own.Name, LogoURL: words.MarkOf(own), Color: own.Color}
 }
 
 // Captcha returns what a page shows to tell people from programs, or nothing where the project asks for nothing.

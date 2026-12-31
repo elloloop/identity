@@ -124,9 +124,7 @@ func (l *Library) sheetOf(kind string, w identity.Words, fields, secret map[stri
 	if sh.Paint, err = paintFor(look.Color); err != nil {
 		return sheet{}, err
 	}
-	if markAllowed(look.LogoHosts, look.LogoURL) {
-		sh.LogoURL = look.LogoURL
-	}
+	sh.LogoURL = MarkOf(look)
 	if sh.Foot, err = l.footOf(w.Language, look); err != nil {
 		return sheet{}, err
 	}

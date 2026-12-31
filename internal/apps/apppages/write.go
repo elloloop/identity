@@ -105,16 +105,27 @@ type page struct {
 
 // written is what a file of assets is filled in with.
 type written struct {
+	Look   Look
 	Style  template.CSS
 	Script template.JS
 	Nonce  string
 	Data   any
 }
 
-// write writes a page whole, or an error where it cannot be made: never half of one.
-func (p *Pages) write(w http.ResponseWriter, what page) {
+// write writes a page whole, in the look of the project that the request is for, or an error where it cannot be made:
+// never half of one.
+func (p *Pages) write(w http.ResponseWriter, r *http.Request, what page) {
+	look := p.settings.Look(r.Context())
+	// The mark is held to what the policy lets a page show.
+	if u, err := url.Parse(look.LogoURL); err != nil || u.Scheme != "https" {
+		look.LogoURL = ""
+	}
 	var made bytes.Buffer
-	err := parsed.ExecuteTemplate(&made, what.Name, written{Style: style, Script: what.Script, Nonce: what.Nonce, Data: what.Data})
+	err := parsed.ExecuteTemplate(&made, what.Name, written{
+		Look:   look,
+		Style:  template.CSS(tonesOf(look.Color)) + style, //nolint:gosec // G203: numbers that were worked out here.
+		Script: what.Script, Nonce: what.Nonce, Data: what.Data,
+	})
 	if err != nil {
 		p.log.Error("page_failed", zap.String("page", what.Name), zap.Error(err))
 		writeText(w, http.StatusInternalServerError, somethingWrong)

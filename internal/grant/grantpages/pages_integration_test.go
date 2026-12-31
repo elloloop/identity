@@ -26,6 +26,8 @@ func (pageHost) Captcha(context.Context) (apppages.Captcha, error) {
 	return apppages.Captcha{Provider: "turnstile", SiteKey: "site-key", Script: "https://check.example.com", Frame: "https://picture.example.com"}, nil
 }
 
+func (pageHost) Look(context.Context) apppages.Look { return apppages.Look{} }
+
 var (
 	pageScripts = regexp.MustCompile(`(?i)<script([^>]*)>`)
 	pageNonce   = regexp.MustCompile(` nonce="([^"]{16,})"`)
@@ -61,7 +63,7 @@ func TestTheProgramsPagesSayNothingOfAStranger(t *testing.T) {
 		return w
 	}
 
-	pages := map[string]string{grant.AskPage: "Let a program act for you", grant.CodePage: "Type the code"}
+	pages := map[string]string{grant.AskPage: "Connect a program", grant.CodePage: "Enter the code"}
 	for at, title := range pages {
 		plain := serve(http.MethodGet, at)
 		require.Equal(t, http.StatusOK, plain.Code)

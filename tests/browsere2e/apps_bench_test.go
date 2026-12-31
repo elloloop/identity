@@ -4,6 +4,7 @@ package browsere2e
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -19,6 +20,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/fetch"
+	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 	"github.com/stretchr/testify/assert"
@@ -94,16 +97,30 @@ type pagesHost struct {
 	requests map[string]time.Time    // Until when each request of the app can be answered.
 	// runsOut is how soon after it was read a request is over. Zero: not while a test lasts.
 	runsOut time.Duration
+	// nobodys says that the pages are at a host that no project has. The calls answer there as anywhere.
+	nobodys bool
+	// mark is the address of the project's mark. Empty: it has none.
+	mark string
 
 	called  []string // The calls, in the order they came.
 	judged  []string // Whom the app's request was read for, each time.
 	brought []string // The codes that people brought back to the app.
 }
 
-type pagesNoCaptcha struct{}
+// pagesSettings is a project with pagesLook that asks for no captcha.
+type pagesSettings struct{ of *pagesHost }
 
-func (pagesNoCaptcha) Captcha(context.Context) (apppages.Captcha, error) {
+func (pagesSettings) Captcha(context.Context) (apppages.Captcha, error) {
 	return apppages.Captcha{}, nil
+}
+
+func (s pagesSettings) Look(context.Context) apppages.Look {
+	s.of.mu.Lock()
+	defer s.of.mu.Unlock()
+	if s.of.nobodys {
+		return apppages.Look{Nobodys: true}
+	}
+	return apppages.Look{Name: pagesLook().GetName(), Color: pagesLook().GetColor(), LogoURL: s.of.mark}
 }
 
 func newPagesHost(t *testing.T) *pagesHost {
@@ -134,16 +151,16 @@ func newPagesHost(t *testing.T) *pagesHost {
 		h.mu.Unlock()
 		calls.ServeHTTP(w, r)
 	})
-	pages := apppages.New(pagesNoCaptcha{}, zap.NewNop())
+	pages := apppages.New(pagesSettings{h}, zap.NewNop())
 	pages.Mount(mux)
-	mux.HandleFunc("GET /asks", func(w http.ResponseWriter, _ *http.Request) {
-		pages.AskSignOut(w, "/leaves", apps.SignOutAsk{Ticket: "ticket", ClientID: pagesClient, ClientName: "Reports", ReturnTo: h.app.URL + "/left"})
+	mux.HandleFunc("GET /asks", func(w http.ResponseWriter, r *http.Request) {
+		pages.AskSignOut(w, r, "/leaves", apps.SignOutAsk{Ticket: "ticket", ClientID: pagesClient, ClientName: "Reports", ReturnTo: h.app.URL + "/left"})
 	})
 	mux.HandleFunc("POST /leaves", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, r.PostFormValue("post_logout_redirect_uri"), http.StatusSeeOther)
 	})
-	mux.HandleFunc("GET /posts", func(w http.ResponseWriter, _ *http.Request) {
-		pages.Post(w, apps.Post{Action: h.app.URL + "/answer", Field: "SAMLResponse", Value: pagesOneTime})
+	mux.HandleFunc("GET /posts", func(w http.ResponseWriter, r *http.Request) {
+		pages.Post(w, r, apps.Post{Action: h.app.URL + "/answer", Field: "SAMLResponse", Value: pagesOneTime})
 	})
 	mux.HandleFunc("GET /problem", func(w http.ResponseWriter, r *http.Request) {
 		pages.Problem(w, r, identity.Refuse(connect.CodeNotFound, refusal.AppRequestUnknown, "this request is over; start again from the app"))
@@ -255,7 +272,11 @@ func pagesLook() *identitypb.Look {
 }
 
 func (h *pagesHost) GetLook(context.Context, *connect.Request[identitypb.GetLookRequest]) (*connect.Response[identitypb.GetLookResponse], error) {
-	return connect.NewResponse(&identitypb.GetLookResponse{Look: pagesLook()}), nil
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	look := pagesLook()
+	look.LogoUrl = h.mark
+	return connect.NewResponse(&identitypb.GetLookResponse{Look: look}), nil
 }
 
 func (h *pagesHost) FindWays(_ context.Context, req *connect.Request[identitypb.FindWaysRequest]) (*connect.Response[identitypb.FindWaysResponse], error) {
@@ -465,6 +486,30 @@ func (p *pagesTab) reads(expression string) string {
 	return said
 }
 
+// marks answers for the site that has the project's marks: with a picture, or with nothing where that site is down.
+func (p *pagesTab) marks(address string, down bool) {
+	p.t.Helper()
+	chromedp.ListenTarget(p.ctx, func(event any) {
+		asked, is := event.(*fetch.EventRequestPaused)
+		if !is {
+			return
+		}
+		// The browser says nothing more to a listener that waits for it.
+		go func() {
+			var answer chromedp.Action = fetch.FulfillRequest(asked.RequestID, http.StatusOK).
+				WithResponseHeaders([]*fetch.HeaderEntry{{Name: "Content-Type", Value: "image/svg+xml"}}).
+				WithBody(base64.StdEncoding.EncodeToString([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44"><circle cx="22" cy="22" r="20"/></svg>`)))
+			if down {
+				answer = fetch.FailRequest(asked.RequestID, network.ErrorReasonConnectionRefused)
+			}
+			if err := chromedp.Run(p.ctx, answer); err != nil && p.ctx.Err() == nil {
+				p.t.Errorf("answering for %s: %v", asked.Request.URL, err)
+			}
+		}()
+	})
+	p.do("answering for "+address, fetch.Enable().WithPatterns([]*fetch.RequestPattern{{URLPattern: address}}))
+}
+
 // until waits for something to hold, over a change of page too. It fails with what the page says in its place.
 func (p *pagesTab) until(holds string) {
 	p.t.Helper()
@@ -549,10 +594,17 @@ func (p *pagesTab) chooses(list, option string) {
 })(document.activeElement)`)
 }
 
-// signsIn goes from the first question to an open session, by a code that was mailed.
-func (p *pagesTab) signsIn(address string) {
+// asksWho waits for the first question, which says under its title what the sign-in is for.
+func (p *pagesTab) asksWho(why string) {
 	p.t.Helper()
-	p.screen("Sign in")
+	p.screen("Sign in to Example")
+	p.says(why)
+}
+
+// signsIn goes from the first question to an open session, by a code that was mailed.
+func (p *pagesTab) signsIn(why, address string) {
+	p.t.Helper()
+	p.asksWho(why)
 	p.types("Email address", address+kb.Enter)
 	p.screen("Look at your email")
 	p.types("Code", pagesMailCode+kb.Enter)
@@ -588,6 +640,8 @@ func pagesQuoted(text string) string {
 }
 
 const (
+	// pagesAnother is the button beside the account that is signed in, which is the way to be somebody else.
+	pagesAnother = "Switch account"
 	// pagesNames says what an element is called to somebody who hears the page.
 	pagesNames = `(() => {
   const words = (node) => {

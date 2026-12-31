@@ -168,7 +168,8 @@ func unserved(all identityconnect.Areas, console bool) []string {
 // mount puts the pages and the addresses that are no call of the contract where people and programs look for them. What
 // is turned off for the server has no address at all; what a project has off answers for itself.
 func mount(mux *http.ServeMux, h *host, a *areas) error {
-	pages := apppages.New(identityconnect.NewProjectApps(h.cfg, h.projects, h.kept.auth), h.log)
+	settings := identityconnect.NewProjectApps(h.cfg, h.projects, h.kept.auth)
+	pages := apppages.New(pagesAtOwnHost{Settings: settings, cfg: h.cfg}, h.log)
 	return placed(func() {
 		appweb.New(a.apps.Service, pages, h.log).Mount(mux)
 		pages.Mount(mux)

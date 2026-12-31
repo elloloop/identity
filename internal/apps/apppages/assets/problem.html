@@ -5,14 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
-<title>This did not work</title>
+<title>This did not work{{with .Look.Name}} · {{.}}{{end}}</title>
 <style>{{.Style}}</style>
 </head>
 <body>
+<div class="card">
 <main>
+<div class="lead">
+<div class="brand">{{if or .Look.LogoURL .Look.Initial}}{{template "brand" .Look}}{{else}}<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.1"/></svg>{{end}}</div>
 <h1>This did not work</h1>
 <p class="said">{{.Data}}</p>
-<p class="quiet">You can close this page, or go back to the app and start again.</p>
+</div>
+<div class="does">
+<p>You can close this page, or go back to the app and start again.</p>
+</div>
 </main>
+</div>
+<footer class="foot">{{with .Look.Name}}<span>{{.}}</span>{{end}}</footer>
 </body>
 </html>

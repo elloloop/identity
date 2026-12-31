@@ -5,21 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
-<title>Opening the app</title>
+<title>Opening the app{{with .Look.Name}} · {{.}}{{end}}</title>
 <style>{{.Style}}</style>
 </head>
 <body>
+<div class="card">
 <main>
+<div class="lead">
+<div class="brand">{{if or .Look.LogoURL .Look.Initial}}{{template "brand" .Look}}{{else}}<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12.5 8.5L16 12l-3.5 3.5"/></svg>{{end}}</div>
 <h1>Opening the app</h1>
-<p>This takes a moment. If nothing happens, press Continue.</p>
-<form method="post" action="{{.Data.Action}}">
+<p>This takes a moment.</p>
+</div>
+<div class="does">
+<p>If nothing happens, press Continue.</p>
+<form class="actions" method="post" action="{{.Data.Action}}">
 <input type="hidden" name="{{.Data.Field}}" value="{{.Data.Value}}">
 {{- with .Data.RelayState}}
 <input type="hidden" name="RelayState" value="{{.}}">
 {{- end}}
 <button class="primary" type="submit">Continue</button>
 </form>
+</div>
 </main>
+</div>
+<footer class="foot">{{with .Look.Name}}<span>{{.}}</span>{{end}}</footer>
 <script nonce="{{.Nonce}}">document.forms[0].submit();</script>
 </body>
 </html>
