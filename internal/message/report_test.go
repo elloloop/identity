@@ -92,7 +92,7 @@ func newReportsWorld(t *testing.T) (*reportsWorld, context.Context) {
 		PublicMail:    reportsPublicMail{},
 		Invitations:   w.invited,
 		Relay: Relay{
-			From: reportsHost, Include: "spf.example.com",
+			From: reportsHost, Delivers: true, Include: "spf.example.com",
 			Keys: []RelayKey{{Name: "s1._domainkey", Target: "s1.dkim.example.com"}},
 		},
 		Key:    []byte("a server's secret"),
@@ -405,6 +405,8 @@ type reportsRelay struct {
 	mu    sync.Mutex
 	route string
 	took  []email.Message
+	// server are how many of them were marked as leaving under the server's address.
+	server int
 }
 
 func (r *reportsRelay) Route(context.Context) (string, error) {
@@ -413,10 +415,13 @@ func (r *reportsRelay) Route(context.Context) (string, error) {
 	return r.route, nil
 }
 
-func (r *reportsRelay) Send(_ context.Context, m email.Message) error {
+func (r *reportsRelay) Send(ctx context.Context, m email.Message) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.took = append(r.took, m)
+	if IsFromServer(ctx) {
+		r.server++
+	}
 	return nil
 }
 

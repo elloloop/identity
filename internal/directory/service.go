@@ -91,9 +91,11 @@ type Owners interface {
 }
 
 // Steps runs a step of an upgrade once for the whole installation, in one transaction with the record that it ran, and
-// says whether it ran now.
+// says whether it ran now. What waits of it runs again, by the project it waits for, until somebody has it forgotten.
 type Steps interface {
-	Once(ctx context.Context, name string, do func(ctx context.Context) error) (bool, error)
+	InParts(ctx context.Context, name string,
+		do func(ctx context.Context, first bool, waited []string) (waits []string, err error)) (bool, error)
+	Forget(ctx context.Context, name, part string) error
 }
 
 // Deps is what the Service works with. Served says that this server serves directories at all, and MainProject is the

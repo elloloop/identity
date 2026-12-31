@@ -134,7 +134,16 @@ func FuzzOpen(f *testing.F) {
 	unbroken := strings.NewReplacer("\r", "", "\n", "")
 	f.Fuzz(func(t *testing.T, text string) {
 		var got answer
-		if s.open(insideUse, "reports", text, &got) && unbroken.Replace(text) != sealed {
+		if !s.open(insideUse, "reports", text, &got) {
+			return
+		}
+		// The engine runs the target in more than one process, and each seals with a nonce of its own: the text that
+		// another of them sealed with this key opens here too, and is none of ours. So what opens is held to what
+		// every sealed text has: it says what was sealed, and it is written the one way seal writes it, with no other
+		// spelling of the same bytes.
+		written := unbroken.Replace(text)
+		bytesOf, err := inText.DecodeString(written)
+		if err != nil || inText.EncodeToString(bytesOf) != written || got.SessionID != "a session" {
 			t.Fatal("it opened a text that was not sealed")
 		}
 	})

@@ -67,8 +67,7 @@ func TestADomainBecomesTheSenderAndStopsBeingIt(t *testing.T) {
 	assert.Len(t, w.events.of("sender.not_ready"), 1)
 }
 
-// For each record that is missing or wrong: mail leaves under the host's address for a project that chose the host's
-// look, and not at all for one that did not.
+// For each record that is missing or wrong: mail leaves under the host's address, whichever look the project chose.
 func TestASenderWhoseRecordsFailIsNotUsed(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -112,15 +111,8 @@ func TestASenderWhoseRecordsFailIsNotUsed(t *testing.T) {
 					return
 				}
 				assert.Equal(t, SenderNotReady, sender.State)
-				if source == "host_default" {
-					assert.Equal(t, FromHost, sender.UsedNow)
-					assert.Equal(t, reportsHost, sendersFrom(ctx, t, w))
-					return
-				}
-				assert.Equal(t, FromNone, sender.UsedNow)
-				_, err = w.Now(ctx, "sign_in_code", identity.Told{Typed: "alice@acme.example"}, map[string]string{"code": "123456"})
-				_ = reportsRefused(t, err, connect.CodeFailedPrecondition, refusal.MailNotSetUp)
-				assert.Empty(t, w.relay.messages())
+				assert.Equal(t, FromHost, sender.UsedNow)
+				assert.Equal(t, reportsHost, sendersFrom(ctx, t, w))
 			})
 		}
 	}

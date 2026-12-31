@@ -1,6 +1,7 @@
 package older
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -11,7 +12,10 @@ import (
 	"slices"
 	"strings"
 
+	"go.uber.org/zap"
+
 	"github.com/elloloop/identity/internal/identity"
+	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/internal/store"
 )
@@ -78,10 +82,14 @@ type Kept interface {
 	// Save stores a configuration in place of the one at version was. It refuses one that leaves a company with a door
 	// nobody can come in by.
 	Save(ctx context.Context, projectID string, was int64, configJSON string) error
+	// Settle makes ways agree with what is stored of the project, names by its path what it changed for that, and says
+	// how many companies the ways leave with a door nobody can come in by.
+	Settle(ctx context.Context, projectID string, ways identity.ProjectWays) (identity.ProjectWays, []string, int, error)
 }
 
 // olderSections are the parts of a project's configuration that said, before there were ways and look, what those two
-// say now. They are read here and nowhere else.
+// say now. They are read here and nowhere else. settings.OlderSections has their names: a project that has one of them
+// and neither ways nor look is not served before it is carried.
 type olderSections struct {
 	Login struct {
 		AllowedMethods string `json:"allowed_methods"`
@@ -180,26 +188,238 @@ var toWays = []string{"lifetimes", "login", "non_human_identities", "phone", "re
 
 var errNoObject = errors.New("its settings are not one JSON object")
 
+// strictest is what is taken for a setting that restricts and is of another kind than it must be. Nobody can say what it
+// was meant to be, so it is the value that lets the least happen of all it could have been. Each is written as the older
+// settings wrote it.
+var strictest = map[string]string{
+	"login.allowed_methods":                      `"email_otp"`,
+	"login.require_2fa":                          `true`,
+	"login.lockout_seconds":                      `604800`,
+	"tenants.self_service":                       `false`,
+	"recovery_emails":                            `{"enabled":false,"hold_seconds":2592000}`,
+	"recovery_emails.enabled":                    `false`,
+	"recovery_emails.max":                        `1`,
+	"recovery_emails.hold_seconds":               `2592000`,
+	"sessions.managed_access_token_seconds":      `30`,
+	"lifetimes.email_code_seconds":               `60`,
+	"lifetimes.phone_code_seconds":               `60`,
+	"lifetimes.email_token_seconds":              `60`,
+	"lifetimes.magic_link_seconds":               `60`,
+	"non_human_identities.key_max_lifetime_days": `1`,
+	"phone.enabled":                              `false`,
+	"console.owner_editable_settings":            `[]`,
+}
+
+// setAside is a setting that is not carried as the project had set it, by its path, and what was taken instead.
+type setAside struct{ path, taken string }
+
+// What was taken for a setting that has no strictest value.
+const (
+	takenNothing = "nothing"
+	takenStart   = "what a project starts with"
+	takenKnown   = "the ways in it that there are"
+	takenServer  = "the server's own look"
+	takenAgrees  = "what agrees with what is stored of the project"
+)
+
 // readOlder reads the older sections of a stored configuration. There are none to carry where it has ways or look
-// already. An error says which setting is at fault, and repeats nothing of the text.
-func readOlder(configJSON string) (old olderSections, toCarry bool, err error) {
+// already.
+//
+// A value of another kind than it must be is replaced in config by the strictest there is, and cut out where it
+// restricts nothing, so that the rest is carried. wrong names each such setting, and nothing repeats a value. What fails
+// is errNoObject, and an identity.UnreadableSettingsError for a section that cannot be read and has no strictest value.
+func readOlder(configJSON string) (old olderSections, config string, wrong []setAside, toCarry bool, err error) {
 	var keys map[string]json.RawMessage
 	if json.Unmarshal([]byte(configJSON), &keys) != nil || keys == nil {
-		return olderSections{}, false, errNoObject
+		return olderSections{}, "", nil, false, errNoObject
 	}
 	for key := range keys {
 		if strings.EqualFold(key, "ways") || strings.EqualFold(key, "look") {
-			return olderSections{}, false, nil
+			return olderSections{}, configJSON, nil, false, nil
 		}
 	}
-	err = json.Unmarshal([]byte(configJSON), &old)
-	if wrong, is := errors.AsType[*json.UnmarshalTypeError](err); is {
-		return olderSections{}, false, errors.New("its setting " + wrong.Field + " is of another kind than it must be")
+	for config = configJSON; ; {
+		old = olderSections{}
+		err = json.Unmarshal([]byte(config), &old)
+		bad, is := errors.AsType[*json.UnmarshalTypeError](err)
+		if !is {
+			break
+		}
+		next, taken, err := replaceOne(config, bad.Field)
+		if err != nil {
+			return olderSections{}, "", nil, false, err
+		}
+		wrong, config = append(wrong, setAside{bad.Field, taken}), next
 	}
 	if err != nil {
-		return olderSections{}, false, errNoObject
+		return olderSections{}, "", nil, false, errNoObject
 	}
-	return old, true, nil
+	return old, config, wrong, true, nil
+}
+
+// replaceOne puts the strictest value in place of the setting a path leads to, or cuts it out where all it held is
+// carried and none of it restricts. It says what is there now.
+//
+// A section that holds settings this server still reads says none of them when it is no object, and the same is so of a
+// product with its age limit. Nothing is taken for those: the project's settings stay unreadable until they are corrected.
+func replaceOne(config, path string) (next, taken string, err error) {
+	if value, is := strictest[path]; is {
+		next, err := put(json.RawMessage(config), strings.Split(path, "."), json.RawMessage(value))
+		if err != nil {
+			return "", "", err
+		}
+		if string(next) != config {
+			return string(next), value, nil
+		}
+	}
+	for _, of := range cutsFor(path) {
+		next, err := cut(json.RawMessage(config), strings.Split(of, "."))
+		if err != nil {
+			return "", "", err
+		}
+		if string(next) != config {
+			return string(next), takenNothing, nil
+		}
+	}
+	return "", "", &identity.UnreadableSettingsError{Setting: path, Err: errNoObject}
+}
+
+// cutsFor returns what to cut out of a configuration for a path, the smallest first, and nothing for a path to what is
+// not carried. The name of a product may hold a dot, so its path cannot be followed: what it showed is cut out of each.
+func cutsFor(path string) []string {
+	if strings.HasPrefix(path, "products.") {
+		return []string{"products.*.branding" + path[strings.LastIndexByte(path, '.'):], "products.*.branding"}
+	}
+	for _, carried := range carriedPaths {
+		if path == carried || strings.HasPrefix(path, carried+".") {
+			return []string{path}
+		}
+	}
+	return nil
+}
+
+// put returns an object with value where a path leads to.
+func put(raw json.RawMessage, path []string, value json.RawMessage) (json.RawMessage, error) {
+	return within(raw, path[0], func(is json.RawMessage) (json.RawMessage, error) {
+		if len(path) == 1 {
+			return value, nil
+		}
+		return put(is, path[1:], value)
+	})
+}
+
+// knownWays are the ways of a list that there are. Where none of them opens an account by itself, a code by mail does.
+func knownWays(allowed []string) []string {
+	ways := []string{
+		identity.WayEmailCode, identity.WayPassword, identity.WayPasskey, identity.WayProvider, identity.WayCompany,
+		identity.WayPhoneCode, identity.WayAuthenticator, identity.WayRecoveryCode,
+	}
+	known := slices.DeleteFunc(slices.Clone(allowed), func(way string) bool { return !slices.Contains(ways, way) })
+	opens := func(way string) bool { return way != identity.WayAuthenticator && way != identity.WayRecoveryCode }
+	if !slices.ContainsFunc(known, opens) {
+		known = append(known, identity.WayEmailCode)
+	}
+	return known
+}
+
+// fit puts each value that no project may have back to what a project starts with, until the two sections are ones a
+// project may have, and names what it put back by its path. A way nobody knows is only dropped, as what a project
+// starts with would open ways it had closed. A project whose name cannot be kept shows the server's.
+func (s *Service) fit(ways *identity.ProjectWays, look *identity.ProjectLook) (putBack []setAside, err error) {
+	startWays, startLook := s.Kept.Start()
+	tried := map[string]bool{}
+	for {
+		err := s.Kept.Fits(*ways, *look)
+		if err == nil {
+			return putBack, nil
+		}
+		refused, is := errors.AsType[*identity.Refusal](err)
+		if !is {
+			return nil, err
+		}
+		path := settingIn(refused.Say)
+		// A mark on a host that is not named is refused in words that name no setting.
+		if refused.Reason == refusal.LookMarkHost {
+			path = "look.logo_url"
+		}
+		if path == "ways.allowed" {
+			if known := knownWays(ways.Allowed); !slices.Equal(known, ways.Allowed) {
+				ways.Allowed, ways.CompanySignIn = known, slices.Contains(known, identity.WayCompany)
+				putBack = append(putBack, setAside{path, takenKnown})
+				continue
+			}
+		}
+		// Where putting one setting back was not enough, the object it is in goes back, and at last the section.
+		for tried[path] {
+			path = path[:max(strings.LastIndexByte(path, '.'), 0)]
+		}
+		section, within, _ := strings.Cut(path, ".")
+		taken := takenStart
+		switch section {
+		case "ways":
+			err = startAgain(ways, startWays, within)
+		case "look":
+			err = startAgain(look, startLook, within)
+			if path == "look.name" {
+				look.Source, taken = sourceHost, takenServer
+			}
+		default:
+			return nil, refused
+		}
+		if err != nil {
+			return nil, err
+		}
+		tried[path], putBack = true, append(putBack, setAside{path, taken})
+	}
+}
+
+// startAgain puts the setting a path of a section leads to back to what start has. No path is the whole section.
+func startAgain[T any](section *T, start T, path string) error {
+	if path == "" {
+		*section = start
+		return nil
+	}
+	var is, was map[string]any
+	for _, of := range []struct {
+		from T
+		to   *map[string]any
+	}{{*section, &is}, {start, &was}} {
+		raw, err := json.Marshal(of.from)
+		if err != nil {
+			return fmt.Errorf("writing a section: %w", err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		if err := decoder.Decode(of.to); err != nil {
+			return fmt.Errorf("reading a section: %w", err)
+		}
+	}
+	keys := strings.Split(path, ".")
+	in, from := is, was
+	for _, key := range keys[:len(keys)-1] {
+		next, ok := in[key].(map[string]any)
+		if !ok {
+			break
+		}
+		in = next
+		from, _ = from[key].(map[string]any)
+	}
+	last := keys[len(keys)-1]
+	if value, there := from[last]; there {
+		in[last] = value
+	} else {
+		delete(in, last)
+	}
+	raw, err := json.Marshal(is)
+	if err != nil {
+		return fmt.Errorf("writing a section: %w", err)
+	}
+	var next T
+	if err := json.Unmarshal(raw, &next); err != nil {
+		return fmt.Errorf("reading a section: %w", err)
+	}
+	*section = next
+	return nil
 }
 
 // waysOf says which ways a project offered, and how long things lasted there, in the words of its ways. It changes
@@ -533,17 +753,20 @@ func joined(keys map[string]json.RawMessage) (json.RawMessage, error) {
 	return append(text, '}'), nil
 }
 
-// carried is what a project's older settings come to.
+// carried is what a project's older settings come to. config is what is stored, with what readOlder put in
+// place of what cannot be read, and setAside says what was not carried as it was set.
 type carried struct {
-	ways identity.ProjectWays
-	look identity.ProjectLook
-	lost []string
+	ways     identity.ProjectWays
+	look     identity.ProjectLook
+	lost     []string
+	config   string
+	setAside []setAside
 }
 
 // carry reads a project's older settings and says what they come to. There is nothing to carry for a project that has
 // ways or look already.
 func (s *Service) carry(project store.MoveProject) (next carried, toCarry bool, err error) {
-	old, toCarry, err := readOlder(project.ConfigJSON)
+	old, config, wrong, toCarry, err := readOlder(project.ConfigJSON)
 	if err != nil || !toCarry {
 		return carried{}, false, err
 	}
@@ -551,31 +774,38 @@ func (s *Service) carry(project store.MoveProject) (next carried, toCarry bool, 
 	next.ways = waysOf(project.ID, old, s.Host, ways)
 	next.look = lookOf(project.ID, project.Domain, old, s.Host, look, s.Kept.Shared())
 	next.lost = lostSettings(old, next.ways, next.look)
+	putBack, err := s.fit(&next.ways, &next.look)
+	if err != nil {
+		return carried{}, false, err
+	}
+	next.config, next.setAside = config, slices.Concat(wrong, putBack)
 	return next, true, nil
 }
 
-// settingFindings says what of one project's settings stops the move, or gets lost in it. A finding has the path of the
-// setting and never its value, as a sender's address or that of a page may name a person. It has no path where the
-// settings cannot be read at all.
+// settingFindings says what of one project's settings is not carried as it was set, or gets lost. A finding has the path
+// of the setting and never its value, as a sender's address or that of a page may name a person. It has no path where
+// the settings are not one JSON object.
 func (s *Service) settingFindings(ctx context.Context, project store.MoveProject) ([]Finding, error) {
 	next, toCarry, err := s.carry(project)
+	if errors.Is(err, errNoObject) {
+		return []Finding{{ProjectID: project.ID, Kind: FoundSetting, ID: unreadSetting(err)}}, nil
+	}
 	if err != nil {
-		return []Finding{{ProjectID: project.ID, Kind: FoundSetting}}, nil //nolint:nilerr // That they cannot be read is what is found.
+		return nil, fmt.Errorf("checking the settings of project %s: %w", project.ID, err)
 	}
 	if !toCarry {
 		return nil, nil
 	}
 	var found []Finding
-	err = s.Kept.Fits(next.ways, next.look)
-	if err == nil {
-		err = s.Kept.Sends(ctx, project.ID, next.look)
+	for _, aside := range next.setAside {
+		found = append(found, Finding{ProjectID: project.ID, Kind: FoundSetting, ID: aside.path})
 	}
-	if err != nil {
+	if err := s.Kept.Sends(ctx, project.ID, next.look); err != nil {
 		refused, is := errors.AsType[*identity.Refusal](err)
 		if !is {
 			return nil, fmt.Errorf("checking the settings of project %s: %w", project.ID, err)
 		}
-		found = append(found, Finding{ProjectID: project.ID, Kind: FoundSetting, ID: settingIn(refused.Say)})
+		found = append(found, Finding{ProjectID: project.ID, Kind: FoundSender, ID: settingIn(refused.Say)})
 	}
 	for _, path := range next.lost {
 		found = append(found, Finding{ProjectID: project.ID, Kind: FoundSettingLost, ID: path})
@@ -584,6 +814,14 @@ func (s *Service) settingFindings(ctx context.Context, project store.MoveProject
 		found = append(found, Finding{ProjectID: project.ID, Kind: FoundNameless, ID: "branding.product_name"})
 	}
 	return found, nil
+}
+
+// unreadSetting returns the path of the section that made settings unreadable, or "" where they are not one JSON object.
+func unreadSetting(err error) string {
+	if unreadable, is := errors.AsType[*identity.UnreadableSettingsError](err); is {
+		return unreadable.Setting
+	}
+	return ""
 }
 
 // settingIn returns the first setting a sentence names by its path, or "".
@@ -601,27 +839,39 @@ func settingIn(sentence string) string {
 // was migrated and before anything else reads a project: part of what it needs is in the server's own settings, which
 // a migration cannot see.
 //
-// A project without the two would have the defaults, and an owner who had turned a way off would find it on. So a
-// project whose settings no longer fit ends it with an error that names the project and the setting, nothing is
-// written for any project, and the server does not start. Look names the same ones before.
+// A project without the two would have the defaults, and an owner who had turned a way off would find it on. So what a
+// project set is carried as far as a project may have it, and what one project set never stops the server: a value that
+// cannot be kept is set aside, and a line of the log names the project, the setting and what was taken instead. What
+// restricts and cannot be read is taken at its strictest.
+//
+// While a project's settings cannot be read the step is not over, and every start tries again, so that project is
+// carried once somebody corrected them. One that was carried has both sections, and is not touched again.
 func (s *Service) CarrySettings(ctx context.Context) (int, error) {
 	changed := 0
-	_, err := s.Steps.Once(ctx, stepSections, func(ctx context.Context) error {
-		changed = 0
+	_, err := s.Steps.Until(ctx, stepSections, func(ctx context.Context) (over bool, err error) {
+		changed, over = 0, true
 		projects, err := s.Move.Projects(ctx) // A suspended one may be opened again, so it is among them.
 		if err != nil {
-			return fmt.Errorf("reading the settings of every project: %w", err)
+			return false, fmt.Errorf("reading the settings of every project: %w", err)
 		}
 		for _, project := range projects {
 			is, err := s.carrySettingsOf(ctx, project)
+			if errors.Is(err, errNoObject) {
+				observability.LoggerFor(ctx, s.Log).Error("project_settings_unreadable",
+					zap.String("project_id", project.ID), zap.String("setting", unreadSetting(err)),
+					zap.String("hint", "its settings, or the section the line names, are not one JSON object: nothing of them was carried, "+
+						"and its requests fail until they are corrected. Restart the server then, and they are carried"))
+				over = false
+				continue
+			}
 			if err != nil {
-				return fmt.Errorf("carrying the settings of project %s: %w", project.ID, err)
+				return false, fmt.Errorf("carrying the settings of project %s: %w", project.ID, err)
 			}
 			if is {
 				changed++
 			}
 		}
-		return nil
+		return over, nil
 	})
 	if err != nil {
 		return 0, err
@@ -629,40 +879,50 @@ func (s *Service) CarrySettings(ctx context.Context) (int, error) {
 	return changed, nil
 }
 
-// carrySettingsOf writes the two sections of one project in place of the older ones, and says whether it had any to
-// write.
+// carrySettingsOf writes the two sections of one project in place of the older ones, and says whether it wrote any.
 func (s *Service) carrySettingsOf(ctx context.Context, project store.MoveProject) (bool, error) {
+	log := observability.LoggerFor(ctx, s.Log).With(zap.String("project_id", project.ID))
 	next, toCarry, err := s.carry(project)
 	if err != nil || !toCarry {
 		return false, err
 	}
-	config, err := without(project.ConfigJSON)
+	of := identity.WithProject(ctx, identity.Project{ID: project.ID})
+	ways, settled, shut, err := s.Kept.Settle(of, project.ID, next.ways)
 	if err != nil {
 		return false, err
 	}
-	if config, err = s.Kept.Put(config, next.ways, next.look); err != nil {
+	// The companies are read by their rules of before, which the write leaves as they are.
+	var companies []string
+	if shut > 0 {
+		found, err := s.Move.LockedOut(of, project.ID)
+		if err != nil {
+			return false, fmt.Errorf("reading which companies nobody could enter: %w", err)
+		}
+		for _, company := range found {
+			companies = append(companies, company.ID)
+		}
+	}
+	config, err := without(next.config)
+	if err != nil {
 		return false, err
 	}
-	err = s.Kept.Save(ctx, project.ID, project.ConfigVersion, config)
-	if refusedFor(err, refusal.SettingShutsOut) {
-		return false, s.whoIsShut(ctx, project.ID, err)
+	if config, err = s.Kept.Put(config, ways, next.look); err != nil {
+		return false, err
 	}
-	return err == nil, err
-}
-
-// whoIsShut adds to the refusal of settings that leave a company nobody could enter which companies those are, so that
-// whoever starts the server can write to them.
-func (s *Service) whoIsShut(ctx context.Context, projectID string, refused error) error {
-	shut, err := s.Move.LockedOut(identity.WithProject(ctx, identity.Project{ID: projectID}), projectID)
-	if err != nil {
-		return fmt.Errorf("%w Reading which companies those are: %w", refused, err)
+	if err := s.Kept.Save(ctx, project.ID, project.ConfigVersion, config); err != nil {
+		return false, err
 	}
-	if len(shut) == 0 {
-		return refused
+	for _, path := range settled {
+		next.setAside = append(next.setAside, setAside{path, takenAgrees})
 	}
-	ids := make([]string, 0, len(shut))
-	for _, company := range shut {
-		ids = append(ids, company.ID)
+	for _, aside := range next.setAside {
+		log.Warn("project_setting_set_aside", zap.String("setting", aside.path), zap.String("taken", aside.taken),
+			zap.String("hint", "it could not be kept as the project had set it, and what taken says holds instead: "+
+				"set it again in the project's settings"))
 	}
-	return fmt.Errorf("%w Companies nobody could enter: %s", refused, strings.Join(ids, ", "))
+	if shut > 0 {
+		log.Error("project_companies_shut_out", zap.Int("companies", shut), zap.Strings("tenant_ids", companies),
+			zap.String("hint", "the rules of these companies take no way the project allows"))
+	}
+	return true, nil
 }

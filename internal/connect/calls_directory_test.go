@@ -77,6 +77,7 @@ func newDirectoryCalls(t *testing.T, served bool) (directoryCallsWorld, context.
 		Tokens:        store.NewDirectoryTokens(db),
 		People:        store.NewDirectoryPeople(db),
 		ProjectTokens: store.NewProjectSCIMTokens(db),
+		Steps:         store.NewUpgradeSteps(db),
 		Origins:       directoryCallsOrigins{},
 		Owners:        owners,
 		Projects:      directoryCallsProjects{there: project},

@@ -114,8 +114,9 @@ func fitsLine(line identity.AppAccess, userID, role string, groups []string) boo
 }
 
 // knownBy returns the one address the app's owner knows somebody by: for a company's app the one they belong to it by, and
-// for a project's their main one. It is "" where there is none to tell: they belong by a phone, it does not stand
-// (identity.Identifier.Stands), the project keeps only a digest of it, or it keeps addresses out of tokens.
+// for a project's their main one. It is "" where there is none to tell: they belong by a phone or a username, it does not
+// stand (identity.Identifier.Stands), an account at a provider names it and they do not hold it themselves, the project
+// keeps only a digest of it, or it keeps addresses out of tokens.
 func knownBy(a identity.App, v identity.Visitor) string {
 	if !v.Project.AddressInTokens {
 		return ""
@@ -128,21 +129,10 @@ func knownBy(a identity.App, v identity.Visitor) string {
 			return i.Address
 		}
 		if a.TenantID != "" && i.ID == v.Membership.IdentifierID {
-			return belongingAddress(i)
+			return v.BelongingAddress()
 		}
 	}
 	return ""
-}
-
-// belongingAddress is the address an identifier names, as the company and its other apps read it. It is "" for a phone,
-// for a username, and for an address of which only a digest is kept.
-func belongingAddress(i identity.Identifier) string {
-	switch i.Kind {
-	case identity.KindEmail, identity.KindProvider, identity.KindCompany:
-		return i.OnMainDomain()
-	default:
-		return ""
-	}
 }
 
 // endsAt returns when an opening made now is over: the app's own time, and never later than the place in the company ends

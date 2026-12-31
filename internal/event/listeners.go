@@ -154,9 +154,10 @@ func (s *Service) RotateListenerSecret(ctx context.Context, id string, byOwner b
 // ImportListeners keeps the listeners the server's settings name, once, when it first starts with this table, and says
 // how many it added. They keep their secrets, so nothing changes for whoever listens.
 //
-// One that names no project goes to the project of the context. It is called in the transaction that notes that the
-// step was done, so a start that an entry stops keeps none of them, and one that is deleted later does not come back.
-func (s *Service) ImportListeners(ctx context.Context, list []events.Subscription) (int, error) {
+// One that names no project goes to the project of the context, and those that name a project of skip are left out. It
+// is called in the transaction that notes that the step was done, so a start that an entry stops keeps none of them, and
+// one that is deleted later does not come back.
+func (s *Service) ImportListeners(ctx context.Context, list []events.Subscription, skip ...string) (int, error) {
 	if len(list) == 0 {
 		return 0, nil
 	}
@@ -165,6 +166,9 @@ func (s *Service) ImportListeners(ctx context.Context, list []events.Subscriptio
 	}
 	imported := 0
 	for i, sub := range list {
+		if slices.Contains(skip, sub.ProjectID) {
+			continue
+		}
 		added, err := s.importListener(ctx, sub)
 		if err != nil {
 			return 0, fmt.Errorf("GATEWAY_WEBHOOK_SUBSCRIPTIONS[%d]: %w", i, err)

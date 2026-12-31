@@ -46759,8 +46759,9 @@ type Sender struct {
 	ReplyTo string `protobuf:"bytes,3,opt,name=reply_to,json=replyTo,proto3" json:"reply_to,omitempty"`
 	// state is "ready", "not_ready", or "none" where the project named no address.
 	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
-	// used_now is whose address its mail leaves under today: "project", "host" where the project chose the server's
-	// defaults, or "none". With "none" no mail goes, and every call that needs one says so.
+	// used_now is whose address its mail leaves under today: "project"; "host", the server's own, while the project's
+	// sender is not ready, or where the project chose the server's defaults and named none; or "none". With "none" no
+	// mail goes, and every call that needs one says so.
 	UsedNow       string                 `protobuf:"bytes,5,opt,name=used_now,json=usedNow,proto3" json:"used_now,omitempty"`
 	Findings      []*SenderFinding       `protobuf:"bytes,6,rep,name=findings,proto3" json:"findings,omitempty"`
 	CheckedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`

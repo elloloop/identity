@@ -62,7 +62,7 @@ func newMessageCallsWorld(t *testing.T, db *store.DB) *messageCallsWorld {
 		DB: db, Outgoing: store.NewOutgoingMessages(db), Recipients: store.NewRecipients(db),
 		Undeliverable: store.NewUndeliverableAddresses(db), Senders: store.NewSenderDomains(db),
 		Events: w.events, Projects: gateCallsProjects{}, Mail: w.relay, Words: messageCallsWords{}, Digests: messageCallsDigests{},
-		Relay: message.Relay{From: "no-reply@example.com"}, Key: []byte("the key of this server"), Meters: meters,
+		Relay: message.Relay{From: "no-reply@example.com", Delivers: true}, Key: []byte("the key of this server"), Meters: meters,
 		Now: func() int64 { return messageCallsAtMs }, Log: log,
 	})
 

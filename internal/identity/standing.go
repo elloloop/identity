@@ -1,6 +1,9 @@
 package identity
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Stands says whether an identifier counts as its account's, whoever is asking: it is in use, and somebody proved it at
 // some time or the company that controls its domain now gave it (GivenBy). controller is that company, as
@@ -48,4 +51,52 @@ func (i Identifier) OnMainDomain() string {
 // Name is the name an identifier holds, as it is kept.
 func (i Identifier) Name() Name {
 	return Name{Kind: i.Kind, Value: i.Value, Source: i.Source, Address: i.Address, Domain: i.Domain, KeyVersion: i.ValueKeyVersion}
+}
+
+// MainAddress is the account's main address, once it was proved or while the company that has its domain stands for it.
+// Any other is left out, so nobody is told of a mailbox that may be somebody else's.
+func (v Visitor) MainAddress() string {
+	for _, i := range v.Identifiers {
+		if i.Kind == KindEmail && i.IsMain && i.Stands(v.ControlledBy[i.ID]) {
+			return i.Address
+		}
+	}
+	return ""
+}
+
+// BelongingAddress is the address somebody belongs to a company by, as others may be told it. It is never another
+// address of the account in its place.
+func (v Visitor) BelongingAddress() string {
+	for _, i := range v.Identifiers {
+		if i.ID == v.Membership.IdentifierID && i.State == IdentifierActive {
+			return v.Told(i)
+		}
+	}
+	return ""
+}
+
+// Told is the address one of the account's identifiers names, as anybody may be told it who is not its holder: in a
+// token, in an answer to a service, or in what is read of the account. It is empty for a phone and a username, and where
+// only a digest of the address is kept.
+//
+// What an account at a sign-in provider names may be anybody's: a provider does not vouch for every address, and what
+// it named is kept all the same. So it is told only where the account holds that address as its own too, and it stands.
+// A company's sign-in names the address the company gave.
+func (v Visitor) Told(i Identifier) string {
+	switch i.Kind {
+	case KindEmail, KindCompany:
+		return i.OnMainDomain()
+	case KindProvider:
+		if v.holds(i.Address) {
+			return i.OnMainDomain()
+		}
+	}
+	return ""
+}
+
+// holds says whether an address is one of the account's own, and stands.
+func (v Visitor) holds(address string) bool {
+	return address != "" && slices.ContainsFunc(v.Identifiers, func(i Identifier) bool {
+		return i.Kind == KindEmail && i.Address == address && i.Stands(v.ControlledBy[i.ID])
+	})
 }

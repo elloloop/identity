@@ -760,6 +760,18 @@ func TestKnownBy(t *testing.T) {
 			})), openingWork,
 		},
 		{
+			"belongs by a provider's account that names an address nobody proved", openingDashboards,
+			openingAtAcme(belongsBy(identity.Identifier{
+				ID: "account", Kind: identity.KindProvider, Value: "subject-2", Address: "alice@ceo.example",
+			})), "",
+		},
+		{
+			"belongs by a provider's account that names an address of theirs", openingDashboards,
+			openingAtAcme(belongsBy(identity.Identifier{
+				ID: "account", Kind: identity.KindProvider, Value: "subject-2", Address: openingHome,
+			})), openingHome,
+		},
+		{
 			"belongs by a username", openingDashboards,
 			openingAtAcme(belongsBy(identity.Identifier{ID: "name", Kind: identity.KindUsername, Value: "alice"})), "",
 		},

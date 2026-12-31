@@ -84,6 +84,9 @@ func TestAProgramActsForSomebody(t *testing.T) {
 		Equal(t, "for which company", told.Tenant, s.acme.ID)
 		Equal(t, "with which role", told.Role, identity.RoleMember)
 		Equal(t, "with which scopes", told.Scope, programAttackReads)
+		Equal(t, "by which address", told.Email, s.alice.Person.Names[0])
+		assert.True(t, told.Proved, "the address is proved")
+		assert.NotEmpty(t, told.Name, "by which name")
 	})
 	t.Run("more asked later", func(t *testing.T) {
 		t.Parallel()
@@ -692,6 +695,8 @@ func TestAProgramActsAsANonHuman(t *testing.T) {
 		Equal(t, "the company", told.Tenant, s.acme.ID)
 		Equal(t, "its role there", told.Role, identity.RoleMember)
 		assert.NotContains(t, told.Act, s.alice.Person.ID, "no person is at work")
+		assert.Empty(t, told.Email+told.Name, "and none is named")
+		assert.False(t, told.Proved)
 	})
 	t.Run("the networks of the identity", func(t *testing.T) {
 		t.Parallel()

@@ -32,6 +32,8 @@ type Config struct {
 	// Zero leaves pgrepo's own DefaultConnTimeout in effect.
 	PostgresConnTimeoutMs int
 	PostgresAutoMigrate   bool
+	// PostgresSchemaLater leaves the schema alone until Built.PrepareSchema is called.
+	PostgresSchemaLater bool
 	// DatabasePool changes the settings of the pool before it is opened; nil
 	// leaves them as they are.
 	DatabasePool func(*pgxpool.Config)
@@ -53,8 +55,17 @@ type Built struct {
 
 	TenantStore *pgrepo.TenantStore
 
-	db    *store.DB
-	close func()
+	db     *store.DB
+	close  func()
+	schema func(ctx context.Context) error
+}
+
+// PrepareSchema migrates the database, or refuses one that is behind, where Config.PostgresSchemaLater held it back.
+func (b *Built) PrepareSchema(ctx context.Context) error {
+	if err := b.schema(ctx); err != nil {
+		return fmt.Errorf("repo: Build: postgres: %w", err)
+	}
+	return nil
 }
 
 // Close gives the connections back. Nothing made from b works afterwards.
@@ -79,6 +90,7 @@ func Build(ctx context.Context, cfg Config, logger *zap.Logger) (*Built, error) 
 		MaxConns:    int32(cfg.PostgresMaxConns), // #nosec G115 -- bounds checked above.
 		ConnTimeout: time.Duration(cfg.PostgresConnTimeoutMs) * time.Millisecond,
 		AutoMigrate: cfg.PostgresAutoMigrate,
+		SchemaLater: cfg.PostgresSchemaLater,
 		ProjectID:   cfg.ProjectID,
 
 		DatabasePool: cfg.DatabasePool,
@@ -92,5 +104,6 @@ func Build(ctx context.Context, cfg Config, logger *zap.Logger) (*Built, error) 
 		TenantStore:  pgrepo.NewTenantStore(opened),
 		db:           opened.Store(),
 		close:        opened.Close,
+		schema:       opened.PrepareSchema,
 	}, nil
 }

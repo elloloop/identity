@@ -183,7 +183,7 @@ func (s *Service) EndingKey(ctx context.Context) (int32, error) {
 	if keys.BeforeKeyEnc == "" {
 		return 0, nil
 	}
-	sections, err := Read(row.ConfigJSON)
+	sections, err := readCarried(row.ConfigJSON)
 	if err != nil {
 		return 0, err
 	}
@@ -244,7 +244,7 @@ func (s *Service) dropUnneeded(ctx context.Context) (bool, error) {
 	if err != nil || keys.Version == 0 {
 		return false, err
 	}
-	sections, err := Read(row.ConfigJSON)
+	sections, err := readCarried(row.ConfigJSON)
 	if err != nil || sections.Ways.AddressesKept != keptAll {
 		return false, err
 	}
@@ -284,7 +284,7 @@ func (s *Service) changeKeys(ctx context.Context, projectID string, change func(
 		if row == nil {
 			return unknownProject()
 		}
-		sections, err := Read(row.ConfigJSON)
+		sections, err := readCarried(row.ConfigJSON)
 		if err != nil {
 			return err
 		}

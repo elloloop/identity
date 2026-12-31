@@ -219,11 +219,14 @@ func TestGuideDo(t *testing.T) {
 	s, dsn := guideServer(t, db, settings.Defaults(), &tellSaid{lines: store.NewAuditEvents(db)}), guideDSN(t, db)
 
 	require.NoError(t, guideDo(t.Context(), s, dsn, guideCheck))
-	carryProject(t, db, "two", "active", lookSettings)
+	carryProject(t, db, "two", "active", lookNamed)
+	lookAdd(t, db, "two", "users", lookRow{"id": "two-unreadable", "email": "alice@büro.example", "email_verified": true})
 	require.ErrorIs(t, guideDo(t.Context(), s, dsn, guideCheck), errGuideStops)
 	require.ErrorIs(t, guideDo(t.Context(), s, dsn, guideForce+"97"), postgres.ErrForceRefused, "nothing failed here")
 	require.Error(t, guideDo(t.Context(), s, dsn, guideForce+"none"))
 	require.ErrorIs(t, guideDo(t.Context(), s, dsn, "identity serve"), errGuideUnknown)
+	_, err := db.Exec(lookCtx(t.Context(), "two"), `DELETE FROM users WHERE id = 'two-unreadable'`)
+	require.NoError(t, err)
 	require.NoError(t, guideDo(t.Context(), s, dsn, guideMigrate))
 }
 
@@ -248,15 +251,22 @@ func TestTheUpgradeGuideWorks(t *testing.T) {
 
 	session := guideBlocks(guidePart(before, "**1.", "#### "), "sql")
 	require.Len(t, session, 1)
-	right := map[string]string{}
+	// The entry of a later release names the kinds that stop nothing any more, in a table.
+	later := guideEntry(string(guide), "v8.0.1")
+	require.NotEmpty(t, later)
+	right, stopped := map[string]string{}, 0
 	for _, k := range kinds {
+		heading := "#### `" + k.kind + "`"
 		if stops(k.kind) {
-			blocks := guideBlocks(guidePart(before, "#### `"+k.kind+"`", "#"), "sql")
+			blocks := guideBlocks(guidePart(before, heading, "#"), "sql")
 			require.NotEmpty(t, blocks, k.kind)
 			right[k.kind] = blocks[0]
+		} else if strings.Contains(before, "\n"+heading) {
+			assert.Contains(t, later, "\n| `"+k.kind+"` |", "a later entry says that it stops nothing")
+			stopped++
 		}
 	}
-	assert.Equal(t, len(right), strings.Count(before, "\n#### `"), "and no kind that stops nothing any more")
+	assert.Equal(t, len(right)+stopped, strings.Count(before, "\n#### `"))
 
 	byHand := guideBlocks(guidePart(before, "**4.", "**5."), "sql")
 	require.Len(t, byHand, 2)

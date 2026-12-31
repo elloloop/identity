@@ -40,6 +40,30 @@ type Built struct {
 // It needs PostgreSQL. An error says what the host has to change; the server does not start with less than it was asked
 // for.
 func New(ctx context.Context, deps Deps) (*Built, error) {
+	made, err := Make(ctx, deps)
+	if err != nil {
+		return nil, err
+	}
+	return made.Begin(ctx)
+}
+
+// Made is a server that has taken all of its settings and has not begun: nothing was read from the database or written
+// to it, so whatever refuses the settings has done so.
+type Made struct {
+	built *Built
+	begin func(ctx context.Context) error
+}
+
+// Begin does what a start writes, and returns the server.
+func (m *Made) Begin(ctx context.Context) (*Built, error) {
+	if err := m.begin(ctx); err != nil {
+		return nil, err
+	}
+	return m.built, nil
+}
+
+// Make is New up to where the database is first used.
+func Make(ctx context.Context, deps Deps) (*Made, error) {
 	if deps.Logger == nil {
 		deps.Logger = zap.NewNop()
 	}
@@ -66,18 +90,15 @@ func New(ctx context.Context, deps Deps) (*Built, error) {
 	if err != nil {
 		return nil, err
 	}
-	// It comes last, as it writes: whatever stops a start has stopped it by now.
-	if err = begin(ctx, deps, h, a); err != nil {
-		return nil, err
-	}
-	return &Built{
+	// The start comes last, as it writes: whatever stops a start for its settings has stopped it by now.
+	return &Made{begin: func(ctx context.Context) error { return begin(ctx, deps, h, a) }, built: &Built{
 		Handler:    handler,
 		RateLimits: front.limits,
 		drain:      a.event.Drain,
 		clock:      clock,
 		afterwards: func(ctx context.Context) { tellAfterwards(ctx, h, a) },
 		begun:      deps.ByHand,
-	}, nil
+	}}, nil
 }
 
 // storeOf is the database behind a repository, or nil for a repository that has none.

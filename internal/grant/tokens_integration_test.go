@@ -302,9 +302,15 @@ func TestNoTokenIsWrittenDown(t *testing.T) {
 		kept[table] = s.text(ctx, t, `SELECT coalesce(json_agg(kept)::text, '') FROM `+table+` AS kept`)
 	}
 	for name, secret := range secrets {
-		_, bare, _ := strings.Cut(secret, "_")
-		if bare == "" {
-			bare = secret
+		// A token and a service's secret say what they are before what is random in them. A code says nothing and is
+		// random to its last letter, and an underscore is one of its letters: what follows one may be a single letter,
+		// which every table holds somewhere.
+		bare := secret
+		for _, beginning := range []string{serviceSecretPrefix, identity.ProgramTokenPrefix, identity.ProgramRefreshPrefix} {
+			if rest, cut := strings.CutPrefix(secret, beginning); cut {
+				bare = rest
+				break
+			}
 		}
 		sum := sha256.Sum256([]byte(secret))
 		for as, writing := range map[string]string{

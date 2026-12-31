@@ -39,6 +39,7 @@ service -> server:   is it good?`}
     <tr><td><code>/oauth/device_authorization</code>, <code>device_authorization_endpoint</code>, <code>authorization_pending</code>, <code>slow_down</code>, <code>expired_token</code></td><td>They are for a program with no browser.</td></tr>
     <tr><td><code>/.well-known/jwks.json</code>, <code>jwks_uri</code></td><td>They are for a service that also checks a token's signature itself.</td></tr>
     <tr><td><code>introspection_endpoint</code></td><td>The example's service makes that address from its issuer.</td></tr>
+    <tr><td><code>email</code>, <code>email_verified</code>, <code>cache_seconds</code></td><td>The example's service knows people by <code>sub</code> alone, and asks again after ten seconds.</td></tr>
     <tr><td><code>response_types_supported</code>, <code>response_modes_supported</code>, <code>grant_types_supported</code>, <code>token_endpoint_auth_methods_supported</code>, <code>token_endpoint_auth_signing_alg_values_supported</code></td><td>A program made for many servers chooses by them. The example asks in one way.</td></tr>
     <tr><td><code>invalid_request</code>, <code>invalid_client</code>, <code>invalid_scope</code>, <code>unauthorized_client</code>, <code>access_denied</code>, <code>unsupported_grant_type</code></td><td>The example shows the word and stops.</td></tr>
     <tr><td><code>temporarily_unavailable</code>, <code>invalid_target</code>, <code>invalid_redirect_uri</code>, <code>invalid_client_metadata</code></td><td>The example shows the word and stops.</td></tr>
@@ -141,6 +142,18 @@ service -> server:   is it good?`}
   </p>
   <p>
     It asks with a form of <code>token</code> and <code>client_address</code>, and proves who it is with <code>Authorization: Basic</code>. The answer has <code>active</code>, <code>sub</code>, <code>tenant</code>, <code>client_id</code> and <code>scope</code>.
+  </p>
+  <p>
+    Where the program acts for a person, the answer also says who that is. The token itself never does.
+  </p>
+  <table>
+    <tr><td><strong>In the answer</strong></td><td><strong>What it says</strong></td><td><strong>When it is left out</strong></td></tr>
+    <tr><td><code>email</code></td><td>In a tenant, the address the person belongs to that tenant by. In their own space, the main address of the account. It is the one their session's token has there.</td><td>Nobody proved it, only an account at a sign-in provider names it, the project keeps only a digest of it, or the person belongs to the tenant by something else, such as a phone number.</td></tr>
+    <tr><td><code>email_verified</code></td><td>It is true beside every address.</td><td>There is no <code>email</code>.</td></tr>
+    <tr><td><code>name</code></td><td>The name of the account, for showing.</td><td>The account has none.</td></tr>
+  </table>
+  <p>
+    All three are left out where the program acts as a <a href="/identity/docs/users/non-human-identities">non-human identity</a>, and where the project has <code>ways.address_in_tokens</code> off. Know people by <code>sub</code>, as an address and a name change. A new one shows once <code>cache_seconds</code> of the last answer are over, after ten seconds at the latest.
   </p>
   <p>
     Without a good token it answers 401 with the header above. A token that is dead gets <code>error="invalid_token"</code> in it. Where a scope is missing it answers 403 with <code>insufficient_scope</code> and names every scope the call needs.

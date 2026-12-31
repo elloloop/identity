@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -145,6 +146,141 @@ func TestBegin(t *testing.T) {
 		assert.Equal(t, 1, again.said("server_ready"))
 	})
 
+	t.Run("settings of one project that cannot be read", func(t *testing.T) {
+		t.Parallel()
+		const unread = `{"ways":{"max_emails":"alice@acme.example"}}`
+		w := newWorkWorld(t)
+		startListening(w, "https://acme.example/events")
+		startStaff(t, w)
+		startProject(t, w, "listed", `[]`)
+		startProject(t, w, "worded", `{"login":{"lockout_seconds":"soon"}}`)
+		startProject(t, w, "carried", unread)
+		startProject(t, w, "sectioned", `{"login":["alice@acme.example"]}`)
+		startProject(t, w, "short", `{"login":{"password_min_length":"alice@acme.example"}}`)
+		for _, id := range []string{"staff", wiringDefaultProject} {
+			w.exec(t, id, `UPDATE projects SET config_json = '`+unread+`' WHERE id = @project`)
+		}
+
+		s := newStartServer(t, w)
+		require.NoError(t, s.begin(t.Context()))
+
+		assert.Equal(t, 1, s.said("server_ready"))
+		said := map[string]string{}
+		for _, line := range s.lines.FilterMessage("project_settings_unreadable").All() {
+			said[fmt.Sprint(line.ContextMap()["project_id"])] = fmt.Sprint(line.ContextMap()["setting"])
+		}
+		assert.Equal(t, map[string]string{
+			"listed": "", "sectioned": "login", "short": "login.password_min_length", "carried": "ways.max_emails", "staff": "ways.max_emails", wiringDefaultProject: "ways.max_emails",
+		}, said)
+		for _, line := range s.lines.All() {
+			assert.NotContains(t, fmt.Sprint(line.Message, line.ContextMap()), "alice")
+		}
+		assert.True(t, startStep(t, w, stepListeners+"/"), "the listeners are taken once the default project can be read")
+		_, err := s.a.settings.With(t.Context(), "worded")
+		assert.NoError(t, err)
+	})
+
+	t.Run("a project of the host that was passed over", func(t *testing.T) {
+		t.Parallel()
+		const unread = `{"login":["alice@acme.example"]}`
+		w := newWorkWorld(t)
+		startStaff(t, w)
+		own := []string{"staff", wiringDefaultProject}
+		set := func(config string) {
+			for _, id := range own {
+				w.exec(t, id, `UPDATE projects SET config_json = '`+config+`' WHERE id = @project`)
+			}
+		}
+		set(unread)
+
+		require.NoError(t, newStartServer(t, w).begin(t.Context()))
+		for _, id := range own {
+			assert.JSONEq(t, unread, keptStored(t, w.db, id).config, "it is not given what a project starts with")
+		}
+
+		set(`{"login":{"require_2fa":true}}`)
+		s := newStartServer(t, w)
+		require.NoError(t, s.begin(t.Context()))
+		for _, id := range own {
+			ctx, err := s.a.settings.With(t.Context(), id)
+			require.NoError(t, err)
+			assert.True(t, identity.ProjectOf(ctx).Ways.TwoSteps, id)
+		}
+	})
+
+	t.Run("a project that was passed over and is corrected while the server runs", func(t *testing.T) {
+		t.Parallel()
+		w := newWorkWorld(t)
+		startProject(t, w, "waits", `[]`)
+		startProject(t, w, "acme", `{"login":{"require_2fa":true}}`)
+		running := newStartServer(t, w)
+		require.NoError(t, running.begin(t.Context()))
+		made, err := running.a.settings.NewConfig("made")
+		require.NoError(t, err)
+		startProject(t, w, "made", made)
+
+		const corrected = `{"login":{"allowed_methods":"passkey","require_2fa":true}}`
+		w.exec(t, "waits", `UPDATE projects SET config_json = '`+corrected+`' WHERE id = @project`)
+		refused := func(err error) {
+			t.Helper()
+			unreadable, is := errors.AsType[*identity.UnreadableSettingsError](err)
+			require.True(t, is, "%v", err)
+			assert.Equal(t, "waits", unreadable.ProjectID)
+		}
+		_, err = running.a.settings.With(t.Context(), "waits")
+		refused(err)
+		before := keptStored(t, w.db, "waits")
+		_, err = running.a.settings.Save(t.Context(), "waits", before.version,
+			`{"login":{"allowed_methods":"passkey","require_2fa":true},"ways":{"max_emails":3}}`)
+		refused(err)
+		assert.Equal(t, before, keptStored(t, w.db, "waits"))
+		others := map[string]identity.Project{}
+		for _, id := range []string{"acme", "made"} {
+			_, err := running.a.settings.With(t.Context(), id)
+			require.NoError(t, err)
+			stored := keptStored(t, w.db, id)
+			_, err = running.a.settings.Save(t.Context(), id, stored.version, stored.config)
+			require.NoError(t, err)
+			in, err := running.a.settings.With(t.Context(), id)
+			require.NoError(t, err)
+			others[id] = identity.ProjectOf(in)
+		}
+
+		next := newStartServer(t, w)
+		require.NoError(t, next.begin(t.Context()))
+		in, err := next.a.settings.With(t.Context(), "waits")
+		require.NoError(t, err)
+		assert.True(t, identity.ProjectOf(in).Ways.TwoSteps)
+		assert.NotContains(t, identity.ProjectOf(in).Ways.Allowed, identity.WayPassword)
+		assert.NotContains(t, identity.ProjectOf(in).Ways.Allowed, identity.WayEmailCode)
+		assert.Zero(t, next.said("project_settings_unreadable"))
+		_, err = running.a.settings.With(t.Context(), "waits")
+		require.NoError(t, err, "the server that still runs reads it too")
+		for id, project := range others {
+			in, err := next.a.settings.With(t.Context(), id)
+			require.NoError(t, err)
+			assert.Equal(t, project, identity.ProjectOf(in), id)
+		}
+	})
+
+	t.Run("a project of the host that cannot take the server's ways", func(t *testing.T) {
+		t.Parallel()
+		w := newWorkWorld(t)
+		w.deps.Config.ProjectWaysJSON = `{"addresses_kept":"digest_of_work","own_addresses":"public_mail","address_in_tokens":false,"addresses_listed":false}`
+		startOlderAccount(t, w, wiringDefaultProject)
+		w.exec(t, wiringDefaultProject, `INSERT INTO identifiers (id, project_id, user_id, kind, value, address, domain,
+				use, is_main, state, added_at_ms, proved_at_ms)
+			VALUES ('erin-mail', @project, 'erin', 'email', 'erin@acme.example', 'erin@acme.example', 'acme.example',
+				'sign_in', true, 'active', 1, 1)`)
+		s := newStartServer(t, w)
+		require.NoError(t, s.begin(t.Context()))
+
+		left := s.lines.FilterMessage("host_project_not_filled").All()
+		require.Len(t, left, 1)
+		assert.Equal(t, wiringDefaultProject, left[0].ContextMap()["project_id"])
+		assert.Equal(t, 1, s.said("server_ready"))
+	})
+
 	t.Run("a relay without an address", func(t *testing.T) {
 		t.Parallel()
 		w := newWorkWorld(t)
@@ -179,13 +315,6 @@ func TestBegin(t *testing.T) {
 			// adopted says whether the host's defaults were adopted before it.
 			adopted bool
 		}{
-			"the settings of a project cannot be carried": {
-				change: func(t *testing.T, w *workWorld) {
-					t.Helper()
-					startProject(t, w, "acme", `{"login":{"lockout_seconds":"soon"}}`)
-				},
-				says: []string{"carrying the settings", "project acme", "login.lockout_seconds"},
-			},
 			"a project of the host is not there": {
 				change: func(_ *testing.T, w *workWorld) { w.deps.Config.StaffProjectID = "staff" },
 				says:   []string{"adopting the defaults of the host", "project staff"},
@@ -479,6 +608,199 @@ func TestImportOnce(t *testing.T) {
 		require.NoError(t, importOnce(t.Context(), on.deps, on.h, on.a))
 		for _, line := range []string{"webhook_subscriptions_import_done", "scim_token_imported"} {
 			assert.Equal(t, 1, on.said(line), line)
+		}
+	})
+
+	const corrected = `{"login":{"require_2fa":true}}`
+	for _, unread := range []string{`[]`, `{"login":["alice@acme.example"]}`} {
+		t.Run("the directory token of a project whose settings cannot be read, "+unread, func(t *testing.T) {
+			t.Parallel()
+			w := newWorkWorld(t)
+			startProject(t, w, "waits", unread)
+			cfg := w.deps.Config
+			cfg.SCIMEnabled, cfg.SCIMProjectID, cfg.SCIMBearerToken = true, "waits", startToken
+			tokens := func() (n int) {
+				t.Helper()
+				require.NoError(t, w.db.QueryRow(keptIn(t, "waits"),
+					`SELECT count(*) FROM project_scim_tokens WHERE project_id = 'waits'`).Scan(&n))
+				return n
+			}
+
+			for range 2 {
+				s := newStartServer(t, w)
+				require.NoError(t, s.begin(t.Context()), "one project's settings stop no start")
+				assert.Equal(t, 1, s.said("server_ready"))
+				waits := s.lines.FilterMessage("scim_token_import_waits").All()
+				require.Len(t, waits, 1)
+				assert.Equal(t, "waits", waits[0].ContextMap()["project_id"])
+				for _, line := range s.lines.All() {
+					said := fmt.Sprint(line.Message, line.ContextMap())
+					assert.NotContains(t, said, startToken)
+					assert.NotContains(t, said, "alice")
+				}
+				assert.Zero(t, tokens())
+			}
+
+			w.exec(t, "waits", `UPDATE projects SET config_json = '`+corrected+`' WHERE id = @project`)
+			for _, times := range []int{1, 0} {
+				s := newStartServer(t, w)
+				require.NoError(t, s.begin(t.Context()))
+				assert.Equal(t, times, s.said("scim_token_imported"))
+				assert.Zero(t, s.said("scim_token_import_waits"))
+				assert.Equal(t, 1, tokens())
+			}
+		})
+	}
+
+	for _, waiting := range []string{"waits", wiringDefaultProject} {
+		t.Run("listeners beside a project whose settings cannot be read, "+waiting, func(t *testing.T) {
+			t.Parallel()
+			w := newWorkWorld(t)
+			startProject(t, w, "acme", `{}`)
+			if waiting != wiringDefaultProject {
+				startProject(t, w, waiting, `{}`)
+			}
+			w.exec(t, waiting, `UPDATE projects SET config_json = '[]' WHERE id = @project`)
+			named := `,"project_id":"` + waiting + `"`
+			if waiting == wiringDefaultProject {
+				named = ""
+			}
+			w.deps.Config.WebhookSubscriptions = `[{"url":"https://waits.example/events","secret":"of-the-listener"` + named + `},
+				{"url":"https://acme.example/events","secret":"of-the-listener","project_id":"acme"}]`
+			listening := func(s *startServer, project string) []string {
+				t.Helper()
+				in, err := s.a.settings.With(t.Context(), project)
+				require.NoError(t, err)
+				list, err := s.a.event.Listeners(in)
+				require.NoError(t, err)
+				ids := make([]string, len(list))
+				for i, one := range list {
+					ids[i] = one.ID
+				}
+				return ids
+			}
+
+			first := newStartServer(t, w)
+			require.NoError(t, first.begin(t.Context()))
+			taken := listening(first, "acme")
+			require.Len(t, taken, 1, "what the other project set keeps no event from this one")
+			assert.Equal(t, 1, first.said("webhook_subscriptions_import_done"))
+			in, err := first.a.settings.With(t.Context(), "acme")
+			require.NoError(t, err)
+			require.NoError(t, first.a.event.RemoveListener(in, taken[0]))
+
+			second := newStartServer(t, w)
+			require.NoError(t, second.begin(t.Context()))
+			assert.Zero(t, second.said("webhook_subscriptions_import_done"))
+			for _, s := range []*startServer{first, second} {
+				waits := s.lines.FilterMessage("webhook_subscriptions_import_waits").All()
+				require.Len(t, waits, 1, "each start says what waits")
+				assert.Equal(t, waiting, waits[0].ContextMap()["project_id"])
+				for _, line := range s.lines.All() {
+					assert.NotContains(t, fmt.Sprint(line.Message, line.ContextMap()), "of-the-listener")
+				}
+			}
+			id := waiting
+			if named == "" {
+				id = ""
+			}
+			assert.True(t, startStep(t, w, stepListeners+"/"+id), "it waits")
+
+			w.exec(t, waiting, `UPDATE projects SET config_json = '`+corrected+`' WHERE id = @project`)
+			for _, times := range []int{1, 0} {
+				s := newStartServer(t, w)
+				require.NoError(t, s.begin(t.Context()))
+				assert.Equal(t, times, s.said("webhook_subscriptions_import_done"))
+				assert.Zero(t, s.said("webhook_subscriptions_import_waits"))
+				assert.Len(t, listening(s, waiting), 1)
+				assert.Empty(t, listening(s, "acme"), "one that a person removed does not come back")
+				assert.False(t, startStep(t, w, stepListeners+"/"+id), "nothing waits any more")
+			}
+
+			// Undone and done again, migration 0093 leaves no listener, and of the records it knows the first alone.
+			w.exec(t, "acme", `DELETE FROM project_webhook_subscriptions WHERE project_id = @project`)
+			w.exec(t, waiting, `DELETE FROM project_webhook_subscriptions WHERE project_id = @project`)
+			w.exec(t, waiting, `DELETE FROM upgrade_steps WHERE name = '`+stepListeners+`' AND @project <> ''`)
+			afresh := newStartServer(t, w)
+			require.NoError(t, afresh.begin(t.Context()))
+			assert.Len(t, listening(afresh, waiting), 1)
+			assert.Len(t, listening(afresh, "acme"), 1)
+		})
+	}
+
+	t.Run("a directory token that waited, once an admin decided about the project's own", func(t *testing.T) {
+		t.Parallel()
+		for name, revokes := range map[string]bool{"rotated": false, "rotated and revoked": true} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				w := newWorkWorld(t)
+				startProject(t, w, "waits", `[]`)
+				cfg := w.deps.Config
+				cfg.SCIMEnabled, cfg.SCIMProjectID, cfg.SCIMBearerToken = true, "waits", startToken
+				s := newStartServer(t, w)
+				require.NoError(t, s.begin(t.Context()))
+				require.Equal(t, 1, s.said("scim_token_import_waits"))
+				require.True(t, startStep(t, w, "scim_token_from_environment/waits"))
+
+				// Corrected in the words of today, it is served without another start.
+				w.exec(t, "waits", `UPDATE projects SET config_json = '{"ways":{},"look":{}}' WHERE id = @project`)
+				in, err := s.a.settings.With(t.Context(), "waits")
+				require.NoError(t, err)
+				_, _, err = s.a.directory.RotateProject(in, "waits", false)
+				require.NoError(t, err)
+				assert.False(t, startStep(t, w, "scim_token_from_environment/waits"), "it waits no longer")
+				if revokes {
+					require.NoError(t, s.a.directory.RevokeProject(in, "waits", false))
+				}
+
+				next := newStartServer(t, w)
+				require.NoError(t, next.begin(t.Context()))
+				assert.Zero(t, next.said("scim_token_imported"))
+				token, err := next.a.directory.ProjectToken(in, "waits")
+				require.NoError(t, err)
+				assert.Equal(t, !revokes, token.Set, "what the admin decided stays")
+			})
+		}
+	})
+
+	t.Run("listeners that name no project, once they were taken", func(t *testing.T) {
+		t.Parallel()
+		for name, change := range map[string]func(t *testing.T, w *workWorld){
+			"another project is the default": func(_ *testing.T, w *workWorld) { w.deps.Config.DefaultProjectID = "acme" },
+			"the default project is suspended": func(t *testing.T, w *workWorld) {
+				t.Helper()
+				w.exec(t, wiringDefaultProject, `UPDATE projects SET status = 'suspended' WHERE id = @project`)
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				w := newWorkWorld(t)
+				startProject(t, w, "acme", `{"ways":{},"look":{}}`)
+				startProject(t, w, "waits", `[]`)
+				w.deps.Config.WebhookSubscriptions = `[{"url":"https://acme.example/events","secret":"secret"},
+					{"url":"https://waits.example/events","secret":"secret","project_id":"waits"}]`
+				counts := func(project string) (n int) {
+					t.Helper()
+					require.NoError(t, w.db.QueryRow(keptIn(t, project),
+						`SELECT count(*) FROM project_webhook_subscriptions WHERE project_id = $1`, project).Scan(&n))
+					return n
+				}
+				first := newStartServer(t, w)
+				require.NoError(t, importOnce(t.Context(), first.deps, first.h, first.a))
+				require.Equal(t, 1, counts(wiringDefaultProject))
+
+				change(t, w)
+				second := newStartServer(t, w)
+				require.NoError(t, importOnce(t.Context(), second.deps, second.h, second.a), "what was taken stops nothing")
+				assert.Equal(t, 1, second.said("webhook_subscriptions_import_waits"))
+				w.exec(t, "waits", `UPDATE projects SET config_json = '{"ways":{},"look":{}}' WHERE id = @project`)
+				third := newStartServer(t, w)
+				require.NoError(t, importOnce(t.Context(), third.deps, third.h, third.a))
+				assert.Equal(t, 1, counts("waits"))
+				assert.Equal(t, 1, counts(wiringDefaultProject))
+				assert.Zero(t, counts("acme"), "the entry was the other project's")
+				assert.True(t, startStep(t, w, stepListeners))
+			})
 		}
 	})
 

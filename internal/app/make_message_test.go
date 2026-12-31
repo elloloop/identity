@@ -137,6 +137,30 @@ func TestMakeMessage(t *testing.T) {
 	})
 }
 
+// A host that has an address and no relay has nothing to send under it by, so a project with a server of its own and a
+// sender that is not ready sends nothing.
+func TestMakeMessageOfAHostWithoutARelay(t *testing.T) {
+	t.Parallel()
+	db, ctx := storetest.New(t)
+	relays := &peopleRelays{}
+	h, _ := peopleHost(t, db, func(deps *Deps) {
+		deps.EmailTransport, deps.SMTPDialer, deps.Config.SMTPFrom = nil, relays, "relay@example.com"
+	})
+	a := peopleAreas(t, h)
+	acme := peopleIn(ctx, identity.Project{Look: identity.ProjectLook{Name: "Acme", SenderAddress: "hello@acme.example"}},
+		service.ProjectScope{EmailDelivery: service.ProjectEmailDeliveryConfig{
+			Source: service.IntegrationSourceProject, SMTP: service.ProjectSMTPConfig{Host: "mail.acme.example", Port: 587},
+		}})
+
+	_, err := a.message.Now(acme, "sign_in_code", identity.Told{Typed: "alice@acme.example", Language: "en"}, map[string]string{"code": "123456"})
+	_, called := relays.seen()
+	assert.Empty(t, called, "its own server is not handed the host's address")
+	peopleRefused(t, err, connect.CodeFailedPrecondition, refusal.MailNotSetUp)
+	sends, err := a.message.Sends(acme)
+	require.NoError(t, err)
+	assert.False(t, sends)
+}
+
 func TestRelayOf(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

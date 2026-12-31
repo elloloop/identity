@@ -315,25 +315,31 @@ type ServiceSettings struct {
 
 // Worth is what a token is worth to the service that asks. Where it is worth nothing, Active is false and all else is
 // empty, whatever the reason: a service learns nothing of a token that is not for it.
+//
+// Email, EmailVerified and Name are said of a person alone, and never in the token (named). EmailVerified is true
+// beside every Email.
 type Worth struct {
-	Active       bool              `json:"active"`
-	Issuer       string            `json:"iss,omitempty"`
-	Subject      string            `json:"sub,omitempty"`
-	Audience     string            `json:"aud,omitempty"`
-	ClientID     string            `json:"client_id,omitempty"`
-	ClientName   string            `json:"client_name,omitempty"`
-	KnownBy      string            `json:"known_by,omitempty"`
-	Act          map[string]string `json:"act,omitempty"`
-	Grant        string            `json:"grant,omitempty"`
-	Scope        string            `json:"scope,omitempty"`
-	Kind         string            `json:"kind,omitempty"`
-	Tenant       string            `json:"tenant,omitempty"`
-	TenantRole   string            `json:"tenant_role,omitempty"`
-	TenantDuties []string          `json:"tenant_duties,omitempty"`
-	Owner        string            `json:"owner,omitempty"`
-	IsMinor      bool              `json:"is_minor,omitempty"`
-	MadeByHand   bool              `json:"made_by_hand,omitempty"`
-	IssuedAt     int64             `json:"iat,omitempty"`
-	ExpiresAt    int64             `json:"exp,omitempty"`
-	CacheSeconds int               `json:"cache_seconds,omitempty"`
+	Active        bool              `json:"active"`
+	Issuer        string            `json:"iss,omitempty"`
+	Subject       string            `json:"sub,omitempty"`
+	Audience      string            `json:"aud,omitempty"`
+	ClientID      string            `json:"client_id,omitempty"`
+	ClientName    string            `json:"client_name,omitempty"`
+	KnownBy       string            `json:"known_by,omitempty"`
+	Act           map[string]string `json:"act,omitempty"`
+	Grant         string            `json:"grant,omitempty"`
+	Scope         string            `json:"scope,omitempty"`
+	Kind          string            `json:"kind,omitempty"`
+	Email         string            `json:"email,omitempty"`
+	EmailVerified bool              `json:"email_verified,omitempty"`
+	Name          string            `json:"name,omitempty"`
+	Tenant        string            `json:"tenant,omitempty"`
+	TenantRole    string            `json:"tenant_role,omitempty"`
+	TenantDuties  []string          `json:"tenant_duties,omitempty"`
+	Owner         string            `json:"owner,omitempty"`
+	IsMinor       bool              `json:"is_minor,omitempty"`
+	MadeByHand    bool              `json:"made_by_hand,omitempty"`
+	IssuedAt      int64             `json:"iat,omitempty"`
+	ExpiresAt     int64             `json:"exp,omitempty"`
+	CacheSeconds  int               `json:"cache_seconds,omitempty"`
 }

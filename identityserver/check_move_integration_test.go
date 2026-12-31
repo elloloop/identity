@@ -22,8 +22,10 @@ const (
 	checkMoveOfHost = `INSERT INTO projects (id, storage_scope_id, name, status, config_json, created_at_ms, updated_at_ms)
 		VALUES ('shop', 'shop', 'Acme', 'active', '{"branding":{"source":"host_default"}}', 1, 1)`
 	checkMoveSettings = `UPDATE projects SET config_json = '{"phone":[]}' WHERE id = 'shop'`
-	checkMoveNothing  = "Nothing found. The move has nothing to decide.\n"
-	checkMoveMade     = "The move was made already. There is nothing to look at.\n"
+	checkMoveUnread   = `INSERT INTO users (id, project_id, email, created_at_ms, updated_at_ms)
+		SELECT 'unread', set_config('app.current_project_id', 'shop', false), 'alice@büro.example', 1, 1`
+	checkMoveNothing = "Nothing found. The move has nothing to decide.\n"
+	checkMoveMade    = "The move was made already. There is nothing to look at.\n"
 )
 
 func TestCheckMove(t *testing.T) {
@@ -38,7 +40,11 @@ func TestCheckMove(t *testing.T) {
 	}{
 		"nothing to put right": {version: older.VersionLookedAt, done: []string{checkMoveProject}, says: checkMoveNothing},
 		"something to put right": {
-			version: older.VersionLookedAt, done: []string{checkMoveProject, checkMoveSettings}, stop: true,
+			version: older.VersionLookedAt, done: []string{checkMoveProject, checkMoveUnread}, stop: true,
+			says: "project shop: 1 address_unreadable.",
+		},
+		"a setting of one project, which stops nothing": {
+			version: older.VersionLookedAt, done: []string{checkMoveProject, checkMoveSettings},
 			says: "project shop: 1 project_setting_to_change.",
 		},
 		"the name of the host, which has one": {
@@ -49,7 +55,7 @@ func TestCheckMove(t *testing.T) {
 		},
 		"a move that failed half way": {
 			version: older.VersionLookedAt, says: "project shop: 1 project_setting_to_change.", stop: true,
-			done: []string{checkMoveProject, checkMoveSettings, `UPDATE schema_migrations SET version = 100, dirty = true`},
+			done: []string{checkMoveProject, checkMoveSettings, checkMoveUnread, `UPDATE schema_migrations SET version = 100, dirty = true`},
 		},
 		"a move that was made":              {version: older.VersionMoved, says: checkMoveMade},
 		"the newest version":                {version: storetest.Newest(t), says: checkMoveMade},

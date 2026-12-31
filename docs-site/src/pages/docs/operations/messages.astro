@@ -145,7 +145,7 @@ curl -sX POST https://auth.example.com/identity.v1.IdentityService/SendTestMessa
   -H 'Content-Type: application/json' \\
   -H "Authorization: Bearer $ACCESS_TOKEN" \\
   -d '{ "projectId": "acme" }'
-# -> { "sender": { "address": "hello@acme.example", "state": "not_ready", "usedNow": "none",
+# -> { "sender": { "address": "hello@acme.example", "state": "not_ready", "usedNow": "host",
 #        "findings": [ { "record": "spf", "ok": false, "found": "v=spf1 -all", "wanted": "..." }, ... ] } }`}
   />
   <table>
@@ -163,10 +163,14 @@ curl -sX POST https://auth.example.com/identity.v1.IdentityService/SendTestMessa
   </p>
   <p>
     The address is used from the moment its state is <code>ready</code>, and only
-    while it stays so. Until then mail leaves as before: under the server's address
-    where <code>look.source</code> is <code>host_default</code>, and otherwise not
-    at all. <code>used_now</code> says which. Without an address, every call that
-    has to send a mail is refused, and says that no mail can be sent here.
+    while it stays so. Until then, and whenever its records stop passing, mail
+    leaves under the server's own address with the project's name, so no mail stops
+    for it. <code>used_now</code> says which. Mail under the server's address goes
+    by the server's own relay, never by a mail server of the project's. A server
+    that has no relay sends none of it. A project that names no address uses
+    the server's where <code>look.source</code> is <code>host_default</code>;
+    otherwise every call that has to send a mail is refused, and says that no mail
+    can be sent here.
   </p>
   <table>
     <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>

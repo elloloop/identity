@@ -15,6 +15,7 @@ import (
 	"github.com/chromedp/chromedp/kb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -257,6 +258,40 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			assert.Equal(t, "Not now, Use another account", p.programsButtons())
 			p.press("Not now")
 			p.arrives("Notes Helper stays out")
+		})
+
+		t.Run("an account without a name gives one, and goes on", func(t *testing.T) {
+			h := newProgramsHost(t)
+			h.nameless[pagesMember] = true
+			p := newPagesTab(t, browser, pagesPhone)
+			p.goes(h.asks())
+			p.signsIn(pagesMember)
+			p.screen("Add your name")
+			p.says("Your account has no name yet. A program can act for you only once it has one.")
+			assert.Equal(t, "Save, Not now, Use another account", p.programsButtons())
+			p.looksRight("an account without a name")
+			p.press("Save")
+			p.says("Type your name.")
+			assert.Empty(t, h.names())
+			p.types("Your name", "Ada Lovelace")
+			p.press("Save")
+			p.screen(programsTitle)
+			assert.Equal(t, []string{"Ada Lovelace"}, h.names())
+			assert.Empty(t, h.answers(), "to give a name is no answer")
+			p.programsAllows()
+			p.arrives("Notes Helper is in")
+		})
+
+		t.Run("an account without a name may still say no", func(t *testing.T) {
+			h := newProgramsHost(t)
+			h.nameless[pagesMember] = true
+			p := newPagesTab(t, browser, pagesPhone)
+			p.goes(h.asks())
+			p.signsIn(pagesMember)
+			p.screen("Add your name")
+			p.press("Not now")
+			p.arrives("Notes Helper stays out")
+			assert.Empty(t, h.names())
 		})
 
 		t.Run("there is no place at all, and no word of which program asks", func(t *testing.T) {
@@ -512,6 +547,16 @@ func TestTheWordsAboutPrograms(t *testing.T) {
 	own := func(state identitypb.ProgramPlaceState, steps ...*identitypb.ProofStep) *identitypb.ProgramPlace {
 		return &identitypb.ProgramPlace{State: state, Steps: steps}
 	}
+	// places writes a list of places as the answer of the service has them.
+	places := func(some ...*identitypb.ProgramPlace) []json.RawMessage {
+		written := make([]json.RawMessage, len(some))
+		for i, place := range some {
+			one, err := protojson.Marshal(place)
+			require.NoError(t, err)
+			written[i] = one
+		}
+		return written
+	}
 
 	cases := []struct {
 		name, function string
@@ -572,6 +617,12 @@ func TestTheWordsAboutPrograms(t *testing.T) {
 		{"an admin was asked", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_ASKED)}, "You asked the admins of Acme. They have not answered yet."},
 		{"refused", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED)}, "Acme does not let this program in."},
 		{"refused in one's own space", "standing", []any{own(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED)}, "This program is not let into your own space."},
+		{"refused everywhere", "shut", []any{places(in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED), own(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED))}, true},
+		{"open somewhere", "shut", []any{places(in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED), own(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_OPEN))}, false},
+		{"no name", "nameless", []any{object{}}, true},
+		{"a name of nothing but spaces", "nameless", []any{object{"name": "  "}}, true},
+		{"a name", "nameless", []any{object{"name": "Ada"}}, false},
+		{"an account that nobody signed up for", "nameless", []any{object{"isAnonymous": true}}, false},
 		{"a state that the page does not know", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_UNSPECIFIED)}, "Acme does not let this program in."},
 
 		{"no end", "lasting", []any{0}, list{length("A day", day), length("A week", 7*day), length("30 days", 30*day), length("A year", 365*day), length("Until I end it", 0)}},

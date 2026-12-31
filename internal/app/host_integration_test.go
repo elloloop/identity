@@ -100,7 +100,7 @@ func TestMakeKept(t *testing.T) {
 	t.Parallel()
 	deps, db := keptWorld(t, map[string]string{
 		wiringDefaultProject:   `{}`,
-		wiringDeveloperProject: `{"console":{"self_service_projects":true}}`,
+		wiringDeveloperProject: `{"console":{"self_service_projects":true},"ways":{},"look":{}}`,
 	})
 	cfg := deps.Config
 	cfg.ConsoleEnabled, cfg.WebhooksEnabled = true, true

@@ -53,6 +53,29 @@ func TestUpgradeStepsOnce(t *testing.T) {
 		assert.False(t, ran)
 		assert.Equal(t, 1, runs)
 	})
+	t.Run("one that is not over runs again, and what it wrote stays", func(t *testing.T) {
+		t.Parallel()
+		step, wrote := upgradeStep(ctx, "until"), upgradeStep(ctx, "until-wrote")
+		over, runs := false, 0
+		project := identity.ProjectOf(ctx)
+		do := func(ctx context.Context) (bool, error) {
+			runs++
+			_, err := db.Exec(identity.WithProject(ctx, project), `INSERT INTO upgrade_steps (name, done_at_ms) VALUES ($1, $2)`, wrote+strconv.Itoa(runs), 1)
+			return over, err
+		}
+		for _, last := range []bool{false, true} {
+			over = last
+			ran, err := steps.Until(ctx, step, do)
+			require.NoError(t, err)
+			assert.True(t, ran)
+		}
+		ran, err := steps.Until(ctx, step, do)
+		require.NoError(t, err)
+		assert.False(t, ran, "it was over")
+		kept, err := store.One[int](ctx, db, `SELECT count(*) FROM upgrade_steps WHERE name LIKE $1 || '%'`, wrote)
+		require.NoError(t, err)
+		assert.Equal(t, 2, *kept)
+	})
 	t.Run("one name is not another", func(t *testing.T) {
 		t.Parallel()
 		runs := 0
@@ -149,4 +172,49 @@ func TestUpgradeStepsOnce(t *testing.T) {
 		})
 		require.ErrorIs(t, err, store.ErrOtherProject)
 	})
+}
+
+func TestUpgradeStepsInParts(t *testing.T) {
+	t.Parallel()
+	db, ctx := storetest.New(t, sessionConns)
+	steps, step := store.NewUpgradeSteps(db), upgradeStep(ctx, "parts")
+	fault := errors.New("a fault")
+	runs := func(step string, waits []string, fails error) (ran, first bool, waited []string) {
+		t.Helper()
+		ran, err := steps.InParts(ctx, step, func(_ context.Context, isFirst bool, was []string) ([]string, error) {
+			first, waited = isFirst, was
+			return waits, fails
+		})
+		assert.Equal(t, fails, err)
+		return ran, first, waited
+	}
+
+	ran, _, _ := runs(step, []string{"acme"}, fault)
+	assert.False(t, ran)
+	ran, first, waited := runs(step, []string{"", "acme", "beta"}, nil)
+	assert.True(t, ran)
+	assert.True(t, first, "a fault leaves no record")
+	assert.Empty(t, waited)
+
+	require.NoError(t, steps.Forget(ctx, step, "beta"))
+	require.NoError(t, steps.Forget(ctx, step, "nobody"))
+	runs(step+"-another", []string{"theirs"}, nil)
+	ran, first, waited = runs(step, []string{"acme"}, nil)
+	assert.True(t, ran)
+	assert.False(t, first)
+	assert.Equal(t, []string{"", "acme"}, waited, "what was forgotten does not wait, nor what waits of another step")
+
+	_, _, waited = runs(step, nil, nil)
+	assert.Equal(t, []string{"acme"}, waited)
+	ran, _, _ = runs(step, []string{"late"}, nil)
+	assert.False(t, ran, "nothing waited")
+
+	runs(step+"-undone", []string{"acme"}, nil)
+	_, err := db.Exec(ctx, `DELETE FROM upgrade_steps WHERE name = $1`, step+"-undone")
+	require.NoError(t, err)
+	_, first, waited = runs(step+"-undone", nil, nil)
+	assert.True(t, first)
+	assert.Empty(t, waited, "what is left of the time before counts for nothing")
+	ran, _, _ = runs(step+"-undone", nil, nil)
+	assert.False(t, ran, "and is gone")
 }

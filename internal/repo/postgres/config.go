@@ -46,6 +46,10 @@ type Config struct {
 	MaxConns    int32
 	ConnTimeout time.Duration
 	AutoMigrate bool
+
+	// SchemaLater opens without reaching the database or looking at its schema, for a server that reads its settings before it migrates.
+	// Whoever sets it calls PrepareSchema before anything is read.
+	SchemaLater bool
 	ProjectID   string
 
 	DatabasePool func(*pgxpool.Config)

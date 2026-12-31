@@ -133,7 +133,7 @@ func (s *surfacesTable) Clients(context.Context) (map[string]string, error) {
 
 func (s *surfacesTable) InUse(context.Context) (address, whose string, err error) {
 	if s.notReady {
-		return "", FromNone, nil
+		return s.host["look.sender_address"], FromHost, nil
 	}
 	return s.answer("mail", "look.sender_address")
 }

@@ -304,7 +304,7 @@ func (a *App) signInAt(path string) string {
 
 // cameBack is how many browsers the service sent to the app with an answer.
 func (a *App) cameBack() int {
-	return len(a.Server.Asked(appBack)) + len(a.Server.Asked(a.gatePath()+appBack))
+	return a.Server.Times(appBack) + a.Server.Times(a.gatePath()+appBack)
 }
 
 // Open opens the app in the device's browser with the login it has, and wants to be in. Where its door asks for more,

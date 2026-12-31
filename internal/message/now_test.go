@@ -50,6 +50,12 @@ func tellingOwnSender(p *identity.Project) {
 	p.Look.Source, p.Look.SenderAddress, p.Look.SenderName = "own", tellingSender, "Acme"
 }
 
+// tellingNoSender gives a project a look of its own that names no address, so it has none to send under.
+func tellingNoSender(p *identity.Project) {
+	tellingOwnSender(p)
+	p.Look.SenderAddress = ""
+}
+
 // sender keeps what a check of the domain of tellingSender found.
 func (w *tellingWorld) sender(ctx context.Context, state string) {
 	w.t.Helper()
@@ -106,9 +112,9 @@ func TestReady(t *testing.T) {
 		want   refusal.Reason
 	}{
 		"a mail under the project's own address": {kind: "sign_in_code", look: tellingOwnSender, route: FromProject, state: SenderReady},
-		"its own address, which is not ready":    {kind: "sign_in_code", look: tellingOwnSender, route: FromProject, state: SenderNotReady, want: noMail},
+		"its own address, which is not ready":    {kind: "sign_in_code", look: tellingOwnSender, route: FromProject, state: SenderNotReady},
 		"its own address, which nobody looked up": {
-			kind: "sign_in_code", look: tellingOwnSender, route: FromProject, want: noMail,
+			kind: "sign_in_code", look: tellingOwnSender, route: FromProject,
 		},
 		"the host's address, which the project chose": {kind: "sign_in_code", route: FromHost},
 		"the host's address, until its own is ready": {
@@ -448,7 +454,7 @@ func TestPost(t *testing.T) {
 	t.Run("no sender", func(t *testing.T) {
 		t.Parallel()
 		w, ctx := newTellingWorld(t)
-		ctx = tellingLook(ctx, tellingOwnSender)
+		ctx = tellingLook(ctx, tellingNoSender)
 		_ = tellingRefused(t, w.Post(ctx, test, drawn), refusal.MailNotSetUp)
 		assert.Zero(t, w.relay.tries())
 	})
@@ -651,7 +657,7 @@ func TestSends(t *testing.T) {
 		"the host's address":    {route: FromHost, want: true},
 		"its own address":       {look: tellingOwnSender, route: FromProject, state: SenderReady, want: true},
 		"no relay":              {look: tellingOwnSender, route: FromNone, state: SenderReady},
-		"one that is not ready": {look: tellingOwnSender, route: FromProject, state: SenderNotReady},
+		"one that is not ready": {look: tellingOwnSender, route: FromProject, state: SenderNotReady, want: true},
 		"nothing to send under": {look: func(p *identity.Project) { p.Look.Source = "own" }, route: FromHost},
 	} {
 		t.Run(name, func(t *testing.T) {

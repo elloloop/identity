@@ -66,7 +66,16 @@ func TestOlderHost(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, c.want, olderHost(&c.cfg))
+			assert.Equal(t, c.want, olderHost(&c.cfg, false))
 		})
 	}
+}
+
+// TestOlderHostSendsToPhonesByMessage holds a host that sends a phone's code as a message of a template to sending to
+// phones, with its texts off: its projects that offered phones keep them when their settings are carried.
+func TestOlderHostSendsToPhonesByMessage(t *testing.T) {
+	t.Parallel()
+	cfg := config.Config{DefaultProjectID: "shop"}
+	assert.False(t, olderHost(&cfg, false).Phones)
+	assert.True(t, olderHost(&cfg, true).Phones)
 }

@@ -43,6 +43,8 @@ type Outside struct {
 	root    authority
 	mu      sync.Mutex
 	hosts   map[string]*Server
+	// newest is how many requests each server keeps at least, or zero for all.
+	newest int
 }
 
 // Server is one server outside: Google, a company's sign-in, a tool, a listener.
@@ -56,6 +58,10 @@ type Server struct {
 	// handler is nil until somebody serves the name.
 	handler http.Handler
 	seen    []taken
+	// times is how often each path was asked for, also by the requests that were let go.
+	times map[string]int
+	// newest is how many requests are kept at least, once there are too many. None is let go where it is zero.
+	newest int
 }
 
 // taken is one request a server got, and its body.
@@ -209,7 +215,7 @@ func (o *Outside) open(name string, mood Mood) *Server {
 	if err != nil {
 		o.t.Fatalf("reading the port of %s: %v", name, err)
 	}
-	h := &Server{Name: name, URL: "https://" + net.JoinHostPort(name, port), changed: newBell(), mood: mood}
+	h := &Server{Name: name, URL: "https://" + net.JoinHostPort(name, port), changed: newBell(), mood: mood, newest: o.newest}
 	server := &http.Server{
 		Handler:           h,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12},
@@ -252,6 +258,17 @@ func (d entrance) Accept() (net.Conn, error) {
 	}
 }
 
+// keeps makes every server, also those opened later, keep at least that many of its newest requests, and let older ones
+// go.
+func (o *Outside) keeps(newest int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.newest = newest
+	for _, h := range o.hosts {
+		h.newest = newest
+	}
+}
+
 // answerWith makes a server answer from now on, and says whether nobody did so before.
 func (h *Server) answerWith(handler http.Handler) bool {
 	h.mu.Lock()
@@ -284,9 +301,7 @@ func (h *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // The caller left in the middle of it.
 	}
-	h.mu.Lock()
-	h.seen = append(h.seen, taken{withBody(r, body), body})
-	h.mu.Unlock()
+	h.keep(taken{withBody(r, body), body})
 	for {
 		changed := h.changed.next()
 		switch h.now() {
@@ -308,6 +323,28 @@ func (h *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// keep writes down a request. Of a World that measures it lets the older half go, once there are twice as many as that
+// one keeps.
+func (h *Server) keep(one taken) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.times == nil {
+		h.times = map[string]int{}
+	}
+	h.times[one.request.URL.Path]++
+	h.seen = append(h.seen, one)
+	if h.newest > 0 && len(h.seen) == 2*h.newest {
+		h.seen = slices.Clone(h.seen[h.newest:])
+	}
+}
+
+// Times is how often this server was asked for a path, also by requests a World that measures let go.
+func (h *Server) Times(path string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.times[path]
+}
+
 // withBody is a copy of a request that was read, with the whole body to read again. GetBody gives it once more.
 func withBody(r *http.Request, body []byte) *http.Request {
 	c := r.Clone(r.Context())
@@ -316,7 +353,7 @@ func withBody(r *http.Request, body []byte) *http.Request {
 	return c
 }
 
-// Asked returns the requests this server got for a path, oldest first, and forgets none.
+// Asked returns the requests this server got for a path, oldest first. A World that measures has only the newest.
 func (h *Server) Asked(path string) []*http.Request {
 	h.mu.Lock()
 	defer h.mu.Unlock()

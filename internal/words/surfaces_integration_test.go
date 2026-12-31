@@ -80,9 +80,10 @@ func TestSurfacesFollowTheSettings(t *testing.T) {
 	table.own["look.sender_name"] = "Acme Mail"
 	assert.Equal(t, `Acme Mail <hello@mail.example.com>`, list()[0].Shows)
 
-	// The records of its sender go. Answers still go to the address it set for them.
+	// The records of its sender go. Its mail leaves from the server's address meanwhile, and answers still go to the
+	// address it set for them.
 	table.notReady = true
 	want = surfacesAll(stateOK, stateOK)
-	want["mail_from"] = stateMissing
+	want["mail_from"] = stateHost
 	assert.Equal(t, want, surfacesStates(list()))
 }

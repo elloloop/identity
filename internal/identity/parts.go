@@ -24,7 +24,8 @@ import (
 // Any other is treated as somebody's, such as an employer's, whether or not a company here has verified it: it signs
 // nobody in by itself, is added to an account that has a way of its own, and enters only the company on its domain.
 // AddressInTokens and AddressesListed can be turned off, where nobody is to be named: no token, no list of members
-// and no list of the caller's companies then carries an address. AddressesKept is "all", or "digest_of_work": then
+// and no list of the caller's companies then carries an address, and no service is told the address or the name of whom
+// a program acts for. AddressesKept is "all", or "digest_of_work": then
 // an address that is not a person's own is kept only as its domain and a keyed digest, enough to tell one holder
 // from another and to know the company, and nothing that can be read back or mailed. That goes for every place an
 // address is written: identifiers, proof_attempts, audit_events and directory_people. Nobody is invited to a company

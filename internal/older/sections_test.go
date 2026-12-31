@@ -4,14 +4,22 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elloloop/identity/internal/config"
 	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/internal/settings"
@@ -29,8 +37,10 @@ type carryKept struct {
 	shared   identity.ProjectLook
 	fits     error
 	sends    error
-	// refuses is the error of a write, by project.
-	refuses map[string]error
+	// logo refuses a look that has a mark.
+	logo error
+	// shut is how many companies the ways of a project would shut, by project.
+	shut map[string]int
 }
 
 func (k carryKept) Start() (identity.ProjectWays, identity.ProjectLook) {
@@ -39,14 +49,21 @@ func (k carryKept) Start() (identity.ProjectWays, identity.ProjectLook) {
 
 func (k carryKept) Shared() identity.ProjectLook { return k.shared }
 
-func (k carryKept) Fits(ways identity.ProjectWays, _ identity.ProjectLook) error {
+func (k carryKept) Fits(ways identity.ProjectWays, look identity.ProjectLook) error {
 	if k.fits != nil {
 		return k.fits
+	}
+	if k.logo != nil && look.LogoURL != "" {
+		return k.logo
 	}
 	return settings.CheckWays(ways)
 }
 
 func (k carryKept) Sends(context.Context, string, identity.ProjectLook) error { return k.sends }
+
+func (k carryKept) Settle(_ context.Context, projectID string, ways identity.ProjectWays) (identity.ProjectWays, []string, int, error) {
+	return ways, nil, k.shut[projectID], nil
+}
 
 func (k carryKept) Put(configJSON string, ways identity.ProjectWays, look identity.ProjectLook) (string, error) {
 	return settings.Write(configJSON, settings.Sections{Ways: ways, Look: look})
@@ -57,7 +74,7 @@ func (k carryKept) Save(ctx context.Context, projectID string, was int64, config
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(k.refuses[projectID], k.Fits(next.Ways, next.Look)); err != nil {
+	if err := k.Fits(next.Ways, next.Look); err != nil {
 		return err
 	}
 	row, err := k.projects.Save(ctx, projectID, was, configJSON, 2)
@@ -70,8 +87,9 @@ func (k carryKept) Save(ctx context.Context, projectID string, was int64, config
 // carryOlder reads the older sections of a configuration.
 func carryOlder(t *testing.T, config string) olderSections {
 	t.Helper()
-	old, toCarry, err := readOlder(config)
+	old, _, wrong, toCarry, err := readOlder(config)
 	require.NoError(t, err)
+	require.Empty(t, wrong)
 	require.True(t, toCarry)
 	return old
 }
@@ -82,6 +100,8 @@ func TestReadOlder(t *testing.T) {
 		name, config string
 		toCarry      bool
 		want         string
+		wrong        []setAside
+		left         string
 	}{
 		{name: "nothing set", config: `{}`, toCarry: true},
 		{name: "sections nobody carries", config: `{"cors":{"origins":["https://acme.example"]}}`, toCarry: true},
@@ -91,13 +111,31 @@ func TestReadOlder(t *testing.T) {
 		{name: "null", config: `null`, want: errNoObject.Error()},
 		{name: "no JSON", config: `{"login":`, want: errNoObject.Error()},
 		{
-			name: "a value of another kind", config: `{"login":{"lockout_seconds":"alice@acme.example"}}`,
-			want: "its setting login.lockout_seconds is of another kind than it must be",
+			name: "a value of another kind", config: `{"cors":{},"login":{"lockout_seconds":"alice@acme.example"}}`,
+			toCarry: true, wrong: []setAside{{"login.lockout_seconds", "604800"}}, left: `{"cors":{},"login":{"lockout_seconds":604800}}`,
+		},
+		{
+			name: "one under the name of a product", config: `{"products":{"desk":{"branding":{"product_name":7}}},"tenants":{}}`,
+			toCarry: true, wrong: []setAside{{"products.desk.branding.product_name", takenNothing}}, left: `{"products":{"desk":{}},"tenants":{}}`,
+		},
+		{
+			name:    "one under the name of a product, beside its age limit",
+			config:  `{"products":{"desk":{"minimum_age_band":"adult","branding":{"product_name":7,"terms_url":"a"}},"a.b":{"minimum_age_band":"teen"}}}`,
+			toCarry: true, wrong: []setAside{{"products.desk.branding.product_name", takenNothing}},
+			left: `{"products":{"desk":{"minimum_age_band":"adult","branding":{"terms_url":"a"}},"a.b":{"minimum_age_band":"teen"}}}`,
+		},
+		{
+			name: "what a product with a dot in its name showed", config: `{"products":{"a.b":{"minimum_age_band":"teen","branding":"Acme"}}}`,
+			toCarry: true, wrong: []setAside{{"products.a.b.branding", takenNothing}}, left: `{"products":{"a.b":{"minimum_age_band":"teen"}}}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, toCarry, err := readOlder(tc.config)
+			_, left, wrong, toCarry, err := readOlder(tc.config)
+			assert.Equal(t, tc.wrong, wrong)
+			if tc.left != "" {
+				assert.JSONEq(t, tc.left, left)
+			}
 			if tc.want != "" {
 				require.EqualError(t, err, tc.want)
 			} else {
@@ -105,6 +143,45 @@ func TestReadOlder(t *testing.T) {
 			}
 			assert.Equal(t, tc.toCarry, toCarry)
 		})
+	}
+}
+
+// A section that holds settings this server still reads, and is no object, may have held any of them.
+func TestReadOlderOfASectionThatIsNone(t *testing.T) {
+	t.Parallel()
+	for path, config := range map[string]string{
+		"login":                `{"login":[]}`,
+		"tenants":              `{"tenants":"alice@acme.example"}`,
+		"sessions":             `{"sessions":7}`,
+		"lifetimes":            `{"lifetimes":true}`,
+		"non_human_identities": `{"non_human_identities":[]}`,
+		"phone":                `{"phone":false}`,
+		"console":              `{"console":"none"}`,
+		"email_delivery":       `{"email_delivery":"off"}`,
+		"email_delivery.smtp":  `{"email_delivery":{"disabled":true,"smtp":[]}}`,
+		"products":             `{"products":["desk"]}`,
+		"products.desk":        `{"products":{"desk":"adult","shop":{"minimum_age_band":"teen"}}}`,
+	} {
+		_, _, _, toCarry, err := readOlder(config)
+		require.ErrorIs(t, err, errNoObject, path)
+		assert.Equal(t, path, unreadSetting(err))
+		assert.False(t, toCarry, path)
+	}
+}
+
+// Each strictest value has its case in TestWhatRestrictsIsTakenAtItsStrictest, and is what the log says was taken.
+func TestStrictest(t *testing.T) {
+	t.Parallel()
+	for path, value := range strictest {
+		assert.Contains(t, strictCases, path)
+		_, _, wrong, _, err := readOlder(strictCases[path].config)
+		require.NoError(t, err, path)
+		assert.Equal(t, []setAside{{path, value}}, wrong)
+	}
+	for _, value := range config.PolicyValues() {
+		if value.Path == config.PolicyLockoutSeconds {
+			assert.Equal(t, strconv.FormatInt(value.Ceiling, 10), strictest[value.Path])
+		}
 	}
 }
 
@@ -568,12 +645,12 @@ func TestSettingFindings(t *testing.T) {
 		},
 		{
 			name: "a mark that is not https", config: `{"branding":{"logo_url":"http://acme.example/mark.png"}}`,
-			kept: carryKept{fits: refuse("look.logo_url must be an https address.")}, want: []Finding{of(FoundSetting, "look.logo_url")},
+			kept: carryKept{logo: refuse("look.logo_url must be an https address.")}, want: []Finding{of(FoundSetting, "look.logo_url")},
 		},
 		{
 			name: "a sender on a domain that is not shown to be its own", config: `{"branding":{"email_from":"hello@beta.example"}}`,
 			kept: carryKept{sends: refuse("look.sender_address is on a domain that is not shown to be the product's own.")},
-			want: []Finding{of(FoundSetting, "look.sender_address")},
+			want: []Finding{of(FoundSender, "look.sender_address")},
 		},
 		{
 			name: "two that say nothing any more", config: `{"phone":{"unique":true,"reassign_after_seconds":60},"recovery_emails":{"reauth_max_age_seconds":60}}`,
@@ -584,7 +661,11 @@ func TestSettingFindings(t *testing.T) {
 			want: []Finding{of(FoundSetting, "ways.allowed"), of(FoundSettingLost, "branding.list_unsubscribe")},
 		},
 		{name: "it has both sections", config: `{"ways":{},"look":{},"login":{"allowed_methods":"fax"}}`},
-		{name: "broken", config: `{"login":[]}`, want: []Finding{of(FoundSetting, "")}},
+		{name: "a section of another kind", config: `{"login":[]}`, want: []Finding{of(FoundSetting, "login")}},
+		{
+			name: "two of another kind", config: `{"login":{"lockout_seconds":"9","require_2fa":"yes"}}`,
+			want: []Finding{of(FoundSetting, "login.lockout_seconds"), of(FoundSetting, "login.require_2fa")},
+		},
 		{name: "no object", config: `[]`, want: []Finding{of(FoundSetting, "")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -621,6 +702,21 @@ func TestSettingIn(t *testing.T) {
 	}
 }
 
+// What one project set stops no move: a sender that is not ready and a value no project may have are told.
+func TestASenderStopsNoMove(t *testing.T) {
+	t.Parallel()
+	for _, found := range []struct {
+		kind string
+		stop bool
+	}{{FoundSender, false}, {FoundSetting, false}, {FoundLockedOut, true}} {
+		var said strings.Builder
+		stop, err := Print(&said, []Finding{{ProjectID: "one", Kind: found.kind, ID: "look.sender_address"}})
+		require.NoError(t, err)
+		assert.Equal(t, found.stop, stop, found.kind)
+		assert.Contains(t, said.String(), "project one: 1 "+found.kind+". A")
+	}
+}
+
 // carryProject adds a project with an id of its own to a database that is one test's alone.
 func carryProject(t *testing.T, db *store.DB, id, status, config string) {
 	t.Helper()
@@ -648,6 +744,20 @@ func carryService(db *store.DB, kept carryKept) *Service {
 	return New(Deps{
 		DB: db, Steps: store.NewUpgradeSteps(db), Move: store.NewOlderMove(db), Kept: kept, Host: Host{OwnProjects: []string{"own"}},
 	})
+}
+
+// A section the carrying reads and the settings do not know as one would let its project be served before it is carried.
+func TestTheSettingsKnowEverySectionThatIsCarried(t *testing.T) {
+	t.Parallel()
+	var read []string
+	for field := range reflect.TypeFor[olderSections]().Fields() {
+		read = append(read, field.Tag.Get("json"))
+	}
+	assert.ElementsMatch(t, read, settings.OlderSections)
+	for _, path := range carriedPaths {
+		section, _, _ := strings.Cut(path, ".")
+		assert.Contains(t, settings.OlderSections, section)
+	}
 }
 
 func TestCarrySettings(t *testing.T) {
@@ -697,34 +807,117 @@ func TestCarrySettings(t *testing.T) {
 		assert.Zero(t, changed)
 		assert.Equal(t, after, carryRows(t, db))
 	})
-	t.Run("a value out of bounds leaves all of them as they were", func(t *testing.T) {
+	// carryLogged carries the settings of a database, and returns the lines that say something of a project.
+	carryLogged := func(t *testing.T, db *store.DB, kept carryKept) (int, *observer.ObservedLogs) {
+		t.Helper()
+		core, lines := observer.New(zap.InfoLevel)
+		s := carryService(db, kept)
+		s.Log = zap.New(core)
+		changed, err := s.CarrySettings(t.Context())
+		require.NoError(t, err)
+		return changed, lines
+	}
+	named := func(lines *observer.ObservedLogs, message string) []string {
+		var said []string
+		for _, line := range lines.FilterMessage(message).All() {
+			said = append(said, fmt.Sprint(line.ContextMap()["project_id"], " ", line.ContextMap()["setting"]))
+		}
+		return said
+	}
+	ofProject := func(t *testing.T, db *store.DB, id string) settings.Sections {
+		t.Helper()
+		sections, err := settings.Read(carryRows(t, db)[id].ConfigJSON)
+		require.NoError(t, err)
+		return sections
+	}
+
+	t.Run("a value out of bounds is left at what a project starts with", func(t *testing.T) {
 		t.Parallel()
 		db, _ := storetest.At(t, moveEmpty)
 		carryProject(t, db, "one", "active", config)
 		carryProject(t, db, "two", "active", `{"non_human_identities":{"key_max_lifetime_days":400}}`)
-		before := carryRows(t, db)
-		s := carryService(db, carryKept{})
 
-		changed, err := s.CarrySettings(t.Context())
-		require.ErrorContains(t, err, "project two")
-		require.ErrorContains(t, err, "ways.non_human_key_max_age_seconds")
-		assert.Zero(t, changed)
-		assert.Equal(t, before, carryRows(t, db))
-
-		_, err = db.Exec(identity.WithProject(t.Context(), identity.Project{ID: "two"}), `UPDATE projects SET config_json = '{}' WHERE id = $1`, "two")
-		require.NoError(t, err)
-		changed, err = s.CarrySettings(t.Context())
-		require.NoError(t, err)
-		assert.Equal(t, 2, changed, "the next start tries again")
+		changed, lines := carryLogged(t, db, carryKept{})
+		assert.Equal(t, 2, changed)
+		assert.Equal(t, settings.DefaultWays().NonHumanKeyMaxAgeSeconds, ofProject(t, db, "two").Ways.NonHumanKeyMaxAgeSeconds)
+		assert.Equal(t, []string{"two ways.non_human_key_max_age_seconds"}, named(lines, "project_setting_set_aside"))
 	})
-	t.Run("settings nobody can read", func(t *testing.T) {
+	t.Run("a way nobody knows is dropped, and nothing is opened for it", func(t *testing.T) {
 		t.Parallel()
 		db, _ := storetest.At(t, moveEmpty)
-		carryProject(t, db, "one", "active", `{"login":{"lockout_seconds":"alice@acme.example"}}`)
-		_, err := carryService(db, carryKept{}).CarrySettings(t.Context())
-		require.ErrorContains(t, err, "project one")
-		require.ErrorContains(t, err, "login.lockout_seconds")
-		assert.NotContains(t, err.Error(), "alice")
+		carryProject(t, db, "one", "active", `{"login":{"allowed_methods":"passkey,fax"},"phone":{"enabled":false}}`)
+		carryProject(t, db, "two", "active", `{"login":{"allowed_methods":"fax"},"phone":{"enabled":false}}`)
+
+		_, lines := carryLogged(t, db, carryKept{})
+		assert.Equal(t, []string{"passkey", "authenticator", "recovery_code"}, ofProject(t, db, "one").Ways.Allowed)
+		assert.Equal(t, []string{"authenticator", "recovery_code", "email_code"}, ofProject(t, db, "two").Ways.Allowed)
+		assert.Equal(t, []string{"one ways.allowed", "two ways.allowed"}, named(lines, "project_setting_set_aside"))
+	})
+	t.Run("what is of another kind is set aside, and the rest is carried", func(t *testing.T) {
+		t.Parallel()
+		db, _ := storetest.At(t, moveEmpty)
+		carryProject(t, db, "one", "active",
+			`{"login":{"allowed_methods":["alice@acme.example"],"require_2fa":true},"branding":{"product_name":"Acme"}}`)
+
+		changed, lines := carryLogged(t, db, carryKept{})
+		assert.Equal(t, 1, changed)
+		got := ofProject(t, db, "one")
+		assert.Equal(t, []string{"email_code", "authenticator", "recovery_code"}, got.Ways.Allowed[:3], "nothing is opened that may have been closed")
+		assert.NotContains(t, got.Ways.Allowed, identity.WayPassword)
+		assert.True(t, got.Ways.TwoSteps)
+		assert.Equal(t, "Acme", got.Look.Name)
+		assert.Equal(t, []string{"one login.allowed_methods"}, named(lines, "project_setting_set_aside"))
+		assert.Equal(t, `"email_otp"`, lines.FilterMessage("project_setting_set_aside").All()[0].ContextMap()["taken"])
+		for _, line := range lines.All() {
+			assert.NotContains(t, fmt.Sprint(line.Message, line.ContextMap()), "alice")
+		}
+	})
+	t.Run("settings that are not one object are left, and named", func(t *testing.T) {
+		t.Parallel()
+		db, _ := storetest.At(t, moveEmpty)
+		carryProject(t, db, "one", "active", config)
+		carryProject(t, db, "two", "active", `[]`)
+		before := carryRows(t, db)
+
+		changed, lines := carryLogged(t, db, carryKept{})
+		assert.Equal(t, 1, changed)
+		assert.Equal(t, before["two"], carryRows(t, db)["two"])
+		require.Len(t, lines.FilterMessage("project_settings_unreadable").All(), 1)
+		assert.Equal(t, "two", lines.FilterMessage("project_settings_unreadable").All()[0].ContextMap()["project_id"])
+	})
+	t.Run("one that was passed over is carried once it can be read, and no other twice", func(t *testing.T) {
+		t.Parallel()
+		db, _ := storetest.At(t, moveEmpty)
+		carryProject(t, db, "one", "active", config)
+		carryProject(t, db, "two", "active", `[]`)
+		carryProject(t, db, "three", "active", `{"login":[],"tenants":{"self_service":true}}`)
+		set := func(id, config string) {
+			_, err := db.Exec(lookCtx(t.Context(), id), `UPDATE projects SET config_json = $2::jsonb WHERE id = $1`, id, config)
+			require.NoError(t, err)
+		}
+
+		changed, lines := carryLogged(t, db, carryKept{})
+		assert.Equal(t, 1, changed)
+		assert.Len(t, lines.FilterMessage("project_settings_unreadable").All(), 2)
+		one := carryRows(t, db)["one"]
+
+		set("two", `{"login":{"allowed_methods":"passkey","require_2fa":true}}`)
+		changed, lines = carryLogged(t, db, carryKept{})
+		assert.Equal(t, 1, changed)
+		assert.True(t, ofProject(t, db, "two").Ways.TwoSteps)
+		assert.NotContains(t, ofProject(t, db, "two").Ways.Allowed, identity.WayPassword)
+		assert.Len(t, lines.FilterMessage("project_settings_unreadable").All(), 1)
+
+		set("three", `{"login":{"require_2fa":true},"tenants":{"self_service":true}}`)
+		changed, _ = carryLogged(t, db, carryKept{})
+		assert.Equal(t, 1, changed)
+		assert.True(t, ofProject(t, db, "three").Ways.TwoSteps)
+		assert.Equal(t, "people", ofProject(t, db, "three").Ways.Companies)
+		assert.Equal(t, one, carryRows(t, db)["one"])
+
+		carryProject(t, db, "new", "active", `{"login":{"require_2fa":true}}`)
+		changed, _ = carryLogged(t, db, carryKept{})
+		assert.Zero(t, changed, "the step is over once nobody waits for it")
 	})
 	t.Run("a company nobody could enter is named", func(t *testing.T) {
 		t.Parallel()
@@ -733,17 +926,13 @@ func TestCarrySettings(t *testing.T) {
 		carryProject(t, db, "two", "active", config)
 		carryCompany(t, db, "two", "acme", "password")
 		carryCompany(t, db, "two", "beta", "passkey,password")
-		before := carryRows(t, db)
-		s := carryService(db, carryKept{refuses: map[string]error{
-			"two": identity.Refuse(connect.CodeFailedPrecondition, refusal.SettingShutsOut, "This would leave a company that nobody could enter."),
-		}})
 
-		_, err := s.CarrySettings(t.Context())
-		require.ErrorContains(t, err, "project two")
-		assert.True(t, refusedFor(err, refusal.SettingShutsOut))
-		assert.Contains(t, err.Error(), "acme")
-		assert.NotContains(t, err.Error(), "beta", "its people come in with a passkey")
-		assert.Equal(t, before, carryRows(t, db))
+		changed, lines := carryLogged(t, db, carryKept{shut: map[string]int{"two": 1}})
+		assert.Equal(t, 2, changed)
+		shut := lines.FilterMessage("project_companies_shut_out").All()
+		require.Len(t, shut, 1)
+		assert.Equal(t, "two", shut[0].ContextMap()["project_id"])
+		assert.Equal(t, []any{"acme"}, shut[0].ContextMap()["tenant_ids"], "the people of beta come in with a passkey")
 	})
 	t.Run("two servers at once", func(t *testing.T) {
 		t.Parallel()

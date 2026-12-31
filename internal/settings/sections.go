@@ -44,18 +44,57 @@ type AddressKeys struct {
 	BeforeKeyEnc string `json:"before_key_enc"`
 }
 
+// errWaits is what stops a project that waits to be carried.
+var errWaits = errors.New("a project's settings are of the release before, and the next start of the server carries them")
+
+// readCarried is Read for work on the project a configuration is stored of. It fails for one that waits to be carried,
+// as the defaults would open what that project had closed.
+func readCarried(configJSON string) (Sections, error) {
+	keys, err := sectionsOf(configJSON)
+	if err == nil && waits(keys) {
+		return Sections{}, &identity.UnreadableSettingsError{Err: errWaits}
+	}
+	return Read(configJSON)
+}
+
+// OlderSections are the sections the carrying reads a project's settings of the release before from.
+var OlderSections = []string{
+	"branding", "console", "email_delivery", "lifetimes", "links", "login", "non_human_identities", "phone", "products",
+	"recovery_emails", "sessions", "tenants",
+}
+
+// waits tells whether a stored configuration is still to be carried from the release before: it has a section the
+// carrying reads, and neither of the two of today. Whoever carries or saves a project writes both, so only one that was
+// passed over is like that. A section that is null counts as there, as it does for the carrying.
+func waits(keys map[string]json.RawMessage) bool {
+	older := false
+	for key := range keys {
+		is := func(name string) bool { return strings.EqualFold(key, name) }
+		if is(sectionWays) || is(sectionLook) {
+			return false
+		}
+		older = older || slices.ContainsFunc(OlderSections, is)
+	}
+	return older
+}
+
 // Read returns the sections of a stored configuration, with the default for whatever it does not say. It never takes
-// a value of the server's: those were copied when the project was made.
+// a value of the server's: those were copied when the project was made. It says nothing of whether the project still
+// waits to be carried: readCarried does.
 func Read(configJSON string) (Sections, error) {
 	if _, err := sectionsOf(configJSON); err != nil {
-		return Sections{}, err
+		return Sections{}, &identity.UnreadableSettingsError{Err: err}
 	}
 	sections := Defaults()
 	if configJSON == "" {
 		return sections, nil
 	}
 	if err := json.Unmarshal([]byte(configJSON), &sections); err != nil {
-		return Sections{}, fmt.Errorf("reading a project's settings: %w", err)
+		unreadable := &identity.UnreadableSettingsError{Err: fmt.Errorf("reading a project's settings: %w", err)}
+		if wrong, is := errors.AsType[*json.UnmarshalTypeError](err); is {
+			unreadable.Setting = wrong.Field
+		}
+		return Sections{}, unreadable
 	}
 	return sections.whole(), nil
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/elloloop/identity/internal/observability"
 	"github.com/elloloop/identity/internal/refusal"
 	"github.com/elloloop/identity/internal/store"
+	"github.com/elloloop/identity/pkg/emailaddr"
 )
 
 // The records a sender's domain is checked for.
@@ -62,20 +64,30 @@ type Sender struct {
 }
 
 // senderNow says which address mail leaves under and whose it is. A project's own is used only from the moment
-// mailboxes will take it. The host's is used only where the project chose the host's look, which is also where its own
-// is not ready yet. Otherwise there is none, and nothing is sent: mail under a name the reader does not know is never
-// the way out.
+// mailboxes will take it. Until then the server's own carries its mail, as one project's setting that is not ready must
+// not stop its people from signing in. The server's is also that of a project in the host's look that names none. A
+// project in a look of its own that names none has no address, and nothing is sent.
+//
+// hostFrom is the server's address, and empty where the server has no relay of its own: no other may send under it.
 func senderNow(look identity.ProjectLook, state, route, hostFrom string) (address, whose string) {
 	switch {
 	case route == FromNone:
 		return "", FromNone
 	case look.SenderAddress != "" && state == SenderReady:
 		return look.SenderAddress, FromProject
-	case look.Source == hostLook && route == FromHost && hostFrom != "":
+	case hostFrom != "" && (look.SenderAddress != "" || look.Source == hostLook && route == FromHost):
 		return hostFrom, FromHost
 	default:
 		return "", FromNone
 	}
+}
+
+// oneMailbox says whether a text is the address of one mailbox and nothing else. A list of addresses would pass for the
+// domain of its last one and go out under all of them.
+func oneMailbox(address string) bool {
+	parsed, err := mail.ParseAddress(address)
+	_, is := emailaddr.Mailbox(address)
+	return err == nil && parsed.Address == address && is
 }
 
 // InUse says which address the project's mail leaves under now, and whose it is. It is asked for each message and not
@@ -87,7 +99,7 @@ func (s *Service) InUse(ctx context.Context) (address, whose string, err error) 
 	}
 	project := identity.ProjectOf(ctx)
 	state := SenderNone
-	if named := s.namedSender(project.Look); named != "" {
+	if named := s.namedSender(project.Look); oneMailbox(named) {
 		d, err := s.Senders.Of(ctx, project.ID, domainOf(named))
 		if err != nil {
 			return "", "", fmt.Errorf("reading whether a sender is ready: %w", err)
@@ -102,7 +114,11 @@ func (s *Service) InUse(ctx context.Context) (address, whose string, err error) 
 			}
 		}
 	}
-	address, whose = senderNow(project.Look, state, route, s.Relay.From)
+	hostFrom := ""
+	if s.Relay.Delivers {
+		hostFrom = s.Relay.From
+	}
+	address, whose = senderNow(project.Look, state, route, hostFrom)
 	return address, whose, nil
 }
 

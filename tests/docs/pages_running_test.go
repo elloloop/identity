@@ -36,6 +36,7 @@ const (
 	// runningMoveName is the migration that carries every account over. The entry of the upgrade guide about it has it
 	// in its title.
 	runningMoveName = "0100_copy_names_and_rules"
+	laterMoveName   = "v8.0.1"
 	migrationsDir   = "internal/repo/postgres/migrations"
 )
 
@@ -75,8 +76,11 @@ func TestPageUpgrade(t *testing.T) {
 
 	kinds := runningConsts(t, filepath.Join(root, "internal/older/check.go"), "Found")
 	require.NotEmpty(t, kinds)
+	// What a later release changed about the move stands in an entry of its own.
+	later := runningEntry(mustReadPage(t, upgradeGuide), laterMoveName)
 	for name, kind := range kinds {
-		explained := strings.Contains(before, "\n#### `"+kind+"`\n") || strings.Contains(before, "\n| `"+kind+"` |")
+		explained := strings.Contains(before, "\n#### `"+kind+"`\n") || strings.Contains(before, "\n| `"+kind+"` |") ||
+			strings.Contains(later.text, "\n| `"+kind+"` |")
 		assert.True(t, explained, "%s, which the check calls %s, is not explained", name, kind)
 	}
 

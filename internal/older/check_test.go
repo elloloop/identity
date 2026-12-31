@@ -2,6 +2,7 @@ package older
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -11,6 +12,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"connectrpc.com/connect"
+
+	"github.com/elloloop/identity/internal/refusal"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
@@ -55,6 +60,11 @@ func (p lookProjects) Each(ctx context.Context, do func(ctx context.Context) err
 		return err
 	}
 	for _, row := range live {
+		var sections map[string]json.RawMessage
+		if json.Unmarshal([]byte(row.ConfigJSON), &sections) != nil {
+			err = errors.Join(err, &identity.UnreadableSettingsError{ProjectID: row.ID})
+			continue
+		}
 		err = errors.Join(err, do(lookCtx(ctx, row.ID)))
 	}
 	return err
@@ -69,12 +79,22 @@ func lookService(db *store.DB, change ...func(*Deps)) *Service {
 	projects := store.NewProjects(db)
 	d := Deps{
 		DB: db, Steps: store.NewUpgradeSteps(db), Move: store.NewOlderMove(db),
-		Projects: lookProjects{rows: projects}, Kept: carryKept{projects: projects}, SharedIssuer: lookShared,
+		Projects: lookProjects{rows: projects}, Kept: lookKept{carryKept{projects: projects}}, SharedIssuer: lookShared,
 	}
 	for _, by := range change {
 		by(&d)
 	}
 	return New(d)
+}
+
+// lookKept is carryKept for a server where no project has shown a domain to be its own.
+type lookKept struct{ carryKept }
+
+func (lookKept) Sends(_ context.Context, _ string, look identity.ProjectLook) error {
+	if look.SenderAddress == "" {
+		return nil
+	}
+	return identity.Refuse(connect.CodeFailedPrecondition, refusal.SenderDomainNotVerified, "look.sender_address is on a domain nobody showed.")
 }
 
 // lookRow is the columns of a row that matter to a test.
@@ -123,8 +143,10 @@ func lookAdd(t *testing.T, db *store.DB, projectID, table string, rows ...lookRo
 	}
 }
 
-// lookSettings are the settings of a project of which one is out of bounds and one says nothing after the move.
-const lookSettings = `{"non_human_identities":{"key_max_lifetime_days":400},"phone":{"unique":true,"reassign_after_seconds":60}}`
+// lookSettings are the settings of a project of which one is out of bounds, one says nothing after the move, and one is a
+// sender on a domain nobody showed.
+const lookSettings = `{"non_human_identities":{"key_max_lifetime_days":400},"phone":{"unique":true,"reassign_after_seconds":60},` +
+	`"branding":{"email_from":"hello@beta.example"}}`
 
 // lookNamed are the settings of a project with nothing to find.
 const lookNamed = `{"branding":{"product_name":"Acme"}}`
@@ -200,6 +222,7 @@ func lookEvery(t *testing.T, db *store.DB, projectID, stranger string) []Finding
 		of(FoundOpenApp, id("wiki")),
 		of(FoundSettingLost, "phone.reassign_after_seconds"),
 		of(FoundNameless, "branding.product_name"),
+		of(FoundSender, "look.sender_address"),
 	}
 }
 
@@ -296,6 +319,7 @@ func TestLook(t *testing.T) {
 			{ProjectID: "shut", Kind: FoundSetting, ID: "ways.non_human_key_max_age_seconds"},
 			{ProjectID: "shut", Kind: FoundSettingLost, ID: "phone.reassign_after_seconds"},
 			{ProjectID: "shut", Kind: FoundNameless, ID: "branding.product_name"},
+			{ProjectID: "shut", Kind: FoundSender, ID: "look.sender_address"},
 		}, found)
 	})
 	t.Run("and what stops the move there as well", func(t *testing.T) {
@@ -309,7 +333,7 @@ func TestLook(t *testing.T) {
 
 		found, err := lookService(db).Look(t.Context())
 		require.NoError(t, err)
-		ofSettings := []string{FoundSettingLost, FoundNameless}
+		ofSettings := []string{FoundSetting, FoundSettingLost, FoundNameless, FoundSender}
 		assert.Equal(t, slices.DeleteFunc(want, func(f Finding) bool {
 			return !stops(f.Kind) && !slices.Contains(ofSettings, f.Kind)
 		}), found)
@@ -413,8 +437,8 @@ func TestKinds(t *testing.T) {
 		printed[i], stopping[i] = k.kind, stops(k.kind)
 	}
 	assert.Equal(t, named, printed)
-	assert.Equal(t, slices.Repeat([]bool{true}, 7), stopping[:7])
-	assert.NotContains(t, stopping[7:], true)
+	assert.Equal(t, slices.Repeat([]bool{true}, 6), stopping[:6])
+	assert.NotContains(t, stopping[6:], true)
 	assert.False(t, stops("another"))
 }
 
@@ -471,9 +495,12 @@ func TestPrint(t *testing.T) {
 		})
 		assert.Equal(t, "project one: 2 address_of_two. An account whose address another account has too. "+
 			"The other one keeps it, and this one loses it.\n  first, kept by keeper\n  second, kept by keeper\n"+
-			"project two: 1 project_setting_to_change. A setting of the project that no project may have any more. Change it first. "+
-			"One without a name says that the settings are not one JSON object, or that a value is of another kind than it must be.\n", text)
-		assert.True(t, stop)
+			"project two: 1 project_setting_to_change. A setting of the project that no project may have, or of another kind "+
+			"than it must be. It is set aside: what restricts and cannot be read is taken at its strictest, and the rest goes on "+
+			"with what a project starts with. One without a name says that the settings are not one JSON object, and one that "+
+			"names a product, or a section other than recovery_emails, branding and links, says so of that: the project's requests "+
+			"fail until they are corrected.\n", text)
+		assert.False(t, stop, "neither kind stops the move")
 	})
 	t.Run("as many as are named", func(t *testing.T) {
 		t.Parallel()
@@ -552,6 +579,16 @@ func TestReady(t *testing.T) {
 				lookAdd(t, db, "one", "sign_in_connections", lookRow{"tenant_id": "acme", "domain_id": "another", "state": "on", "settings": lookNotTied})
 			},
 			says: []string{"project one ", "nothing ties it", ": acme, beta. ", "must_match"},
+		},
+		{
+			name: "one at a shared issuer in a project whose settings cannot be read",
+			add: func(t *testing.T, db *store.DB) {
+				t.Helper()
+				carryProject(t, db, "one", "active", `[]`)
+				lookAdd(t, db, "one", "tenants", lookRow{"id": "acme"})
+				lookAdd(t, db, "one", "sign_in_connections", lookRow{"tenant_id": "acme", "state": "on", "settings": lookNotTied})
+			},
+			says: []string{"project one ", "nothing ties it", ": acme. "},
 		},
 		{name: "the same as a draft, and turned off", add: func(t *testing.T, db *store.DB) {
 			t.Helper()

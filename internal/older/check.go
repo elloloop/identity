@@ -60,6 +60,8 @@ const (
 	// FoundNameless is a project that shows no name. The older server wrote its mail in neutral words, and this one sends
 	// nothing that does not say whose it is.
 	FoundNameless = "project_without_a_name"
+	// FoundSender is a project's own sender that is not ready. It is carried as it is, and stops nothing.
+	FoundSender = "project_sender_not_ready"
 )
 
 // copyMigration is the migration that fills the new tables.
@@ -85,8 +87,11 @@ var kinds = []struct{ kind, says string }{
 		"Give that claim its value in must_match, or take the sign-in out, first."},
 	{FoundUnknown, "A company's sign-in that can be read neither as OpenID Connect nor as SAML. Correct it, or take it out, first."},
 	{FoundLockedOut, "A company with people whose rule nobody could meet. Let its rule take another way first."},
-	{FoundSetting, "A setting of the project that no project may have any more. Change it first. " +
-		"One without a name says that the settings are not one JSON object, or that a value is of another kind than it must be."},
+	{FoundSetting, "A setting of the project that no project may have, or of another kind than it must be. It is set aside: " +
+		"what restricts and cannot be read is taken at its strictest, and the rest goes on with what a project starts with. " +
+		"One without a name says that the settings are not one JSON object, and one that names a product, or a section other than " +
+		"recovery_emails, branding and links, says so of that: " +
+		"the project's requests fail until they are corrected."},
 	{FoundNobody, "A name or a link of an account that is not there. It is left out."},
 	{FoundAddressTwice, "An account whose address another account has too. The other one keeps it, and this one loses it."},
 	{FoundPhoneTwice, "An account whose number another account has too. The other one keeps it, and this one loses it."},
@@ -100,12 +105,15 @@ var kinds = []struct{ kind, says string }{
 	{FoundSettingLost, "A setting of the project that says nothing from then on."},
 	{FoundNameless, "A project that shows no name. From then on it sends no code, no link and no news until it has one. " +
 		"Give it branding.product_name first, or a name in its look right after."},
+	{FoundSender, "A sender that is not one address, or is on a domain the project has not shown to be its own. It is kept, " +
+		"and the project's mail leaves under the server's own address until it is ready. " +
+		"A server without a relay of its own sends none of it until then."},
 }
 
 // stops says whether a kind of finding has to be put right before the move.
 func stops(kind string) bool {
 	switch kind {
-	case FoundUnreadable, FoundNumber, FoundRule, FoundLoose, FoundUnknown, FoundLockedOut, FoundSetting:
+	case FoundUnreadable, FoundNumber, FoundRule, FoundLoose, FoundUnknown, FoundLockedOut:
 		return true
 	}
 	return false
@@ -286,33 +294,46 @@ func printKind(text *strings.Builder, found []Finding) {
 // one organisation: with such a one, anybody at the shared issuer would enter that company.
 //
 // It runs once at the start of the server, before it listens. The server stops, as answering without these tables
-// would sign nobody in and make second accounts for people who have one.
+// would sign nobody in and make second accounts for people who have one. It reads no project's settings, so one whose
+// settings cannot be read is looked at like the others: they may be corrected while the server runs.
 func (s *Service) Ready(ctx context.Context) error {
-	return s.Projects.Each(ctx, func(ctx context.Context) error {
-		projectID := identity.ProjectOf(ctx).ID
-		filled, err := s.Move.Filled(ctx, projectID)
-		if err != nil {
-			return fmt.Errorf("reading whether the names of project %s were filled in: %w", projectID, err)
+	projects, err := s.Move.Projects(ctx)
+	if err != nil {
+		return fmt.Errorf("reading the projects: %w", err)
+	}
+	var failed []error
+	for _, project := range projects {
+		if project.Status != projectSuspended {
+			failed = append(failed, s.readyFor(identity.WithProject(ctx, identity.Project{ID: project.ID}), project.ID))
 		}
-		if !filled {
-			return errors.New("the accounts of project " + projectID + " have no names yet: identity migrate runs the migration " +
-				copyMigration + ", which fills them in")
+	}
+	return errors.Join(failed...)
+}
+
+// readyFor is Ready for one project.
+func (s *Service) readyFor(ctx context.Context, projectID string) error {
+	filled, err := s.Move.Filled(ctx, projectID)
+	if err != nil {
+		return fmt.Errorf("reading whether the names of project %s were filled in: %w", projectID, err)
+	}
+	if !filled {
+		return errors.New("the accounts of project " + projectID + " have no names yet: identity migrate runs the migration " +
+			copyMigration + ", which fills them in")
+	}
+	on, err := s.Move.SignInsOn(ctx, projectID)
+	if err != nil {
+		return fmt.Errorf("reading the companies' own sign-ins of project %s: %w", projectID, err)
+	}
+	var loose []string
+	for _, signIn := range on {
+		if s.signInFinding(signIn.Settings) == FoundLoose {
+			loose = append(loose, signIn.TenantID)
 		}
-		on, err := s.Move.SignInsOn(ctx, projectID)
-		if err != nil {
-			return fmt.Errorf("reading the companies' own sign-ins of project %s: %w", projectID, err)
-		}
-		var loose []string
-		for _, signIn := range on {
-			if s.signInFinding(signIn.Settings) == FoundLoose {
-				loose = append(loose, signIn.TenantID)
-			}
-		}
-		if len(loose) > 0 {
-			return fmt.Errorf("the own sign-in of these companies of project %s is at an issuer that many organisations share, "+
-				"and nothing ties it to one of them: %s. Give the claim that names the organisation its value in must_match, "+
-				"or turn the sign-in off", projectID, strings.Join(slices.Compact(loose), ", "))
-		}
-		return nil
-	})
+	}
+	if len(loose) > 0 {
+		return fmt.Errorf("the own sign-in of these companies of project %s is at an issuer that many organisations share, "+
+			"and nothing ties it to one of them: %s. Give the claim that names the organisation its value in must_match, "+
+			"or turn the sign-in off", projectID, strings.Join(slices.Compact(loose), ", "))
+	}
+	return nil
 }

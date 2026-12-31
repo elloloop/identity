@@ -365,7 +365,7 @@ GATEWAY_OAUTH_ALLOWED_RETURN_URLS=https://app.example.com/auth,https://*.preview
   <table>
     <tr><th>Reason</th><th>What to do</th></tr>
     <tr><td><code>source_none</code></td><td>Choose a source.</td></tr>
-    <tr><td><code>host_default_unavailable</code></td><td>The server has no mail relay. Set <code>GATEWAY_SMTP_HOST</code>, or use the project's own server.</td></tr>
+    <tr><td><code>host_default_unavailable</code></td><td>The server has no mail relay. Set <code>GATEWAY_SMTP_HOST</code>, or use the project's own server, with a sender that is ready.</td></tr>
     <tr><td><code>project_secret_unavailable</code></td><td>The password is not set, or cannot be read with today's key. Set it.</td></tr>
     <tr><td><code>smtp_busy</code></td><td>Four mails are on their way to the project's server, and it has not taken them. Each has ten seconds.</td></tr>
     <tr><td><code>smtp_unguarded</code></td><td>Only where the server is built into another program: it was given no guard for the hosts that projects choose.</td></tr>

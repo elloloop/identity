@@ -48,7 +48,7 @@ func claimsAt(v store.Visiting, set Settings, pastRule bool) jwt.Claims {
 	switch {
 	case v.Tenant.ID != "":
 		claims.Name, claims.AvatarURL, claims.Child = v.Account.Name, v.Account.AvatarURL, v.Account.HasGuardian
-		claims.Email = belongsBy(v)
+		claims.Email = v.BelongingAddress()
 		claims.Tenant, claims.TenantRole = v.Tenant.ID, v.Membership.Role
 		claims.TenantDuties = dutiesOf(v.Membership.Role, v.Membership.Duties)
 		claims.BreakGlass = pastRule
@@ -61,7 +61,7 @@ func claimsAt(v store.Visiting, set Settings, pastRule bool) jwt.Claims {
 		}
 	case ownOpen:
 		claims.Name, claims.AvatarURL, claims.Child = v.Account.Name, v.Account.AvatarURL, v.Account.HasGuardian
-		claims.Email = mainAddress(v)
+		claims.Email = v.MainAddress()
 		claims.Opens, claims.Role = jwt.OpensAccount, roleSaid(v.Account.Role)
 	default:
 		// It says who only by Sub, and beside that what this session itself proved.
@@ -118,17 +118,6 @@ func stillStand(v store.Visiting) []identity.SessionProof {
 	})
 }
 
-// mainAddress is the account's main address, once it was proved or while the company that has its domain stands for it.
-// Any other is left out, so a token never names a mailbox that may be somebody else's.
-func mainAddress(v store.Visiting) string {
-	for _, i := range v.Identifiers {
-		if i.Kind == identity.KindEmail && i.IsMain && i.Stands(v.ControlledBy[i.ID]) {
-			return i.Address
-		}
-	}
-	return ""
-}
-
 // ClaimsOf are the claims of a token that was verified, as the other areas read them. What says two things at once is
 // nobody, and its Kind is empty.
 func ClaimsOf(claims *jwt.Claims) identity.Claims {
@@ -153,21 +142,6 @@ func ClaimsOf(claims *jwt.Claims) identity.Claims {
 		read.Tenant = claims.Tenant
 	}
 	return read
-}
-
-// belongsBy is the address somebody belongs to a company by, as its token may say it. It is never another address of the
-// account in its place.
-func belongsBy(v store.Visiting) string {
-	for _, i := range v.Identifiers {
-		if i.ID != v.Membership.IdentifierID || i.State != identity.IdentifierActive {
-			continue
-		}
-		switch i.Kind {
-		case identity.KindEmail, identity.KindProvider, identity.KindCompany:
-			return i.OnMainDomain()
-		}
-	}
-	return ""
 }
 
 // scope is the issuer and the audiences every token of a project says.

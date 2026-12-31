@@ -42,27 +42,17 @@ func onlyDigestKept(i identity.Identifier) bool {
 }
 
 // provedAddress is the address the session proved last: an email's own, or the one an account at a provider or a
-// company names. It is empty where none was proved, and where only a digest of it is kept.
+// company names, as it may be told (identity.Visitor.Told). It is empty where none was proved, and where only a digest of
+// it is kept. Proving an account at a provider proves no address the provider does not vouch for.
 func provedAddress(v identity.Visitor) string {
 	address, provedAtMs := "", int64(0)
 	for _, p := range stands(v) {
 		if p.Identifier == nil || p.ProvedAtMs < provedAtMs {
 			continue
 		}
-		if named := addressOf(*p.Identifier); named != "" {
+		if named := v.Told(*p.Identifier); named != "" {
 			address, provedAtMs = named, p.ProvedAtMs
 		}
 	}
 	return address
-}
-
-// addressOf is the email address an identifier names, or empty for a phone, a username, and one of which only a digest
-// is kept.
-func addressOf(i identity.Identifier) string {
-	switch i.Kind {
-	case identity.KindEmail, identity.KindProvider, identity.KindCompany:
-		return i.OnMainDomain()
-	default:
-		return ""
-	}
 }

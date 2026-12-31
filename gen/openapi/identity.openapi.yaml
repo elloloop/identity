@@ -26045,8 +26045,9 @@ components:
           type: string
           title: used_now
           description: |-
-            used_now is whose address its mail leaves under today: "project", "host" where the project chose the server's
-             defaults, or "none". With "none" no mail goes, and every call that needs one says so.
+            used_now is whose address its mail leaves under today: "project"; "host", the server's own, while the project's
+             sender is not ready, or where the project chose the server's defaults and named none; or "none". With "none" no
+             mail goes, and every call that needs one says so.
         findings:
           type: array
           items:
