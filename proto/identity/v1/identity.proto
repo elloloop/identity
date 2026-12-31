@@ -9337,8 +9337,9 @@ message Sender {
   string reply_to = 3;
   // state is "ready", "not_ready", or "none" where the project named no address.
   string state = 4;
-  // used_now is whose address its mail leaves under today: "project", "host" where the project chose the server's
-  // defaults, or "none". With "none" no mail goes, and every call that needs one says so.
+  // used_now is whose address its mail leaves under today: "project"; "host", the server's own, while the project's
+  // sender is not ready, or where the project chose the server's defaults and named none; or "none". With "none" no
+  // mail goes, and every call that needs one says so.
   string used_now = 5;
   repeated SenderFinding findings = 6;
   google.protobuf.Timestamp checked_at = 7;

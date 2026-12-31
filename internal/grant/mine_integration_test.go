@@ -248,18 +248,42 @@ func TestAServiceLearnsNothingOfAnother(t *testing.T) {
 	for _, tenantID := range []string{acme, beta} {
 		b.place(ctx, t, tenantID, alice, identity.RoleAdmin, identity.PlaceActive)
 	}
+	b.exec(ctx, t, `UPDATE identifiers SET is_main = false WHERE project_id = $1 AND user_id = $2`, identity.ProjectOf(ctx).ID, alice)
+	storetest.Address(ctx, t, b.db, alice, "alice@example.com", b.now())
 	helper := b.known(ctx, t, "helper", identity.ProgramByAddress)
 	in := b.signedIn(ctx, t, alice, "")
 	_, own := b.acts(in, t, helper, notes.at.Resource)
 	_, inAcme := b.acts(in, t, helper, notes.at.Resource, func(g *identity.ProgramGrant) { g.TenantID = acme })
 	b.acts(in, t, helper, notes.at.Resource, func(g *identity.ProgramGrant) { g.TenantID = beta })
+	// A project that names nobody in tokens has the service told no address and no name.
+	quiet := b.ways(ctx, func(ways *identity.ProjectWays) { ways.AddressInTokens = false })
+	quietly := func(token string) string {
+		t.Helper()
+		w, err := b.second().Introspect(quiet, notes.at.ID, notes.secret, token, "")
+		require.NoError(t, err)
+		raw, err := json.Marshal(w)
+		require.NoError(t, err)
+		return string(raw)
+	}
 	for _, c := range []struct {
 		said  string
 		holds bool
-	}{{tells(notes, own.Access), false}, {tells(notes, inAcme.Access), true}} {
+		// address is the one the answer names, or empty for none, and never are words that must not be in it.
+		address string
+		never   []string
+	}{
+		{tells(notes, own.Access), false, "alice@example.com", []string{"alice@acme.example"}},
+		{tells(notes, inAcme.Access), true, "alice@acme.example", []string{"alice@example.com"}},
+		{quietly(own.Access), false, "", []string{"@", `alice"`}},
+		{quietly(inAcme.Access), true, "", []string{"@", `alice"`}},
+	} {
 		require.Contains(t, c.said, alice)
 		assert.Equal(t, c.holds, strings.Contains(c.said, acme), "the company of the token, and of no other")
-		for _, more := range []string{beta, "@", `alice"`, "Acme", "Beta", benchNetwork, sheets.at.Resource} {
+		if c.address != "" {
+			assert.Contains(t, c.said, c.address)
+			assert.Equal(t, 1, strings.Count(c.said, "@"), "the address of the place, and no other")
+		}
+		for _, more := range append(c.never, beta, "Acme", "Beta", benchNetwork, sheets.at.Resource) {
 			assert.NotContains(t, c.said, more)
 		}
 	}

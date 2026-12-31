@@ -2,11 +2,14 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/origin"
 	"github.com/elloloop/identity/internal/service"
 )
@@ -78,7 +81,11 @@ func (s *ProjectStore) described(ctx context.Context, p *Project) (*service.Reso
 	}
 	cfg, err := service.ParseProjectConfig(p.ConfigJSON)
 	if err != nil {
-		return nil, fmt.Errorf("project %q: %w", p.ID, err)
+		unreadable := &identity.UnreadableSettingsError{ProjectID: p.ID, Err: fmt.Errorf("project %q: %w", p.ID, err)}
+		if wrong, is := errors.AsType[*json.UnmarshalTypeError](err); is {
+			unreadable.Setting = wrong.Field
+		}
+		return nil, unreadable
 	}
 	rpIDShared, err := s.passkeyRPIDShared(ctx, p.ID, cfg.Passkey)
 	if err != nil {

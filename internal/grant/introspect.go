@@ -250,7 +250,34 @@ func worthOf(issuer string, h held, j judged, p ShownProgram, nowMs int64) Worth
 	if h.Grant.ActsAsUserID != "" {
 		w.Owner = h.Grant.UserID
 	}
+	if f.Kind == identity.ClaimPerson {
+		w.Email, w.Name = named(j)
+		w.EmailVerified = w.Email != ""
+	}
 	return w
+}
+
+// named is the address and the name of whom a program acts for, as the service that asks may be told them. The address is
+// the one a session's token carries in the same place: in a company the one they belong to it by, so that a company's
+// service never learns another, and in their own space the main one.
+//
+// It is said to be proved, and a service may let somebody in by it. So in a company it has to stand here too, where a
+// session proves it at the door. A project that names nobody in tokens has nobody named here either.
+func named(j judged) (address, name string) {
+	v := j.Visitor
+	if !v.Project.AddressInTokens {
+		return "", ""
+	}
+	if j.TenantID == "" {
+		return v.MainAddress(), j.Account.Name
+	}
+	stands := slices.ContainsFunc(v.Identifiers, func(i identity.Identifier) bool {
+		return i.ID == v.Membership.IdentifierID && i.Stands(v.ControlledBy[i.ID])
+	})
+	if !stands {
+		return "", j.Account.Name
+	}
+	return v.BelongingAddress(), j.Account.Name
 }
 
 // look returns a remembered answer that is still good. It tells the service to keep it no longer than is left of it.

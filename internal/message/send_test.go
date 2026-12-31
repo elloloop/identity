@@ -261,7 +261,7 @@ func TestSend(t *testing.T) {
 		t.Parallel()
 		w, ctx := newTellingWorld(t)
 		w.write(ctx, 2)
-		sent, err := w.Send(tellingLook(ctx, tellingOwnSender))
+		sent, err := w.Send(tellingLook(ctx, tellingNoSender))
 		require.NoError(t, err)
 		assert.Zero(t, sent)
 		for _, m := range w.messages(ctx) {
@@ -378,7 +378,7 @@ func TestSendOne(t *testing.T) {
 			},
 			want: waits,
 		},
-		"no address to send under any more": {message: news, look: tellingOwnSender, want: waits},
+		"no address to send under any more": {message: news, look: tellingNoSender, want: waits},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -112,9 +112,10 @@ type Invitations interface {
 // Relay is what the host's own relay signs with and sends under. A project's domain passes when it names these. Any of
 // them is empty where the server's settings do not say it, and then no project's own address goes through that relay.
 type Relay struct {
-	From    string     // the host's own address, for a project that chose the host's look
-	Include string     // the name that SPF of a domain must include
-	Keys    []RelayKey // the names DKIM of a domain must have
+	From     string     // the host's own address, for a project that chose the host's look or whose own sender is not ready
+	Delivers bool       // whether the host has a relay that hands mail over; one that only logs is none
+	Include  string     // the name that SPF of a domain must include
+	Keys     []RelayKey // the names DKIM of a domain must have
 }
 
 // RelayKey is one DKIM key of the relay: the name before the domain, and the relay's own name that holds the key.

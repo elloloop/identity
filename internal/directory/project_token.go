@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 
 	"connectrpc.com/connect"
@@ -70,6 +71,9 @@ func (s *Service) RotateProject(ctx context.Context, projectID string, byOwner b
 	var setAtMs int64
 	err = s.write(ctx, "", func(ctx context.Context) error {
 		setAtMs = s.now()
+		if err := s.decided(ctx); err != nil {
+			return err
+		}
 		if err := s.projectTokens.Set(ctx, digest, setAtMs); err != nil {
 			return fmt.Errorf("keeping the new token of a project's directory: %w", err)
 		}
@@ -88,6 +92,9 @@ func (s *Service) RevokeProject(ctx context.Context, projectID string, byOwner b
 		return err
 	}
 	return s.write(ctx, "", func(ctx context.Context) error {
+		if err := s.decided(ctx); err != nil {
+			return err
+		}
 		ended, err := s.projectTokens.End(ctx)
 		if err != nil {
 			return fmt.Errorf("ending the token of a project's directory: %w", err)
@@ -97,6 +104,13 @@ func (s *Service) RevokeProject(ctx context.Context, projectID string, byOwner b
 		}
 		return s.auditedProject(ctx, audit.EventSCIMTokenRevoked, "", nil)
 	})
+}
+
+// decided notes, in the transaction of the change, that somebody decided about the project's token, so the one of the
+// server's settings waits for this project no longer. It comes before the token's row is written, as an import holds the
+// step while it writes that row.
+func (s *Service) decided(ctx context.Context) error {
+	return s.steps.Forget(ctx, importStep, identity.ProjectOf(ctx).ID)
 }
 
 // mayTouch gives the context of the project a call names, once the console and the server allow it. The console is asked
@@ -143,32 +157,48 @@ func (s *Service) auditedProject(ctx context.Context, what audit.EventType, acto
 //
 // It is called when the server starts, before it listens. An error stops the start and records nothing, so the next
 // start tries again. A token the project has already is never replaced.
+//
+// A project whose settings cannot be read stops no start: the token waits for a start that can read them, or until
+// somebody gives the project a token of its own or takes it away.
 func (s *Service) ImportProjectToken(ctx context.Context, projectID, token string) (bool, error) {
-	imported := false
-	ran, err := s.steps.Once(ctx, importStep, func(ctx context.Context) error {
-		imported = false
+	imported, waits := false, false
+	ignored := false
+	ran, err := s.steps.InParts(ctx, importStep, func(ctx context.Context, first bool, waited []string) (still []string, err error) {
+		imported, waits, ignored = false, false, false
 		if projectID == "" && token == "" {
-			return nil
+			return nil, nil
 		}
 		if err := checkImported(projectID, token); err != nil {
-			return err
+			return nil, err
 		}
-		ctx, err := s.projects.With(ctx, projectID)
+		if !first && !slices.Contains(waited, projectID) {
+			ignored = true // The settings name another project since.
+			return waited, nil
+		}
+		ctx, err = s.projects.With(ctx, projectID)
+		if _, waits = errors.AsType[*identity.UnreadableSettingsError](err); waits {
+			return []string{projectID}, nil
+		}
 		if err != nil {
-			return fmt.Errorf("the project %q that %s names: %w", projectID, settingProject, err)
+			return nil, fmt.Errorf("the project %q that %s names: %w", projectID, settingProject, err)
 		}
 		if imported, err = s.projectTokens.Import(ctx, digestOf(token), s.now()); err != nil || !imported {
-			return err
+			return nil, err
 		}
-		return s.auditedProject(ctx, audit.EventSCIMTokenImported, importer, map[string]string{"source": settingToken})
+		return nil, s.auditedProject(ctx, audit.EventSCIMTokenImported, importer, map[string]string{"source": settingToken})
 	})
 	if err != nil {
 		return false, fmt.Errorf("taking the token of a directory from the server's settings: %w", err)
 	}
+	if waits {
+		s.logger.Error("scim_token_import_waits", zap.String("project_id", projectID), zap.String("source", settingToken),
+			zap.String("hint", "the token was not taken, as the project's settings cannot be read, and its directory is refused until "+
+				"it is. Correct the settings, leave the token in the environment, and restart the server"))
+	}
 	if imported {
 		s.logger.Info("scim_token_imported", zap.String("project_id", projectID), zap.String("source", settingToken))
 	}
-	if !ran && (projectID != "" || token != "") {
+	if (!ran || ignored) && (projectID != "" || token != "") {
 		s.logger.Warn("scim_token_environment_ignored",
 			zap.Strings("settings", []string{settingToken, settingProject}),
 			zap.String("hint", "they were read when this step ran at an earlier start, and are not read again: take them out"))

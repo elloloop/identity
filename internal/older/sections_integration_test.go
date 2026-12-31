@@ -3,9 +3,14 @@ package older
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
@@ -16,6 +21,7 @@ import (
 	"github.com/elloloop/identity/internal/settings"
 	"github.com/elloloop/identity/internal/store"
 	"github.com/elloloop/identity/internal/store/storetest"
+	"github.com/elloloop/identity/internal/words"
 )
 
 // moveDone is the version whose new tables are filled.
@@ -41,7 +47,7 @@ func carryReal(db *store.DB, said *tellSaid) (*Service, *settings.Service) {
 	projects := settings.New(settings.Deps{
 		DB: db, Projects: store.NewProjects(db), Names: store.NewIdentifiers(db), Events: said, Seals: carrySeals{}, Scopes: carryScopes{},
 		Host: host, KeepMs: 60_000,
-		LookFits: func(identity.ProjectLook) error { return nil },
+		LookFits: words.CheckLook,
 		Record:   func(string, string) string { return "" },
 	})
 	return New(Deps{
@@ -230,23 +236,52 @@ func TestAProjectKeepsWhatItHadSet(t *testing.T) {
 			assert.Len(t, tellLines(t, db, id), 1, id)
 		}
 	})
-	t.Run("a value no project may have", func(t *testing.T) {
+	t.Run("what one project set stops none of them", func(t *testing.T) {
 		t.Parallel()
 		db, _ := storetest.At(t, storetest.Newest(t))
 		carryFour(t, db)
-		// The last one, so the others were written when it is refused.
-		carryProject(t, db, "too-long", "active", `{"non_human_identities": {"key_max_lifetime_days": 400}}`)
-		before := carryRows(t, db)
-		s, _ := carryReal(db, &tellSaid{lines: store.NewAuditEvents(db)})
+		for id, config := range map[string]string{
+			"too-long":  `{"non_human_identities": {"key_max_lifetime_days": 400}}`,
+			"worded":    `{"login": {"lockout_seconds": "alice@acme.example"}}`,
+			"unknown":   `{"login": {"allowed_methods": "fax"}}`,
+			"long-name": `{"branding": {"product_name": "` + strings.Repeat("A", 81) + `"}}`,
+			"mark":      `{"branding": {"product_name": "Acme", "logo_url": "http://acme.example/mark.png"}}`,
+			"listed":    `[]`,
+		} {
+			carryProject(t, db, id, "active", config)
+		}
+		s, projects := carryReal(db, &tellSaid{lines: store.NewAuditEvents(db)})
+		core, lines := observer.New(zap.InfoLevel)
+		s.Log = zap.New(core)
 
 		changed, err := s.CarrySettings(t.Context())
-		require.ErrorContains(t, err, "project too-long")
-		require.ErrorContains(t, err, "ways.non_human_key_max_age_seconds")
-		assert.Zero(t, changed)
-		assert.Equal(t, before, carryRows(t, db))
-		for id := range before {
-			assert.Empty(t, tellLines(t, db, id), id)
+		require.NoError(t, err)
+		assert.Equal(t, 9, changed)
+		var said []string
+		for _, line := range lines.FilterMessage("project_setting_set_aside").All() {
+			said = append(said, fmt.Sprint(line.ContextMap()["project_id"], " ", line.ContextMap()["setting"]))
 		}
+		assert.Subset(t, said, []string{
+			"too-long ways.non_human_key_max_age_seconds", "worded login.lockout_seconds", "unknown ways.allowed",
+			"long-name look.name", "mark look.logo_url",
+		})
+		for _, id := range []string{"too-long", "worded", "unknown", "long-name", "mark"} {
+			_, err := projects.With(t.Context(), id)
+			assert.NoError(t, err, id)
+		}
+	})
+	t.Run("a sender on a domain nobody showed is carried as it is", func(t *testing.T) {
+		t.Parallel()
+		db, _ := storetest.At(t, storetest.Newest(t))
+		carryProject(t, db, "one", "active", `{"branding": {"product_name": "Acme", "email_from": "hello@beta.example"}}`)
+		s, projects := carryReal(db, &tellSaid{lines: store.NewAuditEvents(db)})
+
+		changed, err := s.CarrySettings(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, 1, changed)
+		ctx, err := projects.With(t.Context(), "one")
+		require.NoError(t, err)
+		assert.Equal(t, "hello@beta.example", identity.ProjectOf(ctx).Look.SenderAddress)
 	})
 	t.Run("a delegated grant goes on", func(t *testing.T) {
 		t.Parallel()

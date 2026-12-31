@@ -132,3 +132,113 @@ func TestNameNames(t *testing.T) {
 		})
 	}
 }
+
+func TestVisitorAddresses(t *testing.T) {
+	t.Parallel()
+	own := Identifier{ID: "own", Kind: KindEmail, IsMain: true, State: IdentifierActive, ProvedAtMs: 1, Value: "alice@example.com", Address: "alice@example.com"}
+	work := Identifier{ID: "work", Kind: KindEmail, State: IdentifierActive, ProvedAtMs: 1, Value: "alice@acme.example", Address: "alice@acme.test"}
+	with := func(placeBy string, change func(own, work *Identifier)) Visitor {
+		mine, theirs := own, work
+		change(&mine, &theirs)
+		return Visitor{
+			Membership: TenantMembership{IdentifierID: placeBy}, Identifiers: []Identifier{theirs, mine},
+			ControlledBy: map[string]string{"work": "acme", "own": "acme"},
+		}
+	}
+	for _, c := range []struct {
+		name            string
+		v               Visitor
+		main, belonging string
+	}{
+		{"both", with("work", func(_, _ *Identifier) {}), "alice@example.com", "alice@acme.example"},
+		{"a main one nobody proved", with("work", func(own, _ *Identifier) { own.ProvedAtMs = 0 }), "", "alice@acme.example"},
+		{
+			"a main one its company stands for",
+			with("work", func(own, _ *Identifier) { own.ProvedAtMs, own.OfferedByTenantID = 0, "acme" }),
+			"alice@example.com", "alice@acme.example",
+		},
+		{
+			"a main one only a digest is kept of",
+			with("work", func(own, _ *Identifier) { own.Value, own.Address, own.ValueKeyVersion = "digest", "", 1 }),
+			"", "alice@acme.example",
+		},
+		{"a place by one that was taken back", with("work", func(_, work *Identifier) { work.State = IdentifierTakenBack }), "alice@example.com", ""},
+		{"a place by a phone", with("work", func(_, work *Identifier) { work.Kind = KindPhone }), "alice@example.com", ""},
+		{"no place", with("", func(_, _ *Identifier) {}), "alice@example.com", ""},
+	} {
+		assert.Equal(t, c.main, c.v.MainAddress(), c.name)
+		assert.Equal(t, c.belonging, c.v.BelongingAddress(), c.name)
+	}
+}
+
+func TestBelongingAddressOfAProvidersAccount(t *testing.T) {
+	t.Parallel()
+	const address = "alice@acme.example"
+	held := func(change func(i *Identifier)) []Identifier {
+		i := Identifier{ID: "own", Kind: KindEmail, State: IdentifierActive, ProvedAtMs: 1, Value: address, Address: address}
+		change(&i)
+		return []Identifier{i}
+	}
+	given := func(i *Identifier) { i.ProvedAtMs, i.OfferedByTenantID = 0, "acme" }
+	for _, c := range []struct {
+		name  string
+		names string
+		held  []Identifier
+		want  string
+	}{
+		{"held as their own, and proved", address, held(func(*Identifier) {}), address},
+		{"held as their own, and given by the company that has its domain", address, held(given), address},
+		{"not held as their own", address, nil, ""},
+		{"held and never proved", address, held(func(i *Identifier) { i.ProvedAtMs = 0 }), ""},
+		{
+			"held, and given by a company that has its domain no more", address,
+			held(func(i *Identifier) { given(i); i.OfferedByTenantID = "beta" }), "",
+		},
+		{"held and taken back", address, held(func(i *Identifier) { i.State = IdentifierTakenBack }), ""},
+		{"another address is held", address, held(func(i *Identifier) { i.Value, i.Address = "alice@example.com", "alice@example.com" }), ""},
+		{"it is a username of theirs and no address", address, held(func(i *Identifier) { i.Kind = KindUsername }), ""},
+		{"it names none, and neither does what they hold", "", held(func(i *Identifier) { i.Address = "" }), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			account := Identifier{ID: "account", Kind: KindProvider, State: IdentifierActive, ProvedAtMs: 1, Value: "4711", Address: c.names}
+			v := Visitor{
+				Membership: TenantMembership{IdentifierID: "account"}, Identifiers: append([]Identifier{account}, c.held...),
+				ControlledBy: map[string]string{"own": "acme"},
+			}
+			assert.Equal(t, c.want, v.BelongingAddress())
+		})
+	}
+}
+
+// What an identifier names is told as an address by its kind, and what a provider's account names only where the
+// account holds it.
+func TestTold(t *testing.T) {
+	t.Parallel()
+	const address = "alice@acme.example"
+	own := Identifier{ID: "own", Kind: KindEmail, State: IdentifierActive, ProvedAtMs: 1, Value: address, Address: address}
+	named := func(kind string) Identifier {
+		return Identifier{ID: "named", Kind: kind, State: IdentifierActive, ProvedAtMs: 1, Value: "4711", Address: address}
+	}
+	kept := Identifier{ID: "kept", Kind: KindEmail, State: IdentifierActive, ProvedAtMs: 1, Value: "digest", ValueKeyVersion: 1}
+	for _, c := range []struct {
+		name string
+		of   Identifier
+		held []Identifier
+		want string
+	}{
+		{"an address of their own", own, nil, address},
+		{"what a company's sign-in names", named(KindCompany), nil, address},
+		{"what a provider's account names and they hold", named(KindProvider), []Identifier{own}, address},
+		{"what a provider's account names and nobody proved", named(KindProvider), nil, ""},
+		{"a phone", Identifier{ID: "phone", Kind: KindPhone, State: IdentifierActive, ProvedAtMs: 1, Value: "+15550100"}, []Identifier{own}, ""},
+		{"a username", Identifier{ID: "name", Kind: KindUsername, State: IdentifierActive, Value: "alice@acme.example"}, []Identifier{own}, ""},
+		{"an address of which only a digest is kept", kept, nil, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			v := Visitor{Identifiers: append([]Identifier{c.of}, c.held...)}
+			assert.Equal(t, c.want, v.Told(c.of))
+		})
+	}
+}

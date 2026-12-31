@@ -287,29 +287,29 @@ func lookUnnamed(w *World) {
 	}, connect.CodeFailedPrecondition, refusal.LinkBaseMissing)
 }
 
-// lookSenderLost takes a record of a product's sender away. Its mail stops, and leaves by the host's address once the
-// product takes what the host lends. Whoever has a passkey signs in either way.
+// lookSenderLost takes a record of a product's sender away. Its mail goes on, from the server's own address with the
+// product's name, until the record is back.
 func lookSenderLost(alice *Person) {
 	w, p := alice.w, alice.product
 	w.T.Helper()
 	const reader = "carol@example.com"
 	w.DNS.Publish(relayKeyName + "." + p.Host)
 	w.Pass(Day)
-	Equal(w.T, "how the list has a sender that lost a record", seenAt(p, "mail_from").GetState(), "missing")
 	came := len(w.Post.To(reader))
-	p.Person(reader).Device("Phone").CannotBegin(Typed{Name: reader}, pb.ProofUse_PROOF_USE_SIGN_IN,
-		connect.CodeUnavailable, refusal.ProofMailNotSetUp)
-	Equal(w.T, "how many mails came from a sender that lost a record", len(w.Post.To(reader))-came, 0)
-	passkey, _ := newestKey[*Passkey](alice)
-	alice.Device("Library").SignIn(passkey)
-
-	p.host.configure(w.Staffed(), p, Setting{"look.source", "host_default"})
 	letter := mailTyped(p, reader)
-	Equal(w.T, "who a mail is from that the host lends its address", mailFrom(w, letter),
+	Equal(w.T, "how many mails came for a sender that lost a record", len(w.Post.To(reader))-came, 1)
+	Equal(w.T, "who a mail is from while the sender has lost a record", mailFrom(w, letter),
 		mail.Address{Name: p.Name, Address: "login@identity.example"})
 	mailSays(w, letter, p.Name)
 	listed := seenAt(p, "mail_from")
-	Equal(w.T, "how the list has it", []string{listed.GetState(), listed.GetShows()}, []string{"host", mailShownFrom(w, letter)})
+	Equal(w.T, "how the list has a sender that lost a record", []string{listed.GetState(), listed.GetShows()},
+		[]string{"host", mailShownFrom(w, letter)})
+
+	w.DNS.Publish(relayKeyName+"."+p.Host, relayKey)
+	w.Pass(Day)
+	Equal(w.T, "who a mail is from once the record is back", mailFrom(w, mailTyped(p, "dana@example.com")),
+		mail.Address{Name: p.Name, Address: "login@" + p.Host})
+	Equal(w.T, "how the list has the sender then", seenAt(p, "mail_from").GetState(), "ok")
 }
 
 // lookMarks is the one host a product takes the marks of companies from.

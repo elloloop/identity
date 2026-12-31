@@ -66,6 +66,39 @@ type Server struct {
 // ctx scopes the construction-time setup (AWS config load,
 // OTel exporter init); it is not retained.
 func New(ctx context.Context, opts Options) (*Server, error) {
+	a, err := assemble(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.begin(ctx); err != nil {
+		a.server.cleanupOnError(ctx)
+		return nil, err
+	}
+	return a.server, nil
+}
+
+// CheckSettings refuses the settings New would refuse, and neither migrates the database nor writes to it. A deploy
+// step that migrates asks first, so that a server that will not start has changed nothing.
+func CheckSettings(ctx context.Context, opts Options) error {
+	a, err := assemble(ctx, opts)
+	if err != nil {
+		return err
+	}
+	a.server.cleanupOnError(ctx)
+	return nil
+}
+
+// assembled is a server that has taken its settings, and has not touched the database's schema or rows.
+type assembled struct {
+	server *Server
+	cfg    *Config
+	built  *repo.Built
+	made   *app.Made
+	now    func() time.Time
+	logger *zap.Logger
+}
+
+func assemble(ctx context.Context, opts Options) (*assembled, error) {
 	logger := opts.Logger
 	if logger == nil {
 		logger = zap.NewNop()
@@ -159,6 +192,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		PostgresMaxConns:          cfg.PostgresMaxConns,
 		PostgresConnTimeoutMs:     cfg.PostgresConnTimeoutMs,
 		PostgresAutoMigrate:       cfg.PostgresAutoMigrate,
+		PostgresSchemaLater:       true,
 		RequireVerifiedAuthDomain: cfg.RequireVerifiedAuthDomain,
 		DatabasePool:              opts.DatabasePool,
 	}, logger)
@@ -173,36 +207,6 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		return nil
 	})
 
-	// Seed the default project. The project is the zero-config isolation
-	// entity later slices pin requests to, and maps onto the
-	// DefaultTenantID storage scope. Its table comes from migration 0013,
-	// so a deployment must
-	// have run `identity migrate` (or set GATEWAY_POSTGRES_AUTO_MIGRATE)
-	// before first boot: surfaced fail-fast below rather than as a
-	// confusing error on the first request.
-	if err := ensureDefaultProject(ctx, built, &cfg, logger); err != nil {
-		s.cleanupOnError(ctx)
-		return nil, err
-	}
-	if err := ensureStaffProject(ctx, built, &cfg, logger); err != nil {
-		s.cleanupOnError(ctx)
-		return nil, err
-	}
-
-	// Seed the project console accounts belong to
-	// (GATEWAY_DEVELOPER_PROJECT_ID), beside the default project.
-	if err := ensureDeveloperProject(ctx, built, &cfg, logger); err != nil {
-		s.cleanupOnError(ctx)
-		return nil, err
-	}
-
-	// Seed the default project's branded serving hostnames from config
-	// (GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS) so the Host→project resolver
-	// maps them to the default project. Deployer-owned, so seeded verified.
-	if err := ensureProjectAuthDomains(ctx, built, &cfg, now, logger); err != nil {
-		s.cleanupOnError(ctx)
-		return nil, err
-	}
 	idvProvider := opts.IDVProvider
 	if idvProvider == nil {
 		idvProvider, err = buildIDVProvider(&cfg, logger)
@@ -242,13 +246,54 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		MeterProvider:         mp,
 	}
 	opts.handTo(&deps)
-	served, err := app.New(ctx, deps)
+	made, err := app.Make(ctx, deps)
 	if err != nil {
 		s.cleanupOnError(ctx)
 		return nil, err
 	}
-	s.built = served
-	return s, nil
+	return &assembled{server: s, cfg: &cfg, built: built, made: made, now: now, logger: logger}, nil
+}
+
+// begin migrates the database, seeds the projects of the settings and starts the server on them.
+func (a *assembled) begin(ctx context.Context) error {
+	cfg, built, now, logger := a.cfg, a.built, a.now, a.logger
+	if err := built.PrepareSchema(ctx); err != nil {
+		return fmt.Errorf("repo build: %w", err)
+	}
+
+	// Seed the default project. The project is the zero-config isolation
+	// entity later slices pin requests to, and maps onto the
+	// DefaultTenantID storage scope. Its table comes from migration 0013,
+	// so a deployment must
+	// have run `identity migrate` (or set GATEWAY_POSTGRES_AUTO_MIGRATE)
+	// before first boot: surfaced fail-fast below rather than as a
+	// confusing error on the first request.
+	if err := ensureDefaultProject(ctx, built, cfg, logger); err != nil {
+		return err
+	}
+	if err := ensureStaffProject(ctx, built, cfg, logger); err != nil {
+		return err
+	}
+
+	// Seed the project console accounts belong to
+	// (GATEWAY_DEVELOPER_PROJECT_ID), beside the default project.
+	if err := ensureDeveloperProject(ctx, built, cfg, logger); err != nil {
+		return err
+	}
+
+	// Seed the default project's branded serving hostnames from config
+	// (GATEWAY_DEFAULT_PROJECT_AUTH_DOMAINS) so the Host→project resolver
+	// maps them to the default project. Deployer-owned, so seeded verified.
+	if err := ensureProjectAuthDomains(ctx, built, cfg, now, logger); err != nil {
+		return err
+	}
+
+	served, err := a.made.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	a.server.built = served
+	return nil
 }
 
 // defaultProjectName is the human-readable name stamped on the

@@ -156,7 +156,7 @@ func (s *Service) sendOne(ctx context.Context, m identity.Outgoing) (result, err
 		return waits, s.tryLater(ctx, m)
 	}
 
-	err = s.hand(ctx, letter(m, d))
+	err = s.hand(under(ctx, whose), letter(m, d))
 	switch {
 	case err == nil:
 		s.Meters.sent(ctx, project, m.Kind, whose)

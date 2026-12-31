@@ -139,3 +139,29 @@ func TestReads(t *testing.T) {
 		})
 	}
 }
+
+// A session that proved an account at a sign-in provider proved the address that account names only where the account
+// holds it as its own: a provider vouches for no address by naming it.
+func TestProvedAddressOfAProvidersAccount(t *testing.T) {
+	t.Parallel()
+
+	const named = "alice@example.com"
+	for _, c := range []struct {
+		name string
+		held []identity.Identifier
+		want string
+	}{
+		{name: "an address nobody proved"},
+		{name: "an address they hold and proved", held: []identity.Identifier{holdingEmail("home", named)}, want: named},
+		{name: "another address of theirs", held: []identity.Identifier{holdingEmail("home", "a.jones@example.com")}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			v := holdingAlice()
+			holdingAdds(&v, holdingAccountAt("account", identity.KindProvider, "provider", named))
+			holdingAdds(&v, c.held...)
+			holdingProves(&v, holdingProof(identity.WayProvider, "account", holdingMinute))
+			assert.Equal(t, c.want, provedAddress(v))
+		})
+	}
+}

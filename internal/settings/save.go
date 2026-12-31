@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/mail"
 	"slices"
@@ -34,6 +35,12 @@ type Saved struct {
 // comes through here, whichever section it changes: the product's owners, the host's staff, and the server's own work.
 // It refuses what no project may have, and what would leave a company with a door nobody can come in by.
 func (s *Service) Save(ctx context.Context, projectID string, was int64, next string) (Saved, error) {
+	return s.save(ctx, projectID, was, next, false)
+}
+
+// save is Save. carried marks the write that carries a project's older settings over, which must not stop the server's
+// start: its sender is kept as it was, ready or not, and companies it shuts are told and not refused.
+func (s *Service) save(ctx context.Context, projectID string, was int64, next string, carried bool) (Saved, error) {
 	after, strays, err := parse(next)
 	if err != nil {
 		return Saved{}, err
@@ -47,11 +54,11 @@ func (s *Service) Save(ctx context.Context, projectID string, was int64, next st
 		if err != nil {
 			return fmt.Errorf("locking a project's settings: %w", err)
 		}
-		before, err := readAt(row, was, strays)
+		before, err := readAt(row, was, next, strays, carried)
 		if err != nil {
 			return err
 		}
-		shut, err := s.judge(ctx, projectID, before, after)
+		shut, err := s.judge(ctx, projectID, before, after, carried)
 		if err != nil {
 			return err
 		}
@@ -81,7 +88,10 @@ func (s *Service) Save(ctx context.Context, projectID string, was int64, next st
 
 // readAt reads the sections of a project a write is about, which must still be at the version the writer read. strays
 // are the keys of the write that this server has no setting for.
-func readAt(row *store.ProjectRow, was int64, strays []stray) (Sections, error) {
+//
+// A project that waits to be carried is written by the carrying alone. Anybody else may only correct it in the words it
+// has, so that next waits too: with a section of today it would count as carried, and what it had closed would be open.
+func readAt(row *store.ProjectRow, was int64, next string, strays []stray, carried bool) (Sections, error) {
 	if row == nil {
 		return Sections{}, unknownProject()
 	}
@@ -91,19 +101,42 @@ func readAt(row *store.ProjectRow, was int64, strays []stray) (Sections, error) 
 	if err := refuseNew(strays, row.ConfigJSON); err != nil {
 		return Sections{}, err
 	}
+	stored, err := sectionsOf(row.ConfigJSON)
+	if err == nil && waits(stored) && !carried {
+		sent, err := sectionsOf(next)
+		if err != nil {
+			return Sections{}, err
+		}
+		if !waits(sent) {
+			return Sections{}, &identity.UnreadableSettingsError{ProjectID: row.ID, Err: errWaits}
+		}
+	}
 	return Read(row.ConfigJSON)
 }
 
 // configOf is what a write stores: next with both sections written out, and with the address keys of the server's own
 // making, whatever next says of them.
+//
+// The correction of a project that waits to be carried is stored without the two sections, so the next start of the
+// server carries what next says in older words.
 func (s *Service) configOf(row *store.ProjectRow, next string, after Sections) (string, error) {
 	keys, err := s.keep(row.ID, row.ConfigJSON, after)
 	if err != nil {
 		return "", err
 	}
-	config, err := Write(next, after)
+	was, err := sectionsOf(row.ConfigJSON)
 	if err != nil {
 		return "", err
+	}
+	now, err := sectionsOf(next)
+	if err != nil {
+		return "", err
+	}
+	config := next
+	if !waits(was) || !waits(now) {
+		if config, err = Write(next, after); err != nil {
+			return "", err
+		}
 	}
 	return writeKeys(config, keys)
 }
@@ -147,11 +180,11 @@ func (s *Service) Try(ctx context.Context, projectID string, was int64, next str
 		if err != nil {
 			return fmt.Errorf("reading a project's settings: %w", err)
 		}
-		before, err := readAt(row, was, strays)
+		before, err := readAt(row, was, next, strays, false)
 		if err != nil {
 			return err
 		}
-		shut, err = s.judge(ctx, projectID, before, after)
+		shut, err = s.judge(ctx, projectID, before, after, false)
 		return err
 	})
 	return shut, err
@@ -159,7 +192,7 @@ func (s *Service) Try(ctx context.Context, projectID string, was int64, next str
 
 // judge holds a change of settings to everything a project may have, and says how many companies it would shut. A
 // section that did not change is not judged, so an old setting never stops a change that has nothing to do with it.
-func (s *Service) judge(ctx context.Context, projectID string, before, after Sections) (shut int, err error) {
+func (s *Service) judge(ctx context.Context, projectID string, before, after Sections, carried bool) (shut int, err error) {
 	paths, err := changedPaths(before, after)
 	if err != nil {
 		return 0, err
@@ -171,11 +204,14 @@ func (s *Service) judge(ctx context.Context, projectID string, before, after Sec
 		if err := s.checkLook(after.Look); err != nil {
 			return 0, err
 		}
-		if sender := after.Look.SenderAddress; sender != "" && sender != before.Look.SenderAddress {
+		if sender := after.Look.SenderAddress; sender != "" && sender != before.Look.SenderAddress && !carried {
 			if err := s.checkSender(ctx, projectID, sender); err != nil {
 				return 0, err
 			}
 		}
+	}
+	if carried && changed(sectionWays) {
+		return 0, errors.Join(CheckWays(after.Ways), s.checkWithRows(ctx, before.Ways, after.Ways))
 	}
 	if !changed(sectionWays) {
 		return 0, nil

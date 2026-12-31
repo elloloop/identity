@@ -158,6 +158,8 @@ type projectMailTransport struct {
 // relay or refuses where it has none, and project sends through the
 // project's own SMTP server or refuses where its settings are incomplete or
 // its password cannot be read. A refusal never falls back to another source.
+// One case leaves a project's own server aside: a message under the server's
+// own address (message.FromServer) goes through the host's relay.
 // Policy is read at the last handoff so delayed sends cannot use a stale
 // request snapshot, and a failed lookup must never fall back to the shared
 // relay. Whose server a send would go through can be asked without sending
@@ -213,17 +215,28 @@ func (m *projectMailTransport) Send(ctx context.Context, msg email.Message) erro
 	}
 	switch cfg.source() {
 	case IntegrationSourceHostDefault:
-		if !m.hostDelivers() {
-			m.refuse(ctx, emailRefusedHostDefaultMissing)
-			return ErrEmailDeliveryDisabled
-		}
-		return m.deps.Host.Send(ctx, msg)
+		return m.sendThroughHost(ctx, msg)
 	case IntegrationSourceProject:
+		// A project's own server takes no mail under the server's address, which
+		// is what its mail leaves under while its own sender is not ready.
+		if message.IsFromServer(ctx) {
+			return m.sendThroughHost(ctx, msg)
+		}
 		return m.sendThroughProjectServer(ctx, cfg, msg)
 	default:
 		m.refuse(ctx, emailRefusedSourceNone)
 		return ErrEmailDeliveryDisabled
 	}
+}
+
+// sendThroughHost sends through the host's relay, and refuses where the host
+// has none that delivers.
+func (m *projectMailTransport) sendThroughHost(ctx context.Context, msg email.Message) error {
+	if !m.hostDelivers() {
+		m.refuse(ctx, emailRefusedHostDefaultMissing)
+		return ErrEmailDeliveryDisabled
+	}
+	return m.deps.Host.Send(ctx, msg)
 }
 
 // sendThroughProjectServer sends through the project's own SMTP server, within

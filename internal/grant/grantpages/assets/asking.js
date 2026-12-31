@@ -334,9 +334,39 @@ button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
     });
   }
 
+  // lacksName says whether the program is shut out of every place for want of a name. A place says only that the program
+  // is not let in, so the account is read where all of them say so.
+  async function lacksName(places) {
+    if (!words.shut(places)) return false;
+    const read = await attempt('Reading your account', () => call('GetCurrentUser', {}), another);
+    return words.nameless(read.user || {});
+  }
+
+  // askName takes a name for the account (UpdateProfile). The request is then read again, and each place says how it
+  // stands with a name.
+  function askName() {
+    const name = el('input', { id: 'name', name: 'name', type: 'text', autocomplete: 'name', 'aria-describedby': 'about' });
+    return ask({
+      title: 'Add your name',
+      lead: ['Your account has no name yet. A program can act for you only once it has one.', signedInAs()],
+      fields: [el('div', { class: 'field' }, el('label', { for: 'name' }, 'Your name'), name)],
+      submit: 'Save',
+      work: async () => {
+        if (!name.value.trim()) throw new Refused('Type your name');
+        await call('UpdateProfile', { name: name.value.trim() });
+        return 'named';
+      },
+      others: [{ label: 'Not now', work: () => 'no' }, another],
+    });
+  }
+
   // judge shows the request and does what the person pressed. It returns 'changed' where nothing came of it.
   async function judge(asked) {
     if (!asked.places?.length) return nowhere(asked);
+    if (await lacksName(asked.places)) {
+      if (await askName() === 'named') return 'changed';
+      return attempt('Telling the program', () => answer(asked, { press: 'no' }), back);
+    }
     const chosen = await choose(asked);
     const { place } = chosen;
     switch (chosen.press) {

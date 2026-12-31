@@ -178,6 +178,8 @@ func Working() Option {
 const (
 	newestLines   = 10_000
 	newestSecrets = 10_000
+	// newestAsked are the requests each server outside got.
+	newestAsked = 1000
 	// newestLetters are those that keep their words: of an older one there is still whom it went to, and when.
 	newestLetters = 1000
 	// newestEvents are those of each kind that a listener heard.
@@ -214,6 +216,9 @@ func New(t testing.TB, options ...Option) *World {
 	t.Cleanup(w.printLog)
 	w.DNS = newDNS()
 	w.Outside = newOutside(t)
+	if w.setup.working {
+		w.Outside.keeps(newestAsked)
+	}
 	w.Post = newPost(w)
 	w.Texts = newTexts(w)
 	w.Database = newDatabase(t, w.setup.ownStore)

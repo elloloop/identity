@@ -27,8 +27,6 @@ var lookRight = map[string]string{
 	FoundLockedOut: `UPDATE login_policies SET sso_required = false, allowed_methods = ''
 		WHERE project_id = $1 AND tenant_id = $2`,
 	// The id is the path that the setting has afterwards.
-	FoundSetting: `UPDATE projects SET config_json = config_json #- '{non_human_identities,key_max_lifetime_days}'
-		WHERE id = $1 AND $2 = 'ways.non_human_key_max_age_seconds'`,
 }
 
 // lookNames is every address and number in the older tables of a project.
@@ -76,6 +74,7 @@ func TestCheckFindsWhatTheMoveMeets(t *testing.T) {
 		{ProjectID: "shut", Kind: FoundSetting, ID: "ways.non_human_key_max_age_seconds"},
 		{ProjectID: "shut", Kind: FoundSettingLost, ID: "phone.reassign_after_seconds"},
 		{ProjectID: "shut", Kind: FoundNameless, ID: "branding.product_name"},
+		{ProjectID: "shut", Kind: FoundSender, ID: "look.sender_address"},
 	}, of(found, "shut"))
 
 	var text strings.Builder
@@ -102,14 +101,16 @@ func TestCheckFindsWhatTheMoveMeets(t *testing.T) {
 		require.NoError(t, err, f.Kind)
 		assert.EqualValues(t, 1, done.RowsAffected(), f.Kind)
 	}
-	assert.Len(t, stopping, len(lookRight)+1, "one of every kind, and the setting of the suspended project too")
+	assert.Len(t, stopping, len(lookRight), "one of every kind")
 
 	found, err = s.Look(t.Context())
 	require.NoError(t, err)
 	left := slices.Concat(of(found, "clean"), of(found, "every"), of(found, "shut"))
 	want := slices.DeleteFunc(slices.Concat(every, []Finding{
+		{ProjectID: "shut", Kind: FoundSetting, ID: "ways.non_human_key_max_age_seconds"},
 		{ProjectID: "shut", Kind: FoundSettingLost, ID: "phone.reassign_after_seconds"},
 		{ProjectID: "shut", Kind: FoundNameless, ID: "branding.product_name"},
+		{ProjectID: "shut", Kind: FoundSender, ID: "look.sender_address"},
 	}), func(f Finding) bool { return stops(f.Kind) })
 	assert.Equal(t, want, left, "what needs nobody is still there")
 	stop, err = Print(&text, left)

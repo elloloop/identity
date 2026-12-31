@@ -255,7 +255,10 @@ func (s *Service) Name(ctx context.Context, projectID, name string) (bool, error
 		if err != nil {
 			return false, err
 		}
-		sections, err := Read(row.ConfigJSON)
+		sections, err := readCarried(row.ConfigJSON)
+		if unreadable, is := errors.AsType[*identity.UnreadableSettingsError](err); is {
+			unreadable.ProjectID = projectID
+		}
 		if err != nil {
 			return false, err
 		}
@@ -288,13 +291,16 @@ func (s *Service) fill(ctx context.Context, projectID string) (bool, error) {
 	}
 	keys, err := topLevel(row.ConfigJSON)
 	if err != nil {
-		return false, fmt.Errorf("the settings stored: %w", err)
+		return false, &identity.UnreadableSettingsError{ProjectID: projectID, Err: fmt.Errorf("the settings stored: %w", err)}
 	}
 	hasWays, hasLook := says(keys, sectionWays), says(keys, sectionLook)
 	if hasWays && hasLook {
 		return false, nil
 	}
-	sections, err := Read(row.ConfigJSON)
+	sections, err := readCarried(row.ConfigJSON)
+	if unreadable, is := errors.AsType[*identity.UnreadableSettingsError](err); is {
+		unreadable.ProjectID = projectID
+	}
 	if err != nil {
 		return false, err
 	}
@@ -310,7 +316,14 @@ func (s *Service) fill(ctx context.Context, projectID string) (bool, error) {
 }
 
 // put saves the two sections of a project like any write, so they are judged and in the audit list.
+//
+// It writes nothing while another section of the project cannot be read. With the two sections the project would count
+// as carried from the release before, and what it set there would be lost when somebody corrects it.
 func (s *Service) put(ctx context.Context, row *store.ProjectRow, sections Sections) (bool, error) {
+	// The server's own work goes on in a suspended project, as the operator's does.
+	if _, err := s.scopes.Into(identity.WithCaller(ctx, identity.Caller{Operator: true}), row.ID); err != nil {
+		return false, err
+	}
 	next, err := Write(row.ConfigJSON, sections)
 	if err != nil {
 		return false, err

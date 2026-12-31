@@ -111,6 +111,10 @@ func runMigrate(opts identityserver.Options, cmd migrateCommand, logger *zap.Log
 		return 0
 	}
 	logger.Info("identity_migrate_starting")
+	if err := checkSettings(opts); err != nil {
+		logger.Error("identity_migrate_failed", zap.Error(err), zap.String("hint", settingsHint))
+		return 1
+	}
 	if err := identityserver.Migrate(opts); err != nil {
 		fields := []zap.Field{zap.Error(err)}
 		// The error says which version to record; this names the command that
@@ -131,6 +135,10 @@ func runMigrate(opts identityserver.Options, cmd migrateCommand, logger *zap.Log
 // has to be put right first or the look itself failed: a deploy step that asks
 // before it migrates must not go on after either.
 func runMigrateCheck(opts identityserver.Options, w io.Writer, logger *zap.Logger) int {
+	if err := checkSettings(opts); err != nil {
+		logger.Error("identity_migrate_check_failed", zap.Error(err), zap.String("hint", settingsHint))
+		return 1
+	}
 	stop, err := identityserver.CheckMove(context.Background(), opts, w)
 	if err != nil {
 		logger.Error("identity_migrate_check_failed", zap.Error(err))
@@ -142,4 +150,15 @@ func runMigrateCheck(opts identityserver.Options, w io.Writer, logger *zap.Logge
 		return 1
 	}
 	return 0
+}
+
+// settingsHint goes with a failure to take the settings.
+const settingsHint = "nothing was migrated: give this command the variables the server will have, and put right what it names"
+
+// checkSettings refuses the settings a server would not start with. A database is migrated for no server that will not
+// start on it.
+func checkSettings(opts identityserver.Options) error {
+	// What a server says of its settings it says when it starts.
+	opts.Logger, opts.LocalLogger = nil, nil
+	return identityserver.CheckSettings(context.Background(), opts)
 }

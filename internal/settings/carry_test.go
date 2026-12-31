@@ -169,14 +169,48 @@ func TestCarrierSave(t *testing.T) {
 		require.ErrorIs(t, w.Carrier().Save(t.Context(), id, 0, `{"ways":{"max_emails":2}}`), ErrConflict)
 		assert.Equal(t, before, waysRow(ctx, t, w))
 	})
-	t.Run("a sender that is not proved", func(t *testing.T) {
+	// A sender that is not ready holds no mail, so it is carried as it was and stops no server.
+	for name, sender := range map[string]string{
+		"a sender on a domain that is not shown": "hello@acme.example",
+		"a sender that is not one address":       "Acme <hello@acme.example>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newContextWorld(db)
+			ctx, id := w.project(t, `{}`)
+			require.NoError(t, w.Carrier().Save(t.Context(), id, 1, `{"look":{"sender_address":"`+sender+`"}}`))
+			got, err := Read(waysRow(ctx, t, w).ConfigJSON)
+			require.NoError(t, err)
+			assert.Equal(t, sender, got.Look.SenderAddress)
+		})
+	}
+}
+
+// What is made for a project is made to agree with what is stored of it before it is written, as a write that was
+// refused for it would stop the server's start.
+func TestCarrierSettle(t *testing.T) {
+	t.Parallel()
+	db, _ := storetest.New(t)
+	t.Run("digests with no key", func(t *testing.T) {
 		t.Parallel()
 		w := newContextWorld(db)
-		ctx, id := w.project(t, `{}`)
-		before := waysRow(ctx, t, w)
-		err := w.Carrier().Save(t.Context(), id, 1, `{"ways":{"max_emails":2},"look":{"sender_address":"hello@acme.example"}}`)
-		requireWaysRefusal(t, err, refusal.SenderDomainNotVerified, "look.sender_address")
-		assert.Equal(t, before, waysRow(ctx, t, w))
-		assert.Empty(t, w.events.written())
+		w.seals = keysSeals{keyless: true}
+		_, id := w.project(t, `{}`)
+		ways := waysChanged(func(s *Sections) { s.Ways.AddressesKept = keptDigestOfWork }).Ways
+		got, changed, shut, err := w.Carrier().Settle(t.Context(), id, ways)
+		require.NoError(t, err)
+		assert.Equal(t, Defaults().Ways.AddressesKept, got.AddressesKept)
+		assert.Equal(t, []string{"ways.addresses_kept"}, changed)
+		assert.Zero(t, shut)
+	})
+	t.Run("nothing to settle", func(t *testing.T) {
+		t.Parallel()
+		w := newContextWorld(db)
+		_, id := w.project(t, `{}`)
+		got, changed, shut, err := w.Carrier().Settle(t.Context(), id, Defaults().Ways)
+		require.NoError(t, err)
+		assert.Equal(t, Defaults().Ways, got)
+		assert.Empty(t, changed)
+		assert.Zero(t, shut)
 	})
 }

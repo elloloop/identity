@@ -51,7 +51,7 @@ func LookBeforeMove(
 		Move:         store.NewOlderMove(db),
 		Projects:     projects,
 		Kept:         projects.Carrier(),
-		Host:         olderHost(cfg),
+		Host:         olderHost(cfg, cfg.TemplateMessageProvider != ""),
 		SharedIssuer: connection.SharedIssuer,
 	}).Look(ctx)
 	return found, false, err

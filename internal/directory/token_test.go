@@ -107,8 +107,12 @@ type tokenSteps struct {
 	test  string
 }
 
-func (s tokenSteps) Once(ctx context.Context, name string, do func(ctx context.Context) error) (bool, error) {
-	return s.steps.Once(ctx, name+" of "+s.test, do)
+func (s tokenSteps) InParts(ctx context.Context, name string, do func(ctx context.Context, first bool, waited []string) ([]string, error)) (bool, error) {
+	return s.steps.InParts(ctx, name+" of "+s.test, do)
+}
+
+func (s tokenSteps) Forget(ctx context.Context, name, part string) error {
+	return s.steps.Forget(ctx, name+" of "+s.test, part)
 }
 
 // tokenWorld is the Service on the real tables, in a project of its own and at a time the test sets. What it asks of

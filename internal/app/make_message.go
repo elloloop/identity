@@ -62,7 +62,7 @@ func relayOf(h *host) (message.Relay, error) {
 	if err != nil {
 		return message.Relay{}, err
 	}
-	relay := message.Relay{From: h.defaults.Look.SenderAddress, Include: h.cfg.EmailRelaySPF}
+	relay := message.Relay{From: h.defaults.Look.SenderAddress, Delivers: h.senders.mailDelivers, Include: h.cfg.EmailRelaySPF}
 	if relay.From == "" {
 		if relay.From, err = bareAddress(h.cfg.SMTPFrom); err != nil {
 			return message.Relay{}, fmt.Errorf("GATEWAY_SMTP_FROM: %w", err)

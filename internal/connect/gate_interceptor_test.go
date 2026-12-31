@@ -489,7 +489,7 @@ func TestEdgeAgain(t *testing.T) {
 		VALUES ($2, $1, 'Acme', 'claimed', 1, 1), ($3, $1, 'Beta', 'claimed', 1, 1)`, acme, beta)
 	exec(`INSERT INTO users (id, project_id, name, role, status, identity_kind, owner_user_id, created_at_ms, updated_at_ms) VALUES
 		($2, $1, 'Alice', 'member', 'active', 'human', '', 1, 1), ($3, $1, 'Robot', 'admin', 'active', 'non_human', $2, 1, 1)`, alice, robot)
-	exec(`UPDATE projects SET config_json = '{"non_human_identities": {"allow_admin_roles": true}}' WHERE id = $1`)
+	exec(`UPDATE projects SET config_json = '{"non_human_identities": {"allow_admin_roles": true}, "ways": {}, "look": {}}' WHERE id = $1`)
 	address := storetest.Address(in, t, db, alice, "alice@acme.example", 1)
 	exec(`INSERT INTO tenant_memberships (id, project_id, tenant_id, user_id, identifier_id, source, role, duties, status, created_at_ms, updated_at_ms)
 		VALUES ($2, $1, $3, $4, $5, 'added', 'admin', '{people}', 'active', 1, 1), ($6, $1, $3, $7, '', 'added', 'admin', '{people}', 'active', 1, 1)`,

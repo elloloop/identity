@@ -66,6 +66,127 @@ func waysHost(ctx context.Context, t *testing.T, db *store.DB, host string, veri
 	require.NoError(t, err)
 }
 
+// TestSaveOfAProjectNotCarried is the correction of a project whose settings could not be read when the server started.
+func TestSaveOfAProjectNotCarried(t *testing.T) {
+	t.Parallel()
+	db, _ := storetest.New(t)
+	const corrected = `{"login":{"allowed_methods":"passkey","require_2fa":true}}`
+	for _, tc := range []struct {
+		name, stored, next string
+		written            bool
+	}{
+		{"corrected in the words of before", `{"login":[]}`, corrected, true},
+		{"corrected once more", corrected, `{"login":{"require_2fa":true}}`, true},
+		{"with a section of today", `{"login":[]}`, `{"login":{},"ways":{"two_steps":true}}`, false},
+		{"another way of today, once it is corrected", corrected, `{"login":{"require_2fa":true},"ways":{"max_emails":3}}`, false},
+		{"the look alone", corrected, `{"login":{"require_2fa":true},"look":{"name":"Beta"}}`, false},
+		{"nothing left of what it was", corrected, `{}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newContextWorld(db)
+			_, id := w.project(t, tc.stored)
+			before, err := w.projects.ByID(t.Context(), id)
+			require.NoError(t, err)
+			_, tried := w.Try(t.Context(), id, before.ConfigVersion, tc.next)
+			_, err = w.Save(t.Context(), id, before.ConfigVersion, tc.next)
+			after, readErr := w.projects.ByID(t.Context(), id)
+			require.NoError(t, readErr)
+			if tc.written {
+				require.NoError(t, tried)
+				require.NoError(t, err)
+				assert.JSONEq(t, tc.next, after.ConfigJSON, "with a section of today it would not be carried")
+			} else {
+				requireUnreadable(t, id, tried)
+				requireUnreadable(t, id, err)
+				assert.Equal(t, before, after)
+			}
+			assert.Empty(t, w.events.written())
+			_, err = w.With(t.Context(), id)
+			requireUnreadable(t, id, err)
+		})
+	}
+}
+
+// requireUnreadable asks for the refusal of a project whose settings cannot be read.
+func requireUnreadable(t *testing.T, projectID string, err error) {
+	t.Helper()
+	unreadable, is := errors.AsType[*identity.UnreadableSettingsError](err)
+	require.True(t, is, "%v", err)
+	assert.Equal(t, projectID, unreadable.ProjectID)
+}
+
+// TestAProjectThatWaitsToBeCarried has settings of the release before that were corrected on a running server.
+func TestAProjectThatWaitsToBeCarried(t *testing.T) {
+	t.Parallel()
+	db, _ := storetest.New(t)
+	const waits = `{"login":{"require_2fa":true}}`
+
+	t.Run("nothing is done for it", func(t *testing.T) {
+		t.Parallel()
+		w := newContextWorld(db)
+		ctx, id := w.project(t, waits)
+		for name, call := range map[string]func() error{
+			"With": func() error { _, err := w.With(t.Context(), id); return err },
+			"Hold": func() error {
+				return db.InTx(ctx, func(ctx context.Context) error { _, err := w.Hold(ctx); return err })
+			},
+			"OwnLook": func() error { _, err := w.OwnLook(ctx); return err },
+			"Fill":    func() error { _, err := w.Fill(t.Context(), id); return err },
+			"Name":    func() error { _, err := w.Name(t.Context(), id, "Beta"); return err },
+		} {
+			t.Run(name, func(t *testing.T) { requireUnreadable(t, id, call()) })
+		}
+		row, err := w.projects.ByID(t.Context(), id)
+		require.NoError(t, err)
+		assert.JSONEq(t, waits, row.ConfigJSON)
+	})
+	t.Run("the carrying writes it, and it is served", func(t *testing.T) {
+		t.Parallel()
+		w := newContextWorld(db)
+		_, id := w.project(t, waits)
+		row, err := w.projects.ByID(t.Context(), id)
+		require.NoError(t, err)
+		ways, look := w.Carrier().Start()
+		ways.TwoSteps = true
+		config, err := w.Carrier().Put(`{}`, ways, look)
+		require.NoError(t, err)
+		require.NoError(t, w.Carrier().Save(t.Context(), id, row.ConfigVersion, config))
+		in, err := w.With(t.Context(), id)
+		require.NoError(t, err)
+		assert.True(t, identity.ProjectOf(in).Ways.TwoSteps)
+	})
+	t.Run("one that does not wait is read and saved, and gets both sections", func(t *testing.T) {
+		t.Parallel()
+		w := newContextWorld(db)
+		made, err := w.NewConfig("new")
+		require.NoError(t, err)
+		for name, stored := range map[string]string{
+			"a new one":                      made,
+			"one with nothing in it":         `{}`,
+			"one the server has just made":   `{"access":{"mode":"invite"}}`,
+			"one with a section":             `{"login":{"lockout_seconds":60},"ways":{"two_steps":true}}`,
+			"one the carrying never touches": `{"login":{"lockout_seconds":60},"ways":null}`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, id := w.project(t, stored)
+				_, err := w.With(t.Context(), id)
+				require.NoError(t, err)
+				row, err := w.projects.ByID(t.Context(), id)
+				require.NoError(t, err)
+				saved, err := w.Save(t.Context(), id, row.ConfigVersion, `{"login":{"lockout_seconds":90}}`)
+				require.NoError(t, err)
+				keys, err := topLevel(saved.ConfigJSON)
+				require.NoError(t, err)
+				assert.True(t, says(keys, sectionWays))
+				assert.True(t, says(keys, sectionLook))
+				_, err = w.With(t.Context(), id)
+				require.NoError(t, err)
+			})
+		}
+	})
+}
+
 func TestSave(t *testing.T) {
 	t.Parallel()
 	db, _ := storetest.New(t)
@@ -432,7 +553,7 @@ func TestJudge(t *testing.T) {
 
 	t.Run("nothing changed asks nothing", func(t *testing.T) {
 		t.Parallel()
-		shut, err := w.judge(ended, "nobody", bad, bad)
+		shut, err := w.judge(ended, "nobody", bad, bad, false)
 		require.NoError(t, err)
 		assert.Zero(t, shut)
 	})
@@ -441,10 +562,10 @@ func TestJudge(t *testing.T) {
 		ctx, id := w.project(t, `{}`)
 		after := badLook
 		after.Ways.MaxEmails = 2
-		_, err := w.judge(ctx, id, badLook, after)
+		_, err := w.judge(ctx, id, badLook, after, false)
 		require.NoError(t, err)
 		after.Look.Name = "Be\nta"
-		_, err = w.judge(ctx, id, badLook, after)
+		_, err = w.judge(ctx, id, badLook, after, false)
 		require.Error(t, err, "a new bad one does not")
 	})
 	t.Run("an old bad way beside a new look passes", func(t *testing.T) {
@@ -452,12 +573,12 @@ func TestJudge(t *testing.T) {
 		before := waysChanged(func(s *Sections) { s.Ways.MaxEmails = -1 })
 		after := before
 		after.Look.Name = "Beta"
-		_, err := w.judge(ended, "nobody", before, after)
+		_, err := w.judge(ended, "nobody", before, after, false)
 		require.NoError(t, err)
 	})
 	t.Run("a bad way", func(t *testing.T) {
 		t.Parallel()
-		_, err := w.judge(ended, "nobody", Defaults(), waysChanged(func(s *Sections) { s.Ways.MaxEmails = -1 }))
+		_, err := w.judge(ended, "nobody", Defaults(), waysChanged(func(s *Sections) { s.Ways.MaxEmails = -1 }), false)
 		requireWaysRefusal(t, err, refusal.SettingInvalid, "ways.max_emails")
 	})
 	t.Run("a sender", func(t *testing.T) {
@@ -465,18 +586,18 @@ func TestJudge(t *testing.T) {
 		ctx, id := w.project(t, `{}`)
 		before := waysChanged(func(s *Sections) { s.Look.SenderAddress = "hello@old.example" })
 		after := waysChanged(func(s *Sections) { s.Look.SenderAddress, s.Look.Name = "hello@old.example", "Beta" })
-		_, err := w.judge(ctx, id, before, after)
+		_, err := w.judge(ctx, id, before, after, false)
 		require.NoError(t, err, "the same one, although its domain is gone")
 
 		after.Look.SenderAddress = "hello@" + id + ".example"
-		_, err = w.judge(ctx, id, before, after)
+		_, err = w.judge(ctx, id, before, after, false)
 		requireWaysRefusal(t, err, refusal.SenderDomainNotVerified, "look.sender_address")
 		waysHost(ctx, t, db, id+".example", true)
-		_, err = w.judge(ctx, id, before, after)
+		_, err = w.judge(ctx, id, before, after, false)
 		require.NoError(t, err)
 
 		after.Look.SenderAddress = ""
-		_, err = w.judge(ctx, id, before, after)
+		_, err = w.judge(ctx, id, before, after, false)
 		require.NoError(t, err, "none at all")
 	})
 }

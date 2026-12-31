@@ -87,6 +87,11 @@ spec:
     lang="yaml"
   />
   <p>
+    Give the job every variable the server will have. It reads them as the server
+    does, and where the server would refuse to start it says why and migrates
+    nothing.
+  </p>
+  <p>
     The command ends with 0 when the database is where this release needs it, and
     with 1 when it is not. A word it does not know is an error too, and starts no
     server.
@@ -99,6 +104,21 @@ spec:
     has an entry for each release. It names its migrations, how long they hold what,
     and whether the older servers may run on after them. Most only add, and older
     servers do. Take a backup first in any case.
+  </p>
+
+  <h3 id="one-projects-setting">What one project set stops nothing</h3>
+  <p>
+    Projects and their domains are added and changed at any time, so no setting
+    of one project holds up the others. From 8.0.1 on, neither the move nor the
+    start of the server stops for one. A setting that cannot be kept is set
+    aside, and the server writes{" "}
+    <a href="/identity/docs/operations/observability#something-to-put-right"><code>project_setting_set_aside</code></a>{" "}
+    with the project, the setting and what holds instead. A setting that restricts and
+    cannot be read is taken at its strictest, so nothing opens that the project may
+    have closed. Where no strictest value exists, as for a section that is no JSON
+    object, that project's requests fail until somebody corrects it and the server is
+    started again: each start carries the projects that wait, and no other a second
+    time.
   </p>
 
   <h2 id="before-a-migration-that-moves-rows">Before a migration that moves rows</h2>
@@ -132,11 +152,12 @@ spec:
     <tr><td><code>company_sign_in_not_tied</code></td><td>A tenant's sign-in at an issuer that many organisations share, without the claim that ties it to one of them. Give that claim its value in <code>must_match</code>, or take the sign-in out, first.</td></tr>
     <tr><td><code>company_sign_in_unknown</code></td><td>A tenant's sign-in that can be read neither as OpenID Connect nor as SAML. Correct it, or take it out, first.</td></tr>
     <tr><td><code>company_nobody_could_enter</code></td><td>A tenant with people whose rule nobody could meet. Let its rule take another way first.</td></tr>
-    <tr><td><code>project_setting_to_change</code></td><td>A setting of the project that no project may have any more. Change it first. One without a name says that the settings are not one JSON object, or that a value is of another kind than it must be.</td></tr>
   </table>
   <p>These stop nothing. The migration settles them as said here:</p>
   <table>
     <tr><th>Kind</th><th>What it is, and what to do or what happens</th></tr>
+    <tr><td><code>project_setting_to_change</code></td><td>A setting of the project that no project may have, or of another kind than it must be. It is set aside: what restricts and cannot be read is taken at its strictest, and the rest goes on with what a project starts with. One without a name says that the settings are not one JSON object, and one that names a product, or a section other than <code>recovery_emails</code>, <code>branding</code> and <code>links</code>, says so of that: the project's requests fail until they are corrected.</td></tr>
+    <tr><td><code>project_sender_not_ready</code></td><td>A sender that is not one address, or is on a domain the project has not shown to be its own. It is kept, and the project's mail <a href="/identity/docs/operations/messages">leaves from the server's own address</a> until the sender is ready. A server without a relay of its own sends none of it until then.</td></tr>
     <tr><td><code>name_without_account</code></td><td>A name or a link of an account that is not there. It is left out.</td></tr>
     <tr><td><code>address_of_two</code></td><td>An account whose address another account has too. The other one keeps it, and this one loses it.</td></tr>
     <tr><td><code>phone_of_two</code></td><td>An account whose number another account has too. The other one keeps it, and this one loses it.</td></tr>

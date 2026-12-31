@@ -1,5 +1,116 @@
 # Upgrade guide
 
+## Next — v8.0.1: one project's setting stops no move and no start (no migration; no configuration)
+
+Coming from 7, go to 8.0.1 at once and follow the entry of 8.0.0 below, with
+what is said here. From 8.0.0 there is nothing to do but to start the newer
+program, and to give a job that runs `identity migrate` the server's variables.
+
+- **A project's mail never stops because its own sender is not ready**, or has
+  lost a record since. It leaves from the server's own address, with the
+  project's name, until the project's sender is ready again, and its admins are
+  told as before. Such mail leaves by the server's own relay alone, never by the
+  project's mail server. A server without a relay (`GATEWAY_SMTP_HOST`) sends
+  none of it, as 8.0.0 did: what needs a mail is refused with
+  `mail_not_set_up` until the sender is ready.
+- **The settings are checked before anything is migrated.** `identity migrate`
+  and `identity migrate check` refuse what the server would refuse to start
+  with, so give them every variable the server will have.
+- **What one project set stops nothing**, neither the move nor the start of the
+  server. A setting that cannot be kept is set aside. One that is out of bounds
+  goes back to what a project starts with, and a way nobody knows is dropped.
+- **A setting that restricts and cannot be read is taken at its strictest.** It
+  is of another kind than it must be, such as `"true"` for `true`, so nobody
+  can say what it was meant to be:
+
+  | Setting | What is taken |
+  |---|---|
+  | `login.allowed_methods` | A code by mail, and the second steps |
+  | `login.require_2fa` | On |
+  | `login.lockout_seconds` | 604800, the longest |
+  | `tenants.self_service` | Off |
+  | `recovery_emails.enabled` | Off |
+  | `recovery_emails.max` | 1 |
+  | `recovery_emails.hold_seconds` | 2592000, which is 30 days and the longest |
+  | `recovery_emails`, the whole section | Off, with that hold |
+  | `sessions.managed_access_token_seconds` | 30, the shortest |
+  | `lifetimes.email_code_seconds`, `phone_code_seconds`, `email_token_seconds`, `magic_link_seconds` | 60, the shortest |
+  | `non_human_identities.key_max_lifetime_days` | 1 |
+  | `phone.enabled` | Off |
+  | `console.owner_editable_settings` | An empty list: owners change nothing |
+
+  A value of `branding`, of `links` or of what a product showed is left out,
+  and the product keeps its age limit. The server writes
+  `project_setting_set_aside` with the project, the setting and, as `taken`,
+  what holds instead.
+- **Settings that cannot be read at all are left as they are.** They are not one
+  JSON object, or a section or a product in them is none and has no strictest
+  value. The server writes `project_settings_unreadable` with the project and
+  the section: that project's requests fail until somebody corrects them and
+  the server is started again, and every other project is served.
+- **What the environment names for such a project waits with it.** Its listeners
+  in `GATEWAY_WEBHOOK_SUBSCRIPTIONS` and its directory's token in
+  `GATEWAY_SCIM_BEARER_TOKEN` are taken at the first start that can read its
+  settings, and every other project's listeners at once. Until then each start
+  writes `webhook_subscriptions_import_waits` or `scim_token_import_waits` with
+  the project. Leave the variables set, and as they are, until those lines are gone:
+  what you add to them meanwhile is not taken. Nothing is taken twice, so a
+  listener you removed meanwhile does not come back, and the token is not taken
+  once somebody gave that project a directory token or revoked it. A listener
+  that names no project belongs to the default project of the start that takes
+  it, also where you name another default later.
+- **A project that was left as it is gets carried later.** Correct its settings
+  in the words it had them in, in the database or with `UpsertProjectConfig`,
+  and restart the server: every start carries the projects that wait, and no
+  other a second time. Until that start the project's requests still fail, so
+  nothing it had closed is open in between. A change that gives it `ways` or
+  `look`, or takes all its older settings away, is refused until then. The
+  server names the projects that wait at each start, with
+  `project_settings_unreadable`. One whose settings are not one JSON object can
+  only be corrected in the database. Settings you give it there in `ways` or
+  `look` hold as they are, and nothing is carried then. `identity migrate`
+  carries no settings, and `identity migrate check` reads them only before the
+  move. Once every project is carried the step is over for good: a project
+  whose settings are put back in the older words after that, by hand or from a
+  copy, is not carried, and its requests fail until it is given `ways` and
+  `look` in the database.
+- **The start looks at every company sign-in.** A sign-in at an issuer that many
+  organizations share, with nothing that ties it to one, stops the server also
+  in a project whose settings cannot be read.
+- **The page where a program asks to act takes a name.** A program acts for no
+  account without one. Where that shuts it out of every place, the page says so
+  and takes the name.
+- **A service is told whom a program acts for.** The answer of
+  `/oauth/introspect` about a person's token now has `email`, `email_verified`
+  and `name`. The address is the one their session's token has in the same
+  place: in a tenant the one they belong to it by, elsewhere the main one, and
+  only once it is proved. The access token stays as it was, with none of them.
+  Nothing is said of a non-human identity, nor where a project has
+  `ways.address_in_tokens` off: turn it off where your services must not learn
+  who somebody is. A changed address or name shows after `cache_seconds`, which
+  is ten seconds at the most.
+- **The address a sign-in provider names is told only where it was proved.**
+  Somebody can belong to a tenant by their account at a sign-in provider. Their
+  address is then in tokens, in what a tenant's own app is told and in the
+  answer of `/oauth/introspect` only where they hold that address as one of
+  their own, proved. Before, it was told as the provider named it, with
+  `email_verified` true, though a provider does not vouch for every address. An
+  app that knows people by their address refuses them with `app_no_address`
+  until they add the address and prove it. The same holds where a session has
+  not opened its holder's own space yet: its token, and the account it reads
+  and renews, name the address of the account at the provider it proved only
+  where the holder has that address as one of their own, proved.
+
+So two kinds that `identity migrate check` names stop nothing:
+
+| Kind | What it is, and what becomes of it |
+| --- | --- |
+| `project_setting_to_change` | A setting of a project that cannot be kept, most often a value outside its bounds or of another kind than it must be. It is named as the entry of 8.0.0 says, and set aside as the list above says. A product by its name alone, or a section other than `recovery_emails`, `branding` and `links`, is no JSON object, and the project's requests fail until it is corrected. |
+| `project_sender_not_ready` | A sender that is not ready. It is kept, and the mail leaves from the server's own address until it is, where the server has a relay of its own. A sender is ready when it is one address on a domain the project has verified, whose records pass. |
+
+**Access tokens made before an upgrade to 8 are refused at once.** Sessions go
+on, so clients renew their access token and carry on.
+
 ## Next — v8.0.0: one account with many ways in, a rule for each tenant, a look and a list of ways for each project (migrations `0099_add_identifiers_doors_and_apps`, `0100_copy_names_and_rules`, `0101_add_programs` and `0102_add_shared_mail_and_group_rules`, schema 102; Postgres is the one database, those in a SQLite file and in memory are gone; **the way back is a copy of the database**; `GATEWAY_PROJECT_WAYS` and `GATEWAY_PROJECT_LOOK` replace 24 variables; the admin secret opens one call; fourteen calls gone, 24 calls older; delegated access gives way to programs)
 
 An account no longer is its email. It has any number of addresses, phone

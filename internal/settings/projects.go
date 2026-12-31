@@ -51,15 +51,16 @@ func (s *Service) Each(ctx context.Context, do func(ctx context.Context) error) 
 
 // workOn runs do with one project in the context, as row has it and not as it is remembered.
 func (s *Service) workOn(ctx context.Context, row store.ProjectRow, do func(ctx context.Context) error) error {
+	// The other sections come first: their error names the setting that cannot be read, where one can be named.
+	ctx, err := s.scopes.Into(ctx, row.ID)
+	if err != nil {
+		return fmt.Errorf("project %s: %w", row.ID, err)
+	}
 	k, err := s.knownOf(row)
 	if err != nil {
 		return err
 	}
-	ctx, err = s.scopes.Into(ctx, row.ID)
-	if err == nil {
-		err = do(identity.WithProject(ctx, k.project))
-	}
-	if err != nil {
+	if err := do(identity.WithProject(ctx, k.project)); err != nil {
 		return fmt.Errorf("project %s: %w", row.ID, err)
 	}
 	return nil
@@ -133,8 +134,11 @@ func (s *Service) remember(k *known, epoch int64) {
 
 // knownOf turns a stored project into what is known of it.
 func (s *Service) knownOf(row store.ProjectRow) (*known, error) {
-	sections, err := Read(row.ConfigJSON)
+	sections, err := readCarried(row.ConfigJSON)
 	if err != nil {
+		if unreadable, is := errors.AsType[*identity.UnreadableSettingsError](err); is {
+			unreadable.ProjectID = row.ID
+		}
 		return nil, fmt.Errorf("project %s: %w", row.ID, err)
 	}
 	return &known{

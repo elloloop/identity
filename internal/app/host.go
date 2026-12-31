@@ -524,9 +524,18 @@ const StaffProjectName = "Staff"
 // the host had defaults, and gives its staff project a name to show. A project that has a value keeps it, so a second
 // start changes nothing.
 func adoptDefaults(ctx context.Context, deps Deps, h *host, a *areas) error {
-	filled, err := a.settings.Fill(ctx, hostProjects(h.cfg)...)
-	if err != nil {
-		return fmt.Errorf("giving the host's own projects its defaults: %w", err)
+	filled := 0
+	for _, id := range hostProjects(h.cfg) {
+		did, err := a.settings.Fill(ctx, id)
+		var refused *identity.Refusal
+		switch _, rest := identity.SetAside(err); {
+		case errors.As(err, &refused) && refused.Reason != refusal.ProjectUnknown:
+			// What it set before fits no more. It keeps that, and nobody else is to wait for it.
+			h.log.Warn("host_project_not_filled", zap.String("project_id", id), zap.String("reason", string(refused.Reason)), zap.Error(err))
+		case rest != nil:
+			return fmt.Errorf("giving the host's own projects its defaults: %w", rest)
+		}
+		filled += did
 	}
 	if filled > 0 {
 		h.log.Info("host_defaults_adopted", zap.Int("projects", filled))
@@ -534,12 +543,14 @@ func adoptDefaults(ctx context.Context, deps Deps, h *host, a *areas) error {
 	// A staff project that is one of the others too is not named here: that name would stand on everybody's mail.
 	if staff := h.cfg.StaffProjectID; staff != "" && staff != h.cfg.DefaultProjectID && staff != h.cfg.DeveloperProjectID {
 		var refused *identity.Refusal
-		switch named, err := a.settings.Name(ctx, staff, StaffProjectName); {
+		named, err := a.settings.Name(ctx, staff, StaffProjectName)
+		_, rest := identity.SetAside(err)
+		switch {
 		case errors.As(err, &refused):
 			// Its look has something from before that fits no more. Nobody else is to wait for that.
 			h.log.Warn("staff_project_not_named", zap.String("project_id", staff), zap.String("reason", string(refused.Reason)), zap.Error(err))
-		case err != nil:
-			return fmt.Errorf("giving the staff project a name: %w", err)
+		case rest != nil:
+			return fmt.Errorf("giving the staff project a name: %w", rest)
 		case named:
 			h.log.Info("staff_project_named", zap.String("project_id", staff))
 		}

@@ -63,6 +63,9 @@ type programWorth struct {
 	Grant      string            `json:"grant"`
 	Scope      string            `json:"scope"`
 	Kind       string            `json:"kind"`
+	Email      string            `json:"email"`
+	Proved     bool              `json:"email_verified"`
+	Name       string            `json:"name"`
 	Tenant     string            `json:"tenant"`
 	Role       string            `json:"tenant_role"`
 	Duties     []string          `json:"tenant_duties"`

@@ -69,6 +69,10 @@ type programsHost struct {
 	tired int
 	// readAt is when the page read a request last, as a yes that comes at once is not one.
 	readAt map[string]time.Time
+	// nameless says whose account has no name yet, by their address. A program is let in nowhere for them.
+	nameless map[string]bool
+	// named are the names that people gave their accounts, in the order they came.
+	named []string
 	// answered and asked are what people sent, in the order it came.
 	answered []*identitypb.AnswerProgramRequest
 	asked    []*identitypb.AskTenantForProgramRequest
@@ -80,7 +84,7 @@ func newProgramsHost(t *testing.T, asks ...*identitypb.GetAskingProgramResponse)
 	h := &programsHost{
 		pagesHost: newPagesHost(t),
 		asking:    map[string]*identitypb.GetAskingProgramResponse{}, taken: map[string]string{}, goesTo: map[string]string{},
-		readAt: map[string]time.Time{},
+		readAt: map[string]time.Time{}, nameless: map[string]bool{},
 	}
 	if len(asks) == 0 {
 		asks = append(asks, programsAsks())
@@ -234,6 +238,9 @@ func (h *programsHost) theirs(session pagesSession, key string) (*identitypb.Get
 		if session.stepped && place.GetState() == identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_MORE_PROOF {
 			place.State, place.Steps = identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_OPEN, nil
 		}
+		if h.nameless[session.address] {
+			place.State, place.Steps = identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED, nil
+		}
 	}
 	return shown, nil
 }
@@ -287,6 +294,39 @@ func (h *programsHost) GetAskingProgram(_ context.Context, req *connect.Request[
 		}), nil
 	}
 	return connect.NewResponse(shown), nil
+}
+
+func (h *programsHost) GetCurrentUser(_ context.Context, req *connect.Request[identitypb.GetCurrentUserRequest]) (*connect.Response[identitypb.GetCurrentUserResponse], error) {
+	session, err := h.signedIn(req.Header())
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	user := &identitypb.User{Email: session.address, Name: "Ada"}
+	if h.nameless[session.address] {
+		user.Name = ""
+	}
+	return connect.NewResponse(&identitypb.GetCurrentUserResponse{User: user}), nil
+}
+
+func (h *programsHost) UpdateProfile(_ context.Context, req *connect.Request[identitypb.UpdateProfileRequest]) (*connect.Response[identitypb.UpdateProfileResponse], error) {
+	session, err := h.signedIn(req.Header())
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.nameless, session.address)
+	h.named = append(h.named, req.Msg.GetName())
+	return connect.NewResponse(&identitypb.UpdateProfileResponse{User: &identitypb.User{Email: session.address, Name: req.Msg.GetName()}}), nil
+}
+
+// names are the names that people gave their accounts.
+func (h *programsHost) names() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.named)
 }
 
 func (h *programsHost) AnswerProgram(_ context.Context, req *connect.Request[identitypb.AnswerProgramRequest]) (*connect.Response[identitypb.AnswerProgramResponse], error) {

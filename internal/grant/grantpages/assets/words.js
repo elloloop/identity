@@ -127,6 +127,17 @@ const words = (() => {
     }
   }
 
+  // shut says whether a program is let into none of the places.
+  function shut(places) {
+    return places.length > 0 && places.every((place) => place.state === STATE.refused);
+  }
+
+  // nameless says whether an account is a person's that has no name yet. No program acts for such an account, and a name
+  // is what the person can add. An account that nobody signed up for lacks more than that.
+  function nameless(user) {
+    return !user.isAnonymous && !String(user.name || '').trim();
+  }
+
   // lasting returns the choices of how long, each with its words and its seconds, 0 for until somebody ends it: a day, a
   // week, 30 days, a year, and until I end it. Those that are longer than the place lets it are left out, and the longest
   // that it lets is the last one, which is the one that is chosen at first.
@@ -160,5 +171,5 @@ const words = (() => {
     return unit ? counted(Math.floor(seconds / unit[2]), unit) + ' ago' : 'a moment ago';
   }
 
-  return Object.freeze({ KNOWN, STATE, who, whither, may, where, standing, lasting, whose, ago });
+  return Object.freeze({ KNOWN, STATE, who, whither, may, where, standing, shut, nameless, lasting, whose, ago });
 })();

@@ -3,6 +3,7 @@ package grant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -55,7 +56,8 @@ func TestIntrospect(t *testing.T) {
 	assert.Equal(t, Worth{
 		Active: true, Issuer: benchOrigin, Subject: alice, Audience: notes.Resource, ClientID: helper, ClientName: "helper",
 		KnownBy: identity.ProgramByAddress, Act: map[string]string{"sub": helper}, Grant: g.ID, Scope: "notes:read notes:write",
-		Kind: identity.ClaimPerson, IssuedAt: seconds, ExpiresAt: seconds + 300, CacheSeconds: toldMs / 1000,
+		Kind: identity.ClaimPerson, Email: "alice@acme.example", EmailVerified: true, Name: "alice",
+		IssuedAt: seconds, ExpiresAt: seconds + 300, CacheSeconds: toldMs / 1000,
 	}, mineTold(ctx, t, b.Service, notes, secret, tokens.Access), "an access token")
 
 	inAcme, acmeTokens := b.acts(in, t, helper, notes.Resource, func(g *identity.ProgramGrant) {
@@ -72,6 +74,7 @@ func TestIntrospect(t *testing.T) {
 	assert.Equal(t, Worth{
 		Active: true, Issuer: benchOrigin, Subject: alice, Audience: notes.Resource, ClientName: "Build machine",
 		KnownBy: byHuman, Grant: byHand.ID, Scope: "notes:read notes:write", Kind: identity.ClaimPerson, MadeByHand: true,
+		Email: "alice@acme.example", EmailVerified: true, Name: "alice",
 		IssuedAt: seconds, ExpiresAt: byHand.EndsAtMs / 1000, CacheSeconds: toldMs / 1000,
 	}, mineTold(ctx, t, b.Service, notes, secret, made.Access), "one that was made by hand")
 
@@ -116,6 +119,127 @@ func TestIntrospect(t *testing.T) {
 	b.clock.Store(byHand.EndsAtMs)
 	assert.Equal(t, Worth{}, mineTold(ctx, t, b.Service, notes, secret, made.Access), "it ran out as well")
 }
+
+func TestIntrospectSaysWhoItIs(t *testing.T) {
+	t.Parallel()
+	b, ctx := newBench(t)
+	notes, secret := b.serves(ctx, t, "notes", "notes:read")
+	sheets, sheetsSecret := b.serves(ctx, t, "sheets", "sheets:read")
+	helper, projectID := b.known(ctx, t, "helper", identity.ProgramByAddress), identity.ProjectOf(ctx).ID
+	acme := b.company(ctx, t, "Acme", nil)
+	type scene struct{ alice, own, inAcme, asBuilder string }
+	// person is somebody with a place in the company, and a program's token for each place it may act in.
+	person := func(t *testing.T, name string) scene {
+		t.Helper()
+		s := scene{alice: b.person(ctx, t, name)}
+		b.place(ctx, t, acme, s.alice, identity.RoleMember, identity.PlaceActive)
+		builder, in := b.nonHuman(ctx, t, s.alice, acme), b.signedIn(ctx, t, s.alice, "")
+		access := func(change func(g *identity.ProgramGrant)) string {
+			_, tokens := b.acts(in, t, helper, notes.Resource, change)
+			return tokens.Access
+		}
+		s.own = access(func(*identity.ProgramGrant) {})
+		s.inAcme = access(func(g *identity.ProgramGrant) { g.TenantID = acme })
+		s.asBuilder = access(func(g *identity.ProgramGrant) { g.TenantID, g.ActsAsUserID = acme, builder })
+		return s
+	}
+	type who struct {
+		address  string
+		verified bool
+		name     string
+	}
+	// told is what the service learns of who it is, asked of a server that remembers nothing.
+	told := func(ctx context.Context, t *testing.T, token string) who {
+		t.Helper()
+		w := mineTold(ctx, t, b.second(), notes, secret, token)
+		require.True(t, w.Active)
+		return who{w.Email, w.EmailVerified, w.Name}
+	}
+
+	t.Run("a proved address and a name", func(t *testing.T) {
+		s := person(t, "alice")
+		want := who{"alice@acme.example", true, "alice"}
+		assert.Equal(t, want, told(ctx, t, s.own))
+		assert.Equal(t, want, told(ctx, t, s.inAcme))
+	})
+	t.Run("the address of the place, as a session's token has it", func(t *testing.T) {
+		s := person(t, "bob")
+		b.exec(ctx, t, `UPDATE identifiers SET is_main = false WHERE project_id = $1 AND user_id = $2`, projectID, s.alice)
+		storetest.Address(ctx, t, b.db, s.alice, "bob@example.com", b.now())
+		assert.Equal(t, who{"bob@example.com", true, "bob"}, told(ctx, t, s.own), "the main one")
+		assert.Equal(t, who{"bob@acme.example", true, "bob"}, told(ctx, t, s.inAcme), "the one the company knows")
+	})
+	t.Run("an address nobody proved", func(t *testing.T) {
+		s := person(t, "carol")
+		b.exec(ctx, t, `UPDATE identifiers SET proved_at_ms = 0 WHERE project_id = $1 AND user_id = $2`, projectID, s.alice)
+		assert.Equal(t, who{name: "carol"}, told(ctx, t, s.own))
+		assert.Equal(t, who{name: "carol"}, told(ctx, t, s.inAcme))
+	})
+	t.Run("a place by a provider's account", func(t *testing.T) {
+		s := person(t, "judy")
+		account := identity.NewID()
+		b.exec(ctx, t, `
+			INSERT INTO identifiers (id, project_id, user_id, kind, value, source, address, domain, state, added_at_ms, proved_at_ms)
+			VALUES ($1, $2, $3, 'provider', 'subject-judy', 'google', 'judy@example.com', 'example.com', 'active', $4, $4)`,
+			account, projectID, s.alice, b.now())
+		b.exec(ctx, t, `UPDATE tenant_memberships SET identifier_id = $3 WHERE project_id = $1 AND user_id = $2`,
+			projectID, s.alice, account)
+		assert.Equal(t, who{name: "judy"}, told(ctx, t, s.inAcme), "the provider names an address that nobody proved")
+
+		b.exec(ctx, t, `UPDATE identifiers SET is_main = false WHERE project_id = $1 AND user_id = $2`, projectID, s.alice)
+		storetest.Address(ctx, t, b.db, s.alice, "judy@example.com", b.now())
+		assert.Equal(t, who{"judy@example.com", true, "judy"}, told(ctx, t, s.inAcme), "they proved it too")
+	})
+	t.Run("no name", func(t *testing.T) {
+		address, name := named(judged{query: query{Visitor: identity.Visitor{
+			Project:     identity.ProjectOf(ctx).Ways,
+			Identifiers: []identity.Identifier{{ID: "main", Kind: identity.KindEmail, IsMain: true, State: identity.IdentifierActive, ProvedAtMs: 1, Address: "dave@acme.example"}},
+		}}})
+		assert.Equal(t, "dave@acme.example", address)
+		assert.Empty(t, name)
+	})
+	t.Run("a project that names nobody", func(t *testing.T) {
+		s := person(t, "erin")
+		quiet := b.ways(ctx, func(ways *identity.ProjectWays) { ways.AddressInTokens = false })
+		assert.Equal(t, who{}, told(quiet, t, s.own))
+		assert.Equal(t, who{}, told(quiet, t, s.inAcme))
+	})
+	t.Run("an identity of the person", func(t *testing.T) {
+		s := person(t, "frank")
+		assert.Equal(t, who{}, told(ctx, t, s.asBuilder))
+	})
+	t.Run("another service, and a token that ran out", func(t *testing.T) {
+		s := person(t, "grace")
+		assert.Equal(t, Worth{}, mineTold(ctx, t, b.second(), sheets, sheetsSecret, s.own))
+		b.clock.Add(300 * 1000)
+		assert.Equal(t, Worth{}, mineTold(ctx, t, b.second(), notes, secret, s.own))
+	})
+	t.Run("the token itself names nobody", func(t *testing.T) {
+		s := person(t, "heidi")
+		for _, token := range []string{s.own, s.inAcme} {
+			_, claims := tokensParts(t, token)
+			assert.NotContains(t, fmt.Sprint(claims), "heidi")
+			for _, name := range []string{"email", "email_verified", "name"} {
+				assert.NotContains(t, claims, name)
+			}
+		}
+	})
+	t.Run("an account that cannot be read", func(t *testing.T) {
+		s := person(t, "ivan")
+		d := b.d
+		d.People = noPeople{}
+		w, err := New(d).Introspect(ctx, notes.ID, secret, s.own, "")
+		require.ErrorIs(t, err, errNoPeople, "a fault is no word on the token")
+		assert.Equal(t, Worth{}, w)
+	})
+}
+
+// noPeople is a store of accounts that does not answer.
+type noPeople struct{}
+
+var errNoPeople = errors.New("the accounts cannot be read")
+
+func (noPeople) Account(context.Context, string) (*identity.User, error) { return nil, errNoPeople }
 
 func TestIntrospectSeesEachEnd(t *testing.T) {
 	t.Parallel()
@@ -602,13 +726,14 @@ func TestWorthAsJSON(t *testing.T) {
 	t.Parallel()
 	whole, err := json.Marshal(Worth{
 		Active: true, Issuer: "a", Subject: "b", Audience: "c", ClientID: "d", ClientName: "e", KnownBy: "f",
-		Act: map[string]string{"sub": "d"}, Grant: "g", Scope: "h", Kind: "i", Tenant: "j", TenantRole: "k",
+		Act: map[string]string{"sub": "d"}, Grant: "g", Scope: "h", Kind: "i", Email: "n", EmailVerified: true, Name: "o", Tenant: "j", TenantRole: "k",
 		TenantDuties: []string{"l"}, Owner: "m", IsMinor: true, MadeByHand: true, IssuedAt: 1, ExpiresAt: 2, CacheSeconds: 3,
 	})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{
 		"active": true, "iss": "a", "sub": "b", "aud": "c", "client_id": "d", "client_name": "e", "known_by": "f",
-		"act": {"sub": "d"}, "grant": "g", "scope": "h", "kind": "i", "tenant": "j", "tenant_role": "k",
+		"act": {"sub": "d"}, "grant": "g", "scope": "h", "kind": "i", "email": "n", "email_verified": true, "name": "o",
+		"tenant": "j", "tenant_role": "k",
 		"tenant_duties": ["l"], "owner": "m", "is_minor": true, "made_by_hand": true, "iat": 1, "exp": 2, "cache_seconds": 3
 	}`, string(whole))
 

@@ -108,8 +108,10 @@ func TestSenderNow(t *testing.T) {
 		"ready, through a relay of the project's":   {own, SenderReady, FromProject, reportsHost, sendersAddress, FromProject},
 		"not ready, in the host's look":             {hosts, SenderNotReady, FromHost, reportsHost, reportsHost, FromHost},
 		"never checked, in the host's look":         {hosts, SenderNone, FromHost, reportsHost, reportsHost, FromHost},
-		"not ready, in a look of its own":           {own, SenderNotReady, FromHost, reportsHost, "", FromNone},
-		"not ready, through the project's relay":    {hosts, SenderNotReady, FromProject, reportsHost, "", FromNone},
+		"not ready, in a look of its own":           {own, SenderNotReady, FromHost, reportsHost, reportsHost, FromHost},
+		"never checked, in a look of its own":       {own, SenderNone, FromHost, reportsHost, reportsHost, FromHost},
+		"not ready, through the project's relay":    {own, SenderNotReady, FromProject, reportsHost, reportsHost, FromHost},
+		"not ready, and the server has no address":  {own, SenderNotReady, FromHost, "", "", FromNone},
 		"none named, in the host's look":            {identity.ProjectLook{Source: "host_default"}, SenderNone, FromHost, reportsHost, reportsHost, FromHost},
 		"none named, in a look of its own":          {identity.ProjectLook{Source: "project"}, SenderNone, FromHost, reportsHost, "", FromNone},
 		"the host's look, and the host has no name": {hosts, SenderNotReady, FromHost, "", "", FromNone},
@@ -148,6 +150,46 @@ func TestInUse(t *testing.T) {
 	assertInUse(hosts, reportsHost, FromHost)
 	w.relay.through(FromNone)
 	assertInUse(hosts, "", FromNone)
+}
+
+// A project's own sender that is not ready never holds its mail: it leaves under the server's address until then.
+func TestASenderThatIsNotReady(t *testing.T) {
+	t.Parallel()
+	own := func(address string) func(*identity.ProjectLook) {
+		return func(look *identity.ProjectLook) {
+			sendersNamed(look)
+			look.Source, look.SenderAddress = "project", address
+		}
+	}
+	for name, route := range map[string]string{"through the server's relay": FromHost, "through a relay of its own": FromProject} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w, ctx := newSendersWorld(t)
+			w.relay.through(route)
+			assert.Equal(t, reportsHost, sendersFrom(w.project(ctx, own(sendersAddress)), t, w))
+			assert.Equal(t, 1, w.relay.server, "it goes by the relay that takes the address")
+		})
+	}
+	t.Run("through a relay of its own, on a server that has none", func(t *testing.T) {
+		t.Parallel()
+		w, ctx := newSendersWorld(t)
+		w.relay.through(FromProject)
+		w.Relay.Delivers = false
+		ctx = w.project(ctx, own(sendersAddress))
+
+		_, err := w.Now(ctx, "sign_in_code", identity.Told{Typed: "alice@acme.example", Language: "en"}, map[string]string{"code": "123456"})
+		_ = tellingRefused(t, err, refusal.MailNotSetUp)
+		assert.Empty(t, w.relay.messages(), "its server is not handed mail under the server's address")
+		sender, err := w.CheckSender(ctx, "")
+		require.NoError(t, err)
+		assert.Equal(t, FromProject, sender.UsedNow, "once its own is ready the mail leaves under that")
+	})
+	t.Run("what is no one address is never used, whatever its domain passed", func(t *testing.T) {
+		t.Parallel()
+		w, ctx := newSendersWorld(t)
+		sendersKnow(ctx, t, w, SenderReady, 1000)
+		assert.Equal(t, reportsHost, sendersFrom(w.project(ctx, own("eve@beta.example, "+sendersAddress)), t, w))
+	})
 }
 
 func TestCheckSender(t *testing.T) {
@@ -387,7 +429,7 @@ func TestRecords(t *testing.T) {
 			records: []string{"ownership", "spf", "dkim", "dkim", "dmarc"}, failed: []string{"dkim"},
 		},
 		"the server does not say what its relay needs": {
-			change:  func(w *reportsWorld) { w.Relay = Relay{From: reportsHost} },
+			change:  func(w *reportsWorld) { w.Relay = Relay{From: reportsHost, Delivers: true} },
 			records: four, failed: []string{"spf", "dkim"},
 		},
 		"one that is longer than any": {
@@ -431,7 +473,7 @@ func TestRecords(t *testing.T) {
 	t.Run("the server says nothing to copy that it does not know", func(t *testing.T) {
 		t.Parallel()
 		w, ctx := newSendersWorld(t)
-		w.Relay = Relay{From: reportsHost}
+		w.Relay = Relay{From: reportsHost, Delivers: true}
 		findings, err := w.records(ctx, sendersDomain, FromHost)
 		require.NoError(t, err)
 		assert.Equal(t, []Finding{{Record: "spf"}, {Record: "dkim"}}, findings[1:3])

@@ -27,9 +27,10 @@ type pgRepository struct {
 //  1. Parse / validate cfg.
 //  2. Open a pgxpool with cfg.MaxConns, cfg.ConnTimeout and whatever
 //     cfg.DatabasePool changes.
-//  3. Run pending migrations (cfg.AutoMigrate=true), or refuse a schema
-//     that is not at this binary's latest, clean version (ErrSchemaVersion).
-//  4. Ping to fail fast on a misconfigured DSN.
+//  3. Unless cfg.SchemaLater, PrepareSchema: ping to fail fast on a
+//     misconfigured DSN, then run pending migrations (cfg.AutoMigrate=true),
+//     or refuse a schema that is not at this binary's latest, clean version
+//     (ErrSchemaVersion).
 //
 // The returned store implements both service.Repository and service.DB.
 // The caller is responsible for keeping the *pgRepository alive for the
@@ -71,28 +72,32 @@ func New(ctx context.Context, cfg Config) (*pgRepository, error) {
 	}
 	pool := newTracedPool(rawPool, cfg.ProjectID)
 
-	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := pool.Ping(pingCtx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("postgres: ping: %w", err)
-	}
-
-	if cfg.AutoMigrate {
-		if err := runMigrations(cfg.DSN); err != nil {
-			pool.Close()
-			return nil, err
-		}
-	} else if err := verifySchemaVersion(ctx, pool); err != nil {
-		pool.Close()
-		return nil, err
-	}
-
-	return &pgRepository{
+	opened := &pgRepository{
 		pool:      pool,
 		projectID: cfg.ProjectID,
 		cfg:       cfg,
-	}, nil
+	}
+	if !cfg.SchemaLater {
+		if err := opened.PrepareSchema(ctx); err != nil {
+			pool.Close()
+			return nil, err
+		}
+	}
+	return opened, nil
+}
+
+// PrepareSchema applies the pending migrations where AutoMigrate says so, and otherwise refuses a schema this build
+// cannot serve.
+func (r *pgRepository) PrepareSchema(ctx context.Context) error {
+	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := r.pool.Ping(pingCtx); err != nil {
+		return fmt.Errorf("postgres: ping: %w", err)
+	}
+	if r.cfg.AutoMigrate {
+		return runMigrations(r.cfg.DSN)
+	}
+	return verifySchemaVersion(ctx, r.pool)
 }
 
 // WithProject returns a Repository sharing this store's connection pool

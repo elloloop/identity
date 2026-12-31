@@ -40,7 +40,7 @@ func TestMakeTenant(t *testing.T) {
 func TestAdminRoles(t *testing.T) {
 	t.Parallel()
 	w := newAreasWorld(t, map[string]string{
-		"acme": `{"non_human_identities":{"allow_admin_roles":true}}`,
+		"acme": `{"non_human_identities":{"allow_admin_roles":true},"ways":{},"look":{}}`,
 		"beta": `{}`,
 	})
 	roles := adminRoles{nonHumanPolicies{w.h, w.areas}}

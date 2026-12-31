@@ -175,7 +175,7 @@ curl -sX POST https://auth.example.com/identity.v1.IdentityService/RefreshToken 
     <tr><th>Setting</th><th>What it changes</th><th>May be</th><th>Starts as</th></tr>
     <tr><td><code>ways.times.tenant_token_seconds</code></td><td>How long a tenant's token lasts, in seconds. Until it ends, somebody who was taken out may still be let in by an app that asks nobody.</td><td>60 to 3600 (one hour)</td><td>300</td></tr>
     <tr><td><code>ways.times.tenant_account_token_seconds</code></td><td>How long the token of an account a tenant made lasts, in seconds. At most <code>tenant_token_seconds</code>.</td><td>30 to 3600 (one hour)</td><td>60</td></tr>
-    <tr><td><code>ways.address_in_tokens</code></td><td>Puts a person's address into the tokens and events an app gets. Off: no token and no event carries one.</td><td>on, off</td><td>on</td></tr>
+    <tr><td><code>ways.address_in_tokens</code></td><td>Puts a person's address into the tokens and events an app gets. Off: no token and no event carries one, and a service that asks about a program's token is told no address and no name.</td><td>on, off</td><td>on</td></tr>
   </table>
 
   <h2 id="domains">Domains</h2>

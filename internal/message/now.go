@@ -228,7 +228,7 @@ func (s *Service) handOver(ctx context.Context, m identity.Outgoing, d identity.
 	log := observability.LoggerFor(ctx, s.Log).With(zap.String("project_id", project.ID), zap.String("kind", m.Kind),
 		zap.String("message_id", m.ID))
 
-	err := s.reach(ctx, m, d, secret["code"])
+	err := s.reach(under(ctx, whose), m, d, secret["code"])
 	switch {
 	case errors.Is(err, email.ErrNoMailbox):
 		untilMs, markErr := s.noMailbox(ctx, m, said(err, secret))

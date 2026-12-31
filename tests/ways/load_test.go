@@ -272,7 +272,7 @@ func TestAWholeCompanySignsInByItsOwnSignIn(t *testing.T) {
 	saved := admin.rule()
 	w.Pass(codeEvery)
 	admin = c.Admin()
-	keyReads := len(idp.Server.Asked(keysPath))
+	keyReads := idp.Server.Times(keysPath)
 
 	var signIns tally
 	var saving sync.WaitGroup
@@ -305,7 +305,7 @@ func TestAWholeCompanySignsInByItsOwnSignIn(t *testing.T) {
 	// An admin's save waits for nobody's sign-in.
 	assert.Nil(t, saveRefused)
 	assert.LessOrEqual(t, saveTook, time.Second)
-	assert.LessOrEqual(t, len(idp.Server.Asked(keysPath))-keyReads, 2, "reads of the provider's keys, one a server")
+	assert.LessOrEqual(t, idp.Server.Times(keysPath)-keyReads, 2, "reads of the provider's keys, one a server")
 }
 
 // TestAGateAsksForManyPeople has a gate ask about two thousand open sessions, each once a minute.
@@ -588,16 +588,55 @@ func loadHeld() int {
 	return int(stats.HeapAlloc >> 20) //nolint:gosec // G115: megabytes fit
 }
 
+// loadOpen opens an app as somebody does who has been inside for a while: where the app says their proof is too old, they
+// prove their passkey again. The time returned leaves that out. proving is held while the passkey signs, as its count may
+// only go up.
+func loadOpen(d *Device, a *App, key Key, proving *sync.Mutex) time.Duration {
+	began := time.Now()
+	q, err := d.asksFor(a, "/")
+	if err != nil {
+		d.w.T.Fatalf("opening %s: %v", a.name(), err)
+	}
+	var again time.Duration
+	asked := time.Now()
+	shown, refused := q.read()
+	if tooOld(refused) {
+		proving.Lock()
+		d.Prove(key)
+		proving.Unlock()
+		again = time.Since(asked)
+		shown, refused = q.read()
+	}
+	if refused != nil || !shown.GetMayOpen() {
+		d.w.T.Fatalf("%s does not open: %s, refused: %v", a.name(), inWords(shown), refused)
+	}
+	to, refused := q.decides(shown.GetRevision(), true)
+	if refused != nil {
+		d.w.T.Fatalf("%s was not opened: %v, %s (%s)", a.name(), refused.Code, refused.Says, refused.Reason)
+	}
+	if _, err := q.lands(to); err != nil {
+		d.w.T.Fatalf("coming back to %s: %v", a.name(), err)
+	}
+	return time.Since(began) - again
+}
+
 // TestAnHourAtFullPace is run by hand or at night: an hour at the pace of a very busy product.
 func TestAnHourAtFullPace(t *testing.T) {
-	const rounds, lasts, signInRate = 6, 10 * time.Minute, 60
+	const rounds, lasts, signInRate, removalRate = 6, 10 * time.Minute, 60, 1
+	// Every removal of the hour is of another member.
+	const leavers = rounds * removalRate * int(lasts/time.Second)
 	w := loadWorld(t)
 	c := loadCompany(w, 0)
-	members := loadPeople(t, w, []*Company{c}, 2000)
+	staying := loadPeople(t, w, []*Company{c}, 1500)
 	admin := c.Admin()
 	app := admin.AddApp("Plans", pb.AppKind_APP_KIND_OIDC, ToEveryone("Viewer"))
-	staying := members[:1500]
-	leaving := members[len(staying):]
+	// Who leaves needs an account and a place, and nothing else.
+	leaving := make([]string, leavers)
+	loadEach(t, leavers, func(i int) {
+		d := w.Person(fmt.Sprintf("leaver%d@%s", i, c.Domains[0])).SignUp()
+		Do(w, d.JoinTenantByDomain, &pb.JoinTenantByDomainRequest{TenantId: c.ID})
+		leaving[i] = d.Person.ID
+	})
 	keys := make([]Key, len(staying))
 	loadEach(t, len(staying), func(i int) { keys[i] = staying[i].MakePasskey("Laptop") })
 	refresh := make(chan string, len(staying))
@@ -608,6 +647,14 @@ func TestAnHourAtFullPace(t *testing.T) {
 	var measured [rounds]loadRound
 	var removed, joined int
 	var mu sync.Mutex
+	proving := make([]sync.Mutex, len(staying))
+	// told are the removals the product heard of. A listener keeps only the newest, so each round's are noted.
+	told := map[string]bool{}
+	note := func() {
+		for _, e := range w.Events.Heard("member.removed") {
+			told[e.ID] = true
+		}
+	}
 
 	for r := range rounds {
 		now := &measured[r]
@@ -624,7 +671,9 @@ func TestAnHourAtFullPace(t *testing.T) {
 		}
 		crowd(signInRate, 600, func(i int) *Refusal {
 			n := i % len(staying)
+			proving[n].Lock()
 			_, took, refused := loadSignIn(staying[n], keys[n])
+			proving[n].Unlock()
 			now.signIns.add(refused, took, took)
 			return refused
 		})
@@ -648,22 +697,19 @@ func TestAnHourAtFullPace(t *testing.T) {
 			}
 			return refused
 		})
-		crowd(1, 10, func(int) *Refusal {
+		crowd(removalRate, 10, func(int) *Refusal {
 			mu.Lock()
 			n := removed
 			removed++
 			mu.Unlock()
-			if n >= len(leaving) {
-				return nil
-			}
 			_, refused := loadTimed(w, &now.removals, admin.RemoveTenantMember,
-				&pb.RemoveTenantMemberRequest{TenantId: c.ID, UserId: leaving[n].Person.ID})
+				&pb.RemoveTenantMemberRequest{TenantId: c.ID, UserId: leaving[n]})
 			return refused
 		})
 		crowd(10, 100, func(i int) *Refusal {
-			began := time.Now()
-			staying[i%len(staying)].Open(app)
-			now.apps.add(nil, time.Since(began), time.Since(began))
+			n := i % len(staying)
+			took := loadOpen(staying[n], app, keys[n], &proving[n])
+			now.apps.add(nil, took, took)
 			return nil
 		})
 		if r < rounds/2 {
@@ -673,7 +719,7 @@ func TestAnHourAtFullPace(t *testing.T) {
 			})
 		}
 		all.Wait()
-		w.Settle()
+		note()
 		memory, conns = append(memory, loadHeld()), append(conns, loadOpenConns(w))
 	}
 
@@ -699,7 +745,8 @@ func TestAnHourAtFullPace(t *testing.T) {
 	assert.LessOrEqual(t, measured[rounds-1].signIns.numbers().P95, measured[0].signIns.numbers().P95*3/2)
 	require.Eventually(t, func() bool { return w.Database.Kept("event_deliveries", "delivered_at_ms = 0") == 0 },
 		time.Minute, time.Second, "news that still waits")
-	assert.Equal(t, min(removed, len(leaving)), len(w.Events.Heard("member.removed")), "removals told once each")
+	note()
+	assert.Equal(t, removed, len(told), "removals told once each")
 	assert.NotZero(t, joined)
 	left := map[string]bool{}
 	for cursor, more := "", true; more; more = cursor != "" {
@@ -709,7 +756,7 @@ func TestAnHourAtFullPace(t *testing.T) {
 		}
 		cursor = got.GetNextCursor()
 	}
-	for _, d := range leaving[:min(removed, len(leaving))] {
-		assert.NotContains(t, left, d.Person.ID, "somebody who was removed is still there")
+	for _, id := range leaving[:removed] {
+		assert.NotContains(t, left, id, "somebody who was removed is still there")
 	}
 }

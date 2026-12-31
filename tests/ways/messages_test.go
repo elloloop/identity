@@ -274,6 +274,8 @@ func TestOneListShowsEveryNameSomebodySees(t *testing.T) {
 	}
 	const senders = "news.auth.meadow.example"
 	sets("mail_links", "look.link_base", "https://app.meadow.example", "mail_links", "invitation_page")
+	// A sender that is not ready yet stops no mail: it leaves from the server's own address meanwhile.
+	want["mail_from"], want["mail_reply_to"] = "host", "host"
 	sets("mail_from", "look.sender_address", "login@"+senders)
 	// The service may look by itself as time goes by, and remembers for a minute what it found.
 	meadow.host.maySendFor(senders)
@@ -321,7 +323,7 @@ func TestOneListShowsEveryNameSomebodySees(t *testing.T) {
 
 	w.DNS.Publish(relayKeyName + "." + senders)
 	w.Pass(Day)
-	want["mail_from"] = "missing"
+	want["mail_from"] = "host"
 	Equal(t, "the list once a record of the sender is gone", seenStates(meadow), want)
 }
 

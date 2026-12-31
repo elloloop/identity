@@ -98,7 +98,7 @@ func tellingServer(t *testing.T, db *store.DB, relay *tellingRelay, clock *atomi
 		Words:         w.words,
 		Digests:       tellingDigests{},
 		PublicMail:    tellingPublic{},
-		Relay:         Relay{From: tellingHost},
+		Relay:         Relay{From: tellingHost, Delivers: true},
 		Key:           []byte(tellingKey),
 		Meters:        meters,
 		Log:           log,

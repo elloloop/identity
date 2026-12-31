@@ -1,9 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,11 +53,17 @@ func begin(ctx context.Context, deps Deps, h *host, a *areas) error {
 		return fmt.Errorf("keeping the public key of the staff's project: %w", err)
 	}
 	projects := 0
-	if err := a.settings.Each(ctx, func(context.Context) error {
+	unreadable, err := identity.SetAside(a.settings.Each(ctx, func(context.Context) error {
 		projects++
 		return nil
-	}); err != nil {
+	}))
+	if err != nil {
 		return fmt.Errorf("counting the projects: %w", err)
+	}
+	for _, project := range unreadable {
+		h.log.Error("project_settings_unreadable", zap.String("project_id", project.ProjectID), zap.String("setting", project.Setting),
+			zap.String("hint", "its requests fail until its settings are corrected. Restart the server then: "+
+				"settings of the release before are carried at a start, and the project waits for it"))
 	}
 	if mailHasNoAddress(h) {
 		h.log.Warn("host_mail_has_no_address",
@@ -129,27 +137,60 @@ func importOnce(ctx context.Context, deps Deps, h *host, a *areas) error {
 
 // importListeners takes the listeners of the environment. Later the setting is not even read, so one that a person
 // removed does not come back, and a setting that is wrong by then stops no server.
+//
+// Those of a project whose settings cannot be read wait for a start that can read them, and hold back no other
+// project's. A later start looks only at what waits, so nothing that was taken can stop it. The entries that name no
+// project wait as one part, by the empty name: whichever project is the default when they are taken has them for good.
 func importListeners(ctx context.Context, h *host, a *areas) error {
 	taken := 0
-	ran, err := store.NewUpgradeSteps(h.db).Once(ctx, stepListeners, func(ctx context.Context) error {
-		taken = 0
+	var unread []*identity.UnreadableSettingsError
+	ran, err := store.NewUpgradeSteps(h.db).InParts(ctx, stepListeners, func(ctx context.Context, first bool, waited []string) ([]string, error) {
+		taken, unread = 0, nil
 		listed, err := h.cfg.WebhookSubscriptionList()
 		if err != nil || len(listed) == 0 {
-			return err
+			return nil, err
 		}
-		ctx, err = a.settings.With(ctx, h.cfg.DefaultProjectID)
-		if err != nil {
-			return fmt.Errorf("the default project: %w", err)
+		list, into := listenersOf(listed), ctx
+		var waits, skip, seen []string
+		for _, listener := range list {
+			id := listener.ProjectID
+			if slices.Contains(seen, id) {
+				continue
+			}
+			seen = append(seen, id)
+			if !first && !slices.Contains(waited, id) {
+				skip = append(skip, id)
+				continue
+			}
+			in, err := a.settings.With(ctx, cmp.Or(id, h.cfg.DefaultProjectID))
+			if cannot, _ := identity.SetAside(err); len(cannot) > 0 {
+				unread, waits, skip = append(unread, cannot...), append(waits, id), append(skip, id)
+				continue
+			}
+			if id != "" {
+				continue // Whatever else is wrong with it is said below, with the entry that names it.
+			}
+			if err != nil {
+				return nil, fmt.Errorf("the default project: %w", err)
+			}
+			into = in
 		}
-		taken, err = a.event.ImportListeners(ctx, listenersOf(listed))
-		return err
+		taken, err = a.event.ImportListeners(into, list, skip...)
+		return waits, err
 	})
-	switch {
-	case err != nil:
+	if err != nil {
 		return fmt.Errorf("taking the listeners of the environment: %w", err)
-	case taken > 0:
+	}
+	for _, project := range unread {
+		h.log.Error("webhook_subscriptions_import_waits",
+			zap.String("project_id", project.ProjectID), zap.String("source", config.EnvWebhookSubscriptions),
+			zap.String("hint", "the listeners named for this project were not taken, as its settings cannot be read, and nothing is "+
+				"delivered to them until they are. Correct its settings, leave the listeners in the environment, and restart the server"))
+	}
+	if taken > 0 {
 		h.log.Info("webhook_subscriptions_import_done", zap.Int("subscriptions", taken))
-	case !ran && strings.TrimSpace(h.cfg.WebhookSubscriptions) != "":
+	}
+	if !ran && strings.TrimSpace(h.cfg.WebhookSubscriptions) != "" {
 		h.log.Warn("webhook_subscriptions_environment_ignored",
 			zap.String("setting", config.EnvWebhookSubscriptions),
 			zap.String("hint", "it was read when this step ran at an earlier start, and is not read again: take it out"))

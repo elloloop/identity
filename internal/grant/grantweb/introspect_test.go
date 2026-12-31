@@ -34,6 +34,11 @@ func TestIntrospect(t *testing.T) {
 			says: `{"active":true,"iss":"https://id.example.com","sub":"u1","aud":"https://notes.example.com/mcp","client_id":"app1",
 				"act":{"sub":"app1"},"scope":"notes:read","tenant":"t1","iat":1700000000,"exp":1700000300,"cache_seconds":10}`,
 		},
+		"with who it is": {
+			form: "token=t0ken", sent: []string{"svc1", "s3cret", "t0ken", ""},
+			worth: grant.Worth{Active: true, Subject: "u1", Email: "alice@example.com", EmailVerified: true, Name: "Alice"},
+			says:  `{"active":true,"sub":"u1","email":"alice@example.com","email_verified":true,"name":"Alice"}`,
+		},
 		"worth nothing has one field": {
 			form: "token=t0ken&client_address=2001:db8::4", sent: []string{"svc1", "s3cret", "t0ken", "2001:db8::4"},
 			says: `{"active":false}`,

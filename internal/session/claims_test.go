@@ -111,6 +111,17 @@ func openingAtAcme(v *store.Visiting) {
 	v.Tenant = store.VisitedTenant{ID: "acme", Name: "Acme", Status: tenantClaimed}
 }
 
+// openingByProvider makes Alice belong to Acme by an account at a sign-in provider, which names this address.
+func openingByProvider(address string) func(v *store.Visiting) {
+	return func(v *store.Visiting) {
+		v.Identifiers = append(v.Identifiers, identity.Identifier{
+			ID: "account", UserID: "alice", Kind: identity.KindProvider, Value: "subject-8", Source: "google", Address: address,
+			Use: identity.ForSignIn, State: identity.IdentifierActive, ProvedAtMs: openingStart - openingHour,
+		})
+		v.Membership.IdentifierID = "account"
+	}
+}
+
 // openingAtNoDoor takes Alice back to no company, with all that is hers.
 func openingAtNoDoor(v *store.Visiting) {
 	v.Rule, v.Membership, v.Tenant = identity.TenantRule{}, identity.TenantMembership{}, store.VisitedTenant{}
@@ -197,6 +208,14 @@ func TestClaimsAt(t *testing.T) {
 			[]func(v *store.Visiting){member, openingProved(openingProof(identity.WayEmailCode, "work", 30))},
 			false,
 			openingClaimsAtAcme(func(c *jwt.Claims) { c.Opens = "tenants" }),
+		},
+		"in a company, by a provider's account that names an address nobody proved": {
+			[]func(v *store.Visiting){member, openingByProvider("alice@ceo.example")},
+			false,
+			openingClaimsAtAcme(func(c *jwt.Claims) { c.Email, c.EmailVerified = "", false }),
+		},
+		"in a company, by a provider's account that names an address of theirs": {
+			[]func(v *store.Visiting){member, openingByProvider("alice@acme.example")}, false, openingClaimsAtAcme(),
 		},
 		"an admin with some duties": {
 			[]func(v *store.Visiting){member, role(identity.RoleAdmin, identity.DutyPeople, identity.DutySecurity)},
@@ -470,17 +489,18 @@ func TestClaimsOf(t *testing.T) {
 	}
 }
 
-func TestBelongsBy(t *testing.T) {
+func TestBelongingAddress(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		by   identity.Identifier
 		want string
 	}{
-		"an address":                          {openingAddress("place", "alice@acme.example", "acme.example"), "alice@acme.example"},
-		"an address on an alias":              {identity.Identifier{Kind: identity.KindEmail, Value: "alice@acme.example", Address: "alice@acme.test"}, "alice@acme.example"},
-		"what was proved, with its tag":       {identity.Identifier{Kind: identity.KindEmail, Value: "alice@example.com", Address: "alice+acme@example.com"}, "alice+acme@example.com"},
-		"the company's own sign-in":           {identity.Identifier{Kind: identity.KindCompany, Value: "subject-7", Address: "alice@acme.example"}, "alice@acme.example"},
-		"a provider's account":                {identity.Identifier{Kind: identity.KindProvider, Value: "subject-8", Address: "alice@acme.example"}, "alice@acme.example"},
+		"an address":                    {openingAddress("place", "alice@acme.example", "acme.example"), "alice@acme.example"},
+		"an address on an alias":        {identity.Identifier{Kind: identity.KindEmail, Value: "alice@acme.example", Address: "alice@acme.test"}, "alice@acme.example"},
+		"what was proved, with its tag": {identity.Identifier{Kind: identity.KindEmail, Value: "alice@example.com", Address: "alice+acme@example.com"}, "alice+acme@example.com"},
+		"the company's own sign-in":     {identity.Identifier{Kind: identity.KindCompany, Value: "subject-7", Address: "alice@acme.example"}, "alice@acme.example"},
+		"a provider's account that names an address they do not hold": {identity.Identifier{Kind: identity.KindProvider, Value: "subject-8", Address: "alice@acme.example"}, ""},
+		"a provider's account that names an address of theirs":        {identity.Identifier{Kind: identity.KindProvider, Value: "subject-8", Address: "alice@home.example"}, "alice@home.example"},
 		"a phone":                             {identity.Identifier{Kind: identity.KindPhone, Value: "+15550100"}, ""},
 		"a name a company gave":               {identity.Identifier{Kind: identity.KindUsername, Value: "alice", Source: "acme"}, ""},
 		"an address only a digest is kept of": {identity.Identifier{Kind: identity.KindEmail, Value: "digest-of-it", ValueKeyVersion: 2}, ""},
@@ -492,7 +512,7 @@ func TestBelongsBy(t *testing.T) {
 				v.Identifiers = append(v.Identifiers, c.by)
 				v.Membership = identity.TenantMembership{ID: "place", TenantID: "acme", IdentifierID: "place"}
 			})
-			assert.Equal(t, c.want, belongsBy(v))
+			assert.Equal(t, c.want, v.BelongingAddress())
 		})
 	}
 
@@ -500,16 +520,16 @@ func TestBelongsBy(t *testing.T) {
 		t.Parallel()
 		v := openingVisitor(openingAtAcme)
 		v.Identifiers[1].State = identity.IdentifierTakenBack
-		assert.Empty(t, belongsBy(v))
+		assert.Empty(t, v.BelongingAddress())
 		v.Identifiers = v.Identifiers[:1]
-		assert.Empty(t, belongsBy(v), "never another address of the account")
+		assert.Empty(t, v.BelongingAddress(), "never another address of the account")
 	})
 
 	t.Run("a place that hangs on nothing", func(t *testing.T) {
 		t.Parallel()
 		v := openingVisitor(openingAtAcme)
 		v.Membership.IdentifierID = ""
-		assert.Empty(t, belongsBy(v))
+		assert.Empty(t, v.BelongingAddress())
 	})
 }
 
@@ -682,8 +702,15 @@ type openingHolders struct {
 	err   error
 }
 
+// User gives each reader an account of its own, as a store does: what one reader fills in, such as whether the
+// person is a minor, is not seen by another that reads the same account at the same moment.
 func (p openingHolders) User(_ context.Context, userID string) (*identity.User, error) {
-	return p.users[userID], p.err
+	held, known := p.users[userID]
+	if !known || held == nil {
+		return nil, p.err
+	}
+	own := *held
+	return &own, p.err
 }
 
 // openingBrokenSigner cannot reach its key.
