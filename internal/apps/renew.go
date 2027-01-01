@@ -27,8 +27,8 @@ const (
 	renewalSecretLen = 52
 )
 
-// errRenewalReused rolls back a renewal whose token was traded too long ago. The caller of renewWith never sees it.
-var errRenewalReused = errors.New("apps: a renewal token came again")
+// errCopy rolls back a renewal whose token two hold a copy of. The caller of renewWith never sees it.
+var errCopy = errors.New("apps: a renewal token came again")
 
 // renewWith is Renew, and keeps the digest of a new access token with the token that comes next, where one is given. The
 // access token given out with the one shown stops in the same transaction.
@@ -42,8 +42,8 @@ func (s *Service) renewWith(ctx context.Context, clientID, token string, access 
 		Access: access, AccessEndsAtMs: accessEndsAtMs, NowMs: s.now(),
 	}
 	renewed, err := s.replaceRenewal(ctx, r)
-	if errors.Is(err, errRenewalReused) {
-		return identity.AppSession{}, "", s.endReused(ctx, r)
+	if errors.Is(err, errCopy) {
+		return identity.AppSession{}, "", s.endCopied(ctx, r)
 	}
 	if err != nil {
 		return identity.AppSession{}, "", err
@@ -73,6 +73,9 @@ type renewal struct {
 
 // replaceRenewal trades the token shown for the next one, and returns the app session as it is then. Nil is a session
 // that ends here, as what it hung on is over: that is written, and so it is no error.
+//
+// One that was traded longer ago than the replay time is traded once more where its answer was lost, and is a copy where
+// it was not.
 //
 // A token of ours that nobody gave out is refused and ends nothing. The id in it is no secret, so whoever knows it could
 // put somebody out otherwise.
@@ -113,7 +116,9 @@ func (s *Service) replaceRenewal(ctx context.Context, r renewal) (*identity.AppS
 			return renewalRefused(refusal.AppSessionEnded)
 		}
 		if !trading(*shown, identity.ProjectOf(ctx).Ways.Times.ReplaySeconds, r.NowMs) {
-			return errRenewalReused
+			if err := s.takeBack(ctx, row.AppSession, *shown, r.NowMs); err != nil {
+				return err
+			}
 		}
 		if err := s.d.Openings.UseRenewal(ctx, shown.SHA256, r.NowMs); err != nil {
 			return fmt.Errorf("using up the renewal token of an app: %w", err)
@@ -131,11 +136,46 @@ func (s *Service) replaceRenewal(ctx context.Context, r renewal) (*identity.AppS
 	return renewed, nil
 }
 
-// keepRenewal keeps what comes next of a renewal: the digest of the next token, and of the access token given out with it.
+// takeBack retires what was given out for a renewal token whose answer was lost: nothing of it was ever used. Where one
+// was, or the token was itself taken back, two hold a copy, and it returns errCopy. So it does where its answer was lost
+// identity.MostLostAnswers times before, and where the project gives no replay time, as no token is taken a second time
+// there. Renewed holds the app session by now, so of two that come with the same token late, the second takes back what
+// the first got.
+func (s *Service) takeBack(ctx context.Context, session identity.AppSession, shown store.AppRenewal, nowMs int64) error {
+	if shown.RetiredAtMs != nil || identity.ProjectOf(ctx).Ways.Times.ReplaySeconds == 0 {
+		return errCopy
+	}
+	lost, err := s.d.Openings.AnswerLost(ctx, shown)
+	if err != nil {
+		return fmt.Errorf("reading what was given out for the renewal token of an app: %w", err)
+	}
+	if !lost {
+		return errCopy
+	}
+	retired, err := s.d.Openings.RetireRenewals(ctx, shown, nowMs)
+	if err != nil {
+		return fmt.Errorf("taking back what was given out for the renewal token of an app: %w", err)
+	}
+	store.After(ctx, func(ctx context.Context) {
+		observability.LoggerFor(ctx, s.d.Log).Info("app_lost_answer_accepted",
+			refusal.ProjectID(session.ProjectID), refusal.TenantID(session.TenantID), refusal.UserID(session.UserID),
+			zap.String("client_id", session.ClientID), zap.String("app_session_id", session.ID),
+			zap.Int64("seconds_since_use", (nowMs-shown.UsedAtMs)/1000),
+			zap.Int("retired", retired.Now), zap.Int("retired_before", retired.Before))
+	})
+	return nil
+}
+
+// keepRenewal keeps what comes next of a renewal: the digest of the next token, of the one it was given out for, and of
+// the access token given out with it. The first token of an app session was given out for none.
 func (s *Service) keepRenewal(ctx context.Context, r renewal) error {
+	issuedFor := []byte{}
+	if r.Shown != "" {
+		issuedFor = renewalDigest(r.Shown)
+	}
 	err := s.d.Openings.AddRenewal(ctx, store.AppRenewal{
 		SHA256: renewalDigest(r.Next), ProjectID: identity.ProjectOf(ctx).ID, AppSessionID: r.ID, MadeAtMs: r.NowMs,
-		AccessSHA256: r.Access, AccessExpiresAtMs: r.AccessEndsAtMs,
+		AccessSHA256: r.Access, AccessExpiresAtMs: r.AccessEndsAtMs, IssuedFor: issuedFor,
 	})
 	if err != nil {
 		return fmt.Errorf("keeping the renewal token of an app: %w", err)
@@ -143,15 +183,15 @@ func (s *Service) keepRenewal(ctx context.Context, r renewal) error {
 	return nil
 }
 
-// trading says whether a renewal token is good for one more trade: it was never traded, or first no longer ago than
-// replaySeconds. With none of those it is good once.
+// trading says whether a renewal token is good for one more trade, whatever became of what it gave: it was never traded,
+// or first no longer ago than replaySeconds. With none of those it is good once.
 func trading(shown store.AppRenewal, replaySeconds, nowMs int64) bool {
 	return shown.UsedAtMs == 0 || replaySeconds > 0 && nowMs-shown.UsedAtMs <= replaySeconds*1000
 }
 
-// endReused ends the app session of a renewal token that came again, and returns what the app is refused with. One that
+// endCopied ends the app session of a renewal token that came again, and returns what the app is refused with. One that
 // ended by itself in between is refused as that, as nobody can say then whether its token was used before.
-func (s *Service) endReused(ctx context.Context, r renewal) error {
+func (s *Service) endCopied(ctx context.Context, r renewal) error {
 	reason := refusal.AppSessionEnded
 	err := s.d.DB.InTx(ctx, func(ctx context.Context) error {
 		reason = refusal.AppSessionEnded

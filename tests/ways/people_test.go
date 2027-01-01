@@ -1391,6 +1391,7 @@ func TestRenewRotatesTheToken(t *testing.T) {
 		assert.NotEqual(t, access, laptop.Access)
 		assert.NotEqual(t, old, laptop.Refresh)
 		assert.Equal(t, session, peopleSession(t, laptop))
+		laptop.Renew()
 
 		w.Pass(attackSignReplay + time.Second)
 		Refused(w, laptop.RefreshToken, &pb.RefreshTokenRequest{RefreshToken: old}, connect.CodeUnauthenticated, refusal.RefreshTokenReplay)

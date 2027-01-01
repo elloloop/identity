@@ -2,6 +2,8 @@ package store_test
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -34,6 +36,13 @@ func programByHand(k *identity.ProgramToken) {
 	k.Kind, k.ExpiresAtMs = identity.ProgramByHand, programNow+1000
 }
 
+// programFor makes a token one that was given out for another. An empty digest is the first of a grant.
+func programFor(sha256 []byte) func(*identity.ProgramToken) {
+	return func(k *identity.ProgramToken) { k.IssuedFor = sha256 }
+}
+
+func programRetired(k *identity.ProgramToken) { k.UsedAtMs, k.RetiredAtMs = 1, new(programNow) }
+
 func TestProgramTokensGet(t *testing.T) {
 	t.Parallel()
 	db, ctx := storetest.New(t)
@@ -44,6 +53,7 @@ func TestProgramTokensGet(t *testing.T) {
 
 	for _, want := range []identity.ProgramToken{
 		programTokenAdd(ctx, t, db, "traded", "grant", programUsed(programNow+5)),
+		programTokenAdd(ctx, t, db, "taken back", "grant", programUsed(programNow+5), programFor(programDigest(ctx, "traded")), programRetired),
 		programTokenAdd(ctx, t, db, "by hand", "grant", programByHand),
 	} {
 		got, err := tokens.Get(ctx, want.SHA256)
@@ -104,6 +114,107 @@ func TestProgramTokensUse(t *testing.T) {
 	assert.Contains(t, []int64{programNow + 20, programNow + 21}, first[0])
 }
 
+func TestProgramTokensAnswerLost(t *testing.T) {
+	t.Parallel()
+	made := func(atMs int64) func(*identity.ProgramToken) {
+		return func(k *identity.ProgramToken) { k.MadeAtMs = atMs }
+	}
+	type changes = []func(*identity.ProgramToken)
+	used, first := programUsed(programNow), programFor([]byte{})
+	retiredAt := func(atMs int64) changes {
+		return changes{programRetired, func(k *identity.ProgramToken) { k.RetiredAtMs = &atMs }}
+	}
+
+	for name, tc := range map[string]struct {
+		follow []changes // Given out for the token that came.
+		others []changes // Others of its grant.
+		want   bool
+	}{
+		"nothing on record":                             {},
+		"one that is unused":                            {follow: []changes{{}}, want: true},
+		"two that are unused":                           {follow: []changes{{}, {}}, want: true},
+		"one that was used":                             {follow: []changes{{used}}},
+		"one of two was used":                           {follow: []changes{{}, {used}}},
+		"one was taken back and one is unused":          {follow: []changes{{programRetired}, {}}, want: true},
+		"one was taken back and one was used":           {follow: []changes{{programRetired}, {used}}},
+		"only one that was taken back":                  {follow: []changes{{programRetired}}},
+		"lost nine times, and one is unused":            {follow: append(lostTimes(9, retiredAt), nil), want: true},
+		"lost ten times, and one is unused":             {follow: append(lostTimes(10, retiredAt), nil)},
+		"ten were taken back at once and one is unused": {follow: append(slices.Repeat([]changes{{programRetired}}, 10), nil), want: true},
+		"the first of the grant beside it":              {follow: []changes{{}}, others: []changes{{first}}, want: true},
+		"one made by hand beside it":                    {follow: []changes{{}}, others: []changes{{programByHand}}, want: true},
+		"an unknown one, made since":                    {follow: []changes{{}}, others: []changes{{}}},
+		"an unknown one, made by a clock behind":        {follow: []changes{{}}, others: []changes{{made(programNow - 60_000)}}},
+		"an unknown one, made before the one that came": {follow: []changes{{}}, others: []changes{{made(programNow - 60_001)}}, want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			db, ctx := storetest.New(t)
+			storetest.Accounts(ctx, t, db, 1)
+			programGrantAdd(ctx, t, db, "grant", 1)
+			programGrantAdd(ctx, t, db, "another", 1)
+			came := programTokenAdd(ctx, t, db, "came", "grant", used)
+			for i, change := range tc.follow {
+				programTokenAdd(ctx, t, db, fmt.Sprint("follow ", i), "grant", append(changes{programFor(came.SHA256)}, change...)...)
+			}
+			for i, change := range tc.others {
+				programTokenAdd(ctx, t, db, fmt.Sprint("other ", i), "grant", change...)
+			}
+			programTokenAdd(ctx, t, db, "elsewhere", "another", programFor(came.SHA256), used)
+
+			lost, err := store.NewProgramTokens(db).AnswerLost(ctx, came)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, lost)
+		})
+	}
+
+	t.Run("where it cannot be read", func(t *testing.T) {
+		t.Parallel()
+		db, ctx := storetest.New(t)
+		ctx, cancel := context.WithCancel(ctx)
+		cancel()
+		lost, err := store.NewProgramTokens(db).AnswerLost(ctx, identity.ProgramToken{})
+		require.ErrorIs(t, err, context.Canceled)
+		assert.False(t, lost)
+	})
+}
+
+func TestProgramTokensRetire(t *testing.T) {
+	t.Parallel()
+	db, ctx := storetest.New(t)
+	storetest.Accounts(ctx, t, db, 1)
+	programGrantAdd(ctx, t, db, "grant", 1)
+	programGrantAdd(ctx, t, db, "another", 1)
+	tokens := store.NewProgramTokens(db)
+	came := programTokenAdd(ctx, t, db, "came", "grant", programUsed(programNow))
+	follows := programFor(came.SHA256)
+	unused := []identity.ProgramToken{programTokenAdd(ctx, t, db, "a", "grant", follows), programTokenAdd(ctx, t, db, "b", "grant", follows)}
+	stay := []identity.ProgramToken{
+		came,
+		programTokenAdd(ctx, t, db, "used", "grant", follows, programUsed(programNow)),
+		programTokenAdd(ctx, t, db, "next", "grant", programFor(unused[0].SHA256)),
+		programTokenAdd(ctx, t, db, "unknown", "grant"),
+		programTokenAdd(ctx, t, db, "elsewhere", "another", follows),
+	}
+
+	retired, err := tokens.Retire(ctx, came, programNow)
+	require.NoError(t, err)
+	assert.Equal(t, store.Retired{Now: 2}, retired)
+	for i := range unused {
+		unused[i].RetiredAtMs, unused[i].UsedAtMs = new(programNow), programNow-660_000
+	}
+	for _, want := range append(unused, stay...) {
+		got, err := tokens.Get(ctx, want.SHA256)
+		require.NoError(t, err)
+		assert.Equal(t, &want, got)
+	}
+
+	retired, err = tokens.Retire(ctx, came, programNow+1)
+	require.NoError(t, err)
+	assert.Equal(t, store.Retired{Before: 2}, retired, "what was taken back is not taken back again")
+}
+
 func TestProgramTokensDropUsed(t *testing.T) {
 	t.Parallel()
 	db, ctx := storetest.New(t, sessionConns)
@@ -113,12 +224,15 @@ func TestProgramTokensDropUsed(t *testing.T) {
 	programGrantAdd(ctx, t, db, "grant", 1)
 	programGrantAdd(other, t, db, "grant", 1)
 	programTokenAdd(other, t, db, "a", "grant", programUsed(10))
-	all := []string{"a", "b", "c", "d", "unused", "by hand"}
+	all := []string{"a", "b", "c", "d", "unused", "by hand", "answered anew", "taken back"}
 	for i, name := range all[:4] {
 		programTokenAdd(ctx, t, db, name, "grant", programUsed([]int64{30, 10, 20, 40}[i]))
 	}
 	programTokenAdd(ctx, t, db, "unused", "grant")
 	programTokenAdd(ctx, t, db, "by hand", "grant", programByHand)
+	// Both were used before any of the others.
+	anew := programTokenAdd(ctx, t, db, "answered anew", "grant", programUsed(2))
+	programTokenAdd(ctx, t, db, "taken back", "grant", programFor(anew.SHA256), programRetired)
 	tokens := store.NewProgramTokens(db)
 	left := func(ctx context.Context) []string {
 		var names []string
@@ -142,13 +256,14 @@ func TestProgramTokensDropUsed(t *testing.T) {
 		}
 		n, err := tokens.DropUsed(ctx, 40, 1)
 		assert.Equal(t, 1, n)
-		assert.Equal(t, []string{"a", "b", "d", "unused", "by hand"}, left(ctx), "the oldest goes first, but for one that is held")
+		assert.Equal(t, []string{"a", "b", "d", "unused", "by hand", "answered anew", "taken back"}, left(ctx), "the oldest goes first, but for one that is held")
 		return err
 	}))
 
 	n, err = tokens.DropUsed(ctx, 40, 5)
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
-	assert.Equal(t, []string{"d", "unused", "by hand"}, left(ctx))
+	assert.Equal(t, []string{"d", "unused", "by hand", "answered anew", "taken back"}, left(ctx),
+		"what was taken back goes with its grant, and so does the one it was given out for")
 	assert.Equal(t, []string{"a"}, left(other), "another project's stays")
 }

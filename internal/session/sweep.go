@@ -50,7 +50,7 @@ func (s *Service) SweepSessions(ctx context.Context) (int, error) {
 
 // SweepOld deletes what is of no more use: sessions that ended long ago with what hangs on them, refresh tokens that ran
 // out and QR sign-ins that are over. It says how many rows. When a person was last in a company stays, as a company may
-// ask that of whoever runs a non-human identity there.
+// ask that of whoever runs a non-human identity there. A refresh token that was taken back stays as long as its session.
 //
 // One kind that fails does not keep the others from going.
 func (s *Service) SweepOld(ctx context.Context) (int, error) {

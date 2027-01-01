@@ -235,7 +235,9 @@ role_attribute_path = app_role`}
   <p>
     An app with no <code>sign_out_url</code> also gets a refresh token. Its access
     tokens last five minutes at most, and each renewal asks whether the person may
-    still be inside. A refresh token works once.
+    still be inside. A refresh token works once. An app whose answer was lost sends the
+    same one again, and the server tells it from a copy as it does for{" "}
+    <a href="/identity/docs/concepts/sessions#a-refresh-token-that-comes-again">a session</a>.
   </p>
   <p>
     Only the authorization code flow is served, with S256 PKCE and ID tokens signed

@@ -1,5 +1,95 @@
 # Upgrade guide
 
+## Next — v8.2.0: an answer that was lost signs nobody out (migration `0103_add_issued_for`, schema 103; no configuration)
+
+A refresh token is good once. Shown again later than
+`ways.times.replay_seconds`, it always counted as a copy in somebody else's
+hands, and its session ended. But an app also shows it again when the answer
+never reached it: a device slept in the middle of the call, the app was
+stopped, a rolling update cut the connection. Those people were signed out, and
+no setting could prevent it.
+
+- **The server tells the two apart.** Each refresh token now remembers which one
+  it was given out for. When a used one comes again later than `replay_seconds`:
+
+  | What was given out for it | What happens |
+  |---|---|
+  | Nothing of it was ever used | The answer was lost. It is taken back and can never be used, and the app gets a new one. |
+  | Its answer was lost ten times before | The token may be a copy. It is refused and the session ends. |
+  | One of it was used | The token may be a copy. It is refused and the session ends, as before. |
+
+  A token that was taken back and is shown all the same ends the session, too,
+  however much later. So does a used one whose own lifetime is over, as before.
+  Within `replay_seconds` all is as it was. With `replay_seconds` at 0 every used
+  one that comes again ends the session, as before.
+- **The table holds for programs that act for somebody and for apps that people
+  open with this login, too**, with the same bound of ten, which no setting
+  changes. Their refresh tokens run out with the grant or the app session, so one
+  that ran out is only refused: with `program_renewal_dead`, or with
+  `app_session_ended`. An app's access token stops with the refresh token that is
+  taken back.
+- **`ways.times.replay_seconds` has the same bounds and the same start.** 0
+  stays strict: no used token is taken again there, whatever became of its
+  answer, so a lost one still ends the session. Give it a second or more to have
+  lost answers told apart.
+- **What was renewed before this version is treated as before.** Nothing is on
+  record for it, so a token that was used before and comes late ends its session.
+- **Three new log lines**, at `info`: `lost_answer_accepted`,
+  `program_lost_answer_accepted` and `app_lost_answer_accepted`. They say how
+  many seconds after its first use the token came, how many were taken back, and
+  how many had been before for the same token. That of a session also says whether
+  the network or the device is another than the one the token was given to, and
+  than the one that got what is taken back. Programs and apps have no such
+  signal. The device is what the caller says it is, so the same one proves
+  nothing. One line after a device slept is expected. Several for one session or
+  grant, or another network or device, deserve a look: it is all that shows of
+  somebody who uses a copy once.
+  See [answers that were lost](https://elloloop.github.io/identity/docs/operations/observability#lost-answers).
+  Expect fewer refusals with `refresh_token_replay`, `program_renewal_reused`
+  and `app_renewal_reused`. Those that are left deserve a closer look.
+
+### Upgrading
+
+`0103_add_issued_for` adds two columns that may be empty to `refresh_tokens`,
+`program_tokens` and `app_renewals`. It reads and writes no row. It takes
+all three tables before it changes any of them, and waits at most 5 seconds for
+them together. Renewals wait for that long at most, and for the moment that the
+change takes. When it gives up with a statement timeout nothing has changed: end
+what holds one of the tables, such as a backup or a long report, then run the two
+commands below. When it fails with a deadlock error nothing has changed either,
+and there is nothing to end: run the same two.
+
+```sh
+identity migrate force 102
+identity migrate
+```
+
+Update one server after the other. Servers of 8.1.0 that run go on running on
+the new schema, but one that is started again refuses it, so do not let the
+update stand half done. Until the last of them is gone, a late token that
+reaches one still ends its session, and so does one that an older server
+answered.
+
+Until then, an older server also deletes refresh tokens that were taken back: of
+programs a week after they were used, as it does with every used one, and of
+sessions 30 days after they ran out. Where such a token comes after that, it is
+refused and its grant or its session does not end, though somebody else may hold
+a copy. Servers of 8.2.0 keep these tokens, and the ones they were given out for,
+for as long as the grant or the session is there.
+
+### Rolling back
+
+A server of 8.1.0 does not start on schema 103. Stop the servers of 8.2.0, run
+[`0103_add_issued_for.down.sql`](../internal/repo/postgres/migrations/0103_add_issued_for.down.sql)
+in one transaction, then with 8.1.0:
+
+```sh
+identity migrate force --override 102
+```
+
+Nobody is signed out by it. What was taken back stays written down as used, so
+8.1.0 refuses it as a copy.
+
 ## Next — v8.1.0: the pages of sign-in and approval take the look of their project (no migration; no configuration)
 
 Nothing to do, unless a test or a script of yours drives these pages by their

@@ -64,6 +64,7 @@ func TestRenew(t *testing.T) {
 		assert.Equal(t, session.ExpiresAtMs, renewed.ExpiresAtMs, "renewing makes nothing last longer")
 		assert.Equal(t, &store.AppRenewal{
 			SHA256: renewalDigest(next), ProjectID: session.ProjectID, AppSessionID: session.ID, MadeAtMs: b.now(),
+			IssuedFor: renewalDigest(token),
 		}, b.renewal(ctx, t, session, next), "the token itself is kept nowhere")
 		assert.Equal(t, b.now(), b.renewal(ctx, t, session, token).UsedAtMs)
 		assert.Equal(t, b.kept(ctx, t, session).AppSession, renewed)
@@ -122,7 +123,7 @@ func TestRenewWith(t *testing.T) {
 		assert.Nil(t, given(ctx, t, b, first))
 		assert.Equal(t, &store.AppRenewal{
 			SHA256: renewalDigest(next), ProjectID: session.ProjectID, AppSessionID: session.ID, MadeAtMs: b.now(),
-			AccessSHA256: second, AccessExpiresAtMs: b.now() + insideHour,
+			AccessSHA256: second, AccessExpiresAtMs: b.now() + insideHour, IssuedFor: renewalDigest(token),
 		}, given(ctx, t, b, second))
 	})
 
@@ -142,7 +143,8 @@ func TestRenewWith(t *testing.T) {
 		t.Parallel()
 		b, ctx := newInsideBench(t)
 		session, token := b.renewing(ctx, t)
-		_, _, err := b.renewWith(ctx, session.ClientID, token, first, b.now()+insideHour)
+		next := b.renews(ctx, t, session.ClientID, token)
+		_, _, err := b.renewWith(ctx, session.ClientID, next, first, b.now()+insideHour)
 		require.NoError(t, err)
 		b.later(insideReplay + 1)
 
@@ -150,6 +152,20 @@ func TestRenewWith(t *testing.T) {
 		insideRefused(t, err, connect.CodeUnauthenticated, refusal.AppRenewalReused)
 		assert.Nil(t, given(ctx, t, b, second), "whoever holds a copy gets nothing that opens anything")
 		assert.Nil(t, given(ctx, t, b, first))
+	})
+
+	t.Run("the access token of an answer that was lost stops with it", func(t *testing.T) {
+		t.Parallel()
+		b, ctx := newInsideBench(t)
+		session, token := b.renewing(ctx, t)
+		_, _, err := b.renewWith(ctx, session.ClientID, token, first, b.now()+insideHour)
+		require.NoError(t, err)
+		b.later(insideReplay + 1)
+
+		_, _, err = b.renewWith(ctx, session.ClientID, token, second, b.now()+insideHour)
+		require.NoError(t, err)
+		assert.Nil(t, given(ctx, t, b, first))
+		assert.NotNil(t, given(ctx, t, b, second))
 	})
 }
 
@@ -193,14 +209,89 @@ func TestRenewOnce(t *testing.T) {
 		assert.Empty(t, b.endedWhy(ctx, t, session))
 	})
 
-	t.Run("after that it ends the session, and that stays though the call is refused", func(t *testing.T) {
+	t.Run("after that it is answered anew where nothing of its answer was used", func(t *testing.T) {
+		t.Parallel()
+		b, ctx := newInsideBench(t)
+		session, token := b.renewing(ctx, t)
+		lost := b.renews(ctx, t, session.ClientID, token)
+		b.later(10 * insideMinute)
+
+		b.renews(ctx, t, session.ClientID, token)
+		said := b.logs.FilterMessage("app_lost_answer_accepted").All()
+		require.Len(t, said, 1)
+		assert.Equal(t, map[string]any{
+			"project_id": session.ProjectID, "tenant_id": session.TenantID, "user_id": session.UserID,
+			"client_id": session.ClientID, "app_session_id": session.ID, "seconds_since_use": int64(600), "retired": int64(1), "retired_before": int64(0),
+		}, said[0].ContextMap(), "and nothing of a token")
+		b.later(10 * insideMinute)
+		next := b.renews(ctx, t, session.ClientID, b.renews(ctx, t, session.ClientID, token))
+		assert.Empty(t, b.endedWhy(ctx, t, session), "the next answer may be lost, too")
+		said = b.logs.FilterMessage("app_lost_answer_accepted").All()
+		require.Len(t, said, 2)
+		assert.Equal(t, int64(1), said[1].ContextMap()["retired_before"], "the line says that it is not the first time")
+
+		refused(ctx, t, b, session.ClientID, lost, refusal.AppRenewalReused)
+		assert.Equal(t, EndedRenewalReused, b.endedWhy(ctx, t, session), "what was taken back is in two hands")
+		refused(ctx, t, b, session.ClientID, next, refusal.AppSessionEnded)
+	})
+
+	t.Run("after that it ends the session where ten answers were lost before", func(t *testing.T) {
+		t.Parallel()
+		b, ctx := newInsideBench(t)
+		session, token := b.renewing(ctx, t)
+		newest := b.renews(ctx, t, session.ClientID, token)
+		for range 10 {
+			b.later(insideReplay + 1)
+			newest = b.renews(ctx, t, session.ClientID, token)
+		}
+		assert.Len(t, b.logs.FilterMessage("app_lost_answer_accepted").All(), 10)
+		assert.Empty(t, b.endedWhy(ctx, t, session))
+		b.later(insideReplay + 1)
+
+		refused(ctx, t, b, session.ClientID, token, refusal.AppRenewalReused)
+		assert.Equal(t, EndedRenewalReused, b.endedWhy(ctx, t, session))
+		refused(ctx, t, b, session.ClientID, newest, refusal.AppSessionEnded)
+	})
+
+	t.Run("ten answers within that time are one that was lost", func(t *testing.T) {
+		t.Parallel()
+		b, ctx := newInsideBench(t)
+		session, token := b.renewing(ctx, t)
+		for range 10 {
+			b.renews(ctx, t, session.ClientID, token)
+		}
+		for _, want := range [][2]any{{int64(10), int64(0)}, {int64(1), int64(10)}} {
+			b.later(insideReplay + 1)
+			b.logs.TakeAll()
+			b.renews(ctx, t, session.ClientID, token)
+			said := b.logs.FilterMessage("app_lost_answer_accepted").All()
+			require.Len(t, said, 1)
+			fields := said[0].ContextMap()
+			assert.Equal(t, want, [2]any{fields["retired"], fields["retired_before"]})
+		}
+		assert.Empty(t, b.endedWhy(ctx, t, session))
+	})
+
+	t.Run("after that it ends the session where a release before kept no record", func(t *testing.T) {
+		t.Parallel()
+		b, ctx := newInsideBench(t)
+		session, token := b.renewing(ctx, t)
+		b.renews(ctx, t, session.ClientID, token)
+		_, err := b.db.Exec(ctx, `UPDATE app_renewals SET issued_for = NULL WHERE app_session_id = $1`, session.ID)
+		require.NoError(t, err)
+		b.later(insideReplay + 1)
+		refused(ctx, t, b, session.ClientID, token, refusal.AppRenewalReused)
+		assert.Equal(t, EndedRenewalReused, b.endedWhy(ctx, t, session))
+	})
+
+	t.Run("after that it ends the session where its answer was used, and that stays though the call is refused", func(t *testing.T) {
 		t.Parallel()
 		b, ctx := newInsideBench(t)
 		app := b.app(ctx, t, "", insideUntold)
 		// An app may take to being told while somebody is inside it with a token.
 		session := b.puts(ctx, t, identity.AppSession{ClientID: app.Client.ID, UserID: "alice", SID: "phone"}, insideTell())
 		token := b.firstRenewal(ctx, t, session)
-		next := b.renews(ctx, t, session.ClientID, token)
+		next := b.renews(ctx, t, session.ClientID, b.renews(ctx, t, session.ClientID, token))
 		b.later(insideReplay + 1)
 
 		refused(ctx, t, b, session.ClientID, token, refusal.AppRenewalReused)
@@ -223,12 +314,41 @@ func TestRenewOnce(t *testing.T) {
 		b, ctx := newInsideBench(t)
 		session, token := b.renewing(ctx, t)
 		for range 3 {
-			b.renews(ctx, t, session.ClientID, token)
+			b.renews(ctx, t, session.ClientID, b.renews(ctx, t, session.ClientID, token))
 			b.later(insideReplay / 2)
 		}
 		refused(ctx, t, b, session.ClientID, token, refusal.AppRenewalReused)
 		assert.Equal(t, EndedRenewalReused, b.endedWhy(ctx, t, session))
 	})
+
+	for name, part := range map[string]string{"asked for": "bool_or(issued_for", "taken back": "SET retired_at_ms"} {
+		t.Run("a lost answer that cannot be "+name+" is an error, and ends nothing", func(t *testing.T) {
+			t.Parallel()
+			cut := &storetest.Cut{}
+			b, ctx := newInsideBench(t, cut.Into)
+			session, token := b.renewing(ctx, t)
+			lost := b.renews(ctx, t, session.ClientID, token)
+			b.later(insideReplay + 1)
+			cut.When(func(sql string) storetest.Fate {
+				if strings.Contains(sql, part) {
+					return storetest.Lost
+				}
+				return storetest.Answered
+			})
+
+			_, next, err := b.Renew(ctx, session.ClientID, token)
+
+			cut.When(nil)
+			require.Error(t, err)
+			var refused *identity.Refusal
+			require.NotErrorAs(t, err, &refused, "it is a fault of ours")
+			assert.Empty(t, next)
+			assert.Empty(t, b.endedWhy(ctx, t, session))
+			assert.Nil(t, b.renewal(ctx, t, session, lost).RetiredAtMs, "nothing was taken back")
+			assert.Empty(t, b.logs.FilterMessage("app_lost_answer_accepted").All())
+			b.renews(ctx, t, session.ClientID, token)
+		})
+	}
 
 	t.Run("in a project without such a time it is good once", func(t *testing.T) {
 		t.Parallel()
@@ -369,6 +489,34 @@ func TestRenewTwoAtOnce(t *testing.T) {
 	}
 	assert.Empty(t, b.endedWhy(ctx, t, session))
 	assert.Empty(t, b.lines(ctx, t, "app_closed"))
+}
+
+func TestRenewTwoLateAtOnce(t *testing.T) {
+	t.Parallel()
+	b, ctx := newInsideBench(t, insideMost(4))
+	session, token := b.renewing(ctx, t)
+	b.renews(ctx, t, session.ClientID, token)
+	b.later(insideReplay + 1)
+
+	var (
+		next  [2]string
+		fault [2]error
+	)
+	renew := func(i int) func() {
+		return func() { _, next[i], fault[i] = b.Renew(ctx, session.ClientID, token) }
+	}
+	insideAtOnce(renew(0), renew(1))
+
+	require.NoError(t, fault[0])
+	require.NoError(t, fault[1])
+	taken := 0
+	for _, got := range next {
+		if b.renewal(ctx, t, session, got).RetiredAtMs != nil {
+			taken++
+		}
+	}
+	assert.Equal(t, 1, taken, "the second took back what the first got")
+	assert.Empty(t, b.endedWhy(ctx, t, session))
 }
 
 // Somebody who is put out while their app renews comes back with nothing: whichever of the two is first, the session is

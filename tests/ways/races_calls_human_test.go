@@ -134,6 +134,11 @@ func raceAccountCalls() map[string]raceCall {
 				d := raceDana(w)
 				return raceAs(d.Client, &pb.RefreshTokenRequest{RefreshToken: d.Refresh})
 			},
+			uses: func(w *World, sends raceSend, answer proto.Message) *Refusal {
+				given := answer.(*pb.RefreshTokenResponse).GetRefreshToken()
+				_, refused := Try(w, sends.who().RefreshToken, &pb.RefreshTokenRequest{RefreshToken: given})
+				return refused
+			},
 		},
 		"RequestPasswordReset": {again: raceAnew, ready: func(w *World) raceSend {
 			return raceAs(raceDana(w).Client, &pb.RequestPasswordResetRequest{Email: "dana@example.net"})

@@ -266,6 +266,12 @@ func TestNoTokenIsWrittenDown(t *testing.T) {
 	}
 
 	s.clock.Add(tokenHour)
+	third, err := s.renews(ctx, first.Refresh)
+	require.NoError(t, err, "the second answer was lost")
+	fourth, err := s.renews(ctx, third.Refresh)
+	require.NoError(t, err)
+	secrets["the third token"], secrets["the third refresh token"] = third.Access, third.Refresh
+	secrets["the fourth token"], secrets["the fourth refresh token"] = fourth.Access, fourth.Refresh
 	_, err = s.renews(ctx, first.Refresh)
 	refuses(err)
 	_, err = endingTrades(ctx, s.bench, asked, code)

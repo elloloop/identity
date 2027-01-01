@@ -38,6 +38,7 @@ const (
 	seenEveryMs = 5 * 60 * 1000
 	endedKeptMs = 30 * dayMs
 	// usedKeptMs is how long a refresh token that was used is still known, so that a copy that turns up ends the grant.
+	// One whose answer was taken back is known for as long as its grant is there.
 	usedKeptMs = 7 * dayMs
 	// lateKeptMs is how long a request stays after it ran out, so that a code that comes late is known for what it is.
 	lateKeptMs = dayMs

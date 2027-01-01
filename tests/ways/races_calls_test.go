@@ -49,8 +49,12 @@ type raceCall struct {
 	adds []string
 	// told is a code that tells this call's sender that it was done, where that is none of raceTells.
 	told connect.Code
-	// late is why the same request is refused a day later, where it is not judged as the second was.
+	// late is why the same request is refused a day later, where it is not judged as the second was. With uses it is so
+	// only where the answer was used.
 	late refusal.Reason
+	// uses uses what an answer gave, and returns what it was refused with, or nil. It is for a call that is answered again
+	// a day later as long as nobody did, and that then takes back what it gave before.
+	uses func(w *World, sends raceSend, answer proto.Message) *Refusal
 	// tomorrow says that the same words a day later ask for another thing, such as a new code for the same address. What
 	// they come to is not judged then.
 	tomorrow bool
@@ -241,7 +245,7 @@ func raceSentTwice(t *testing.T, name string, call raceCall) raceTaken {
 	// What answers a repeat is kept for as long as the project says, so this is the last minute of it.
 	kept := settingOf(w.Product, "ways.times.request_kept_seconds", settings.DefaultWays().Times.RequestKeptSeconds)
 	w.Pass(time.Duration(kept)*time.Second - time.Minute)
-	if call.late != "" {
+	if call.late != "" && call.uses == nil {
 		later := raceTakes(w, name, send, 1)[0]
 		if later.refused == nil || later.refused.Reason != call.late {
 			t.Errorf("%s sent again a day later must be refused with %s, and came to %s", name, call.late, later)
@@ -252,8 +256,45 @@ func raceSentTwice(t *testing.T, name string, call raceCall) raceTaken {
 	} else if call.again != raceAnew && !call.tomorrow {
 		call.judges(w, name+" sent again a day later", first, raceTakes(w, name, send, 1)[0])
 	}
+	if call.uses != nil {
+		call.tookBack(w, name, send, first)
+		raceLateOfUsed(t, name, call)
+	}
 	raceNothingBroke(w)
 	return first
+}
+
+// tookBack fails the test where what the first answer gave is still good after the request was answered a day later.
+func (c raceCall) tookBack(w *World, name string, send raceSend, first raceTaken) {
+	w.T.Helper()
+	if refused := c.uses(w, send, first.answer); refused == nil || refused.Reason != c.late {
+		w.T.Errorf("what %s gave first was taken back a day later and must be refused with %s, and came to %s",
+			name, c.late, raceTaken{refused: refused})
+	}
+}
+
+// raceLateOfUsed sends one request, uses what the answer gave, and sends the same a day later. Two hold it then, so it is
+// refused, and what the answer gave is over.
+func raceLateOfUsed(t *testing.T, name string, call raceCall) {
+	t.Helper()
+	w := New(t, append([]Option{Servers(2)}, call.needs...)...)
+	send := call.ready(w)
+	first := raceTakes(w, name, send, 1)[0]
+	if first.refused != nil {
+		t.Fatalf("the request of %s has to work, and came to %s", name, first)
+	}
+	if refused := call.uses(w, send, first.answer); refused != nil {
+		t.Fatalf("what %s gave has to work, and came to %s", name, raceTaken{refused: refused})
+	}
+	w.Pass(Day)
+	later := raceTakes(w, name, send, 1)[0]
+	if later.refused == nil || later.refused.Reason != call.late {
+		t.Errorf("%s sent again a day after its answer was used must be refused with %s, and came to %s", name, call.late, later)
+	}
+	if refused := call.uses(w, send, first.answer); refused == nil || refused.Reason != refusal.SessionOver {
+		t.Errorf("the session has to end where %s came again, and its token came to %s", name, raceTaken{refused: refused})
+	}
+	raceNothingBroke(w)
 }
 
 // raceSentAtOnce sends one request twice at the same moment, to two services, and compares what is there afterwards

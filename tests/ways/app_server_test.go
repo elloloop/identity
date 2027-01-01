@@ -278,8 +278,9 @@ func TestRenewedAsksTheDoorAgain(t *testing.T) {
 	require.NotEmpty(t, first)
 	assert.Empty(t, in.Renewed(), "she is still a member")
 	assert.NotEqual(t, first, in.Renews)
+	assert.Empty(t, in.Renewed(), "the answer to the first renewal arrived, as this one shows")
 
-	w.Pass(time.Minute + time.Second) // The answer to a renewal may be lost, so the last token is taken once more for a moment.
+	w.Pass(time.Minute + time.Second) // Two that renew at once may show the same token, so it is taken once more for a moment.
 	got, err := in.renews(first)
 	require.NoError(t, err)
 	assert.Equal(t, "invalid_grant", got.Error, "a renewal token was taken twice")

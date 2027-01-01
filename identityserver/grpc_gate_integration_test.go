@@ -183,6 +183,10 @@ func (s *edgeServers) fill(t *testing.T) (operatorKey string) {
 		{`INSERT INTO sessions (id, project_id, sid, user_id, created_at_ms, revoked_at_ms, ended_why) VALUES
 			('alice-open', $1, 'alice-open', 'alice', $2, 0, ''), ('alice-ended', $1, 'alice-ended', 'alice', $2, $2, 'signed_out'),
 			('olive-open', $1, 'olive-open', 'olive', $2, 0, ''), ('robot-open', $1, 'robot-open', 'robot', $2, 0, '')`, []any{edgeShop, then}},
+		// The server ends a session that nothing can renew any more, a minute after it started at the latest.
+		{`INSERT INTO refresh_tokens (id, project_id, token_hash, user_id, sid, expires_at_ms, created_at_ms) VALUES
+			('alice-renews', $1, 'alice-renews', 'alice', 'alice-open', $3, $2), ('olive-renews', $1, 'olive-renews', 'olive', 'olive-open', $3, $2),
+			('robot-renews', $1, 'robot-renews', 'robot', 'robot-open', $3, $2)`, []any{edgeShop, then, time.Now().Add(time.Hour).UnixMilli()}},
 		{`INSERT INTO session_proofs (project_id, sid, attempt_id, identifier_id, way, proved_at_ms) VALUES
 			($1, 'alice-open', 'one', 'alice-address', 'email_code', $2), ($1, 'olive-open', 'two', 'olive-address', 'email_code', $2)`, []any{edgeShop, then}},
 		{`INSERT INTO project_credentials (id, project_id, kind, public_id, secret_hash, status, created_at_ms) VALUES

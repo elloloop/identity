@@ -66,6 +66,7 @@ func TestRedeem(t *testing.T) {
 		assert.Equal(t, &store.AppRenewal{
 			SHA256: renewalDigest(issued.RenewalToken), ProjectID: b.project(), AppSessionID: c.session.ID, MadeAtMs: b.now(),
 			AccessSHA256: renewalDigest(issued.AccessToken), AccessExpiresAtMs: b.now() + renewingAccessSeconds*1000,
+			IssuedFor: []byte{},
 		}, b.renewal(t, c.session, issued.RenewalToken))
 		assert.Empty(t, b.asked(t, c).AccessTokenHash, "its access token stands in one place alone")
 		assert.Equal(t, c.session.UserID, b.profile(t, issued.AccessToken)["sub"])
@@ -572,6 +573,8 @@ func TestRenewTokens(t *testing.T) {
 		c := b.codeFor(t, app, b.person(t, "alice@example.com"))
 		first := b.redeems(t, c)
 		next, err := b.RenewTokens(b.ctx, &app, first.RenewalToken, "")
+		require.NoError(t, err)
+		next, err = b.RenewTokens(b.ctx, &app, next.RenewalToken, "")
 		require.NoError(t, err)
 		b.clock.Add(ownersReplay + 1)
 		_, err = b.RenewTokens(b.ctx, &app, first.RenewalToken, "")

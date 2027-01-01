@@ -116,7 +116,7 @@ const eventTypes = auditEvents as string[];
     <tr><td><code>signed_out_everywhere</code></td><td>They signed out on every device.</td></tr>
     <tr><td><code>expired</code></td><td>Nobody renewed it before its refresh token ran out, or a non-human identity had it for as long as one of its may last.</td></tr>
     <tr><td><code>idle</code></td><td>A non-human identity did not renew it for too long.</td></tr>
-    <tr><td><code>renewal_reused</code></td><td>A refresh token came a second time, so somebody may have copied it.</td></tr>
+    <tr><td><code>renewal_reused</code></td><td>A used refresh token came again and may be a copy. One that was given out for it had been used, its answer had been lost ten times before, its own lifetime was over, it had been taken back, or the project has <code>ways.times.replay_seconds</code> at 0. <a href="/identity/docs/concepts/sessions#a-refresh-token-that-comes-again">How the server tells</a>.</td></tr>
     <tr><td><code>password_changed</code></td><td>The password was changed or set anew.</td></tr>
     <tr><td><code>ways_changed</code></td><td>The way it was opened by was removed or changed, and it has no other.</td></tr>
     <tr><td><code>account_reset</code></td><td>A tenant's admin reset an account the tenant made.</td></tr>

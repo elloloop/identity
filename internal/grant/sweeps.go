@@ -167,8 +167,9 @@ func overdue(lastUsedMs, madeMs, endsMs int64, byHand bool, unusedDays int, nowM
 }
 
 // SweepRows deletes what nobody asks for any more: requests a day after they ran out, refresh tokens a week after their
-// first use, words that programs signed, grants thirty days after their end, and programs that nobody lets act. One
-// that fails does not keep the others from it. What is more than one run takes on waits for the next.
+// first use where no answer to them was taken back, words that programs signed, grants thirty days after their
+// end, and programs that nobody lets act. One that fails does not keep the others from it. What is more than one run
+// takes on waits for the next.
 func (s *Service) SweepRows(ctx context.Context) (int, error) {
 	now := s.now()
 	var (

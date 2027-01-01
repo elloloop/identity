@@ -139,8 +139,10 @@ old they are.
 
 An app holds an **access token**, which it sends with each call and which any service
 can check with the server's public keys, and a **refresh token**, which `RefreshToken`
-exchanges for the next pair. A refresh token works once. Using one a second time ends
-the session, as two people then hold it.
+exchanges for the next pair. A refresh token works once. An app whose answer was lost
+sends the same one again and gets a new answer, as long as nothing of the lost one was
+ever used. After the replay time that holds for ten lost answers to one token. Else the
+token may be a copy, and the session ends.
 
 `GATEWAY_REVOCATION_MODE` says what happens to the access tokens of a session that
 ended:

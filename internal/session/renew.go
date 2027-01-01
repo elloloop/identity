@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"go.uber.org/zap"
 
 	"github.com/elloloop/identity/internal/door"
 	"github.com/elloloop/identity/internal/identity"
@@ -21,7 +22,8 @@ import (
 // tenantIDMost is the longest id of a company a renewal may name. Ours have 32 characters.
 const tenantIDMost = 64
 
-// errJustUsed is a refresh token that another renewal used between the reading of it and the writing.
+// errJustUsed is a refresh token that another renewal used between the reading of it and the writing, or one whose
+// lost answer turned up then.
 var errJustUsed = errors.New("another renewal used the refresh token first")
 
 // Renewal is a session that asks for new tokens. TenantID is the company to be in after it, empty for none. PastRule
@@ -46,9 +48,12 @@ const (
 	tokenGood tokenState = iota
 	// tokenOver is one whose session has ended.
 	tokenOver
-	// tokenReused is one that was used too long ago to come from an app that lost its answer, while its session lives:
-	// somebody else holds a copy.
-	tokenReused
+	// tokenSpent is one that was used longer ago than the replay time, while its session lives. What became of the
+	// tokens that were given out for it says whether its answer was lost or two hold a copy.
+	tokenSpent
+	// tokenCopy is one that was taken back and came all the same, or one that was used where the project takes none a
+	// second time or its own lifetime is over: two hold a copy.
+	tokenCopy
 	// tokenRanOut is one nobody used in time.
 	tokenRanOut
 )
@@ -59,7 +64,14 @@ const (
 //
 // A token that was used within the project's replay time is answered like the first time, with a next token of its own:
 // an answer that was lost, two tabs and two programs that share a file all look the same from here. Both next tokens go
-// on. After that time it is a copy in the wrong hands, and the session ends.
+// on.
+//
+// After that time, what was given out for it tells. Where none of that was ever used, the answer never arrived: a device
+// slept or an app was stopped before it could keep it. What was given out is taken back, and the token is answered anew.
+// Where one of them was used, or one that was taken back comes, two hold a copy, and the session ends. Where the project
+// gives no replay time it takes no token a second time, whatever became of its answer. A used token that comes when its
+// own lifetime is over counts as a copy, too, and so does one whose answer was lost identity.MostLostAnswers times
+// before.
 func (s *Service) Renew(ctx context.Context, r Renewal) (Renewed, error) {
 	set, err := s.settings(ctx)
 	if err != nil {
@@ -175,8 +187,16 @@ func (s *Service) usable(ctx context.Context, digest string) (*store.RefreshToke
 	switch stateOf(*row, session, identity.ProjectOf(ctx).Ways.Times.ReplaySeconds, s.now()) {
 	case tokenOver:
 		return nil, s.over(ctx, held)
-	case tokenReused:
-		return nil, s.reused(ctx, *row, held)
+	case tokenSpent:
+		lost, err := s.d.Renewals.AnswerLost(ctx, *row, s.now())
+		if err != nil {
+			return nil, fmt.Errorf("reading what was given out for a refresh token: %w", err)
+		}
+		if !lost {
+			return nil, s.endCopied(ctx, *row, held)
+		}
+	case tokenCopy:
+		return nil, s.endCopied(ctx, *row, held)
 	case tokenRanOut:
 		return nil, s.ranOut(ctx, *row)
 	case tokenGood:
@@ -191,22 +211,31 @@ func (s *Service) usable(ctx context.Context, digest string) (*store.RefreshToke
 }
 
 // stateOf says how a refresh token stands. What ended is not ended again, so a used token of an ended session is only
-// over, and says nothing about who holds a copy. One that was used is good for replaySeconds more, and where the project
-// says none, for no moment more.
+// over, and says nothing about who holds a copy.
 func stateOf(row store.RefreshTokenRow, session store.SessionRow, replaySeconds, nowMs int64) tokenState {
 	switch {
 	case session.RevokedAtMs != 0:
 		return tokenOver
-	case row.ConsumedAtMs != 0:
-		if replaySeconds > 0 && nowMs-row.ConsumedAtMs <= replaySeconds*1000 {
-			return tokenGood
+	case row.RetiredAtMs != nil, row.ConsumedAtMs != 0 && replaySeconds == 0:
+		return tokenCopy
+	case row.ConsumedAtMs != 0 && !replays(row, replaySeconds, nowMs):
+		if row.ExpiresAtMs <= nowMs {
+			return tokenCopy
 		}
-		return tokenReused
+		return tokenSpent
+	case row.ConsumedAtMs != 0:
+		return tokenGood
 	case row.ExpiresAtMs <= nowMs:
 		return tokenRanOut
 	default:
 		return tokenGood
 	}
+}
+
+// replays says whether a used refresh token is still answered like the first time, which it is for replaySeconds. Where
+// those are none, stateOf has refused it before.
+func replays(row store.RefreshTokenRow, replaySeconds, nowMs int64) bool {
+	return nowMs-row.ConsumedAtMs <= replaySeconds*1000
 }
 
 // ranOut refuses a refresh token that nobody used in time. Its session ends with it, unless another token of the session
@@ -312,7 +341,7 @@ func (s *Service) next(ctx context.Context, set Settings, row store.RefreshToken
 	if err != nil {
 		return "", store.RefreshTokenRow{}, fmt.Errorf("making the next refresh token: %w", err)
 	}
-	next.AuthTimeMs, next.LastUsedAtMs = row.AuthTimeMs, 0
+	next.AuthTimeMs, next.LastUsedAtMs, next.IssuedFor = row.AuthTimeMs, 0, &row.ID
 	return token, next, nil
 }
 
@@ -397,9 +426,10 @@ func (s *Service) began(ctx context.Context, row store.RefreshTokenRow) (*store.
 	return held, nil
 }
 
-// reused ends the session of a refresh token that came again after its replay time: one of two holds a copy, and nobody
-// can tell which. The other sessions of the account were opened by somebody who proved it, and go on.
-func (s *Service) reused(ctx context.Context, row store.RefreshTokenRow, held *store.SessionRow) error {
+// endCopied ends the session of a refresh token of which two hold a copy, as nobody can tell which of them is the person.
+// Every token that came of it is under that session, whatever company it was given for. The other sessions of the
+// account were opened by somebody who proved it, and go on.
+func (s *Service) endCopied(ctx context.Context, row store.RefreshTokenRow, held *store.SessionRow) error {
 	end := identity.End{Why: whyRenewalReused, By: "the refresh token " + row.ID}
 	if row.SID != "" && held == nil {
 		// The session was never written. It is now, to end: else the token that came after this one would go on.
@@ -435,10 +465,14 @@ func (s *Service) rotate(ctx context.Context, a admission, row, next store.Refre
 		if err != nil || !same {
 			return err
 		}
-		if row.ConsumedAtMs == 0 {
-			if err := s.useUp(ctx, row); err != nil {
-				return err
-			}
+		switch {
+		case row.ConsumedAtMs == 0:
+			err = s.useUp(ctx, row)
+		case !replays(row, identity.ProjectOf(ctx).Ways.Times.ReplaySeconds, s.now()):
+			err = s.takeBack(ctx, row)
+		}
+		if err != nil {
+			return err
 		}
 		if err := s.d.Renewals.Insert(ctx, next); err != nil {
 			return fmt.Errorf("writing the next refresh token: %w", err)
@@ -473,6 +507,39 @@ func (s *Service) useUp(ctx context.Context, row store.RefreshTokenRow) error {
 	if err := s.d.Renewals.DropOthers(ctx, row.SID, row.TokenHash); err != nil {
 		return fmt.Errorf("ending the other refresh tokens of a session: %w", err)
 	}
+	return nil
+}
+
+// takeBack retires what was given out for a refresh token whose answer was lost, so that of all its answers only the one
+// that is written now can be used. The session is held by now, so whether the answer was lost is asked again: one of the
+// tokens may have been used since. Of two that come with the same token late, the second takes back what the first got.
+func (s *Service) takeBack(ctx context.Context, row store.RefreshTokenRow) error {
+	now := s.now()
+	lost, err := s.d.Renewals.AnswerLost(ctx, row, now)
+	if err != nil {
+		return fmt.Errorf("reading what was given out for a refresh token: %w", err)
+	}
+	if !lost {
+		return errJustUsed
+	}
+	caller := identity.CallerOf(ctx)
+	device := deviceName(caller.UserAgent)
+	retired, err := s.d.Renewals.Retire(ctx, row, caller.Network, device, now)
+	if err != nil {
+		return fmt.Errorf("taking back what was given out for a refresh token: %w", err)
+	}
+	store.After(ctx, func(ctx context.Context) {
+		// Whether the network and the device are others is said, and never which. A device is its browser and its system, as
+		// in the list of sessions, so an update of the app makes it no other one. Somebody who used a copy of the
+		// token once got what is taken back now, so where that went to tells of them, and the token itself does not.
+		observability.LoggerFor(ctx, s.d.Log).Info("lost_answer_accepted",
+			refusal.ProjectID(row.ProjectID), refusal.UserID(row.UserID), refusal.SessionID(row.SID),
+			zap.String("refresh_token_id", row.ID), zap.Int64("seconds_since_use", (now-row.ConsumedAtMs)/1000),
+			zap.Int("retired", retired.Now), zap.Int("retired_before", retired.Before),
+			zap.Bool("other_network", caller.Network != row.IPAddress),
+			zap.Bool("other_device", device != row.DeviceName),
+			zap.Bool("retired_other_network", retired.OtherNetwork), zap.Bool("retired_other_device", retired.OtherDevice))
+	})
 	return nil
 }
 

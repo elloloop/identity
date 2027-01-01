@@ -14,6 +14,7 @@ var (
 	SpanError     = spanError
 
 	TenantsPageQuery = tenantsPageQuery
+	DropExpiredQuery = dropExpired
 )
 
 // GuardianInvitationCancelled is the word of an invitation to look after a child that was taken back.

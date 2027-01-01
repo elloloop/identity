@@ -385,7 +385,11 @@ func TestEverySessionEndsWithAReason(t *testing.T) {
 		}},
 		"renewal_reused": {
 			ends: func(ctx context.Context, b *enteringBench, alice enteringHuman, s enteringSession) error {
-				if err := renews(ctx, b, alice, s); err != nil {
+				next, err := b.Renew(b.from(ctx), Renewal{Token: s.token})
+				if err != nil {
+					return err
+				}
+				if err := renews(ctx, b, alice, enteringSession{token: next.RefreshToken}); err != nil {
 					return err
 				}
 				b.later(enteringReplay + 1)

@@ -74,7 +74,7 @@ func init() {
 		{AppSecretWrong, MsgRPC, "The client id and secret are not those of an app that is on."},
 		{AppSecretTries, MsgRPC, "Too many wrong client secrets came from one network."},
 		{AppSessionEnded, MsgRPC, "The app session ended, ran out or is another app's."},
-		{AppRenewalReused, MsgRPC, "A renewal token that was used before came again, so the app session was ended."},
+		{AppRenewalReused, MsgRPC, "A used renewal token came again and may be a copy, so its app session is ended."},
 		{SAMLKeyUnavailable, MsgRPC, "The key that SAML answers are signed with, of the project or of the tenant whose app it is, cannot be read, or none is set."},
 		{SAMLKeyOverlaps, MsgRPC, "The certificate of the key before is still published."},
 		{SAMLKeyTimeInvalid, MsgRPC, "The time the old certificate stays published is negative or too long."},

@@ -86,7 +86,7 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
 
   <h2>What ends a program</h2>
   <p>
-    Whatever ends every session of a person ends their grants too. A grant also ends for one of these reasons.
+    Whatever ends every session of a person ends their grants too. So does a used refresh token of the program that comes again and may be a copy, with the reason <code>renewal_reused</code>: the server tells that from an answer that was lost as it does for <a href="/identity/docs/concepts/sessions#a-refresh-token-that-comes-again">a session</a>. A grant also ends for one of these reasons.
   </p>
   <table>
     <tr><td><strong>Reason</strong></td><td><strong>When</strong></td></tr>
@@ -126,7 +126,7 @@ import DocsLayout from "../../../layouts/DocsLayout.astro";
     <tr><td><code>program_refused</code></td><td>A program was refused.</td></tr>
     <tr><td><code>program_decided</code></td><td>A company's or the project's word on a program changed.</td></tr>
     <tr><td><code>program_token_made</code></td><td>A token was made by hand.</td></tr>
-    <tr><td><code>program_renewal_reused</code></td><td>A renewal token came a second time.</td></tr>
+    <tr><td><code>program_renewal_reused</code></td><td>A used refresh token came again and may be a copy, so its grant ended.</td></tr>
     <tr><td><code>program_service_changed</code></td><td>A service was registered, changed or removed.</td></tr>
   </table>
   <table>

@@ -17,15 +17,18 @@ import (
 	"github.com/elloloop/identity/internal/store"
 )
 
-// errCopied ends the transaction of a renewal whose refresh token turned out to be a copy. Nothing of it stays, and the
+// errCopy ends the transaction of a renewal whose refresh token turned out to be a copy. Nothing of it stays, and the
 // grant is ended in a transaction of its own after it.
-var errCopied = errors.New("grant: the refresh token was used before")
+var errCopy = errors.New("grant: the refresh token was used before")
 
 // Renew gives a program new tokens for a refresh token.
 //
 // A refresh token is good once. Two processes of one program often hold the same file and renew at the same moment, so
 // within Times.ReplaySeconds of its first use the same one is taken again, and each process goes on with a token of its
-// own. Later it is a copy in somebody's hands: nobody can say whose, so the grant ends and the person is told.
+// own. Later, what it was traded for tells. Where none of that was ever used, the answer was lost: it is taken back, and
+// the program is answered anew. Else there is a copy in somebody's hands: nobody can say whose, so the grant ends and the
+// person is told. So it does where the answer was lost identity.MostLostAnswers times before. Where Times.ReplaySeconds
+// is 0 no token is taken a second time, whatever became of its answer.
 //
 // The grant ends here for a copy and for nothing else. What a rule refuses today it may let in tomorrow, so a renewal that
 // is refused leaves the refresh token good.
@@ -42,10 +45,14 @@ func (s *Service) Renew(ctx context.Context, c Credentials, refresh, scope strin
 	if err != nil {
 		return Tokens{}, err
 	}
-	switch stillGood(t, project.Ways.Times.ReplaySeconds, s.now()) {
-	case useGood:
-	case useCopy:
-		return Tokens{}, s.renewalCameTwice(ctx, g, c.Network)
+	good, err := s.judged(ctx, t, s.now())
+	if err != nil {
+		return Tokens{}, err
+	}
+	switch good {
+	case tokenGood, tokenLost:
+	case tokenCopy:
+		return Tokens{}, s.endCopied(ctx, g, c.Network)
 	default:
 		return Tokens{}, renewalDead()
 	}
@@ -74,8 +81,8 @@ func (s *Service) Renew(ctx context.Context, c Credentials, refresh, scope strin
 	next, kept := newSecret(identity.ProgramRefreshPrefix)
 	err = s.d.DB.InTx(ctx, func(ctx context.Context) error { return s.turnOver(ctx, g, t.SHA256, kept) })
 	switch {
-	case errors.Is(err, errCopied):
-		return Tokens{}, s.renewalCameTwice(ctx, g, c.Network)
+	case errors.Is(err, errCopy):
+		return Tokens{}, s.endCopied(ctx, g, c.Network)
 	case err != nil:
 		return Tokens{}, err
 	}
@@ -126,10 +133,18 @@ func (s *Service) turnOver(ctx context.Context, g identity.ProgramGrant, used, n
 		return renewalDead()
 	}
 	now := s.now()
-	switch stillGood(*t, identity.ProjectOf(ctx).Ways.Times.ReplaySeconds, now) {
-	case useGood:
-	case useCopy:
-		return errCopied
+	good, err := s.judged(ctx, *t, now)
+	if err != nil {
+		return err
+	}
+	switch good {
+	case tokenGood:
+	case tokenLost:
+		if err := s.takeBack(ctx, g, *t, now); err != nil {
+			return err
+		}
+	case tokenCopy:
+		return errCopy
 	default:
 		return renewalDead()
 	}
@@ -138,6 +153,7 @@ func (s *Service) turnOver(ctx context.Context, g identity.ProgramGrant, used, n
 	}
 	if err := s.d.Tokens.Insert(ctx, identity.ProgramToken{
 		SHA256: next, ProjectID: g.ProjectID, GrantID: g.ID, Kind: identity.ProgramRefresh, MadeAtMs: now, ExpiresAtMs: g.EndsAtMs,
+		IssuedFor: used,
 	}); err != nil {
 		return fmt.Errorf("keeping a refresh token: %w", err)
 	}
@@ -152,26 +168,66 @@ func (s *Service) turnOver(ctx context.Context, g identity.ProgramGrant, used, n
 	return nil
 }
 
-// use says what a refresh token is still good for.
-type use int
+// takeBack retires what was given out for a refresh token whose answer was lost, so that of all its answers only the one
+// that is kept now can be used. The grant is held by now, so of two that come with the same token late, the second takes
+// back what the first got.
+func (s *Service) takeBack(ctx context.Context, g identity.ProgramGrant, t identity.ProgramToken, nowMs int64) error {
+	retired, err := s.d.Tokens.Retire(ctx, t, nowMs)
+	if err != nil {
+		return fmt.Errorf("taking back what was given out for a refresh token: %w", err)
+	}
+	store.After(ctx, func(ctx context.Context) {
+		observability.LoggerFor(ctx, s.d.Log).Info("program_lost_answer_accepted",
+			refusal.ProjectID(g.ProjectID), refusal.TenantID(g.TenantID), refusal.UserID(g.UserID),
+			zap.String("grant_id", g.ID), zap.String("client_id", g.ClientID),
+			zap.Int64("seconds_since_use", (nowMs-t.UsedAtMs)/1000),
+			zap.Int("retired", retired.Now), zap.Int("retired_before", retired.Before))
+	})
+	return nil
+}
 
-// The uses. A copy is one that was used longer ago than two processes of one program are apart.
+// tokenState says what a refresh token is still good for.
+type tokenState int
+
+// The states. A spent one was used longer ago than two processes of one program are apart. What was given out for it says
+// whether its answer was lost or it is a copy, and judged reads that.
 const (
-	useDead use = iota
-	useGood
-	useCopy
+	tokenDead tokenState = iota
+	tokenGood
+	tokenSpent
+	tokenLost
+	tokenCopy
 )
 
-// stillGood judges a refresh token by when it was used first. replaySeconds of 0 takes none twice, also where the server
-// that took it first has a clock that is ahead of this one's.
-func stillGood(t identity.ProgramToken, replaySeconds, nowMs int64) use {
+// judged says what a refresh token is good for now, and never tokenSpent.
+func (s *Service) judged(ctx context.Context, t identity.ProgramToken, nowMs int64) (tokenState, error) {
+	good := stateOf(t, identity.ProjectOf(ctx).Ways.Times.ReplaySeconds, nowMs)
+	if good != tokenSpent {
+		return good, nil
+	}
+	lost, err := s.d.Tokens.AnswerLost(ctx, t)
+	switch {
+	case err != nil:
+		return tokenDead, fmt.Errorf("reading what was given out for a refresh token: %w", err)
+	case lost:
+		return tokenLost, nil
+	default:
+		return tokenCopy, nil
+	}
+}
+
+// stateOf judges a refresh token by when it was used first. With replaySeconds of 0 none is taken twice, also where the
+// server that took it first has a clock that is ahead of this one's.
+func stateOf(t identity.ProgramToken, replaySeconds, nowMs int64) tokenState {
 	switch {
 	case t.ExpiresAtMs != 0 && t.ExpiresAtMs <= nowMs:
-		return useDead
+		return tokenDead
+	case t.RetiredAtMs != nil, t.UsedAtMs != 0 && replaySeconds == 0:
+		return tokenCopy
 	case t.UsedAtMs == 0, max(0, nowMs-t.UsedAtMs) < replaySeconds*1000:
-		return useGood
+		return tokenGood
 	default:
-		return useCopy
+		return tokenSpent
 	}
 }
 
@@ -195,10 +251,10 @@ func narrowed(has []string, asked string) ([]string, error) {
 	return slices.DeleteFunc(slices.Clone(has), func(scope string) bool { return !wants[scope] }), nil
 }
 
-// renewalCameTwice ends the grant of a refresh token that somebody has a copy of, and refuses. The end stays although the
+// endCopied ends the grant of a refresh token that somebody has a copy of, and refuses. The end stays although the
 // call is refused, so it has a transaction of its own. The line of the audit list says from which network it came, as that
 // is the one trace of whoever has the copy, or of the program that it was taken from.
-func (s *Service) renewalCameTwice(ctx context.Context, g identity.ProgramGrant, network string) error {
+func (s *Service) endCopied(ctx context.Context, g identity.ProgramGrant, network string) error {
 	err := s.d.DB.InTx(ctx, func(ctx context.Context) error {
 		// Its answer is not asked for: a grant ends for an account that is suspended, too.
 		if _, err := s.d.Holds.HoldAccount(ctx, g.UserID); err != nil {

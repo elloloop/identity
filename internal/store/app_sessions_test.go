@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,7 +71,7 @@ func appSessionWaiting(nextMs int64, tries int32) func(*store.AppSessionRow) {
 
 // appSessionRenewal gives an app session a renewal token with this digest, and an access token with the same one. A used
 // one has no access token any more.
-func appSessionRenewal(ctx context.Context, t *testing.T, db *store.DB, name, digest string, usedAtMs int64) store.AppRenewal {
+func appSessionRenewal(ctx context.Context, t *testing.T, db *store.DB, name, digest string, usedAtMs int64, change ...func(*store.AppRenewal)) store.AppRenewal {
 	t.Helper()
 	row := store.AppRenewal{
 		SHA256: appSessionDigest(ctx, digest), ProjectID: identity.ProjectOf(ctx).ID, AppSessionID: appSessionID(ctx, name),
@@ -78,6 +79,9 @@ func appSessionRenewal(ctx context.Context, t *testing.T, db *store.DB, name, di
 	}
 	if usedAtMs == 0 {
 		row.AccessSHA256, row.AccessExpiresAtMs = appSessionDigest(ctx, "access of "+digest), sessionNow+300_000
+	}
+	for _, change := range change {
+		change(&row)
 	}
 	require.NoError(t, store.NewAppSessions(db).AddRenewal(ctx, row))
 	return row
@@ -804,4 +808,118 @@ func TestAppSessionsDropOld(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, dropped, "the limit")
 	}
+}
+
+// appRenewalFor makes a renewal token one that was given out for another. An empty digest is the first of a session.
+func appRenewalFor(digest []byte) func(*store.AppRenewal) {
+	return func(row *store.AppRenewal) { row.IssuedFor = digest }
+}
+
+func TestAppSessionsAnswerLost(t *testing.T) {
+	t.Parallel()
+	type given struct {
+		usedAtMs int64
+		change   func(*store.AppRenewal)
+	}
+	same := func(*store.AppRenewal) {}
+	retired := func(row *store.AppRenewal) { row.RetiredAtMs = new(sessionNow) }
+	retiredAt := func(atMs int64) given { return given{1, func(row *store.AppRenewal) { row.RetiredAtMs = &atMs }} }
+	made := func(atMs int64) func(*store.AppRenewal) { return func(row *store.AppRenewal) { row.MadeAtMs = atMs } }
+
+	for name, tc := range map[string]struct {
+		follow []given // Given out for the token that came.
+		others []given // Others of its app session.
+		want   bool
+	}{
+		"nothing on record":                             {},
+		"one that is unused":                            {follow: []given{{0, same}}, want: true},
+		"two that are unused":                           {follow: []given{{0, same}, {0, same}}, want: true},
+		"one that was used":                             {follow: []given{{1, same}}},
+		"one of two was used":                           {follow: []given{{0, same}, {1, same}}},
+		"one was taken back and one is unused":          {follow: []given{{1, retired}, {0, same}}, want: true},
+		"one was taken back and one was used":           {follow: []given{{1, retired}, {1, same}}},
+		"only one that was taken back":                  {follow: []given{{1, retired}}},
+		"lost nine times, and one is unused":            {follow: append(lostTimes(9, retiredAt), given{0, same}), want: true},
+		"lost ten times, and one is unused":             {follow: append(lostTimes(10, retiredAt), given{0, same})},
+		"ten were taken back at once and one is unused": {follow: append(slices.Repeat([]given{{1, retired}}, 10), given{0, same}), want: true},
+		"the first of the session beside it":            {follow: []given{{0, same}}, others: []given{{0, appRenewalFor([]byte{})}}, want: true},
+		"an unknown one, made since":                    {follow: []given{{0, same}}, others: []given{{0, same}}},
+		"an unknown one, made by a clock behind":        {follow: []given{{0, same}}, others: []given{{0, made(sessionNow - 60_000)}}},
+		"an unknown one, made before the one that came": {follow: []given{{0, same}}, others: []given{{0, made(sessionNow - 60_001)}}, want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			db, ctx := storetest.New(t)
+			appSessionAdd(ctx, t, db, "one")
+			appSessionAdd(ctx, t, db, "two")
+			came := appSessionRenewal(ctx, t, db, "one", "came", 1, made(sessionNow))
+			for i, one := range tc.follow {
+				appSessionRenewal(ctx, t, db, "one", fmt.Sprint("follow ", i), one.usedAtMs, appRenewalFor(came.SHA256), one.change)
+			}
+			for i, one := range tc.others {
+				appSessionRenewal(ctx, t, db, "one", fmt.Sprint("other ", i), one.usedAtMs, one.change)
+			}
+			appSessionRenewal(ctx, t, db, "two", "elsewhere", 1, appRenewalFor(came.SHA256))
+
+			lost, err := store.NewAppSessions(db).AnswerLost(ctx, came)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, lost)
+		})
+	}
+
+	t.Run("where it cannot be read", func(t *testing.T) {
+		t.Parallel()
+		db, ctx := storetest.New(t)
+		ctx, cancel := context.WithCancel(ctx)
+		cancel()
+		lost, err := store.NewAppSessions(db).AnswerLost(ctx, store.AppRenewal{})
+		require.ErrorIs(t, err, context.Canceled)
+		assert.False(t, lost)
+	})
+}
+
+func TestAppSessionsRetireRenewals(t *testing.T) {
+	t.Parallel()
+	db, ctx := storetest.New(t)
+	apps := store.NewAppSessions(db)
+	appSessionAdd(ctx, t, db, "one")
+	appSessionAdd(ctx, t, db, "two")
+	came := appSessionRenewal(ctx, t, db, "one", "came", sessionNow)
+	follows := appRenewalFor(came.SHA256)
+	unused := []store.AppRenewal{
+		appSessionRenewal(ctx, t, db, "one", "a", 0, follows), appSessionRenewal(ctx, t, db, "one", "b", 0, follows),
+	}
+	stay := []store.AppRenewal{
+		came,
+		appSessionRenewal(ctx, t, db, "one", "used", sessionNow, follows),
+		appSessionRenewal(ctx, t, db, "one", "next", 0, appRenewalFor(unused[0].SHA256)),
+		appSessionRenewal(ctx, t, db, "one", "unknown", 0),
+		appSessionRenewal(ctx, t, db, "two", "elsewhere", 0, follows),
+	}
+
+	elsewhere := storetest.Project(t, db)
+	lost, err := apps.AnswerLost(elsewhere, came)
+	require.NoError(t, err)
+	assert.False(t, lost, "another project's")
+	retired, err := apps.RetireRenewals(elsewhere, came, sessionNow)
+	require.NoError(t, err)
+	assert.Zero(t, retired, "another project's")
+
+	retired, err = apps.RetireRenewals(ctx, came, sessionNow)
+	require.NoError(t, err)
+	assert.Equal(t, store.Retired{Now: 2}, retired)
+	for i := range unused {
+		unused[i].RetiredAtMs, unused[i].UsedAtMs = new(sessionNow), sessionNow-660_000
+		unused[i].AccessSHA256, unused[i].AccessExpiresAtMs = nil, 0
+	}
+	for _, want := range append(unused, stay...) {
+		got, err := apps.Renewal(ctx, want.AppSessionID, want.SHA256)
+		require.NoError(t, err)
+		assert.Equal(t, &want, got, "an access token given out with one that was taken back stops, and no other")
+	}
+
+	retired, err = apps.RetireRenewals(ctx, came, sessionNow+1)
+	require.NoError(t, err)
+	assert.Equal(t, store.Retired{Before: 2}, retired, "what was taken back is not taken back again")
 }

@@ -80,6 +80,16 @@ func (w ProjectWays) RecoversByAddress() bool {
 	return w.MaxEmails > 1 && slices.Contains(w.Allowed, WayEmailCode)
 }
 
+// LongestReplaySeconds is the most a project may set Times.ReplaySeconds to. Whoever writes down that something was used
+// too long ago to come again goes by it.
+const LongestReplaySeconds = 600
+
+// MostLostAnswers is how often the answer to one refresh token may be lost: of a session, a program or an app alike. Each
+// time the token comes late and is answered anew counts once, however many tokens are taken back then. Once it was lost
+// that often, the next time the token comes late it is a copy. An answer is seldom lost twice, while whoever has an old
+// copy could else take new tokens with it without end, and each of them is a row that stays.
+const MostLostAnswers = 10
+
 // Times are the waits and lifetimes a project may set. Each has the value it starts with.
 type Times struct {
 	// RecentSeconds is how new one of the person's own ways must be for a change to the ways in. 900.
@@ -88,7 +98,9 @@ type Times struct {
 	// one call. 600 and 900.
 	ProofSeconds   int64 `json:"proof_seconds"`
 	OneCallSeconds int64 `json:"one_call_seconds"`
-	// ReplaySeconds is how long the same answer gets the same session again. 60.
+	// ReplaySeconds is how long the same answer gets the same session again, and how long a refresh token that was used
+	// is answered again with both answers going on. At 0 no refresh token is answered a second time, not even one whose
+	// answer was lost. 60, and LongestReplaySeconds at most.
 	ReplaySeconds int64 `json:"replay_seconds"`
 	// TenantTokenSeconds is how long a company's token lasts, and TenantAccountTokenSeconds one for an account a
 	// company made. 300 and 60.

@@ -158,6 +158,7 @@ func (s *Service) writeGrant(ctx context.Context, r identity.ProgramRequest, g i
 	}
 	if err := s.d.Tokens.Insert(ctx, identity.ProgramToken{
 		SHA256: refresh, ProjectID: g.ProjectID, GrantID: g.ID, Kind: identity.ProgramRefresh, MadeAtMs: now, ExpiresAtMs: g.EndsAtMs,
+		IssuedFor: []byte{}, // It is the first, and was given out for no other.
 	}); err != nil {
 		return fmt.Errorf("keeping a refresh token: %w", err)
 	}

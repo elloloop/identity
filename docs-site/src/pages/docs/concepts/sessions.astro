@@ -24,8 +24,8 @@ import { Code } from "astro-expressive-code/components";
       before you do anything else.
     </li>
     <li>
-      <strong>It ends</strong> when somebody ends it, when a refresh token comes a
-      second time, or when nobody renews it for as long as a refresh token lasts:
+      <strong>It ends</strong> when somebody ends it, when a refresh token turns out
+      to be <a href="#a-refresh-token-that-comes-again">held by two</a>, or when nobody renews it for as long as a refresh token lasts:
       seven days, unless the project sets{" "}
       <code>sessions.refresh_token_seconds</code>.
     </li>
@@ -66,9 +66,68 @@ import { Code } from "astro-expressive-code/components";
     </tr>
   </table>
   <p>
-    Renew in one place of your app at a time. Of two renewals with one token at the
-    same moment, one is refused and nothing ends. A token that comes back later has
-    been copied by somebody, so every session of the account ends.
+    Renew in one place of your app at a time, and never throw a refresh token away
+    before the next one is kept.
+  </p>
+
+  <h3 id="a-refresh-token-that-comes-again">A refresh token that comes again</h3>
+  <p>
+    An answer can be lost: a device sleeps, an app is stopped, a connection breaks. The
+    app then still holds the token that was used, and sends it again. Somebody who copied
+    a token does the same, so the server looks at what became of its answers.
+  </p>
+  <table>
+    <tr><th>The token was used</th><th>And</th><th>What happens</th></tr>
+    <tr>
+      <td>No longer ago than <code>ways.times.replay_seconds</code>, 60 at first</td>
+      <td></td>
+      <td>It is answered with a refresh token of its own. All of them go on.</td>
+    </tr>
+    <tr>
+      <td>Longer ago</td>
+      <td>Nothing that was given out for it was ever used</td>
+      <td>
+        The answer was lost. What was given out for it before is taken back, and it is
+        answered with a new refresh token.
+      </td>
+    </tr>
+    <tr>
+      <td>Longer ago</td>
+      <td>Its answer was lost ten times before</td>
+      <td>It may be a copy. It is refused, and the session ends.</td>
+    </tr>
+    <tr>
+      <td>Longer ago</td>
+      <td>One that was given out for it was used</td>
+      <td>It may be a copy. It is refused, and the session ends.</td>
+    </tr>
+    <tr>
+      <td>Never, as it was taken back</td>
+      <td></td>
+      <td>It may be a copy. It is refused, and the session ends.</td>
+    </tr>
+  </table>
+  <p>
+    A project that sets <code>ways.times.replay_seconds</code> to 0 takes no refresh token a
+    second time. One that comes again ends the session there, though its answer may have
+    been lost.
+  </p>
+  <p>
+    A used token whose answer was lost can be answered only until its own lifetime is over.
+    When it comes after that, it is refused and the session ends. The refresh tokens of a
+    program last as long as its grant, so one that ran out is refused with{" "}
+    <code>program_renewal_dead</code>, and there is nothing left to end.
+  </p>
+  <p>
+    The server deletes a refresh token 30 days after its lifetime is over, and one that
+    comes after that is refused with <code>refresh_token_invalid</code>. A token that was
+    taken back, and the one it was given out for, it keeps for as long as the session is
+    there. So whenever one of them comes, the session ends.
+  </p>
+  <p>
+    Only that one session ends, with every token that came of it. The other sessions of
+    the account go on. Nothing is on record of what was given out before version 8.2.0, so
+    a refresh token that was used before that, and comes again later, always ends its session.
   </p>
 
   <h2 id="the-proofs-of-a-session">The proofs of a session</h2>
@@ -188,7 +247,7 @@ curl -sX POST https://auth.example.com/identity.v1.IdentityService/SignOutEveryw
     <tr><th>What changed</th><th>Which sessions end</th><th>Reason</th></tr>
     <tr><td>The person signed out</td><td>That one, or every one</td><td><code>signed_out</code>, <code>signed_out_elsewhere</code>, <code>signed_out_everywhere</code></td></tr>
     <tr><td>Nobody renewed it in time</td><td>That one</td><td><code>expired</code></td></tr>
-    <tr><td>A refresh token came a second time</td><td>Every one of the account</td><td><code>renewal_reused</code></td></tr>
+    <tr><td>A refresh token is <a href="#a-refresh-token-that-comes-again">held by two</a></td><td>That one. Every one of the account where the token is from before sessions were kept, and names none.</td><td><code>renewal_reused</code></td></tr>
     <tr><td>The password was changed, or set anew by mail</td><td>Every one of the account</td><td><code>password_changed</code></td></tr>
     <tr><td>A way in was removed</td><td>Those that have no other proof</td><td><code>ways_changed</code></td></tr>
     <tr><td>A tenant took an address back</td><td>Those that have no other proof</td><td><code>way_taken_back</code></td></tr>
