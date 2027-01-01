@@ -85,8 +85,8 @@ func programStay(t *testing.T, db *store.DB, stores []any, tables []string, seed
 	}
 }
 
-// programRowsAdd gives a project a live grant and one that ended, a token of each, a request that nobody opened, one that
-// was answered and one that ran out, and a question. Each project it is called for has the same words in them.
+// programRowsAdd gives a project a live grant with two tokens and one that ended with one, a request that nobody
+// opened, one that was answered and one that ran out, and a question. Each project it is called for has the same words in them.
 func programRowsAdd(ctx context.Context, t *testing.T, db *store.DB) {
 	t.Helper()
 	storetest.Accounts(ctx, t, db, 1)
@@ -96,6 +96,7 @@ func programRowsAdd(ctx context.Context, t *testing.T, db *store.DB) {
 	})
 	programGrantAdd(ctx, t, db, "ended", 1, programEnded(10))
 	programTokenAdd(ctx, t, db, "live", "live")
+	programTokenAdd(ctx, t, db, "next", "live", programFor(programDigest(ctx, "live")))
 	programTokenAdd(ctx, t, db, "used", "ended", programUsed(10))
 	programRequestAdd(ctx, t, db, "open", programShows(ctx, "open"))
 	programRequestAdd(ctx, t, db, "said", programSaid(ctx, "said", 1), func(r *identity.ProgramRequest) {
@@ -191,6 +192,12 @@ var programRowCalls = map[string]programCall{
 	}},
 	"ProgramTokens.Use": {call: func(ctx, theirs context.Context, db *store.DB) (any, error) {
 		return store.NewProgramTokens(db).Use(ctx, programDigest(theirs, "live"), programNow)
+	}},
+	"ProgramTokens.AnswerLost": {call: func(ctx, theirs context.Context, db *store.DB) (any, error) {
+		return store.NewProgramTokens(db).AnswerLost(ctx, identity.ProgramToken{GrantID: programID(theirs, "live"), SHA256: programDigest(theirs, "live")})
+	}},
+	"ProgramTokens.Retire": {call: func(ctx, theirs context.Context, db *store.DB) (any, error) {
+		return store.NewProgramTokens(db).Retire(ctx, identity.ProgramToken{GrantID: programID(theirs, "live"), SHA256: programDigest(theirs, "live")}, programNow)
 	}},
 	"ProgramTokens.DropUsed": {call: func(ctx, _ context.Context, db *store.DB) (any, error) {
 		n, err := store.NewProgramTokens(db).DropUsed(ctx, programNow, 100)

@@ -281,7 +281,7 @@ func attackAppsAfterEachEnd(t *testing.T) {
 }
 
 // attackAppsCopied uses a renewal token that the app used already. Within a minute it is the app's own second try;
-// after that it is somebody's copy, and the session ends for both.
+// after that, and once the app went on from its answer, it is somebody's copy, and the session ends for both.
 func attackAppsCopied(t *testing.T) {
 	s := newAttackApps(t)
 	s.dashboards.changed(s.acme.Admin(), Untold)
@@ -291,6 +291,7 @@ func attackAppsCopied(t *testing.T) {
 	again, err := in.renews(used)
 	require.NoError(t, err)
 	Equal(t, "the error of the same renewal at once again", again.Error, "")
+	Equal(t, "the error of the next renewal", in.Renewed(), "")
 
 	s.w.Pass(61 * time.Second)
 	late, err := in.renews(used)

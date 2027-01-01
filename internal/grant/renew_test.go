@@ -15,6 +15,7 @@ import (
 
 	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/refusal"
+	"github.com/elloloop/identity/internal/store/storetest"
 	"github.com/elloloop/identity/pkg/jwt"
 	"github.com/elloloop/identity/pkg/jwt/jwttest"
 )
@@ -89,6 +90,143 @@ func TestRenew(t *testing.T) {
 		assert.Equal(t, renewalDeadSay, refused.Error())
 		assert.Empty(t, s.alive(ctx, t, s.alice), "with every chain of it")
 		assert.Equal(t, endedRenewalReused, endingRead(ctx, t, s.bench, grant.ID).EndedWhy)
+	})
+
+	t.Run("the same one hours later", func(t *testing.T) {
+		t.Parallel()
+		renewedOnce := func(t *testing.T) (tradeScene, context.Context, identity.ProgramGrant, Tokens, Tokens) {
+			t.Helper()
+			s, ctx := newTradeScene(t)
+			grant, first := s.acts(s.in, t, s.editor, s.notes.Resource)
+			second, err := s.renews(ctx, first.Refresh)
+			require.NoError(t, err)
+			s.clock.Add(2 * tokenHour)
+			s.logs.TakeAll()
+			return s, ctx, grant, first, second
+		}
+		reused := func(ctx context.Context, t *testing.T, s tradeScene, grant identity.ProgramGrant, refresh string) {
+			t.Helper()
+			_, err := s.renews(ctx, refresh)
+			benchRefused(t, err, connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
+			assert.Empty(t, s.alive(ctx, t, s.alice))
+			assert.Equal(t, endedRenewalReused, endingRead(ctx, t, s.bench, grant.ID).EndedWhy)
+		}
+
+		t.Run("is answered anew where nothing of its answer was used", func(t *testing.T) {
+			t.Parallel()
+			s, ctx, grant, first, second := renewedOnce(t)
+			third, err := s.renews(ctx, first.Refresh)
+			require.NoError(t, err, "its answer was lost")
+			assert.NotEqual(t, second.Refresh, third.Refresh)
+			assert.True(t, s.learns(ctx, t, third.Access).Active)
+			said := s.logs.FilterMessage("program_lost_answer_accepted").All()
+			require.Len(t, said, 1)
+			assert.Equal(t, map[string]any{
+				"project_id": grant.ProjectID, "tenant_id": grant.TenantID, "user_id": grant.UserID,
+				"grant_id": grant.ID, "client_id": grant.ClientID, "seconds_since_use": 2 * tokenHour / 1000, "retired": int64(1), "retired_before": int64(0),
+			}, said[0].ContextMap(), "and nothing of a token")
+
+			s.clock.Add(2 * tokenHour)
+			fourth, err := s.renews(ctx, first.Refresh)
+			require.NoError(t, err, "the next answer may be lost, too")
+			said = s.logs.FilterMessage("program_lost_answer_accepted").All()
+			require.Len(t, said, 2)
+			assert.Equal(t, int64(1), said[1].ContextMap()["retired_before"], "the line says that it is not the first time")
+			_, err = s.renews(ctx, fourth.Refresh)
+			require.NoError(t, err)
+			reused(ctx, t, s, grant, first.Refresh)
+		})
+
+		t.Run("ends the grant where ten answers were lost before", func(t *testing.T) {
+			t.Parallel()
+			s, ctx, grant, first, newest := renewedOnce(t)
+			for range 10 {
+				var err error
+				newest, err = s.renews(ctx, first.Refresh)
+				require.NoError(t, err)
+				s.clock.Add(tokenHour)
+			}
+			assert.Len(t, s.logs.FilterMessage("program_lost_answer_accepted").All(), 10)
+			reused(ctx, t, s, grant, first.Refresh)
+			_, err := s.renews(ctx, newest.Refresh)
+			benchRefused(t, err, connect.CodeInvalidArgument, refusal.ProgramRenewalDead)
+		})
+
+		t.Run("counts as lost once, where ten answers were given within the replay time", func(t *testing.T) {
+			t.Parallel()
+			s, ctx := newTradeScene(t)
+			grant, first := s.acts(s.in, t, s.editor, s.notes.Resource)
+			for range 10 {
+				_, err := s.renews(ctx, first.Refresh)
+				require.NoError(t, err)
+			}
+			for _, want := range [][2]any{{int64(10), int64(0)}, {int64(1), int64(10)}} {
+				s.clock.Add(tokenHour)
+				s.logs.TakeAll()
+				_, err := s.renews(ctx, first.Refresh)
+				require.NoError(t, err)
+				said := s.logs.FilterMessage("program_lost_answer_accepted").All()
+				require.Len(t, said, 1)
+				fields := said[0].ContextMap()
+				assert.Equal(t, want, [2]any{fields["retired"], fields["retired_before"]})
+			}
+			assert.Empty(t, endingRead(ctx, t, s.bench, grant.ID).EndedWhy)
+		})
+
+		t.Run("ends the grant where its answer was used", func(t *testing.T) {
+			t.Parallel()
+			s, ctx, grant, first, second := renewedOnce(t)
+			_, err := s.renews(ctx, second.Refresh)
+			require.NoError(t, err)
+			reused(ctx, t, s, grant, first.Refresh)
+			assert.Empty(t, s.logs.FilterMessage("program_lost_answer_accepted").All())
+		})
+
+		t.Run("and then what was taken back ends the grant", func(t *testing.T) {
+			t.Parallel()
+			s, ctx, grant, first, second := renewedOnce(t)
+			third, err := s.renews(ctx, first.Refresh)
+			require.NoError(t, err)
+			reused(ctx, t, s, grant, second.Refresh)
+			_, err = s.renews(ctx, third.Refresh)
+			benchRefused(t, err, connect.CodeInvalidArgument, refusal.ProgramRenewalDead)
+		})
+
+		// Somebody with a copy has the owner's tokens taken back and goes on. The owner comes back after the sweep.
+		for name, shown := range map[string]func(first, second Tokens) string{
+			"what was taken back":          func(_, second Tokens) string { return second.Refresh },
+			"the one it was given out for": func(first, _ Tokens) string { return first.Refresh },
+		} {
+			t.Run("and weeks later "+name+" still ends the grant", func(t *testing.T) {
+				t.Parallel()
+				s, ctx, grant, first, second := renewedOnce(t)
+				s.clock.Add(5 * dayMs)
+				third, err := s.renews(ctx, first.Refresh)
+				require.NoError(t, err)
+				fourth, err := s.renews(ctx, third.Refresh)
+				require.NoError(t, err)
+				s.clock.Add(usedKeptMs + dayMs)
+				_, err = s.SweepRows(ctx)
+				require.NoError(t, err)
+				require.Equal(t, "0", s.text(ctx, t, `SELECT count(*)::text FROM program_tokens WHERE sha256 = $1`, benchDigest(third.Refresh)),
+					"the sweep deletes what was used a week ago")
+				fifth, err := s.renews(ctx, fourth.Refresh)
+				require.NoError(t, err, "whoever has the copy goes on")
+
+				reused(ctx, t, s, grant, shown(first, second))
+
+				_, err = s.renews(ctx, fifth.Refresh)
+				benchRefused(t, err, connect.CodeInvalidArgument, refusal.ProgramRenewalDead)
+			})
+		}
+
+		t.Run("ends the grant where a release before kept no record", func(t *testing.T) {
+			t.Parallel()
+			s, ctx, grant, first, _ := renewedOnce(t)
+			_, err := s.db.Exec(ctx, `UPDATE program_tokens SET issued_for = NULL WHERE grant_id = $1`, grant.ID)
+			require.NoError(t, err)
+			reused(ctx, t, s, grant, first.Refresh)
+		})
 	})
 
 	t.Run("one that is not for whoever shows it", func(t *testing.T) {
@@ -263,6 +401,56 @@ func renewAgainst(t *testing.T, ends standingEnding, rounds int, change ...func(
 	}
 }
 
+// failsAt loses the connection at the nth statement that has part in it.
+func failsAt(cut *storetest.Cut, part string, nth int) {
+	sent := 0
+	cut.When(func(sql string) storetest.Fate {
+		if strings.Contains(sql, part) {
+			if sent++; sent == nth {
+				return storetest.Lost
+			}
+		}
+		return storetest.Answered
+	})
+}
+
+// A fault of the database says nothing about the token, so it ends no grant and takes nothing back.
+func TestRenewOfALostAnswerWithAFault(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		part string
+		nth  int
+	}{
+		"asked for":                  {part: "bool_or(issued_for", nth: 1},
+		"asked for while it is held": {part: "bool_or(issued_for", nth: 2},
+		"taken back":                 {part: "SET retired_at_ms", nth: 1},
+	} {
+		t.Run("cannot be "+name, func(t *testing.T) {
+			t.Parallel()
+			cut := &storetest.Cut{}
+			s, ctx := newTradeScene(t, cut.Into)
+			grant, first := s.acts(s.in, t, s.editor, s.notes.Resource)
+			second, err := s.renews(ctx, first.Refresh)
+			require.NoError(t, err)
+			s.clock.Add(2 * tokenHour)
+			failsAt(cut, c.part, c.nth)
+
+			got, err := s.renews(ctx, first.Refresh)
+
+			cut.When(nil)
+			require.Error(t, err)
+			var refused *identity.Refusal
+			require.NotErrorAs(t, err, &refused, "it is a fault of ours")
+			assert.Empty(t, got)
+			assert.Empty(t, endingRead(ctx, t, s.bench, grant.ID).EndedWhy)
+			assert.Equal(t, "0", renewUsed(ctx, t, s.bench, second.Refresh), "nothing was taken back")
+			assert.Empty(t, s.logs.FilterMessage("program_lost_answer_accepted").All())
+			_, err = s.renews(ctx, first.Refresh)
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestRenewRaces(t *testing.T) {
 	t.Parallel()
 	for name, ends := range standingEndings() {
@@ -308,6 +496,37 @@ func TestRenewRaces(t *testing.T) {
 		assert.Equal(t, 1, answerActing(ctx, t, s.bench, s.alice))
 	})
 
+	t.Run("two that come late at the same moment", func(t *testing.T) {
+		t.Parallel()
+		s, ctx := newTradeScene(t)
+		servers := []*Service{s.Service, s.second()}
+		for range 12 {
+			grant, first := s.acts(s.in, t, s.editor, s.notes.Resource)
+			_, err := s.renews(ctx, first.Refresh)
+			require.NoError(t, err)
+			s.clock.Add(tokenHour)
+			answers := make([]Tokens, len(servers))
+			for _, err := range together(t, len(servers), func(i int) (err error) {
+				answers[i], err = servers[i].Renew(ctx, Credentials{ClientID: s.editor}, first.Refresh, "", nil)
+				return err
+			}) {
+				require.NoError(t, err)
+			}
+			require.Equal(t, "4 1 2", s.text(ctx, t, `SELECT count(*) || ' ' || count(*) FILTER (WHERE used_at_ms = 0) || ' ' || count(retired_at_ms)
+				FROM program_tokens WHERE grant_id = $1`, grant.ID), "of all that was given out for it, one is good")
+			good, other := answers[0], answers[1]
+			if s.text(ctx, t, `SELECT (retired_at_ms IS NULL)::text FROM program_tokens WHERE sha256 = $1`, benchDigest(good.Refresh)) == "false" {
+				good, other = other, good
+			}
+			newest, err := s.renews(ctx, good.Refresh)
+			require.NoError(t, err, "one of them goes on")
+			_, err = s.renews(ctx, other.Refresh)
+			benchRefused(t, err, connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
+			_, err = s.renews(ctx, newest.Refresh)
+			benchRefused(t, err, connect.CodeInvalidArgument, refusal.ProgramRenewalDead)
+		}
+	})
+
 	t.Run("a copy at the same moment as its program", func(t *testing.T) {
 		t.Parallel()
 		s, ctx := newTradeScene(t)
@@ -316,42 +535,53 @@ func TestRenewRaces(t *testing.T) {
 			second, err := s.renews(ctx, first.Refresh)
 			require.NoError(t, err)
 			s.clock.Add(identity.ProjectOf(ctx).Ways.Times.ReplaySeconds * 1000)
-			errs := together(t, 2, func(i int) error {
-				_, err := s.renews(ctx, []string{first.Refresh, second.Refresh}[i])
+			var answers [2]Tokens
+			errs := together(t, 2, func(i int) (err error) {
+				answers[i], err = s.renews(ctx, []string{first.Refresh, second.Refresh}[i])
 				return err
 			})
-			benchRefused(t, errs[0], connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
-			if errs[1] != nil {
-				benchRefused(t, errs[1], connect.CodeInvalidArgument, refusal.ProgramRenewalDead)
+			later := 0 // Whichever is second finds that two hold a copy.
+			if errs[0] == nil {
+				later = 1
 			}
+			require.NoError(t, errs[1-later])
+			benchRefused(t, errs[later], connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
 			require.Equal(t, endedRenewalReused, endingRead(ctx, t, s.bench, grant.ID).EndedWhy)
 			require.Empty(t, s.alive(ctx, t, s.alice))
+			require.Empty(t, answers[later])
+			// Nobody can say which of the two is the program, so neither goes on.
+			for _, token := range []string{answers[1-later].Refresh, first.Refresh, second.Refresh} {
+				_, err := s.renews(ctx, token)
+				benchRefused(t, err, connect.CodeInvalidArgument, refusal.ProgramRenewalDead)
+			}
 		}
 	})
 }
 
-func TestStillGood(t *testing.T) {
+func TestStateOf(t *testing.T) {
 	t.Parallel()
 	const minute = int64(60)
 	for name, tc := range map[string]struct {
 		token  identity.ProgramToken
 		replay int64
-		want   use
+		want   tokenState
 	}{
-		"never used":                        {identity.ProgramToken{MadeAtMs: 1}, minute, useGood},
-		"never used, and none taken twice":  {identity.ProgramToken{}, 0, useGood},
-		"used this moment":                  {identity.ProgramToken{UsedAtMs: benchAt}, minute, useGood},
-		"used in the last moment that is":   {identity.ProgramToken{UsedAtMs: benchAt - 59_999}, minute, useGood},
-		"used one moment before that":       {identity.ProgramToken{UsedAtMs: benchAt - 60_000}, minute, useCopy},
-		"used long ago":                     {identity.ProgramToken{UsedAtMs: 1}, minute, useCopy},
-		"used where the clock is ahead":     {identity.ProgramToken{UsedAtMs: benchAt + 5000}, minute, useGood},
-		"used, and none taken twice":        {identity.ProgramToken{UsedAtMs: benchAt}, 0, useCopy},
-		"used ahead, and none taken twice":  {identity.ProgramToken{UsedAtMs: benchAt + 5000}, 0, useCopy},
-		"one moment left":                   {identity.ProgramToken{ExpiresAtMs: benchAt + 1}, minute, useGood},
-		"it ran out":                        {identity.ProgramToken{ExpiresAtMs: benchAt}, minute, useDead},
-		"it ran out, and was used long ago": {identity.ProgramToken{ExpiresAtMs: benchAt, UsedAtMs: 1}, minute, useDead},
+		"never used":                        {identity.ProgramToken{MadeAtMs: 1}, minute, tokenGood},
+		"never used, and none taken twice":  {identity.ProgramToken{}, 0, tokenGood},
+		"used this moment":                  {identity.ProgramToken{UsedAtMs: benchAt}, minute, tokenGood},
+		"used in the last moment that is":   {identity.ProgramToken{UsedAtMs: benchAt - 59_999}, minute, tokenGood},
+		"used one moment before that":       {identity.ProgramToken{UsedAtMs: benchAt - 60_000}, minute, tokenSpent},
+		"used long ago":                     {identity.ProgramToken{UsedAtMs: 1}, minute, tokenSpent},
+		"used where the clock is ahead":     {identity.ProgramToken{UsedAtMs: benchAt + 5000}, minute, tokenGood},
+		"used, and none taken twice":        {identity.ProgramToken{UsedAtMs: benchAt}, 0, tokenCopy},
+		"used ahead, and none taken twice":  {identity.ProgramToken{UsedAtMs: benchAt + 5000}, 0, tokenCopy},
+		"one moment left":                   {identity.ProgramToken{ExpiresAtMs: benchAt + 1}, minute, tokenGood},
+		"it ran out":                        {identity.ProgramToken{ExpiresAtMs: benchAt}, minute, tokenDead},
+		"it ran out, and was used long ago": {identity.ProgramToken{ExpiresAtMs: benchAt, UsedAtMs: 1}, minute, tokenDead},
+		"taken back this moment":            {identity.ProgramToken{UsedAtMs: benchAt, RetiredAtMs: new(benchAt)}, minute, tokenCopy},
+		"it ran out, and was taken back":    {identity.ProgramToken{ExpiresAtMs: benchAt, UsedAtMs: 1, RetiredAtMs: new(benchAt)}, minute, tokenDead},
 	} {
-		assert.Equal(t, tc.want, stillGood(tc.token, tc.replay, benchAt), name)
+		assert.Equal(t, tc.want, stateOf(tc.token, tc.replay, benchAt), name)
 	}
 }
 
@@ -376,7 +606,7 @@ func TestNarrowed(t *testing.T) {
 	assert.Equal(t, []string{"notes:read", "notes:write", "notes:share"}, has, "the grant keeps what it has")
 }
 
-func TestRenewalCameTwice(t *testing.T) {
+func TestEndCopied(t *testing.T) {
 	t.Parallel()
 	const elsewhere = "198.51.100.77"
 	s, ctx := newTradeScene(t)
@@ -389,7 +619,7 @@ func TestRenewalCameTwice(t *testing.T) {
 	endingTaken(t, s.bench)
 	s.logs.TakeAll()
 
-	refused := benchRefused(t, s.renewalCameTwice(ctx, grant, elsewhere), connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
+	refused := benchRefused(t, s.endCopied(ctx, grant, elsewhere), connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
 	assert.Equal(t, renewalDead().Error(), refused.Error(), "whoever has the copy learns not that it was noticed")
 	assert.Empty(t, s.alive(ctx, t, s.alice), "every chain of it ended")
 	assert.Equal(t, Worth{}, s.learns(ctx, t, second.Access), "the service learns it at once")
@@ -406,7 +636,7 @@ func TestRenewalCameTwice(t *testing.T) {
 		assert.NotContains(t, string(line.Details), token)
 	}
 
-	refused = benchRefused(t, s.renewalCameTwice(ctx, grant, elsewhere), connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
+	refused = benchRefused(t, s.endCopied(ctx, grant, elsewhere), connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
 	assert.Equal(t, renewalDeadSay, refused.Error())
 	assert.Equal(t, ended, endingRead(ctx, t, s.bench, grant.ID), "it ended before")
 	told = endingTaken(t, s.bench)
@@ -416,6 +646,6 @@ func TestRenewalCameTwice(t *testing.T) {
 	// It ends for somebody whose account is stopped, too.
 	grant, _ = s.acts(s.in, t, s.editor, s.notes.Resource)
 	standingAccount(ctx, t, s.bench, s.alice, identity.StatusDeactivated)
-	benchRefused(t, s.renewalCameTwice(ctx, grant, elsewhere), connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
+	benchRefused(t, s.endCopied(ctx, grant, elsewhere), connect.CodeInvalidArgument, refusal.ProgramRenewalReused)
 	assert.Zero(t, answerActing(ctx, t, s.bench, s.alice))
 }

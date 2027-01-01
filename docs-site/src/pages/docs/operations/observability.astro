@@ -214,7 +214,7 @@ import { Code } from "astro-expressive-code/components";
     Where the log takes the level <code>debug</code>, every refusal is written.
   </p>
   <p>
-    Every other reason is always written, so a refresh token that was used twice
+    Every other reason is always written, so a refresh token that may be a copy
     is never missing. The logged <code>path</code> is cut at 256 bytes and the
     logged <code>provider</code> at 64.
   </p>
@@ -321,7 +321,7 @@ import { Code } from "astro-expressive-code/components";
     <tr><td><code>app_secret_wrong</code></td><td><code>rpc_refused</code></td><td>The client id and secret are not those of an app that is on.</td><td>The app</td></tr>
     <tr><td><code>app_secret_tries</code></td><td><code>rpc_refused</code></td><td>Too many wrong client secrets came from one network.</td><td>Look into it</td></tr>
     <tr><td><code>app_session_ended</code></td><td><code>rpc_refused</code></td><td>The app session ended, ran out or is another app's.</td><td>The person</td></tr>
-    <tr><td><code>app_renewal_reused</code></td><td><code>rpc_refused</code></td><td>A renewal token that was used before came again, so the app session was ended.</td><td>Look into it</td></tr>
+    <tr><td><code>app_renewal_reused</code></td><td><code>rpc_refused</code></td><td>A renewal token came again and may be a copy, so its app session is ended. One of these is so. After <code>replay_seconds</code>, one that was given out for it had been traded too, or its answer had been lost ten times before. It had been taken back itself. Or <code>replay_seconds</code> is 0, where no used token is taken again.</td><td>Look into it</td></tr>
     <tr><td><code>saml_key_unavailable</code></td><td><code>rpc_refused</code></td><td>The key that SAML answers are signed with, of the project or of the tenant whose app it is, cannot be read, or none is set.</td><td>The project</td></tr>
     <tr><td><code>saml_key_overlaps</code></td><td><code>rpc_refused</code></td><td>The certificate of the key before is still published.</td><td>The project</td></tr>
     <tr><td><code>saml_key_time_invalid</code></td><td><code>rpc_refused</code></td><td>The time the old certificate stays published is negative or too long.</td><td>The app</td></tr>
@@ -359,8 +359,8 @@ import { Code } from "astro-expressive-code/components";
     <tr><td><code>caller_unverified</code></td><td><code>auth_refused</code></td><td>A call that needs a token reached the caller gate with no verified caller.</td><td>You</td></tr>
     <tr><td><code>refresh_token_missing</code></td><td><code>rpc_refused</code></td><td>The refresh sent no refresh token.</td><td>The app</td></tr>
     <tr><td><code>refresh_token_invalid</code></td><td><code>rpc_refused</code></td><td>No refresh token of this project matches.</td><td>The person</td></tr>
-    <tr><td><code>refresh_token_replay</code></td><td><code>rpc_refused</code></td><td>A refresh token came back long after it was traded for the next one; its session is ended.</td><td>Look into it</td></tr>
-    <tr><td><code>refresh_token_expired</code></td><td><code>rpc_refused</code></td><td>The refresh token's lifetime is over.</td><td>The person</td></tr>
+    <tr><td><code>refresh_token_replay</code></td><td><code>rpc_refused</code></td><td>A refresh token came again and may be a copy, so its session is ended. One of these is so. After <code>replay_seconds</code>, one that was given out for it had been used too, or its answer had been lost ten times before. Its own lifetime was over. It had been taken back itself. Or <code>replay_seconds</code> is 0, where no used token is taken again.</td><td>Look into it</td></tr>
+    <tr><td><code>refresh_token_expired</code></td><td><code>rpc_refused</code></td><td>The refresh token's lifetime is over. Nobody used it in time, so its session ends unless another token still renews it.</td><td>The person</td></tr>
     <tr><td><code>refresh_user_not_found</code></td><td><code>rpc_refused</code></td><td>The refresh token's account no longer exists.</td><td>Nobody</td></tr>
     <tr><td><code>anonymous_disabled</code></td><td><code>rpc_refused</code></td><td>The project no longer allows anonymous sessions.</td><td>The project</td></tr>
     <tr><td><code>email_not_verified</code></td><td><code>rpc_refused</code></td><td>The project requires a verified address and the account's is not.</td><td>The person</td></tr>
@@ -733,8 +733,8 @@ import { Code } from "astro-expressive-code/components";
     <tr><td><code>program_trade_invalid</code></td><td><code>rpc_refused</code></td><td>The redirect or the verifier is not that of the request the code belongs to.</td><td>The app</td></tr>
     <tr><td><code>program_code_dead</code></td><td><code>rpc_refused</code></td><td>The code is unknown, ran out, or belongs to another program.</td><td>The app</td></tr>
     <tr><td><code>program_code_reused</code></td><td><code>rpc_refused</code></td><td>The code was traded before; the grant it made is ended.</td><td>Look into it</td></tr>
-    <tr><td><code>program_renewal_dead</code></td><td><code>rpc_refused</code></td><td>The refresh token is unknown, belongs to another program, or its grant is over.</td><td>The app</td></tr>
-    <tr><td><code>program_renewal_reused</code></td><td><code>rpc_refused</code></td><td>A refresh token came back long after it was traded; its grant is ended.</td><td>Look into it</td></tr>
+    <tr><td><code>program_renewal_dead</code></td><td><code>rpc_refused</code></td><td>The refresh token is unknown, ran out, belongs to another program, or its grant is over. It ends nothing, also where the token was used before.</td><td>The app</td></tr>
+    <tr><td><code>program_renewal_reused</code></td><td><code>rpc_refused</code></td><td>A refresh token came again and may be a copy, so its grant is ended. One of these is so. After <code>replay_seconds</code>, one that was given out for it had been traded too, or its answer had been lost ten times before. It had been taken back itself. Or <code>replay_seconds</code> is 0, where no used token is taken again.</td><td>Look into it</td></tr>
     <tr><td><code>program_code_waits</code></td><td><code>rpc_refused</code></td><td>Nobody answered the request of the program yet.</td><td>The person</td></tr>
     <tr><td><code>program_code_too_soon</code></td><td><code>rpc_refused</code></td><td>The program asked again sooner than it was told to.</td><td>The app</td></tr>
     <tr><td><code>program_code_denied</code></td><td><code>rpc_refused</code></td><td>The person said no.</td><td>The person</td></tr>
@@ -969,6 +969,42 @@ import { Code } from "astro-expressive-code/components";
     <tr><td><code>host_project_not_filled</code></td><td>One of the server's own projects has a setting that no longer fits, so the server's defaults were not written into it. It keeps what it had. <code>project_id</code> and <code>reason</code> say which and why.</td></tr>
     <tr><td><code>hosted_answer_not_kept</code></td><td>A person came back from a provider, but their sign-in was over by then, had an answer already, or could not be written. They go back to the app with <code>error=server_error</code> and begin again. A few are people who waited too long. Many at once are the database: read the field <code>error</code>.</td></tr>
   </table>
+
+  <h3 id="lost-answers">Answers that were lost</h3>
+  <p>
+    One <code>info</code> line says that a refresh token came again long after it was
+    used and was answered anew, as nothing that was given out for it was ever used.
+    One line for a session after a device slept or an app was stopped is expected. Many
+    at once are answers that do not arrive: look at what stands between the server and
+    its apps.
+  </p>
+  <p>
+    Somebody who copied a refresh token can leave the same line, and it is the only trace
+    until one of the two comes with a token that was taken back. So look into it where
+    one session, grant or app session has several lines, or where one of these fields of
+    a session is true. <code>other_network</code> and <code>other_device</code> compare
+    whoever sent the token with whom it was given to: they tell of somebody who sends an
+    old copy.{" "}
+    <code>retired_other_network</code> and <code>retired_other_device</code> compare them
+    with whoever got the answers that are taken back: they tell of somebody who used a
+    copy before the owner came.
+  </p>
+  <p>
+    A phone that moved to another network is the usual reason for a differing network,
+    and by itself it is no proof of anything. Nor is the same device: what a device says
+    of itself is chosen by whoever calls, so somebody with a copy can say the same.
+  </p>
+  <table>
+    <tr><th>Message</th><th>What of</th><th>Fields</th></tr>
+    <tr><td><code>lost_answer_accepted</code></td><td>A <a href="/identity/docs/concepts/sessions#a-refresh-token-that-comes-again">session</a></td><td><code>project_id</code>, <code>user_id</code>, <code>session_id</code>, <code>refresh_token_id</code>, <code>seconds_since_use</code>, and <code>retired</code>: how many refresh tokens were taken back. <code>retired_before</code> is how many given out for the same token were taken back before this. An app that sent the token several times within <code>replay_seconds</code> got several, and they are taken back together as one lost answer. After ten lost answers the token is refused when it comes late again. <code>other_network</code> and <code>other_device</code> say whether the network, and the browser or the system, are others than when the token was given out. <code>retired_other_network</code> and <code>retired_other_device</code> say whether one of those that were taken back had gone to another network or another device than the one that sends the token now. No address, no name of a device, no token and no digest of one.</td></tr>
+    <tr><td><code>program_lost_answer_accepted</code></td><td>A <a href="/identity/docs/auth/programs">program</a> that acts for somebody</td><td><code>project_id</code>, <code>tenant_id</code>, <code>user_id</code>, <code>grant_id</code>, <code>client_id</code>, <code>seconds_since_use</code>, <code>retired</code>, <code>retired_before</code></td></tr>
+    <tr><td><code>app_lost_answer_accepted</code></td><td>An <a href="/identity/docs/auth/single-sign-on">app</a> somebody is inside of</td><td><code>project_id</code>, <code>tenant_id</code>, <code>user_id</code>, <code>client_id</code>, <code>app_session_id</code>, <code>seconds_since_use</code>, <code>retired</code>, <code>retired_before</code></td></tr>
+  </table>
+  <p>
+    The lines of programs and of apps have no such signal. Nothing is kept of the network
+    or the device their refresh tokens were given out to, so <code>retired_before</code>{" "}
+    is all there is to go by.
+  </p>
 
   <h2>Health endpoints</h2>
   <Code code={`# Is the process up? Always 200 while it runs.

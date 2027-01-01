@@ -132,14 +132,15 @@ func TestRenew(t *testing.T) {
 		alice := b.alice(ctx, t)
 		s := b.session(ctx, t, alice.id, alice.own)
 
-		renewed := b.renews(ctx, t, s.token, alice.acme)
+		lost := b.renews(ctx, t, s.token, alice.acme)
 		b.later(enteringReplay + 1)
-		b.refuses(ctx, t, Renewal{Token: s.token}, connect.CodeUnauthenticated, refusal.RefreshTokenReplay)
+		renewed := b.renews(ctx, t, s.token, alice.acme)
+		b.refuses(ctx, t, Renewal{Token: lost.RefreshToken}, connect.CodeUnauthenticated, refusal.RefreshTokenReplay)
 
-		require.NotZero(t, b.logs.Len())
+		require.Equal(t, 1, b.logs.FilterMessage("lost_answer_accepted").Len())
 		for _, entry := range b.logs.All() {
 			said := entry.Message + fmt.Sprint(entry.ContextMap())
-			for _, token := range []string{s.token, renewed.RefreshToken, renewed.AccessToken} {
+			for _, token := range []string{s.token, lost.RefreshToken, lost.AccessToken, renewed.RefreshToken, renewed.AccessToken} {
 				assert.NotContains(t, said, token)
 				assert.NotContains(t, said, digestOf(token))
 			}
@@ -651,6 +652,10 @@ func TestStateOf(t *testing.T) {
 	used := func(ago, expiresAtMs int64) store.RefreshTokenRow {
 		return store.RefreshTokenRow{ConsumedAtMs: enteringAt - ago, ExpiresAtMs: expiresAtMs}
 	}
+	retired := used(enteringHour, enteringAt+1)
+	retired.RetiredAtMs = new(int64)
+	retiredLong := retired
+	retiredLong.ExpiresAtMs = enteringAt - enteringHour
 	cases := map[string]struct {
 		row     store.RefreshTokenRow
 		session store.SessionRow
@@ -662,10 +667,14 @@ func TestStateOf(t *testing.T) {
 		"ran out this moment":         {row: store.RefreshTokenRow{ExpiresAtMs: enteringAt}, want: tokenRanOut},
 		"used this moment":            {row: used(0, enteringAt+1), seconds: seconds, want: tokenGood},
 		"used, at its last moment":    {row: used(enteringReplay, enteringAt+1), seconds: seconds, want: tokenGood},
-		"used, a moment too long ago": {row: used(enteringReplay+1, enteringAt+1), seconds: seconds, want: tokenReused},
+		"used, a moment too long ago": {row: used(enteringReplay+1, enteringAt+1), seconds: seconds, want: tokenSpent},
 		"used in time, and ran out":   {row: used(1, enteringAt-1), seconds: seconds, want: tokenGood},
-		"used long ago, and ran out":  {row: used(enteringHour, enteringAt-1), seconds: seconds, want: tokenReused},
-		"used where no time is given": {row: used(0, enteringAt+1), want: tokenReused},
+		"used long ago, and ran out":  {row: used(enteringHour, enteringAt), seconds: seconds, want: tokenCopy},
+		"used long ago, one ms left":  {row: used(enteringHour, enteringAt+1), seconds: seconds, want: tokenSpent},
+		"taken back, and ran out":     {row: retiredLong, seconds: seconds, want: tokenCopy},
+		"used where no time is given": {row: used(0, enteringAt+1), want: tokenCopy},
+		"taken back":                  {row: retired, seconds: seconds, want: tokenCopy},
+		"taken back, and it is over":  {row: retired, session: ended, seconds: seconds, want: tokenOver},
 		"its session ended":           {row: store.RefreshTokenRow{ExpiresAtMs: enteringAt + 1}, session: ended, want: tokenOver},
 		"used, and its session ended": {row: used(1, enteringAt+1), session: ended, seconds: seconds, want: tokenOver},
 	}
@@ -766,7 +775,7 @@ func TestReused(t *testing.T) {
 		b, ctx := newEnteringBench(t)
 		alice := b.alice(ctx, t)
 		copied, other := b.session(ctx, t, alice.id, alice.own), b.session(ctx, t, alice.id, alice.own)
-		b.renews(ctx, t, copied.token, "")
+		b.renews(ctx, t, b.renews(ctx, t, copied.token, "").RefreshToken, "")
 		row := b.kept(ctx, t, copied.token)
 		b.later(enteringReplay + 1)
 
@@ -825,7 +834,7 @@ func TestReused(t *testing.T) {
 		b, ctx := newEnteringBench(t)
 		alice := b.alice(ctx, t)
 		s := b.session(ctx, t, alice.id, alice.own)
-		b.renews(ctx, t, s.token, "")
+		b.renews(ctx, t, b.renews(ctx, t, s.token, "").RefreshToken, "")
 		b.later(enteringReplay + 1)
 		b.apps.fault = errEntering
 

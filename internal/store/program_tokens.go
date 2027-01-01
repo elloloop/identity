@@ -41,12 +41,58 @@ func (t *ProgramTokens) Use(ctx context.Context, sha256 []byte, nowMs int64) (in
 	return *first, nil
 }
 
+// AnswerLost says whether the answer to a refresh token that was used never reached anybody: tokens were given out for
+// it, and none of them was ever used. It is RefreshTokens.AnswerLost for a program: false, too, where nothing is on
+// record, where the grant has a refresh token nobody knows the origin of that was made since this one was, and where
+// its answer was lost identity.MostLostAnswers times before. By program_tokens_by_grant.
+func (t *ProgramTokens) AnswerLost(ctx context.Context, row identity.ProgramToken) (bool, error) {
+	lost, err := one[bool](ctx, t.db, `
+		SELECT COALESCE(bool_or(issued_for = $3 AND used_at_ms = 0), false)
+			AND NOT COALESCE(bool_or(issued_for = $3 AND retired_at_ms IS NULL AND used_at_ms <> 0
+				OR issued_for IS NULL AND kind = '`+identity.ProgramRefresh+`' AND sha256 <> $3 AND made_at_ms >= $4), false)
+			AND count(DISTINCT retired_at_ms) FILTER (WHERE issued_for = $3) < $5
+		FROM program_tokens WHERE project_id = $1 AND grant_id = $2`,
+		identity.ProjectOf(ctx).ID, row.GrantID, row.SHA256, row.MadeAtMs-clocksApartMs, identity.MostLostAnswers)
+	if err != nil {
+		return false, err
+	}
+	return *lost, nil
+}
+
+// Retire takes back the unused tokens that were given out for another, and says how many. They count as used from then
+// on, and so long ago that no replay time reaches back to it, as in RefreshTokens.Retire. By program_tokens_by_grant.
+func (t *ProgramTokens) Retire(ctx context.Context, row identity.ProgramToken, atMs int64) (Retired, error) {
+	retired, err := one[Retired](ctx, t.db, `
+		WITH taken AS (
+			UPDATE program_tokens SET retired_at_ms = $4, used_at_ms = $5
+			WHERE project_id = $1 AND grant_id = $2 AND issued_for = $3 AND used_at_ms = 0
+			RETURNING sha256
+		)
+		SELECT (SELECT count(*) FROM taken) AS retired_now,
+			(SELECT count(*) FROM program_tokens
+				WHERE project_id = $1 AND grant_id = $2 AND issued_for = $3 AND retired_at_ms IS NOT NULL) AS retired_before`,
+		identity.ProjectOf(ctx).ID, row.GrantID, row.SHA256, atMs, usedLongAgo(atMs))
+	if err != nil {
+		return Retired{}, err
+	}
+	return *retired, nil
+}
+
 // DropUsed deletes tokens that were traded before a time, at most limit, the oldest first, and says how many. By
 // program_tokens_used. Whoever comes with such a token after that is told that it is dead, as with one that never was.
+//
+// One that was taken back stays, and so does the one it was given out for: both go with their grant. One of them may be
+// all that the owner of a grant still holds while somebody with a copy renews it. So it has to be known as a copy
+// whenever it comes, or the grant would go on for whoever has the other.
 func (t *ProgramTokens) DropUsed(ctx context.Context, beforeMs int64, limit int) (int, error) {
 	gone, err := t.db.Exec(ctx, `
 		WITH doomed AS MATERIALIZED (
-			SELECT sha256 FROM program_tokens WHERE project_id = $1 AND used_at_ms > 0 AND used_at_ms < $2
+			SELECT sha256 FROM program_tokens AS t
+			WHERE project_id = $1 AND used_at_ms > 0 AND used_at_ms < $2 AND retired_at_ms IS NULL
+				-- It counts, so that each token looks at its own grant alone and the whole table is never joined.
+				AND (SELECT count(*) FROM program_tokens AS given
+					WHERE given.project_id = $1 AND given.grant_id = t.grant_id AND given.issued_for = t.sha256
+						AND given.retired_at_ms IS NOT NULL) = 0
 			ORDER BY used_at_ms, sha256 LIMIT $3 FOR UPDATE SKIP LOCKED
 		)
 		DELETE FROM program_tokens WHERE project_id = $1 AND sha256 = ANY (ARRAY(SELECT sha256 FROM doomed))`,

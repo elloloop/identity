@@ -286,6 +286,7 @@ func attackEndsByACopy(w *World) attackEnding {
 	_, away := attackTwoDevices(w)
 	copied := away.Refresh
 	away.Renew()
+	away.Renew() // So nobody can take its first answer for a lost one.
 	w.Pass(attackSignReplay + time.Second)
 	return attackEnding{by: attackByToken, over: []*Device{away}, end: func() {
 		Refused(w, away.RefreshToken, &pb.RefreshTokenRequest{RefreshToken: copied}, connect.CodeUnauthenticated, refusal.RefreshTokenReplay)

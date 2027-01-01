@@ -256,8 +256,8 @@ var Kinds = map[string]MessageKind{
 	// A program may act for the person from now on, so somebody who did not say yes themselves learns of it. service is
 	// where it acts. It may also use until, and as: the non-human identity it acts as.
 	"program_connected": {Channel: "mail", With: "program.connected", GoesTo: ToOwn, Required: []string{"program", "service"}},
-	// Somebody else ended it, or this service did because its token was used twice. It may use reason, in the words of
-	// whoever ended it. What the person ended themselves, and what ran out, is not told.
+	// Somebody else ended it, or this service did because a used token of it came again and may be a copy. It may use
+	// reason, in the words of whoever ended it. What the person ended themselves, and what ran out, is not told.
 	"program_ended": {Channel: "mail", With: "program.ended", GoesTo: ToOwn, Required: []string{"program"}},
 
 	// News of a place in a company.

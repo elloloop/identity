@@ -494,7 +494,7 @@ func isSignIn(v store.Visiting, way door.Held, kind string) bool {
 }
 
 // renewal makes a refresh token and the row that is kept of it, and writes nothing. Only the digest of the token is in
-// the row.
+// the row. It is one that a sign-in gives, and so was given out for no other.
 func (s *Service) renewal(ctx context.Context, set Settings, sid, userID string, startedAtMs int64) (token string, row store.RefreshTokenRow, err error) {
 	random := make([]byte, refreshTokenBytes)
 	if _, err := rand.Read(random); err != nil {
@@ -515,5 +515,6 @@ func (s *Service) renewal(ctx context.Context, set Settings, sid, userID string,
 		LastUsedAtMs:       now,
 		SessionStartedAtMs: startedAtMs,
 		SID:                sid,
+		IssuedFor:          new(string),
 	}, nil
 }

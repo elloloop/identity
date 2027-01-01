@@ -1018,7 +1018,7 @@ func TestRenewal(t *testing.T) {
 		assert.Equal(t, store.RefreshTokenRow{
 			ID: row.ID, ProjectID: "project", TokenHash: digestOf(token), UserID: "alice", DeviceName: deviceName("phone"),
 			IPAddress: "192.0.2.7", UserAgent: "phone", ExpiresAtMs: openingStart + 30*openingDay, CreatedAtMs: openingStart,
-			LastUsedAtMs: openingStart, SessionStartedAtMs: openingStart - openingDay, SID: "session",
+			LastUsedAtMs: openingStart, SessionStartedAtMs: openingStart - openingDay, SID: "session", IssuedFor: new(string),
 		}, row)
 		assert.NotContains(t, fmt.Sprintf("%+v", row), token)
 	})

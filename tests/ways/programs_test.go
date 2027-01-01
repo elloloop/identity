@@ -1425,6 +1425,7 @@ func TestMailTellsOfPrograms(t *testing.T) {
 		c := lets(s)
 		copied := c.Copy()
 		require.Empty(t, c.Renews())
+		require.Empty(t, c.Renews(), "what it got is used, so the old one is a copy")
 		s.w.Pass(2 * time.Minute)
 		require.NotEmpty(t, copied.Renews())
 		mailSays(s.w, one(s.alice, s.ended), "Desk Helper")

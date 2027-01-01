@@ -477,7 +477,7 @@ func (b *enteringBench) session(ctx context.Context, t *testing.T, userID string
 	for _, id := range identifierIDs {
 		b.proves(ctx, t, s.sid, identity.SessionProof{Way: identity.WayEmailCode, IdentifierID: id})
 	}
-	s.token = b.token(ctx, t, store.RefreshTokenRow{UserID: userID, SID: s.sid, SessionStartedAtMs: b.now()})
+	s.token = b.token(ctx, t, store.RefreshTokenRow{UserID: userID, SID: s.sid, SessionStartedAtMs: b.now(), IssuedFor: new(string)})
 	return s
 }
 

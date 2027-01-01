@@ -108,7 +108,7 @@ var catalog = []Entry{
 
 	{RefreshTokenMissing, MsgRPC, "The refresh sent no refresh token."},
 	{RefreshTokenInvalid, MsgRPC, "No refresh token of this project matches."},
-	{RefreshTokenReplay, MsgRPC, "A refresh token came back long after it was traded for the next one; its session is ended."},
+	{RefreshTokenReplay, MsgRPC, "A used refresh token came again and may be a copy, so its session is ended."},
 	{RefreshTokenExpired, MsgRPC, "The refresh token's lifetime is over."},
 	{RefreshUserNotFound, MsgRPC, "The refresh token's account no longer exists."},
 	{AnonymousDisabled, MsgRPC, "The project no longer allows anonymous sessions."},

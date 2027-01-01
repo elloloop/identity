@@ -2,6 +2,8 @@ package store_test
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -58,6 +60,7 @@ func TestRefreshTokensInsert(t *testing.T) {
 		DeviceInfo: "info", DeviceName: "Alice's phone", IPAddress: "192.0.2.1", UserAgent: "agent",
 		ExpiresAtMs: 1, CreatedAtMs: 2, LastUsedAtMs: 3, ConsumedAtMs: 4, SessionStartedAtMs: 5, SID: "sid", AuthTimeMs: 6,
 		RecoveryEmailID: "recovery", CredentialEnrollmentEligible: true, CredentialEnrollmentPasskeyID: "passkey",
+		IssuedFor: new("another"), RetiredAtMs: new(int64(7)),
 	}
 	require.NoError(t, tokens.Insert(ctx, row))
 	assert.Equal(t, row, refreshRead(ctx, t, db, "digest"))
@@ -301,15 +304,26 @@ func TestRefreshTokensDropExpired(t *testing.T) {
 	last := refreshAdd(ctx, t, db, "a", alice, expired(sessionNow-1))
 	left := refreshAdd(ctx, t, db, "a", alice, expired(sessionNow+1000))
 	leftToo := refreshAdd(ctx, t, db, "a", alice, expired(sessionNow))
+	// Both ran out before any of the others.
+	anew := refreshAdd(ctx, t, db, "a", alice, expired(sessionNow-9), refreshUsed)
+	back := refreshAdd(ctx, t, db, "a", alice, expired(sessionNow-8), refreshUsed, refreshFor(anew),
+		func(row *store.RefreshTokenRow) { row.RetiredAtMs = new(sessionNow - 8) })
+	stay := []string{left.TokenHash, leftToo.TokenHash, anew.TokenHash, back.TokenHash}
+	older := refreshAdd(ctx, t, db, "", alice, expired(sessionNow-7))
 
 	dropped, err := tokens.DropExpired(storetest.Project(t, db), sessionNow, 10)
 	require.NoError(t, err)
 	assert.Zero(t, dropped, "another project's")
 
+	dropped, err = tokens.DropExpired(ctx, sessionNow, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, dropped)
+	assert.NotContains(t, refreshHashes(ctx, t, db), older.TokenHash, "one from before sessions were kept")
+
 	dropped, err = tokens.DropExpired(ctx, sessionNow, 2)
 	require.NoError(t, err)
 	assert.Equal(t, 2, dropped, "no more than the limit, the oldest first, used or not")
-	assert.ElementsMatch(t, []string{last.TokenHash, left.TokenHash, leftToo.TokenHash}, refreshHashes(ctx, t, db))
+	assert.ElementsMatch(t, append([]string{last.TokenHash}, stay...), refreshHashes(ctx, t, db))
 
 	dropped, err = tokens.DropExpired(ctx, sessionNow, 2)
 	require.NoError(t, err)
@@ -317,5 +331,191 @@ func TestRefreshTokensDropExpired(t *testing.T) {
 	dropped, err = tokens.DropExpired(ctx, sessionNow, 2)
 	require.NoError(t, err)
 	assert.Zero(t, dropped)
-	assert.ElementsMatch(t, []string{left.TokenHash, leftToo.TokenHash}, refreshHashes(ctx, t, db))
+	assert.ElementsMatch(t, stay, refreshHashes(ctx, t, db),
+		"what was taken back goes with its session, and so does the one it was given out for")
+}
+
+func TestRefreshTokensDropExpiredByIndexes(t *testing.T) {
+	t.Parallel()
+	db, ctx := storetest.New(t)
+	project := identity.ProjectOf(ctx).ID
+	storetest.Accounts(ctx, t, db, 1)
+	// Twenty tokens in each of a thousand sessions, and as many from before sessions were kept. A twentieth ran out.
+	adminExec(ctx, t, db, `
+		INSERT INTO refresh_tokens (id, project_id, token_hash, user_id, sid, created_at_ms, expires_at_ms, consumed_at_ms, issued_for)
+		SELECT concat(s, '/', n), $1, concat(s, '/', n), $2, CASE WHEN s > 1000 THEN '' ELSE concat('session ', s) END,
+			1, CASE WHEN n = 1 THEN s ELSE 1000000 + s END, 1, concat(s, '/', n - 1)
+		FROM generate_series(1, 2000) AS s, generate_series(1, 20) AS n`, storetest.AccountID(ctx, 1))
+	_, err := db.Exec(ctx, `ANALYZE refresh_tokens`)
+	require.NoError(t, err)
+
+	lines, err := store.All[string](ctx, db, `EXPLAIN `+store.DropExpiredQuery, project, int64(1_000_000), 500)
+
+	require.NoError(t, err)
+	plan := strings.Join(lines, "\n")
+	assert.Contains(t, plan, "refresh_tokens_project_expires_idx", "it reads what ran out, and nothing else")
+	assert.Contains(t, plan, "refresh_tokens_project_sid_idx", "each looks at its own session alone")
+	assert.NotContains(t, plan, "Seq Scan")
+}
+
+// refreshFor is a change that makes a token one that was given out for another.
+func refreshFor(of store.RefreshTokenRow) func(*store.RefreshTokenRow) {
+	return func(row *store.RefreshTokenRow) { row.IssuedFor = &of.ID }
+}
+
+// lostTimes are the tokens of an answer that was lost n times, one each, as of says for the moment one was taken back.
+func lostTimes[T any](n int, of func(atMs int64) T) []T {
+	tokens := make([]T, n)
+	for i := range tokens {
+		tokens[i] = of(sessionNow - int64(n-i))
+	}
+	return tokens
+}
+
+func TestRefreshTokensAnswerLost(t *testing.T) {
+	t.Parallel()
+	ranOut := func(row *store.RefreshTokenRow) { row.ExpiresAtMs = sessionNow }
+	retired := func(row *store.RefreshTokenRow) { row.ConsumedAtMs, row.RetiredAtMs = 1, new(int64(1)) }
+	made := func(atMs int64) func(*store.RefreshTokenRow) {
+		return func(row *store.RefreshTokenRow) { row.CreatedAtMs = atMs }
+	}
+	first := func(row *store.RefreshTokenRow) { row.IssuedFor = new(string) }
+	retiredAt := func(atMs int64) []func(*store.RefreshTokenRow) {
+		return []func(*store.RefreshTokenRow){retired, func(row *store.RefreshTokenRow) { row.RetiredAtMs = &atMs }}
+	}
+	const usedMadeAt = sessionNow - 60_000
+	type changes = []func(*store.RefreshTokenRow)
+
+	for name, tc := range map[string]struct {
+		follow [][]func(*store.RefreshTokenRow) // Given out for the token that came.
+		others [][]func(*store.RefreshTokenRow) // Others of its session.
+		want   bool
+	}{
+		"nothing on record":                             {},
+		"one that is unused":                            {follow: []changes{{}}, want: true},
+		"two that are unused":                           {follow: []changes{{}, {}}, want: true},
+		"one that was used":                             {follow: []changes{{refreshUsed}}},
+		"one of two was used":                           {follow: []changes{{}, {refreshUsed}}},
+		"one was taken back and one is unused":          {follow: []changes{{retired}, {}}, want: true},
+		"one was taken back and one was used":           {follow: []changes{{retired}, {refreshUsed}}},
+		"only one that was taken back":                  {follow: []changes{{retired}}},
+		"lost nine times, and one is unused":            {follow: append(lostTimes(9, retiredAt), nil), want: true},
+		"lost ten times, and one is unused":             {follow: append(lostTimes(10, retiredAt), nil)},
+		"ten were taken back at once and one is unused": {follow: append(slices.Repeat([]changes{{retired}}, 10), nil), want: true},
+		"one that ran out":                              {follow: []changes{{ranOut}}},
+		"one of two ran out":                            {follow: []changes{{}, {ranOut}}},
+		"one of a sign-in beside it":                    {follow: []changes{{}}, others: []changes{{first}}, want: true},
+		"an unknown one, made since":                    {follow: []changes{{}}, others: []changes{{}}},
+		"an unknown one, made by a clock behind":        {follow: []changes{{}}, others: []changes{{made(usedMadeAt - 60_000)}}},
+		"an unknown one, made before the one that came": {follow: []changes{{}}, others: []changes{{made(usedMadeAt - 60_001)}}, want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			db, ctx := storetest.New(t)
+			storetest.Accounts(ctx, t, db, 1)
+			alice := storetest.AccountID(ctx, 1)
+			used := refreshAdd(ctx, t, db, "sid", alice, refreshUsed, made(usedMadeAt))
+			for _, change := range tc.follow {
+				refreshAdd(ctx, t, db, "sid", alice, append(changes{refreshFor(used)}, change...)...)
+			}
+			for _, change := range tc.others {
+				refreshAdd(ctx, t, db, "sid", alice, change...)
+			}
+			refreshAdd(ctx, t, db, "another", alice, refreshFor(used), refreshUsed)
+
+			lost, err := store.NewRefreshTokens(db).AnswerLost(ctx, used, sessionNow)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, lost)
+		})
+	}
+
+	t.Run("where it cannot be read", func(t *testing.T) {
+		t.Parallel()
+		db, ctx := storetest.New(t)
+		ctx, cancel := context.WithCancel(ctx)
+		cancel()
+		lost, err := store.NewRefreshTokens(db).AnswerLost(ctx, store.RefreshTokenRow{SID: "sid"}, sessionNow)
+		require.ErrorIs(t, err, context.Canceled)
+		assert.False(t, lost)
+	})
+}
+
+// refreshTo is a change that says where a token was given out to.
+func refreshTo(network, device string) func(*store.RefreshTokenRow) {
+	return func(row *store.RefreshTokenRow) { row.IPAddress, row.DeviceName = network, device }
+}
+
+func TestRefreshTokensRetireSaysWhereTheyWent(t *testing.T) {
+	t.Parallel()
+	db, ctx := storetest.New(t)
+	storetest.Accounts(ctx, t, db, 1)
+	tokens, alice := store.NewRefreshTokens(db), storetest.AccountID(ctx, 1)
+	const network, device = "192.0.2.7", "Chrome on Android"
+	here, away, another := refreshTo(network, device), refreshTo("198.51.100.9", device), refreshTo(network, "curl on Linux")
+	for name, tc := range map[string]struct {
+		to   []func(*store.RefreshTokenRow)
+		want store.RetiredTokens
+	}{
+		"none":                          {},
+		"both here":                     {to: []func(*store.RefreshTokenRow){here, here}},
+		"one of two to another network": {to: []func(*store.RefreshTokenRow){here, away}, want: store.RetiredTokens{OtherNetwork: true}},
+		"one of two to another device":  {to: []func(*store.RefreshTokenRow){another, here}, want: store.RetiredTokens{OtherDevice: true}},
+		"one to each":                   {to: []func(*store.RefreshTokenRow){another, away}, want: store.RetiredTokens{OtherNetwork: true, OtherDevice: true}},
+	} {
+		// The token that came went elsewhere itself, and so did one that is not taken back now.
+		came := refreshAdd(ctx, t, db, name, alice, refreshUsed, away)
+		refreshAdd(ctx, t, db, name, alice, refreshFor(came), refreshUsed, refreshTo("203.0.113.5", "Firefox on Windows"))
+		for _, to := range tc.to {
+			refreshAdd(ctx, t, db, name, alice, refreshFor(came), to)
+		}
+		tc.want.Now = len(tc.to)
+
+		got, err := tokens.Retire(ctx, came, network, device, sessionNow)
+
+		require.NoError(t, err, name)
+		assert.Equal(t, tc.want, got, name)
+	}
+}
+
+func TestRefreshTokensRetire(t *testing.T) {
+	t.Parallel()
+	db, ctx := storetest.New(t)
+	storetest.Accounts(ctx, t, db, 1)
+	tokens, alice := store.NewRefreshTokens(db), storetest.AccountID(ctx, 1)
+	came := refreshAdd(ctx, t, db, "sid", alice, refreshUsed)
+	given := refreshTo("192.0.2.7", "Chrome on Android")
+	unused := []store.RefreshTokenRow{
+		refreshAdd(ctx, t, db, "sid", alice, refreshFor(came), given), refreshAdd(ctx, t, db, "sid", alice, refreshFor(came), given),
+	}
+	stay := []store.RefreshTokenRow{
+		came,
+		refreshAdd(ctx, t, db, "sid", alice, refreshFor(came), refreshUsed),
+		refreshAdd(ctx, t, db, "sid", alice, refreshFor(unused[0])),
+		refreshAdd(ctx, t, db, "sid", alice),
+		refreshAdd(ctx, t, db, "another", alice, refreshFor(came)),
+	}
+
+	elsewhere := storetest.Project(t, db)
+	lost, err := tokens.AnswerLost(elsewhere, came, sessionNow)
+	require.NoError(t, err)
+	assert.False(t, lost, "another project's")
+	retired, err := tokens.Retire(elsewhere, came, "192.0.2.7", "Chrome on Android", sessionNow)
+	require.NoError(t, err)
+	assert.Zero(t, retired, "another project's")
+
+	retired, err = tokens.Retire(ctx, came, "192.0.2.7", "Chrome on Android", sessionNow)
+	require.NoError(t, err)
+	assert.Equal(t, store.RetiredTokens{Retired: store.Retired{Now: 2}}, retired)
+	for _, row := range unused {
+		row.RetiredAtMs, row.ConsumedAtMs = new(sessionNow), sessionNow-660_000
+		assert.Equal(t, row, refreshRead(ctx, t, db, row.TokenHash))
+	}
+	for _, row := range stay {
+		assert.Equal(t, row, refreshRead(ctx, t, db, row.TokenHash))
+	}
+
+	retired, err = tokens.Retire(ctx, came, "198.51.100.9", "curl on Linux", sessionNow+1)
+	require.NoError(t, err)
+	assert.Equal(t, store.RetiredTokens{Retired: store.Retired{Before: 2}}, retired, "what was taken back is not taken back again")
 }

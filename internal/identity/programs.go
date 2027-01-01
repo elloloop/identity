@@ -301,7 +301,12 @@ type ProgramGrant struct {
 //
 // A refresh token is good once. UsedAtMs is when it was traded first. Within Times.ReplaySeconds of that it is traded
 // again, for a refresh token of its own, as two processes of one program may use the same one at the same moment.
-// Later it is a copy in somebody else's hands, and ends the grant.
+// Later it is a copy in somebody else's hands, and ends the grant, unless nothing that was given out for it was ever
+// used: then its answer was lost. Where Times.ReplaySeconds is 0 it is always a copy.
+//
+// IssuedFor is the digest of the refresh token it was given out for, and empty for the first of its grant. Nil is a
+// token made by hand, or one from a release that keeps no such record. RetiredAtMs is when it was taken back unused, as
+// the answer that carried it was lost. Nil is never.
 //
 // Table: program_tokens
 type ProgramToken struct {
@@ -312,6 +317,8 @@ type ProgramToken struct {
 	MadeAtMs    int64  `db:"made_at_ms"`
 	UsedAtMs    int64  `db:"used_at_ms"`
 	ExpiresAtMs int64  `db:"expires_at_ms"`
+	IssuedFor   []byte `db:"issued_for"`
+	RetiredAtMs *int64 `db:"retired_at_ms"`
 }
 
 // ProgramAssertion is a signed word a program proved itself with, kept until it runs out so that it serves once.

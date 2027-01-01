@@ -33,9 +33,9 @@ type tradeScene struct {
 }
 
 // newTradeScene returns a scene of its own database.
-func newTradeScene(t *testing.T) (tradeScene, context.Context) {
+func newTradeScene(t *testing.T, change ...func(*pgxpool.Config)) (tradeScene, context.Context) {
 	t.Helper()
-	b, ctx := newBench(t)
+	b, ctx := newBench(t, change...)
 	notes, secret := b.serves(ctx, t, "notes", "notes:read", "notes:write")
 	s := tradeScene{
 		bench: b, alice: b.person(ctx, t, "alice"), acme: b.company(ctx, t, "Acme", nil),

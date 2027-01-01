@@ -231,6 +231,7 @@ func TestTwoProcessesRenewAtOnce(t *testing.T) {
 		s, c := tell(t)
 		late := c.Copy()
 		require.Empty(t, c.Renews())
+		require.Empty(t, c.Renews())
 		s.w.Pass(2 * time.Minute)
 		assert.NotEmpty(t, late.Renews())
 		assert.NotEmpty(t, c.Renews())
@@ -241,14 +242,18 @@ func TestTwoProcessesRenewAtOnce(t *testing.T) {
 		_, words := atOnce(s, c, 2)
 		assert.Contains(t, words, "invalid_grant", "no token is taken twice")
 	})
-	t.Run("asked again after the answer was lost", func(t *testing.T) {
-		t.Parallel()
-		_, c := tell(t)
-		lost := c.Copy()
-		require.Empty(t, lost.Renews())
-		require.Empty(t, c.Renews())
-		assert.Equal(t, http.StatusOK, c.Calls(programAttackReads))
-	})
+	for name, later := range map[string]time.Duration{"at once": 0, "a day later": Day} {
+		t.Run("asked again after the answer was lost, "+name, func(t *testing.T) {
+			t.Parallel()
+			s, c := tell(t)
+			lost := c.Copy()
+			require.Empty(t, lost.Renews())
+			s.w.Pass(later)
+			require.Empty(t, c.Renews())
+			assert.Equal(t, http.StatusOK, c.Calls(programAttackReads))
+			assert.Empty(t, c.Renews(), "it goes on")
+		})
+	}
 }
 
 // A hundred people's programs renew, trade and are let in while something ends them, and afterwards nothing lives.
@@ -654,6 +659,7 @@ func TestAProgramIsSweptWhileItIsUsed(t *testing.T) {
 		key := s.alice.Person.Code(s.alice.Person.Names[0])
 		old := used[0].Copy()
 		require.Empty(t, used[0].Renews())
+		require.Empty(t, used[0].Renews(), "what it got is used, so the old one is a copy")
 		s.w.Pass(6 * Day)
 		assert.NotEmpty(t, old.Renews(), "a used token is still known after six days")
 		assert.NotEmpty(t, used[0].Renews())

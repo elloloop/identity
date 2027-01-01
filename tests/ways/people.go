@@ -835,7 +835,7 @@ func getsCodes(i *pb.Identifier) bool {
 
 // Renew asks for new tokens for the person's own space, as an app does when its token runs out. The refresh token it
 // sent is used up. For as long as the project answers a lost reply again, whoever sends it once more gets a token of
-// their own. After that they are taken for a thief, and the session ends.
+// their own. After that they are taken for a thief and the session ends, unless nobody ever used what was given for it.
 func (d *Device) Renew() {
 	d.w.T.Helper()
 	renewed := Do(d.w, d.RefreshToken, &pb.RefreshTokenRequest{RefreshToken: d.Refresh})

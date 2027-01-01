@@ -1889,6 +1889,8 @@ func TestAStolenRenewalTokenIsUsed(t *testing.T) {
 		},
 		{"two tabs at once", nil, attackSignRenewsAtOnce},
 		{"an answer that was lost, and is asked for again", nil, attackSignRenewsAgain},
+		{"an answer that was lost, and is asked for hours later", nil, attackSignRenewsHoursLater},
+		{"an answer that was taken back, and is used all the same", nil, attackSignRenewsWithALostOne},
 		{"after she signed out", nil, func(hers, his *Device) {
 			hers.SignOut()
 			his.Over("signed_out")
@@ -1986,6 +1988,33 @@ func attackSignRenewsAgain(hers, lost *Device) {
 	Refused(w, late.RefreshToken, &pb.RefreshTokenRequest{RefreshToken: late.Refresh}, connect.CodeUnauthenticated, refusal.RefreshTokenReplay)
 	hers.Over("renewal_reused")
 	lost.Over("renewal_reused")
+}
+
+// attackSignRenewsHoursLater has her laptop sleep before the answer to its renewal arrives. Nobody has that answer, so
+// the laptop sends the same token when it wakes, again and again where the next one is lost too, and the session goes on.
+func attackSignRenewsHoursLater(hers, _ *Device) {
+	w := hers.w
+	w.T.Helper()
+	for _, asleep := range []Span{18 * time.Minute, 150 * time.Minute, Day} {
+		Do(w, hers.RefreshToken, &pb.RefreshTokenRequest{RefreshToken: hers.Refresh})
+		w.Pass(asleep)
+	}
+	hers.Works()
+	hers.Works()
+	Equal(w.T, "how many sessions the laptop has", attackSignSessions(hers), 1)
+	Equal(w.T, "how many lost answers the log tells of", w.Log.Count("lost_answer_accepted", "", ""), 3)
+}
+
+// attackSignRenewsWithALostOne has somebody keep an answer that was lost on its way to her. She is answered anew, and
+// what they have is good for nothing: as they use it, the session ends for both.
+func attackSignRenewsWithALostOne(hers, his *Device) {
+	w := hers.w
+	w.T.Helper()
+	his.Renew()
+	w.Pass(Day)
+	hers.Works()
+	Refused(w, his.RefreshToken, &pb.RefreshTokenRequest{RefreshToken: his.Refresh}, connect.CodeUnauthenticated, refusal.RefreshTokenReplay)
+	hers.Over("renewal_reused")
 }
 
 // attackSignRenewsElsewhere sends a session's tokens where they are none: her renewal token to another product, and the

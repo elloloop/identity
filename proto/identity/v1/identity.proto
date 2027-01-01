@@ -4953,8 +4953,17 @@ service IdentityService {
   rpc GetCurrentUser(GetCurrentUserRequest) returns (GetCurrentUserResponse);
   // RefreshToken renews a session. Each renewal gives a new refresh token. One that is sent again with a token used
   // no longer ago than the project's ways.times.replay_seconds is answered too, with a refresh token of its own, and
-  // both go on working: so two tabs, programs that share one token, and an answer that was lost cost nothing. After
-  // that time the token is a copy in the wrong hands: it is refused, and the session it belongs to ends.
+  // both go on working: so two tabs and programs that share one token cost nothing.
+  //
+  // After that time, what was given out for the token decides. Where none of it was ever used, the answer was lost, as
+  // when a device slept before it arrived. The token is answered with a new refresh token, and the ones that were given
+  // out for it before are taken back. So an app that got no answer sends the same token again, however much later, until
+  // the token runs out.
+  //
+  // A token that may be a copy is refused, and the session it belongs to ends: where one that was given out for it was
+  // used, where its answer was lost ten times before, where a used one is sent after its own lifetime, and where one that
+  // was taken back is sent. With a replay_seconds of 0 so is every used token that is sent again, though its answer may
+  // have been lost.
   //
   // A session from before this service kept how it was opened goes on where the account's ways are all the person's own,
   // or all one tenant's. Where they are of both, or of two tenants, nothing says which of them opened it: it ends at its
