@@ -41,7 +41,7 @@ func (s *Web) signOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	remember(w, signOutCookie, answer.Ask.Browser, signOutCookieLasts, http.SameSiteStrictMode)
-	s.pages.AskSignOut(w, apps.EndSessionPath, *answer.Ask)
+	s.pages.AskSignOut(w, r, apps.EndSessionPath, *answer.Ask)
 }
 
 // confirmSignOut takes the form of that page. Another site can post the same form, so it counts only from this

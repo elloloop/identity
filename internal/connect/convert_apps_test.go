@@ -225,6 +225,21 @@ func TestProjectAppsProvider(t *testing.T) {
 	})
 }
 
+func TestLookOfThePages(t *testing.T) {
+	t.Parallel()
+	look := func(own identity.ProjectLook) apppages.Look {
+		return projectApps{}.Look(identity.WithProject(t.Context(), identity.Project{ID: asksMain, Look: own}))
+	}
+	own := identity.ProjectLook{
+		Name: "Example", Color: "#12805c", LogoURL: "https://cdn.example.com/mark.png", LogoHosts: []string{"cdn.example.com"},
+	}
+	assert.Equal(t, apppages.Look{Name: "Example", Color: "#12805c", LogoURL: "https://cdn.example.com/mark.png"}, look(own))
+
+	own.LogoHosts = []string{"another.example.com"}
+	assert.Equal(t, apppages.Look{Name: "Example", Color: "#12805c"}, look(own), "a mark of a host that the project names no longer")
+	assert.Zero(t, projectApps{}.Look(t.Context()), "a request for no project")
+}
+
 func TestProjectAppsCaptcha(t *testing.T) {
 	t.Parallel()
 	widget := func(siteKey string) apppages.Captcha {

@@ -7,7 +7,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/elloloop/identity/internal/apps/apppages"
 	"github.com/elloloop/identity/internal/config"
+	identityconnect "github.com/elloloop/identity/internal/connect"
 	"github.com/elloloop/identity/internal/identity"
 	"github.com/elloloop/identity/internal/middleware"
 	"github.com/elloloop/identity/internal/service"
@@ -35,12 +37,16 @@ func TestAtOwnHost(t *testing.T) {
 				ctx = middleware.WithProjectUnnamed(ctx)
 			}
 			var shown identity.Project
-			page := atOwnHost(&config.Config{DefaultProjectAuthDomains: tt.own}, func(_ http.ResponseWriter, r *http.Request) {
+			cfg := &config.Config{DefaultProjectAuthDomains: tt.own}
+			page := atOwnHost(cfg, func(_ http.ResponseWriter, r *http.Request) {
 				shown = identity.ProjectOf(r.Context())
 			})
 			page(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/company/x/return", http.NoBody))
 			assert.Equal(t, "acme", shown.ID, "it stays in the project")
 			assert.Equal(t, tt.want, shown.Look.Name)
+
+			settings := pagesAtOwnHost{Settings: identityconnect.NewProjectApps(cfg, nil, nil), cfg: cfg}
+			assert.Equal(t, apppages.Look{Name: tt.want, Nobodys: tt.want == ""}, settings.Look(ctx), "the pages of sign-in")
 		})
 	}
 }

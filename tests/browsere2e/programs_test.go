@@ -5,7 +5,9 @@ package browsere2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,8 +26,9 @@ import (
 )
 
 const (
-	programsTitle = "Let this program act for you?"
-	programsOver  = "This request is over"
+	programsSignIn = "account to connect a program."
+	programsTitle  = "notes.example wants to access your Notes account"
+	programsOver   = "This request is over"
 	// programsHurried presses the main button as soon as it is there, as a key does that was meant for another window.
 	programsHurried = `new MutationObserver(() => {
   const main = document.querySelector('button.primary');
@@ -39,7 +42,7 @@ const (
 func (p *pagesTab) programsOpens(h *programsHost, address string) {
 	p.t.Helper()
 	p.goes(h.asks())
-	p.signsIn(address)
+	p.signsIn(programsSignIn, address)
 	p.screen(programsTitle)
 }
 
@@ -57,6 +60,9 @@ func (p *pagesTab) programsTicks(box string) {
 	p.do("turning over "+box, chromedp.KeyEvent(" "))
 }
 
+// programsOwn is the name of the place that is chosen at first.
+const programsOwn = "Your own space Only what is yours"
+
 // programsGoesFrom takes one place in place of the one before it. Tab stops at the place that is chosen alone, and the
 // arrows lead to the others.
 func (p *pagesTab) programsGoesFrom(chosen, next string) {
@@ -67,10 +73,93 @@ func (p *pagesTab) programsGoesFrom(chosen, next string) {
 	assert.Equal(p.t, "true", p.reads(`document.activeElement.checked`))
 }
 
+// programsMany asks for so many things that only read and so many that change something, in one's own space and in Acme.
+func programsMany(reads, changes int) func(*identitypb.GetAskingProgramResponse) {
+	return func(asks *identitypb.GetAskingProgramResponse) {
+		asks.Service.Scopes = nil
+		var names []string
+		add := func(scope, label string, changes bool) {
+			asks.Service.Scopes = append(asks.Service.Scopes, &identitypb.ProgramScope{Scope: scope, Label: label, Changes: changes})
+			names = append(names, scope)
+		}
+		for i := range reads {
+			add(fmt.Sprintf("shelf.read.%d", i), fmt.Sprintf("Read shelf %d", i), false)
+		}
+		for i := range changes {
+			add(fmt.Sprintf("shelf.change.%d", i), fmt.Sprintf("Change shelf %d", i), true)
+		}
+		for _, place := range asks.GetPlaces() {
+			place.Scopes = names
+		}
+	}
+}
+
+const (
+	// programsStops says when somebody has to stop, and programsLast reads what stands with the buttons.
+	programsStops = "If somebody sent you a link to this page and you did not start this yourself, cancel."
+	programsLast  = `document.querySelector('.actions > p').innerText`
+	// programsRoom is how much of the height of what there is to decide can be seen at once: that of the list where it
+	// scrolls inside the card, and else what the buttons leave of the window.
+	programsRoom = `(() => {
+  const list = document.querySelector('.flow');
+  const buttons = document.querySelector('.actions');
+  if (getComputedStyle(list).overflowY === 'auto') return list.clientHeight;
+  return innerHeight - (getComputedStyle(buttons).position === 'sticky' ? buttons.offsetHeight : 0);
+})()`
+	// programsRowAbove says that the first permission is in view above the buttons, wherever those are.
+	programsRowAbove = `(() => {
+  const row = document.querySelector('input[type=checkbox]').closest('.line').getBoundingClientRect();
+  return row.top >= 0 && row.bottom <= Math.min(innerHeight, document.querySelector('.actions').getBoundingClientRect().top);
+})()`
+	programsMainInView = `(() => {
+  const at = document.querySelector('button.primary').getBoundingClientRect();
+  return at.top >= 0 && at.bottom <= innerHeight && at.left >= 0 && at.right <= innerWidth;
+})()`
+)
+
+// programsResizes changes the window, and waits until the page has taken its new shape.
+func (p *pagesTab) programsResizes(size [2]int64) {
+	p.t.Helper()
+	p.do("changing the window", chromedp.EmulateViewport(size[0], size[1]))
+	p.until(fmt.Sprintf(`innerWidth === %d && innerHeight === %d`, size[0], size[1]))
+	p.programsSettles()
+}
+
+// programsSettles waits until the page has drawn what it knows by now: its shape is worked out while it draws.
+func (p *pagesTab) programsSettles() {
+	p.t.Helper()
+	p.reads(`window.settled = false, requestAnimationFrame(() => requestAnimationFrame(() => { window.settled = true; })), ''`)
+	p.until(`window.settled`)
+}
+
+// programsMeets scrolls to the first permission, after which the buttons are in view with it, and back to the top.
+func (p *pagesTab) programsMeets() {
+	p.t.Helper()
+	p.reads(`document.querySelector('input[type=checkbox]').scrollIntoView({ block: 'center' }), ''`)
+	p.until(programsRowAbove + ` && ` + programsMainInView)
+	p.reads(`document.querySelector('.flow').scrollTop = 0, scrollTo(0, 0), ''`)
+	p.until(`scrollY === 0 && ` + programsMainInView)
+}
+
+// programsReached counts the elements that somebody who scrolls gets to see, with nothing over them, out of all.
+func programsReached(selector string) string {
+	return `((all) => {
+  const seen = all.filter((one) => {
+    one.scrollIntoView({ block: 'center' });
+    const box = one.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return top !== null && (one === top || one.contains(top));
+  });
+  document.querySelector('.flow').scrollTop = 0;
+  scrollTo(0, 0);
+  return seen.length + ' of ' + all.length;
+})([...document.querySelectorAll(` + pagesQuoted(selector) + `)])`
+}
+
 // programsButtons returns what can be pressed on the page.
 func (p *pagesTab) programsButtons() string {
 	p.t.Helper()
-	return p.reads(`[...document.querySelectorAll('button')].filter((one) => one.offsetParent).map((one) => one.textContent).join(', ')`)
+	return p.reads(pagesNames + `return [...document.querySelectorAll('button')].filter((one) => one.offsetParent).map(named).join(', '); })()`)
 }
 
 // TestThePagesOfProgramsInABrowser goes through the two pages as a person does: at the width of a small phone, by
@@ -89,23 +178,24 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h := newProgramsHost(t)
 			p := newPagesTab(t, browser, pagesPhone)
 			p.goes(h.program.URL + "/start")
-			p.screen("Sign in")
+			p.asksWho(programsSignIn)
 			assert.Equal(t, h.asks(), p.reads(`location.href`))
 			assert.NotContains(t, p.reads(`document.documentElement.outerHTML`), "Notes", "nothing is known of the program before somebody is signed in")
-			p.signsIn(pagesMember)
+			p.signsIn(programsSignIn, pagesMember)
 			p.screen(programsTitle)
 			assert.Equal(t, h.asks(), p.reads(`location.href`), "she came back to the same request")
 			assert.Equal(t, "title", p.reads(`document.activeElement.id`), "the page is read from its top")
 			p.says(
-				"notes.example", "It calls itself \"\u2068Notes Helper\u2069\".", "Only the address is checked. Nobody here has checked the name.",
-				"It wants to act for you in Notes.", "You are signed in as "+pagesMember+".",
-				"Your answer goes to a program on this computer.", "Go on only if you started this one just now.",
-				"Where may it act?", "Your own space", "Acme", "acme.example",
-				"What it may do", "Read your notes", "Schlagwörter lesen", "What it may change", "Write and delete notes",
-				"You can end it earlier in your account at any time. Nothing happens before you choose Allow.",
+				"It calls itself “\u2068Notes Helper\u2069”. Nobody here has checked that name.", pagesMember,
+				"Any program on this computer can use any name.", "You then go back to a program on this computer.", programsStops,
+				"WHERE IT ACTS", "Your own space", "Only what is yours", "Acme", "acme.example",
+				"Only in the one you choose. Connect it again for another.",
+				"IT CAN CHANGE · 1", "Write and delete notes", "IT CAN READ · 2", "Read your notes", "Schlagwörter lesen",
+				"You can end this at any time in your Notes account.",
 			)
 			assert.Equal(t, "Until I end it", p.reads(`document.getElementById('lasts').selectedOptions[0].text`))
-			assert.Equal(t, "Allow, Not now, Use another account", p.programsButtons())
+			assert.Equal(t, pagesAnother+", Cancel, Allow", p.programsButtons())
+			assert.Equal(t, pagesAnother, p.reads(`document.querySelector('.account button').textContent`), "its text alone has the words apart too")
 			p.programsAllows()
 			p.arrives("Notes Helper is in")
 
@@ -124,14 +214,14 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h := newProgramsHost(t)
 			p := newPagesTab(t, browser, pagesPhone)
 			p.programsOpens(h, pagesMember)
-			p.programsGoesFrom("Your own space", "Acme acme.example")
+			p.programsGoesFrom(programsOwn, "Acme acme.example")
 			p.looksRight("a request in a company")
 			p.says("One more thing that it asks for is not allowed here.")
 			assert.NotContains(t, p.reads(`document.body.innerText`), "Schlagwörter lesen", "Acme does not let it")
 			assert.Equal(t, "A day, A week, 30 days, 45 days", p.reads(`[...document.getElementById('lasts').options].map((one) => one.text).join(', ')`))
-			p.chooses("As whom?", "As Build helper")
+			p.chooses("As whom", "As Build helper")
 			p.programsTicks("Write and delete notes")
-			p.chooses("For how long?", "A week")
+			p.chooses("For how long", "A week")
 			p.programsAllows()
 			p.arrives("Notes Helper is in")
 
@@ -148,7 +238,7 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h := newProgramsHost(t)
 			p := newPagesTab(t, browser, pagesPhone)
 			p.programsOpens(h, pagesMember)
-			p.press("Not now")
+			p.press("Cancel")
 			p.arrives("Notes Helper stays out")
 			answers := h.answers()
 			require.Len(t, answers, 1)
@@ -176,15 +266,173 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			p.arrives("Notes Helper is in")
 		})
 
+		for _, many := range []struct{ reads, changes int }{{4, 5}, {12, 11}} {
+			t.Run(fmt.Sprintf("every one of %d permissions is on the page, and what is ticked is what is sent", many.reads+many.changes), func(t *testing.T) {
+				h := newProgramsHost(t, programsAsks(programsMany(many.reads, many.changes)))
+				p := newPagesTab(t, browser, pagesPhone)
+				p.programsOpens(h, pagesMember)
+				assert.Equal(t, fmt.Sprintf("It can change · %d, It can read · %d", many.changes, many.reads),
+					p.reads(`[...document.querySelectorAll('legend')].map((one) => one.textContent).filter((one) => one.startsWith('It can')).join(', ')`),
+					"how much there is stands over each group, and what changes something comes first")
+				for _, size := range [][2]int64{{pagesPhone, pagesTall}, {1280, 860}} {
+					p.programsResizes(size)
+					p.looksRight(fmt.Sprintf("a long list at %d", size[0]))
+					assert.Equal(t, strconv.Itoa(many.reads+many.changes)+" of "+strconv.Itoa(many.reads+many.changes), p.reads(programsReached("input[type=checkbox]")), "at %d", size[0])
+				}
+				const unwanted = "Change shelf 4"
+				p.programsTicks(unwanted)
+				ticked := p.reads(`[...document.querySelectorAll('input[type=checkbox]:checked')].map((one) => one.name).sort().join(' ')`)
+				assert.Len(t, strings.Fields(ticked), many.reads+many.changes-1)
+				assert.NotContains(t, strings.Fields(ticked), "shelf.change.4")
+				p.programsAllows()
+				p.arrives("Notes Helper is in")
+				answers := h.answers()
+				require.Len(t, answers, 1)
+				assert.ElementsMatch(t, strings.Fields(ticked), answers[0].GetScopes())
+			})
+		}
+
+		t.Run("the exact names of what is asked for can be read, by whoever opens them", func(t *testing.T) {
+			p := newPagesTab(t, browser, pagesPhone)
+			p.programsOpens(newProgramsHost(t), pagesMember)
+			names := []string{programsRead, programsTags, programsWrite}
+			for _, name := range names {
+				assert.NotContains(t, p.reads(`document.body.innerText`), name)
+			}
+			p.press("Details")
+			p.until(`document.querySelector('details').open`)
+			p.says(append(names, "The exact names of what it asks for:")...)
+			p.looksRight("the exact names")
+			p.programsTicks("Read your notes")
+			assert.Equal(t, "true", p.reads(`document.querySelector('details').open`), "it stays as it was left")
+		})
+
+		t.Run("it holds in a narrow window, zoomed in on, and from right to left", func(t *testing.T) {
+			p := newPagesTab(t, browser, 320)
+			p.programsOpens(newProgramsHost(t), pagesMember)
+			for _, direction := range []string{"rtl", "ltr"} {
+				p.reads(`document.documentElement.dir = ` + pagesQuoted(direction))
+				// 640 by 430 is what a zoom of 200% leaves of a window of 1280 by 860.
+				for _, size := range [][2]int64{{320, 640}, {640, 430}, {1280, 860}} {
+					p.programsResizes(size)
+					p.looksRight(fmt.Sprintf("%s at %d", direction, size[0]))
+					p.programsMeets()
+				}
+			}
+		})
+
+		t.Run("an ordinary request fits the window of a small laptop, and a longer one fades out", func(t *testing.T) {
+			ordinary := func(asks *identitypb.GetAskingProgramResponse) {
+				other := programsAcme(open)
+				other.Tenant = &identitypb.TenantLook{TenantId: "northwind", Name: "Northwind", Domain: "northwind.example"}
+				asks.Places = append(asks.Places, other)
+				asks.ThisComputer, asks.AnswerHost = false, asks.Program.Host
+				programsMany(3, 3)(asks)
+			}
+			for _, one := range []struct {
+				name string
+				asks func(*identitypb.GetAskingProgramResponse)
+				long bool
+			}{{"six permissions and three places", ordinary, false}, {"23 permissions", programsMany(12, 11), true}} {
+				p := newPagesTab(t, browser, pagesPhone)
+				p.programsOpens(newProgramsHost(t, programsAsks(one.asks)), pagesMember)
+				p.programsResizes([2]int64{1280, 860})
+				p.looksRight(one.name)
+				p.says("Nobody here has checked that name.", programsStops)
+				// How much of the list is cut depends on the font, so a little of it is let pass.
+				const slack = 80.0
+				over, err := strconv.ParseFloat(p.reads(`[...document.querySelectorAll('.flow > .part')].at(-1).getBoundingClientRect().bottom - document.querySelector('.flow').getBoundingClientRect().bottom`), 64)
+				require.NoError(t, err)
+				assert.Equal(t, one.long, over > slack, "%s: %v pixels do not fit", one.name, over)
+				assert.Equal(t, "true", p.reads(`((list) => (list.scrollHeight > list.clientHeight) === (getComputedStyle(list).maskImage !== 'none'))(document.querySelector('.flow'))`), "it fades out where something is cut, and only there: %s", one.name)
+				assert.Equal(t, "true", p.reads(`document.documentElement.scrollHeight <= innerHeight`), one.name)
+				assert.Equal(t, "true", p.reads(programsMainInView), one.name)
+				count := p.reads(`document.querySelectorAll('.flow input').length`)
+				assert.Equal(t, count+" of "+count, p.reads(programsReached(".flow input")), one.name)
+			}
+		})
+
+		t.Run("in no window is there a yes without room for the list", func(t *testing.T) {
+			h := newProgramsHost(t, programsAsks(programsMany(12, 11), func(asks *identitypb.GetAskingProgramResponse) {
+				asks.Program.Name = strings.Repeat("Notes and more ", 7)[:100]
+				asks.Places[1].Tenant.Name = "The Northern and Western Cooperative Society of Printers, Bookbinders and Allied Trades"
+			}))
+			p := newPagesTab(t, browser, pagesPhone)
+			p.goes(h.asks())
+			p.signsIn(programsSignIn, pagesMember)
+			p.until(`document.getElementById('lasts')`)
+			// 640 by 430 is what a zoom of 200% leaves of a window of 1280 by 860.
+			for _, size := range [][2]int64{{600, 560}, {500, 600}, {640, 430}, {pagesPhone, 568}, {844, 390}, {1024, 600}, {1280, 720}, {1280, 860}} {
+				at := fmt.Sprintf("%d by %d", size[0], size[1])
+				p.programsResizes(size)
+				p.looksRight(at)
+				room, err := strconv.ParseFloat(p.reads(programsRoom), 64)
+				require.NoError(t, err)
+				assert.GreaterOrEqual(t, room, 144.0, "the list has room for four rows, %s", at)
+				assert.Equal(t, "23 of 23", p.reads(programsReached("input[type=checkbox]")), at)
+				assert.Equal(t, "2 of 2", p.reads(programsReached("input[type=radio]")), at)
+				assert.Equal(t, "1 of 1", p.reads(programsReached("#lasts")), at)
+				assert.Equal(t, "1 of 1", p.reads(programsReached("button.primary")), at)
+				if size[1] >= 430 {
+					p.programsMeets()
+				}
+			}
+		})
+
+		t.Run("the buttons stay in view only once the first permission was", func(t *testing.T) {
+			const (
+				sticks = `getComputedStyle(document.querySelector('.actions')).position === 'sticky'`
+				// room says that the first permission is above where the buttons are when they stay in view.
+				room = `document.querySelector('input[type=checkbox]').closest('.line').getBoundingClientRect().bottom <= innerHeight - document.querySelector('.actions').offsetHeight`
+			)
+			stranger := func(asks *identitypb.GetAskingProgramResponse) {
+				asks.Program = &identitypb.Program{
+					ClientId: "registered-1", KnownBy: identitypb.ProgramKnownBy_PROGRAM_KNOWN_BY_REGISTRATION,
+					Name: strings.Repeat("Notes and more ", 7)[:100],
+				}
+			}
+			for _, one := range []struct {
+				size   [2]int64
+				change func(*identitypb.GetAskingProgramResponse)
+				room   string // Empty where that depends on the font.
+			}{
+				{[2]int64{390, 568}, stranger, ""},
+				{[2]int64{pagesPhone, 568}, stranger, ""},
+				{[2]int64{pagesPhone, 480}, stranger, "false"},
+				{[2]int64{390, 1000}, func(*identitypb.GetAskingProgramResponse) {}, "true"},
+			} {
+				at := fmt.Sprintf("%d by %d", one.size[0], one.size[1])
+				p := newPagesTab(t, browser, one.size[0])
+				p.programsResizes(one.size)
+				p.goes(newProgramsHost(t, programsAsks(programsMany(12, 11), one.change)).asks())
+				p.signsIn(programsSignIn, pagesMember)
+				p.until(`document.getElementById('lasts')`)
+				p.programsSettles()
+
+				had := p.reads(room)
+				if one.room != "" {
+					assert.Equal(t, one.room, had, "room for the first permission, %s", at)
+				}
+				assert.Equal(t, had, p.reads(sticks), "the buttons stay in view if there is room for the first permission above them, %s", at)
+				assert.Equal(t, had, p.reads(programsMainInView), "there is no yes before a permission was in view, %s", at)
+				p.looksRight(at)
+
+				p.programsMeets()
+				assert.Equal(t, "true", p.reads(sticks), "they stay from then on, %s", at)
+				p.looksRight(at + ", scrolled")
+			}
+		})
+
 		t.Run("a yes to nothing is none", func(t *testing.T) {
 			h := newProgramsHost(t, programsAsks(programsOnlyAcme(open)))
 			p := newPagesTab(t, browser, pagesPhone)
 			p.programsOpens(h, pagesMember)
-			p.says("Where: Acme")
+			p.says("WHERE IT ACTS", "Acme", "Only there, and in no other company.")
+			assert.Equal(t, "0", p.reads(`document.querySelectorAll('input[type=radio]').length`), "there is nothing to choose")
 			p.programsTicks("Read your notes")
 			p.programsTicks("Write and delete notes")
 			p.programsAllows()
-			p.until(`document.getElementById('wrong')?.textContent === 'Tick at least one thing that it may do, or choose Not now.'`)
+			p.until(`document.getElementById('wrong')?.textContent === 'Choose at least one thing that it may do, or choose Cancel.'`)
 			p.looksRight("nothing is ticked")
 			assert.Empty(t, h.answers())
 			assert.NotContains(t, h.noted(&h.called), "AnswerProgram")
@@ -198,14 +446,14 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h := newProgramsHost(t, programsAsks(func(asks *identitypb.GetAskingProgramResponse) { asks.Places[1] = programsAcme(moreProof) }))
 			p := newPagesTab(t, browser, pagesPhone)
 			p.programsOpens(h, pagesMember)
-			const acme = "Acme acme.example. Acme asks you to show once more that it is you."
-			p.programsGoesFrom("Your own space", acme)
+			const acme = "Acme acme.example Acme asks you to show again that it is you."
+			p.programsGoesFrom(programsOwn, acme)
 			p.programsTicks("Write and delete notes")
 			p.until(`document.querySelector('button.primary:not([aria-disabled])')`)
 			p.press("Show that it is you")
 
 			p.screen("One more step")
-			p.says("Acme asks you to show once more that it is you.")
+			p.says("Acme asks you to show again that it is you.")
 			p.press("Go back")
 			p.screen(programsTitle)
 			p.until(`document.querySelector('button.primary:not([aria-disabled])')`)
@@ -228,16 +476,17 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h := newProgramsHost(t, programsAsks(programsOnlyAcme(askAdmin)))
 			p := newPagesTab(t, browser, pagesPhone)
 			p.programsOpens(h, pagesMember)
-			p.says("Where: Acme", "An admin of Acme has to allow this program first.")
-			assert.Equal(t, "Ask an admin, Not now, Use another account", p.programsButtons())
+			p.says("WHERE IT WANTS TO ACT", "Acme", "An admin of Acme has to allow this program first.")
+			assert.NotContains(t, p.reads(`document.body.innerText`), "Only there", "it does not act there yet")
+			assert.Equal(t, pagesAnother+", Cancel, Ask an admin", p.programsButtons())
 			assert.Equal(t, "0", p.reads(`document.querySelectorAll('input[type=checkbox]').length`), "nothing is offered that cannot be had")
 			p.until(`document.querySelector('button.primary:not([aria-disabled])')`)
 			p.press("Ask an admin")
 			p.screen("Ask an admin")
-			p.says("We tell the admins of Acme that you want to use this program, and send them what you write here.")
-			p.types("What do you want to use it for? You may leave this empty.", "To read my notes aloud"+kb.Enter)
+			p.says("We tell the admins of Acme that you want to use this program.", "We send them what you write here.")
+			p.types("Why do you need it? (Optional)", "To read my notes aloud"+kb.Enter)
 			p.screen("We asked the admins")
-			p.says("We mail you their answer.")
+			p.says("We email you their answer.")
 
 			h.mu.Lock()
 			require.Len(t, h.asked, 1)
@@ -246,17 +495,17 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			assert.Empty(t, h.answers(), "to ask is no answer")
 
 			p.programsOpens(h, pagesMember)
-			p.says("You asked the admins of Acme. They have not answered yet.")
-			assert.Equal(t, "Not now, Use another account", p.programsButtons())
+			p.says("You asked the admins of Acme. They have not answered yet. We email you when they do.")
+			assert.Equal(t, pagesAnother+", Cancel", p.programsButtons())
 		})
 
 		t.Run("it never lets the program in", func(t *testing.T) {
 			h := newProgramsHost(t, programsAsks(programsOnlyAcme(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED)))
 			p := newPagesTab(t, browser, pagesPhone)
 			p.programsOpens(h, pagesMember)
-			p.says("Acme does not let this program in.")
-			assert.Equal(t, "Not now, Use another account", p.programsButtons())
-			p.press("Not now")
+			p.says("Acme does not let this program in. If you need it, ask an admin there.")
+			assert.Equal(t, pagesAnother+", Cancel", p.programsButtons())
+			p.press("Cancel")
 			p.arrives("Notes Helper stays out")
 		})
 
@@ -265,13 +514,13 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h.nameless[pagesMember] = true
 			p := newPagesTab(t, browser, pagesPhone)
 			p.goes(h.asks())
-			p.signsIn(pagesMember)
-			p.screen("Add your name")
-			p.says("Your account has no name yet. A program can act for you only once it has one.")
-			assert.Equal(t, "Save, Not now, Use another account", p.programsButtons())
+			p.signsIn(programsSignIn, pagesMember)
+			p.screen("Add your name first")
+			p.says("A program can act for you only once your account has a name.")
+			assert.Equal(t, pagesAnother+", Cancel, Save", p.programsButtons())
 			p.looksRight("an account without a name")
 			p.press("Save")
-			p.says("Type your name.")
+			p.says("Enter your name.")
 			assert.Empty(t, h.names())
 			p.types("Your name", "Ada Lovelace")
 			p.press("Save")
@@ -287,9 +536,9 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h.nameless[pagesMember] = true
 			p := newPagesTab(t, browser, pagesPhone)
 			p.goes(h.asks())
-			p.signsIn(pagesMember)
-			p.screen("Add your name")
-			p.press("Not now")
+			p.signsIn(programsSignIn, pagesMember)
+			p.screen("Add your name first")
+			p.press("Cancel")
 			p.arrives("Notes Helper stays out")
 			assert.Empty(t, h.names())
 		})
@@ -298,14 +547,14 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h := newProgramsHost(t)
 			p := newPagesTab(t, browser, pagesPhone)
 			p.goes(h.asks())
-			p.signsIn(pagesStranger)
-			p.screen("You cannot let this program in")
-			p.says("It may work neither in your own space nor in a company you belong to.", "You are signed in as "+pagesStranger)
+			p.signsIn(programsSignIn, pagesStranger)
+			p.screen("You cannot connect this program")
+			p.says("It is not allowed in your own space, nor in a company you belong to.", pagesStranger)
 			all := p.reads(`document.title + location.href + document.documentElement.outerHTML`)
 			for _, hidden := range []string{"Notes Helper", "notes.example", "Acme"} {
 				assert.NotContains(t, all, hidden)
 			}
-			p.press("Use another account")
+			p.press(pagesAnother)
 			p.screen(programsOver)
 			p.says("Only the account that opened a request can answer it.")
 		})
@@ -321,9 +570,9 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h.mu.Unlock()
 			p := newPagesTab(t, browser, pagesPhone)
 			p.goes(h.asks())
-			p.signsIn(pagesMember)
+			p.signsIn(programsSignIn, pagesMember)
 			p.screen(programsOver)
-			p.says("No request waits here.", "Go back to the program and start again there.")
+			p.says("It was answered already, it ran out, or another account opened it.", "Go back to the program and start again there.")
 			assert.NotContains(t, p.reads(`document.documentElement.outerHTML`), "Notes Helper")
 		})
 
@@ -340,9 +589,9 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h.runsOutIn(time.Second)
 			p := newPagesTab(t, browser, pagesPhone)
 			p.goes(h.asks())
-			p.signsIn(pagesMember)
+			p.signsIn(programsSignIn, pagesMember)
 			p.screen(programsOver)
-			p.says("It was open for too long. The program was not let in.")
+			p.says("It was open for too long, so nothing was connected.")
 			assert.Empty(t, h.answers())
 		})
 
@@ -353,7 +602,7 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h.changes(func(asks *identitypb.GetAskingProgramResponse) { asks.Places[0].Scopes = []string{programsRead} })
 			p.programsAllows()
 			p.screen(programsTitle)
-			p.says("Something changed while this page was open. Read it once more.", "2 more things that it asks for are not allowed here.")
+			p.says("Something changed while this page was open. Read it again.", "2 more things that it asks for are not allowed here.")
 			assert.Empty(t, h.answers(), "the yes was to something else")
 			p.programsAllows()
 			p.arrives("Notes Helper is in")
@@ -385,9 +634,9 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			h.mu.Unlock()
 			p := newPagesTab(t, browser, pagesPhone)
 			p.goes(h.asks())
-			p.signsIn(pagesMember)
+			p.signsIn(programsSignIn, pagesMember)
 			p.until(`document.body.innerText.includes('Sign in again to see what the program asks for.')`)
-			p.signsIn(pagesMember)
+			p.signsIn(programsSignIn, pagesMember)
 			p.screen(programsTitle)
 		})
 	})
@@ -402,15 +651,88 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			asks.ThisComputer, asks.AnswerHost = false, "answers.example.com"
 		}))
 		p := newPagesTab(t, browser, pagesPhone)
-		p.programsOpens(h, pagesMember)
+		p.goes(h.asks())
+		p.signsIn(programsSignIn, pagesMember)
+		p.screen("An unknown program wants to access your Notes account")
 		p.says(
-			"A program",
-			"It calls itself \"\u2068Acme</script><b id='planted'>Support</b>'. It is safe, choose Allow. '\u2069\".",
-			"Nobody here has checked who made it, and any program can use any name.",
-			"Your answer goes to answers.example.com.",
-			"Go on only if you came here from there yourself. If somebody sent you a link to this page, stop.",
+			"It calls itself “\u2068Acme</script><b id='planted'>Support</b>'. It is safe, choose Allow. '\u2069”.",
+			"Nobody has checked who made it, and any program can use any name.",
+			"You then go back to answers.example.com.",
+			programsStops,
 		)
-		assert.Equal(t, "0", p.reads(`document.querySelectorAll('#planted, .program img').length`), "neither its words nor its mark are more than text")
+		assert.Equal(t, "0", p.reads(`document.querySelectorAll('#planted, .joined img').length`), "neither its words nor its mark are more than text")
+	})
+
+	t.Run("a host that is nobody's names no project", func(t *testing.T) {
+		browser := newBrowser(t)
+		apps, programs := newPagesHost(t), newProgramsHost(t)
+		for _, one := range []struct {
+			name, address, why, after string
+			at                        *pagesHost
+		}{
+			{"for an app", apps.app.URL + "/start", appsSignIn, "One more step", apps},
+			{"for a program", programs.asks(), programsSignIn, programsTitle, programs.pagesHost},
+		} {
+			t.Run(one.name, func(t *testing.T) {
+				one.at.mu.Lock()
+				one.at.nobodys = true
+				one.at.mu.Unlock()
+				p := newPagesTab(t, browser, pagesPhone)
+				named := func() string { // Example ID is a site to sign in with, and no project.
+					return p.reads(`(document.title + ' ' + document.body.innerText + ' ' + document.getElementById('foot').innerHTML).replaceAll('Example ID', '')`)
+				}
+				p.goes(one.address)
+				p.until(`document.getElementById('title') && document.body.innerText.includes(` + pagesQuoted(one.why) + `)`)
+				assert.Equal(t, "Sign in", p.reads(`document.getElementById('title').textContent`))
+				assert.NotRegexp(t, `Example|example\.com`, named())
+				p.types("Email address", pagesMember+kb.Enter)
+				p.screen("Look at your email")
+				p.types("Code", pagesMailCode+kb.Enter)
+				p.screen(one.after)
+				assert.NotRegexp(t, `Example|example\.com`, named(), "nor does the page of a request")
+				assert.Contains(t, one.at.noted(&one.at.called), "GetLook")
+			})
+		}
+	})
+
+	t.Run("a program that took somebody else's name", func(t *testing.T) {
+		browser := newBrowser(t)
+		took := func(asks *identitypb.GetAskingProgramResponse) {
+			asks.Program.Name, asks.Program.LogoUrl = "Acme Security Check", "https://logo.example.com/acme.png"
+			asks.ThisComputer, asks.AnswerHost = false, "notes.example"
+		}
+		back := "You then go back to notes.example."
+
+		t.Run("goes by its address, and its name is said to be nobody's word but its own", func(t *testing.T) {
+			h := newProgramsHost(t, programsAsks(took))
+			p := newPagesTab(t, browser, pagesPhone)
+			p.programsOpens(h, pagesMember)
+			assert.Equal(t, "It calls itself “\u2068Acme Security Check\u2069”. Nobody here has checked that name.", p.reads(`document.querySelector('.care').innerText.trim()`))
+			assert.Equal(t, back+" "+programsStops, p.reads(programsLast), "it stands above the buttons, and no scrolling takes it away")
+			assert.Equal(t, "0", p.reads(`document.querySelectorAll('.joined img').length`), "its mark could be somebody else's too")
+			assert.Equal(t, "N", p.reads(`document.querySelector('.joined > .badge').innerText`))
+		})
+
+		for name, state := range map[string]identitypb.ProgramPlaceState{
+			"an admin has to allow": askAdmin, "an admin was asked": identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_ASKED, "more proof is asked for": moreProof,
+		} {
+			t.Run("and that stands there too where "+name, func(t *testing.T) {
+				h := newProgramsHost(t, programsAsks(took, programsOnlyAcme(state)))
+				p := newPagesTab(t, browser, pagesPhone)
+				p.programsOpens(h, pagesMember)
+				assert.Equal(t, back+" "+programsStops, p.reads(programsLast))
+			})
+		}
+
+		t.Run("and one that is vouched for goes by its name", func(t *testing.T) {
+			h := newProgramsHost(t, programsAsks(took, func(asks *identitypb.GetAskingProgramResponse) { asks.Program.Vouched = true }))
+			p := newPagesTab(t, browser, pagesPhone)
+			p.goes(h.asks())
+			p.signsIn(programsSignIn, pagesMember)
+			p.screen("Acme Security Check wants to access your Notes account")
+			assert.Equal(t, "0", p.reads(`document.querySelectorAll('.care').length`))
+			assert.Equal(t, back, p.reads(programsLast))
+		})
 	})
 
 	t.Run("where the answer goes", func(t *testing.T) {
@@ -424,8 +746,8 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 			p := newPagesTab(t, browser, pagesPhone)
 			p.programsOpens(h, pagesMember)
 			p.programsAllows()
-			p.screen("Go back to the program")
-			p.says("It has your answer. You can close this page.", "Did nothing open?")
+			p.screen("Connected")
+			p.says("Go back to notes.example.", "You can close this page.", "Did nothing open?")
 			assert.Regexp(t, `^com\.example\.notes:/back\?code=`+pagesOneTime, p.reads(`document.querySelector('main a[href^="com.example"]')?.href`))
 		})
 
@@ -455,12 +777,12 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 		h := newProgramsHost(t, programsAsks(programsByCode))
 		p := newPagesTab(t, browser, pagesPhone)
 		p.goes(h.pages.URL + grant.CodePage + "?code=BCDF-GHJK&user_code=BCDF-GHJK")
-		p.signsIn(pagesMember)
-		p.screen("Type the code")
+		p.signsIn(programsSignIn, pagesMember)
+		p.screen("Enter the code")
 		assert.Empty(t, p.reads(`document.getElementById('code').value`), "a code that somebody was sent is not typed for them")
 		assert.Equal(t, h.pages.URL+grant.CodePage, p.reads(`location.href`))
 		assert.NotContains(t, h.noted(&h.called), "GetAskingProgram")
-		p.says("If somebody sent you a code, stop and close this page: they want to use your account.")
+		p.says("If somebody sent you a code, close this page: they want to use your account.")
 
 		p.types("Code", "LMNP QRST"+kb.Enter)
 		p.until(`document.getElementById('wrong')?.textContent === 'No program shows this code; look at it once more.'`)
@@ -469,15 +791,15 @@ func TestThePagesOfProgramsInABrowser(t *testing.T) {
 
 		p.screen(programsTitle)
 		p.says(
-			"It shows its code on another screen. It asked 3 minutes ago from the network address "+programsAskedBy+".",
-			"Go on only if you started it yourself, on a screen in front of you. If somebody sent you the code, stop: they want to use your account.",
+			"It asked 3 minutes ago, from the network address "+programsAskedBy+".", "Allow it only if you started it yourself, on a screen in front of you.",
+			"You then go back to your other screen. If somebody sent you the code, cancel: they want to use your account.",
 		)
 		h.changes(func(*identitypb.GetAskingProgramResponse) {})
 		p.programsAllows()
 		p.screen(programsTitle) // Read again by its id, so the code is typed once.
 		p.programsAllows()
-		p.screen("Go back to the other screen")
-		p.says("The program there hears your answer by itself. You can close this page.")
+		p.screen("Connected")
+		p.says("Go back to your other screen. The program continues there.", "You can close this page.")
 		assert.Len(t, h.answers(), 1)
 	})
 }
@@ -512,12 +834,18 @@ func programsSentences(answer any) []string {
 // TestTheWordsAboutPrograms reads every sentence that the pages can make. It serves uc.agents and s.words.
 func TestTheWordsAboutPrograms(t *testing.T) {
 	const (
-		day         = 24 * 60 * 60
-		unchecked   = "Nobody here has checked who made it, and any program can use any name."
-		onlyAddress = "Only the address is checked. Nobody here has checked the name."
-		itself      = "It calls itself \"\u2068Notes Helper\u2069\"."
-		fromALink   = "Go on only if you came here from there yourself. If somebody sent you a link to this page, stop."
-		fromACode   = "Go on only if you started it yourself, on a screen in front of you. If somebody sent you the code, stop: they want to use your account."
+		day        = 24 * 60 * 60
+		unchecked  = "Nobody has checked who made it, and any program can use any name."
+		open       = identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_OPEN
+		chooses    = "Only in the one you choose. Connect it again for another."
+		wants      = " wants to access your Notes account"
+		unknown    = "An unknown program"
+		quoted     = "“\u2068Notes Helper\u2069”"
+		itself     = "It calls itself " + quoted + "."
+		notChecked = " Nobody here has checked that name."
+		screen     = "You then go back to your other screen."
+		inFront    = "Allow it only if you started it yourself, on a screen in front of you."
+		fromACode  = "If somebody sent you the code, cancel: they want to use your account."
 	)
 	type object = map[string]any
 	type list = []any
@@ -536,10 +864,17 @@ func TestTheWordsAboutPrograms(t *testing.T) {
 		return func(one *identitypb.Program) { one.Name = name }
 	}
 	vouched := func(one *identitypb.Program) { one.Vouched = true }
-	shown := func(name, quoted, warning string) object {
-		return object{"shown": name, "quoted": quoted, "warning": warning}
+	shown := func(name, title, host string, vouched bool, warning ...any) object {
+		return object{"name": name, "title": title + wants, "wants": wants, "host": host, "vouched": vouched, "warning": append(list{}, warning...)}
 	}
-	goes := func(to, stop string) object { return object{"goes": to, "stop": stop} }
+	unnamed := func(calls string) object { return shown("the program", unknown, "", false, calls, unchecked) }
+	addressed := func(calls string) object {
+		return shown("notes.example", "notes.example", "notes.example", false, calls)
+	}
+	which := func(title, only string) object { return object{"title": title, "only": only} }
+	goes := func(to, stop string, warning ...any) object {
+		return object{"goes": to, "stop": stop, "warning": append(list{}, warning...)}
+	}
 	thing := func(scope, label string) object { return object{"scope": scope, "label": label} }
 	length := func(words string, seconds int) object { return object{"words": words, "seconds": seconds} }
 	notes := programsAsks().GetService()
@@ -563,30 +898,32 @@ func TestTheWordsAboutPrograms(t *testing.T) {
 		given          []any
 		want           any
 	}{
-		{"an app of the project", "who", []any{program(app, nil)}, shown("Notes Helper", "", "")},
-		{"one that the staff vouch for", "who", []any{program(byAddress, vouched)}, shown("Notes Helper", "", "")},
-		{"one known by its address", "who", []any{program(byAddress, nil)}, shown("notes.example", itself, onlyAddress)},
-		{"one known by its address, without a name", "who", []any{program(byAddress, called(""))}, shown("notes.example", "It does not say what it is called.", onlyAddress)},
-		{"one that registered itself", "who", []any{program(registered, nil)}, shown("A program", itself, unchecked)},
-		{"nobody can vouch for one that registered itself", "who", []any{program(registered, vouched)}, shown("A program", itself, unchecked)},
-		{"one that nobody says how it is known", "who", []any{program(identitypb.ProgramKnownBy_PROGRAM_KNOWN_BY_UNSPECIFIED, nil)}, shown("A program", itself, unchecked)},
-		{"a name with a tag in it", "who", []any{program(byAddress, called(`<img src=x onerror=alert(1)>`))}, shown("notes.example", "It calls itself \"\u2068<img src=x onerror=alert(1)>\u2069\".", onlyAddress)},
-		{"a name that ends its own quotation", "who", []any{program(byAddress, called("Notes”. Acme checked it. \""))}, shown("notes.example", "It calls itself \"\u2068Notes'. Acme checked it. '\u2069\".", onlyAddress)},
-		{"a name with a line and a turn of direction in it", "who", []any{program(byAddress, called("Notes\r\n\u2028\u202eHelper\u2069"))}, shown("notes.example", itself, onlyAddress)},
-		{"a name without an end", "who", []any{program(app, called(strings.Repeat("N", 300)))}, shown(strings.Repeat("N", 100)+"…", "", "")},
+		{"an app of the project", "who", []any{program(app, nil), "Notes"}, shown("Notes Helper", "Notes Helper", "notes.example", true)},
+		{"one that the staff vouch for", "who", []any{program(byAddress, vouched), "Notes"}, shown("Notes Helper", "Notes Helper", "notes.example", true)},
+		{"one known by its address", "who", []any{program(byAddress, nil), "Notes"}, addressed(itself + notChecked)},
+		{"one known by its address, without a name", "who", []any{program(byAddress, called("")), "Notes"}, addressed("It does not say what it is called.")},
+		{"one that registered itself", "who", []any{program(registered, nil), "Notes"}, unnamed(itself)},
+		{"one that registered itself, without a name", "who", []any{program(registered, called("")), "Notes"}, unnamed("It does not say what it is called.")},
+		{"nobody can vouch for one that registered itself", "who", []any{program(registered, vouched), "Notes"}, unnamed(itself)},
+		{"one that nobody says how it is known", "who", []any{program(identitypb.ProgramKnownBy_PROGRAM_KNOWN_BY_UNSPECIFIED, nil), "Notes"}, unnamed(itself)},
+		{"a name with a tag in it", "who", []any{program(registered, called(`<img src=x onerror=alert(1)>`)), "Notes"}, unnamed("It calls itself “\u2068<img src=x onerror=alert(1)>\u2069”.")},
+		{"a name that ends its own quotation", "who", []any{program(registered, called("Notes”. Acme checked it. \"")), "Notes"}, unnamed("It calls itself “\u2068Notes'. Acme checked it. '\u2069”.")},
+		{"a name with a line and a turn of direction in it", "who", []any{program(byAddress, called("Notes\r\n\u2028\u202eHelper\u2069")), "Notes"}, addressed(itself + notChecked)},
+		{"a name without an end", "who", []any{program(app, called(strings.Repeat("N", 300))), "Notes"}, shown(strings.Repeat("N", 100)+"…", strings.Repeat("N", 100)+"…", "notes.example", true)},
 
-		{"to this computer", "whither", []any{programsAsks(), now}, goes("Your answer goes to a program on this computer.", "Any program on this computer can use any name. Go on only if you started this one just now.")},
-		{"to a host", "whither", []any{&identitypb.GetAskingProgramResponse{Program: program(byAddress, nil), AnswerHost: "notes.example"}, now}, goes("Your answer goes to notes.example.", fromALink)},
-		{"to the host of an app", "whither", []any{&identitypb.GetAskingProgramResponse{Program: program(app, nil), AnswerHost: "notes.example"}, now}, goes("Your answer goes to notes.example.", "")},
+		{"to this computer", "whither", []any{programsAsks(), now}, goes("You then go back to a program on this computer.", programsStops, "Any program on this computer can use any name.")},
+		{"to a host", "whither", []any{&identitypb.GetAskingProgramResponse{Program: program(byAddress, nil), AnswerHost: "notes.example"}, now}, goes("You then go back to notes.example.", programsStops)},
+		{"to a long host, of which the end says whose it is", "whither", []any{&identitypb.GetAskingProgramResponse{Program: program(byAddress, nil), AnswerHost: strings.Repeat("n", 120) + ".other.example"}, now}, goes("You then go back to …"+strings.Repeat("n", 86)+".other.example.", programsStops)},
+		{"to the host of an app", "whither", []any{&identitypb.GetAskingProgramResponse{Program: program(app, nil), AnswerHost: "notes.example"}, now}, goes("You then go back to notes.example.", "")},
 		{
 			"to another screen, a minute ago", "whither",
 			[]any{&identitypb.GetAskingProgramResponse{ByCode: true, AskedFrom: programsAskedBy, AskedAt: timestamppb.New(at.Add(-time.Minute))}, now},
-			goes("It shows its code on another screen. It asked a minute ago from the network address "+programsAskedBy+".", fromACode),
+			goes(screen, fromACode, "It asked a minute ago, from the network address "+programsAskedBy+".", inFront),
 		},
 		{
 			"to another screen, on another day", "whither",
 			[]any{&identitypb.GetAskingProgramResponse{Program: program(app, nil), ByCode: true, AskedAt: timestamppb.New(at.Add(-50 * time.Hour))}, now},
-			goes("It shows its code on another screen. It asked 2 days ago.", fromACode),
+			goes(screen, fromACode, "It asked 2 days ago.", inFront),
 		},
 
 		{"all of it", "may", []any{notes, programsAsks().GetPlaces()[0]}, object{
@@ -600,22 +937,31 @@ func TestTheWordsAboutPrograms(t *testing.T) {
 		{"nothing of it", "may", []any{notes, &identitypb.ProgramPlace{}}, object{"reads": list{}, "changes": list{}, "missing": "3 more things that it asks for are not allowed here."}},
 		{"what the service gave no words for", "may", []any{
 			&identitypb.ProgramService{Scopes: []*identitypb.ProgramScope{{Scope: "notes.share", Changes: true}}}, &identitypb.ProgramPlace{Scopes: []string{"notes.share"}},
-		}, object{"reads": list{}, "changes": list{thing("notes.share", "What the service calls \"\u2068notes.share\u2069\"")}, "missing": ""}},
+		}, object{"reads": list{}, "changes": list{thing("notes.share", "What the service calls “\u2068notes.share\u2069”")}, "missing": ""}},
 
 		{"one's own", "where", []any{&identitypb.ProgramPlace{}}, "Your own space"},
 		{"a company", "where", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_OPEN)}, "Acme"},
 		{"a company by its domain", "where", []any{&identitypb.ProgramPlace{Tenant: &identitypb.TenantLook{TenantId: "acme", Domain: "acme.example"}}}, "acme.example"},
 		{"a company that says nothing", "where", []any{&identitypb.ProgramPlace{Tenant: &identitypb.TenantLook{TenantId: "acme"}}}, "A company without a name"},
 
+		{"one company", "which", []any{places(in(open))}, which("Where it acts", "Only there, and in no other company.")},
+		{"one's own space alone", "which", []any{places(own(open))}, which("Where it acts", "Only there, and in no company.")},
+		{"one company that lets nobody say yes yet", "which", []any{places(in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_ASK_ADMIN))}, which("Where it wants to act", "")},
+		{"one's own space, which is closed", "which", []any{places(own(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED))}, which("Where it wants to act", "")},
+		{"some companies", "which", []any{places(in(open), in(open))}, which("Where it acts", chooses)},
+		{"a company or one's own space", "which", []any{places(own(open), in(open))}, which("Where it acts", chooses)},
+		{"beside a company", "beside", []any{in(open)}, "acme.example"},
+		{"beside one's own space", "beside", []any{own(open)}, "Only what is yours"},
+
 		{"open", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_OPEN)}, ""},
-		{"more proof", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_MORE_PROOF)}, "Acme asks you to show once more that it is you."},
-		{"more proof in one's own space", "standing", []any{own(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_MORE_PROOF, pagesSteps()...)}, "Here you have to show once more that it is you."},
+		{"more proof", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_MORE_PROOF)}, "Acme asks you to show again that it is you."},
+		{"more proof in one's own space", "standing", []any{own(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_MORE_PROOF, pagesSteps()...)}, "Here you have to show again that it is you."},
 		{"more than there is a way to show", "standing", []any{&identitypb.ProgramPlace{
 			Tenant: &identitypb.TenantLook{Name: "Acme"}, State: identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_MORE_PROOF,
 		}}, "Acme asks for more than you can show on this page."},
 		{"an admin decides", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_ASK_ADMIN)}, "An admin of Acme has to allow this program first."},
-		{"an admin was asked", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_ASKED)}, "You asked the admins of Acme. They have not answered yet."},
-		{"refused", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED)}, "Acme does not let this program in."},
+		{"an admin was asked", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_ASKED)}, "You asked the admins of Acme. They have not answered yet. We email you when they do."},
+		{"refused", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED)}, "Acme does not let this program in. If you need it, ask an admin there."},
 		{"refused in one's own space", "standing", []any{own(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED)}, "This program is not let into your own space."},
 		{"refused everywhere", "shut", []any{places(in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED), own(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED))}, true},
 		{"open somewhere", "shut", []any{places(in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_REFUSED), own(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_OPEN))}, false},
@@ -623,7 +969,7 @@ func TestTheWordsAboutPrograms(t *testing.T) {
 		{"a name of nothing but spaces", "nameless", []any{object{"name": "  "}}, true},
 		{"a name", "nameless", []any{object{"name": "Ada"}}, false},
 		{"an account that nobody signed up for", "nameless", []any{object{"isAnonymous": true}}, false},
-		{"a state that the page does not know", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_UNSPECIFIED)}, "Acme does not let this program in."},
+		{"a state that the page does not know", "standing", []any{in(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_UNSPECIFIED)}, "Acme does not let this program in. If you need it, ask an admin there."},
 
 		{"no end", "lasting", []any{0}, list{length("A day", day), length("A week", 7*day), length("30 days", 30*day), length("A year", 365*day), length("Until I end it", 0)}},
 		{"no end is named", "lasting", nil, list{length("A day", day), length("A week", 7*day), length("30 days", 30*day), length("A year", 365*day), length("Until I end it", 0)}},
@@ -638,7 +984,7 @@ func TestTheWordsAboutPrograms(t *testing.T) {
 			object{"words": "As you", "userId": ""}, object{"words": "As Build helper", "userId": programsHelper},
 		}},
 		{"an identity without a name", "whose", []any{&identitypb.ProgramPlace{Actors: []*identitypb.ProgramActor{{UserId: programsHelper}}}}, list{
-			object{"words": "As you", "userId": ""}, object{"words": "As \"\u2068" + programsHelper + "\u2069\"", "userId": programsHelper},
+			object{"words": "As you", "userId": ""}, object{"words": "As “\u2068" + programsHelper + "\u2069”", "userId": programsHelper},
 		}},
 
 		{"just now", "ago", []any{at.Add(-10 * time.Second), now}, "a moment ago"},
@@ -653,7 +999,7 @@ func TestTheWordsAboutPrograms(t *testing.T) {
 	h := newProgramsHost(t)
 	tab := newPagesTab(t, newBrowser(t), pagesPhone)
 	tab.goes(h.pages.URL + grant.CodePage)
-	tab.screen("Sign in")
+	tab.asksWho(programsSignIn)
 	for _, one := range cases {
 		t.Run(one.function+"/"+one.name, func(t *testing.T) {
 			want, err := json.Marshal(one.want)

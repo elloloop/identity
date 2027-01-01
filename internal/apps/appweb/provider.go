@@ -31,11 +31,11 @@ type Web struct {
 // Pages are the pages a browser is shown on the way in and out. *apppages.Pages is one.
 type Pages interface {
 	// AskSignOut asks somebody whether they mean to sign out. The form it holds posts to action.
-	AskSignOut(w http.ResponseWriter, action string, ask apps.SignOutAsk)
+	AskSignOut(w http.ResponseWriter, r *http.Request, action string, ask apps.SignOutAsk)
 	// Post sends a form to an app by itself.
-	Post(w http.ResponseWriter, post apps.Post)
+	Post(w http.ResponseWriter, r *http.Request, post apps.Post)
 	// Declined says that the person said no to an app, and that nothing was sent to it.
-	Declined(w http.ResponseWriter)
+	Declined(w http.ResponseWriter, r *http.Request)
 	// Problem says in plain words that a request cannot be answered, without a word of what was in it.
 	Problem(w http.ResponseWriter, r *http.Request, err error)
 }

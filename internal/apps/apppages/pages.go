@@ -33,9 +33,31 @@ type Captcha struct {
 	Frame  string
 }
 
+// Look is whose pages they are. Any part of it may be empty.
+type Look struct {
+	Name string
+	// LogoURL is the project's mark, where the project may show it.
+	LogoURL string
+	// Color is "#rrggbb". The pages work all their tones out of it, and any other text counts as none.
+	Color string
+	// Nobodys says that the page is at a host which no project has. All else is empty then, and the page names no project
+	// later either, whatever its script is told.
+	Nobodys bool
+}
+
+// Initial stands for a project that has no mark.
+func (l Look) Initial() string {
+	for _, letter := range l.Name {
+		return strings.ToUpper(string(letter))
+	}
+	return ""
+}
+
 // Settings reads what a page needs to know before anybody signed in.
 type Settings interface {
 	Captcha(ctx context.Context) (Captcha, error)
+	// Look is that of the project the request is for.
+	Look(ctx context.Context) Look
 }
 
 // Pages writes the pages.
@@ -108,7 +130,7 @@ func (p *Pages) scripted(w http.ResponseWriter, r *http.Request, title string, s
 		captcha.Script = ""
 	}
 	once := nonce()
-	p.write(w, page{
+	p.write(w, r, page{
 		Name: "scripted.html", Status: http.StatusOK, Policy: policyScript(once, captcha), Nonce: once,
 		Script: proveScript + script, Data: framed{Title: title, Captcha: captcha},
 	})
@@ -116,13 +138,13 @@ func (p *Pages) scripted(w http.ResponseWriter, r *http.Request, title string, s
 
 // signedOut serves the page somebody lands on after a sign-out that has no address to go back to. It is the same for
 // everybody, whatever the request says.
-func (p *Pages) signedOut(w http.ResponseWriter, _ *http.Request) {
-	p.write(w, page{Name: "signed_out.html", Status: http.StatusOK, Policy: policyPlain})
+func (p *Pages) signedOut(w http.ResponseWriter, r *http.Request) {
+	p.write(w, r, page{Name: "signed_out.html", Status: http.StatusOK, Policy: policyPlain})
 }
 
 // Declined serves the page somebody lands on after a no to an app that is not told of one. It is the same for everybody.
-func (p *Pages) Declined(w http.ResponseWriter) {
-	p.write(w, page{Name: "declined.html", Status: http.StatusOK, Policy: policyPlain})
+func (p *Pages) Declined(w http.ResponseWriter, r *http.Request) {
+	p.write(w, r, page{Name: "declined.html", Status: http.StatusOK, Policy: policyPlain})
 }
 
 // asked is what the page "sign out?" is filled in with. The browser's secret is not among it.
@@ -135,12 +157,12 @@ type asked struct {
 // The page names itself to this service alone (strict-origin), as a browser that names no page posts the Origin
 // "null", and could not say where the form came from. Browsers hold where a form leads against the page's policy also
 // after a redirect, so the policy names the app that the person goes back to.
-func (p *Pages) AskSignOut(w http.ResponseWriter, action string, ask apps.SignOutAsk) {
+func (p *Pages) AskSignOut(w http.ResponseWriter, r *http.Request, action string, ask apps.SignOutAsk) {
 	target := "'self'"
 	if back, ok := originOf(ask.ReturnTo); ok {
 		target += " " + back
 	}
-	p.write(w, page{
+	p.write(w, r, page{
 		Name: "sign_out.html", Status: http.StatusOK, Policy: policyForm(target, ""), Referrer: "strict-origin",
 		Data: asked{
 			Action: action, ClientName: ask.ClientName,
@@ -151,14 +173,14 @@ func (p *Pages) AskSignOut(w http.ResponseWriter, action string, ask apps.SignOu
 
 // Post sends a form to an app by itself, with a button for a browser that runs no script. The page can post to that
 // app and to nothing else.
-func (p *Pages) Post(w http.ResponseWriter, post apps.Post) {
+func (p *Pages) Post(w http.ResponseWriter, r *http.Request, post apps.Post) {
 	target, ok := originOf(post.Action)
 	if !ok { // A registration never holds one, so this is a fault of ours.
-		p.problem(w, errors.New("an app takes its answers at an address that is neither https nor on this machine"))
+		p.problem(w, r, errors.New("an app takes its answers at an address that is neither https nor on this machine"))
 		return
 	}
 	once := nonce()
-	p.write(w, page{Name: "post.html", Status: http.StatusOK, Policy: policyForm(target, once), Nonce: once, Data: post})
+	p.write(w, r, page{Name: "post.html", Status: http.StatusOK, Policy: policyForm(target, once), Nonce: once, Data: post})
 }
 
 // Problem says that a request cannot be answered: a refusal in its own sentence, and of a fault only that there was
@@ -167,7 +189,7 @@ func (p *Pages) Post(w http.ResponseWriter, post apps.Post) {
 // A program that asks for JSON, or posts to an address that programs call, gets the sentence without a page.
 func (p *Pages) Problem(w http.ResponseWriter, r *http.Request, err error) {
 	if !wantsText(r) {
-		p.problem(w, err)
+		p.problem(w, r, err)
 		return
 	}
 	status, say := p.sayOf(err)
@@ -175,9 +197,9 @@ func (p *Pages) Problem(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // problem is Problem for somebody who looks at a page.
-func (p *Pages) problem(w http.ResponseWriter, err error) {
+func (p *Pages) problem(w http.ResponseWriter, r *http.Request, err error) {
 	status, say := p.sayOf(err)
-	p.write(w, page{Name: "problem.html", Status: status, Policy: policyPlain, Data: say})
+	p.write(w, r, page{Name: "problem.html", Status: status, Policy: policyPlain, Data: say})
 }
 
 // sayOf returns what a person is told of an error, and writes down the cause of one that is ours.

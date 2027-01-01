@@ -2,4 +2,4 @@
 asking.begin(() => {
   const requestId = asking.arrive();
   return requestId ? { requestId } : null;
-}).catch(asking.fail);
+}, 'We then show you which program it is, and you decide.').catch(asking.fail);

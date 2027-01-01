@@ -105,16 +105,19 @@ func TestWrite(t *testing.T) {
 	}
 	files, err := fs.Glob(assets, "assets/*.html")
 	require.NoError(t, err)
-	require.Len(t, files, len(data), "each page of assets has its data here")
+	require.Len(t, files, len(data)+1, "each page of assets has its data here, and brand.html is a part of all")
 
 	for _, file := range files {
 		name := strings.TrimPrefix(file, "assets/")
+		if name == "brand.html" {
+			continue
+		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			require.Contains(t, data, name)
 			p, logs := newPagesBench(pagesSettings{})
 			w := httptest.NewRecorder()
-			p.write(w, page{Name: name, Status: http.StatusTeapot, Policy: "default-src 'none'", Nonce: "once", Data: data[name]})
+			p.write(w, pagesAsk(), page{Name: name, Status: http.StatusTeapot, Policy: "default-src 'none'", Nonce: "once", Data: data[name]})
 
 			assert.Equal(t, http.StatusTeapot, w.Code)
 			pagesHeaders(t, w, "default-src 'none'", noReferrer)
@@ -134,7 +137,7 @@ func TestWrite(t *testing.T) {
 		t.Parallel()
 		p, logs := newPagesBench(pagesSettings{})
 		w := httptest.NewRecorder()
-		p.write(w, page{Name: "sign_out.html", Status: http.StatusOK, Policy: policyPlain, Data: "no form"})
+		p.write(w, pagesAsk(), page{Name: "sign_out.html", Status: http.StatusOK, Policy: policyPlain, Data: "no form"})
 
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
 		assert.Equal(t, somethingWrong+"\n", w.Body.String())
@@ -149,7 +152,7 @@ func TestWrite(t *testing.T) {
 		w := httptest.NewRecorder()
 		w.Header().Set("Content-Security-Policy", "default-src *")
 		w.Header().Set("Cache-Control", "max-age=60")
-		p.write(w, page{Name: "signed_out.html", Status: http.StatusOK, Policy: policyPlain, Referrer: "strict-origin"})
+		p.write(w, pagesAsk(), page{Name: "signed_out.html", Status: http.StatusOK, Policy: policyPlain, Referrer: "strict-origin"})
 		pagesHeaders(t, w, policyPlain, "strict-origin")
 	})
 }

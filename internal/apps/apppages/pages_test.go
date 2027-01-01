@@ -33,9 +33,14 @@ var pagesCaptcha = Captcha{
 type pagesSettings struct {
 	captcha Captcha
 	fault   error
+	look    Look
 }
 
 func (s pagesSettings) Captcha(context.Context) (Captcha, error) { return s.captcha, s.fault }
+func (s pagesSettings) Look(context.Context) Look                { return s.look }
+
+// pagesAsk is a request whose answer says nothing of it.
+func pagesAsk() *http.Request { return httptest.NewRequest(http.MethodGet, "/a/page", nil) }
 
 // newPagesBench returns the pages and what they log.
 func newPagesBench(settings pagesSettings) (*Pages, *observer.ObservedLogs) {
@@ -87,7 +92,7 @@ var pagesField = regexp.MustCompile(`<input type="hidden" name="([^"]*)" value="
 // pagesForm returns where the one form of a page goes, and its hidden fields as a browser would send them.
 func pagesForm(t *testing.T, body string) (action string, fields map[string]string) {
 	t.Helper()
-	forms := regexp.MustCompile(`<form method="post" action="([^"]*)">`).FindAllStringSubmatch(body, -1)
+	forms := regexp.MustCompile(`<form class="actions" method="post" action="([^"]*)">`).FindAllStringSubmatch(body, -1)
 	require.Len(t, forms, 1)
 	fields = map[string]string{}
 	for _, field := range pagesField.FindAllStringSubmatch(body, -1) {
@@ -114,6 +119,61 @@ func TestMount(t *testing.T) {
 
 			under := pagesServe(p, httptest.NewRequest(http.MethodGet, path+"/more", nil))
 			assert.Equal(t, http.StatusNotFound, under.Code)
+		})
+	}
+}
+
+// TestTheLook holds every page to the look of the project the request is for. What a setting says is text or an address
+// in it, whatever it is.
+func TestTheLook(t *testing.T) {
+	t.Parallel()
+	pages := map[string]func(*Pages, http.ResponseWriter, *http.Request){
+		"sign in": (*Pages).signIn, "signed out": (*Pages).signedOut, "declined": (*Pages).Declined,
+		"sign out": func(p *Pages, w http.ResponseWriter, r *http.Request) {
+			p.AskSignOut(w, r, "/oidc/logout/confirm", apps.SignOutAsk{Ticket: "ticket-1"})
+		},
+		"post": func(p *Pages, w http.ResponseWriter, r *http.Request) {
+			p.Post(w, r, apps.Post{Action: "https://wiki.example.com/acs", Field: "SAMLResponse", Value: "answer"})
+		},
+		"problem": func(p *Pages, w http.ResponseWriter, r *http.Request) {
+			p.Problem(w, r, identity.Refuse(connect.CodeNotFound, refusal.AppRequestUnknown, "this request is over"))
+		},
+	}
+	for name, show := range pages {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			of := func(look Look) string {
+				p, _ := newPagesBench(pagesSettings{look: look})
+				w := httptest.NewRecorder()
+				show(p, w, pagesAsk())
+				assert.NotContains(t, w.Body.String(), "ZgotmplZ")
+				return w.Body.String()
+			}
+
+			body := of(Look{Name: "Example", LogoURL: "https://cdn.example.com/mark.png?a=1&b=2", Color: "#12805c"})
+			assert.Contains(t, body, tonesOf("#12805c"))
+			assert.Contains(t, body, `<img class="mark" src="https://cdn.example.com/mark.png?a=1&amp;b=2" alt="" width="44" height="44" referrerpolicy="no-referrer">`)
+			assert.Contains(t, body, `class="foot"><span>Example</span></footer>`)
+
+			body = of(Look{LogoURL: "https://cdn.example.com/mark.png"})
+			assert.Contains(t, body, `<div class="brand"><img class="mark" src="https://cdn.example.com/mark.png"`, "a mark needs no name")
+			assert.NotContains(t, body, `class="glyph"`)
+
+			body = of(Look{Name: "élan"})
+			assert.Contains(t, body, tonesOf(""))
+			assert.Contains(t, body, `<span class="badge" aria-hidden="true">É</span>`)
+			assert.NotContains(t, body, "<img")
+
+			body = of(Look{Name: `</title><script>alert(1)</script>`, LogoURL: `javascript:alert(1)`, Color: `}</style><script>alert(1)</script>`})
+			assert.Contains(t, body, tonesOf(""))
+			assert.NotContains(t, body, "<script>")
+			assert.NotContains(t, body, "javascript:")
+			assert.NotContains(t, of(Look{Name: "Example", LogoURL: `https://cdn.example.com/"onerror="alert(1)`}), `"onerror`)
+
+			body = of(Look{})
+			assert.Contains(t, body, tonesOf(""))
+			assert.NotContains(t, body, `class="badge"`)
+			assert.Contains(t, body, `class="foot"></footer>`)
 		})
 	}
 }
@@ -162,7 +222,7 @@ func TestMyApps(t *testing.T) {
 	w := pagesGet(t, p, AppsPath)
 	pagesHeaders(t, w, policyScript(pagesNonce(t, w), pagesCaptcha), noReferrer)
 	assert.Contains(t, w.Header().Get("Content-Security-Policy"), "form-action 'none'")
-	assert.Contains(t, w.Body.String(), "<h1>Your apps</h1>")
+	assert.Contains(t, w.Body.String(), "<title>Your apps</title>")
 }
 
 func TestScripted(t *testing.T) {
@@ -182,7 +242,7 @@ func TestScripted(t *testing.T) {
 		pagesHeaders(t, w, policyScript(pagesNonce(t, w), pagesCaptcha), noReferrer)
 		body := w.Body.String()
 		assert.Contains(t, body, "<title>Say yes &amp; go</title>")
-		assert.Contains(t, body, "<h1>Say yes &amp; go</h1>")
+		assert.Contains(t, body, "<h1>Sign in</h1>")
 		assert.Contains(t, body, string(proveScript+script)+"</script>", "a script is written as it is")
 		assert.Contains(t, body, `data-captcha-key="site-key"`)
 		assert.NotContains(t, body, "request-of-a-program")
@@ -215,7 +275,7 @@ func TestDeclined(t *testing.T) {
 	t.Parallel()
 	p, _ := newPagesBench(pagesSettings{})
 	w := httptest.NewRecorder()
-	p.Declined(w)
+	p.Declined(w, pagesAsk())
 	assert.Equal(t, http.StatusOK, w.Code)
 	pagesHeaders(t, w, policyPlain, noReferrer)
 	assert.Contains(t, w.Body.String(), "<h1>You said no</h1>")
@@ -233,7 +293,7 @@ func TestAskSignOut(t *testing.T) {
 		t.Helper()
 		p, logs := newPagesBench(pagesSettings{})
 		w := httptest.NewRecorder()
-		p.AskSignOut(w, "https://id.example.com/oidc/logout/confirm", ask)
+		p.AskSignOut(w, pagesAsk(), "https://id.example.com/oidc/logout/confirm", ask)
 		require.Equal(t, http.StatusOK, w.Code)
 		assert.Zero(t, logs.Len())
 		return w
@@ -277,7 +337,7 @@ func TestPost(t *testing.T) {
 	send := func(post apps.Post) (*httptest.ResponseRecorder, *observer.ObservedLogs) {
 		p, logs := newPagesBench(pagesSettings{})
 		w := httptest.NewRecorder()
-		p.Post(w, post)
+		p.Post(w, pagesAsk(), post)
 		return w, logs
 	}
 

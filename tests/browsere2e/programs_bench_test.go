@@ -119,7 +119,7 @@ func newProgramsHost(t *testing.T, asks ...*identitypb.GetAskingProgramResponse)
 		h.pagesHost.mu.Unlock()
 		calls.ServeHTTP(w, r)
 	})
-	grantpages.New(apppages.New(pagesNoCaptcha{}, zap.NewNop())).Mount(mux)
+	grantpages.New(apppages.New(pagesSettings{h.pagesHost}, zap.NewNop())).Mount(mux)
 	h.pages = httptest.NewServer(grantweb.Bounds(mux))
 	t.Cleanup(h.pages.Close)
 	return h
@@ -544,7 +544,7 @@ func TestTheWordsCanBeAsked(t *testing.T) {
 	require.Error(t, err, "a page that has no words")
 
 	tab.goes(h.pages.URL + grant.CodePage)
-	tab.screen("Sign in")
+	tab.asksWho(programsSignIn)
 	assert.JSONEq(t, `"Your own space"`, programsWords(t, tab, "where", &identitypb.ProgramPlace{}))
 	assert.JSONEq(t, `"Acme"`, programsWords(t, tab, "where", programsAcme(identitypb.ProgramPlaceState_PROGRAM_PLACE_STATE_OPEN)))
 	_, err = programsEvaluate(tab, "whence", &identitypb.ProgramPlace{})

@@ -29,9 +29,10 @@ const prove = (() => {
 
   const page = document.getElementById('page');
   const status = document.getElementById('status');
+  const brand = el('div', { class: 'brand' });  // Whose page this is, on every screen of it.
 
   let token = '';      // The session's access token.
-  let person = '';     // How the person who is signed in is known.
+  let person = {};     // The name and the email address of who is signed in.
   let look = {};       // How the project looks.
   let ahead = 0;       // By how many milliseconds the service's clock is ahead of this device's.
   let brought = null;  // The answer that another site's sign-in sent back with the browser.
@@ -74,18 +75,143 @@ const prove = (() => {
 
   function say(text) { status.textContent = text; }
 
-  // show puts a screen on the page and leads the keyboard and the screen reader to it.
-  function show(title, ...nodes) {
-    const head = el('h1', { id: 'title', tabindex: '-1' }, title);
-    page.removeAttribute('aria-busy');
-    page.replaceChildren(head, ...nodes.flat().filter(Boolean));
-    document.title = look.name ? title + ' · ' + look.name : title;
-    say('');
-    (page.querySelector('input:not([hidden])') || head).focus();
+  // ── Drawings ─────────────────────────────────────────────────────────
+
+  // Each repeats what the words beside it say, so none has words of its own.
+  const GLYPHS = Object.freeze({
+    alert: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7.5v5', 'M12 16.2v.1'],
+    check: ['M5 12.5l4.5 4.5L19 7.5'],
+    down: ['M6 9.5l6 6 6-6'],
+    key: ['M8 11a5 5 0 1 0 0 10 5 5 0 0 0 0-10z', 'M11.6 12.4 21 3', 'M17 7l3.5 3.5'],
+    letter: ['M3.5 6h17v12.5h-17z', 'M4 6.5l8 6.5 8-6.5'],
+    lock: ['M6 10.5h12v9.5H6z', 'M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5'],
+    next: ['M9.5 6l6 6-6 6'],
+    phone: ['M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M11 17.8h2'],
+    person: ['M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M4.5 20.5c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5'],
+  });
+
+  // The marks of the sites people sign in with, as each draws its own: the side of the drawing, then its parts.
+  const LOGOS = Object.freeze({
+    google: [48,
+      ['#ea4335', 'M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z'],
+      ['#4285f4', 'M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z'],
+      ['#fbbc05', 'M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z'],
+      ['#34a853', 'M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z']],
+    microsoft: [21, ['#f25022', 'M1 1h9v9H1z'], ['#7fba00', 'M11 1h9v9h-9z'], ['#00a4ef', 'M1 11h9v9H1z'], ['#ffb900', 'M11 11h9v9h-9z']],
+    github: [16, ['', 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z']],
+    x: [24, ['', 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z']],
+  });
+
+  function drawing(side, parts, kind) {
+    const make = (tag, attrs) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [name, value] of Object.entries(attrs)) if (value) node.setAttribute(name, value);
+      return node;
+    };
+    const whole = make('svg', { class: kind, viewBox: '0 0 ' + side + ' ' + side, 'aria-hidden': 'true' });
+    whole.append(...parts.map(([fill, d]) => make('path', { fill, d })));
+    return whole;
   }
 
+  function glyph(name) { return drawing(24, GLYPHS[name].map((d) => ['', d]), 'glyph'); }
+
+  // badge stands for somebody or something: by its logo, or by a drawing or the first letter of its name where it has
+  // none or it does not load.
+  function badge(name, { logo = '', instead = [...(name || '?')][0].toUpperCase() } = {}) {
+    return el('span', { class: 'badge', 'aria-hidden': 'true' }, mark(logo, instead) || instead);
+  }
+
+  // care is a banner that asks for care.
+  function care(...lines) {
+    return el('div', { class: 'care' }, glyph('alert'), el('div', {}, lines.map((line) => el('p', {}, line))));
+  }
+
+  // account says who is signed in, with the way to be somebody else.
+  function account(click) {
+    const who = person.email || person.name;
+    return el('div', { class: 'account' }, who && badge(who), who && el('span', { class: 'name', dir: 'auto' }, who),
+      el('button', { type: 'button', class: 'link', click }, 'Switch ', el('span', { class: 'unseen' }, 'account')));
+  }
+
+  // join puts somebody's badge before the mark of whose page it is, with a line between the two.
+  function join(other) {
+    return el('div', { class: 'joined' }, other, el('i', { 'aria-hidden': 'true' }), brand);
+  }
+
+  // show puts a screen on the page: lead says what it is, and does is what the person can do. The keyboard and the screen
+  // reader are led to it: to its first field, to its main button where one press does no harm (ready), or else to its
+  // title. title is a text, or its parts. other is the badge of who is to be joined with whose page it is.
+  function show(title, lead, does, { kind = '', ready = false, other = null } = {}) {
+    stay(false);
+    const head = el('h1', { id: 'title', tabindex: '-1' }, title);
+    const text = head.textContent;
+    page.removeAttribute('aria-busy');
+    page.className = kind;
+    page.replaceChildren(el('div', { class: 'lead' }, other ? join(other) : brand, head, lead), ...[does].filter(Boolean));
+    sizes.disconnect();
+    met.clear();
+    page.querySelectorAll('.full > .lead, .full .part, .full .actions').forEach((one) => sizes.observe(one));
+    document.title = look.name && !text.includes(look.name) ? text + ' · ' + look.name : text;
+    say('');
+    const main = ready && page.querySelector('button.primary');
+    if (main) main.setAttribute('aria-describedby', ['title', 'about', 'last'].filter((id) => document.getElementById(id)).join(' '));
+    (page.querySelector('.field input') || main || head).focus();
+  }
+
+  // stay keeps the top of the card where it is, so that what opens in it moves only what is below.
+  function stay(put) {
+    const card = page.parentElement;
+    const top = put ? getComputedStyle(card).marginBlockStart : '';
+    card.style.marginBlockStart = top;
+    card.style.setProperty('--top', top);
+  }
+
+  // How high the list of a full screen has to be to scroll by itself: four rows of it, with what stands over them.
+  const LIST_ROOM = 200;
+  // What is above and below the card, and what the card has besides its headline, its list and its buttons.
+  const AROUND = 92;
+
+  // fit holds a full screen in the window, where only its list scrolls, if the window has room for that. How much there
+  // is depends on the headline, and a stranger's words are in there. Without the room the whole page scrolls under its
+  // buttons, so that the list is never squeezed away beside a button that says yes to it. The list fades out at its lower
+  // edge only while it is longer than its room.
+  function fit() {
+    const [lead, buttons] = ['.lead', '.actions'].map((one) => page.querySelector(one)?.offsetHeight || 0);
+    const room = () => innerHeight - AROUND - lead - buttons - (parseFloat(page.parentElement.style.marginBlockStart) || 0);
+    if (room() < LIST_ROOM) stay(false);
+    page.classList.toggle('held', page.classList.contains('full') && innerWidth >= 600 && room() >= LIST_ROOM);
+    const list = page.querySelector('.full .flow');
+    if (!list) return;
+    const at = list.scrollTop;
+    list.classList.remove('cut');
+    list.classList.toggle('cut', list.scrollHeight > list.clientHeight);
+    list.scrollTop = at;
+    meet();
+  }
+
+  // meet lets the buttons of a full screen stay at the bottom of the window once the first box of its list was in view
+  // above them. Until then they are at the end of the page, as a stranger's long name may fill the whole window, and
+  // nobody is to say yes beside a list they had no sight of. Without a box it is the first line that counts, but only
+  // until there is one: another place may bring the boxes.
+  const met = new Set();
+  function meet() {
+    const [box, line] = ['.full [type="checkbox"]', '.full .line'].map((one) => page.querySelector(one));
+    if (!line) return;
+    const what = box ? 'box' : 'line';
+    const { top, bottom } = (box ? box.closest('.line') : line).getBoundingClientRect();
+    if (top >= 0 && bottom <= innerHeight - page.querySelector('.actions').offsetHeight) met.add(what);
+    page.classList.toggle('met', met.has(what));
+  }
+  addEventListener('scroll', meet, { passive: true });
+
+  const sizes = new ResizeObserver(fit); // It hears of a change before that is painted.
+  addEventListener('resize', () => {
+    stay(false);
+    fit();
+  });
+
+  // wait says that something takes a while. What is on the page stays there, under a line that moves.
   function wait(title) {
-    show(title, el('p', {}, 'One moment.'));
     page.setAttribute('aria-busy', 'true');
     say(title + '. One moment.');
   }
@@ -93,14 +219,19 @@ const prove = (() => {
   // ask shows a screen and returns what the work of the button that was pressed returned. Work that is refused leaves
   // the screen as it is, with the reason on it, so nothing has to be typed again.
   //
-  // lead is what it says, fields what there is to fill in, submit and work the main button, and others the rest. One
-  // of others that stays has work that returns a sentence, and the screen goes on. or sets the others apart from the main
-  // one, and auto starts the main work at once.
-  function ask({ title, lead = [], fields = [], submit, work, others = [], or = false, auto = false }) {
+  // lead stands under the title. body, fields and notes are what there is to read, to fill in and to know. submit and
+  // work are the main button, and others the rest, each of a kind: 'primary', the 'second' beside the main one, a 'row' of
+  // a list, a 'way' to sign in with above the fields, a 'link' right under the field, the 'account' that is signed in, or
+  // else a quiet button under the main one. One that stays has work that returns a sentence, and the screen goes on. auto
+  // starts the main work at once, full keeps the buttons in view while the rest scrolls, last is what is to be read
+  // right before they are pressed, and other is as in show.
+  function ask({ title, lead = [], body = [], fields = [], notes = [], submit, work, others = [], auto = false, full = false, ready = !full, last = '', other = null }) {
     return new Promise((resolve, reject) => {
-      const wrong = el('p', { id: 'wrong', class: 'wrong', role: 'alert' });
-      const about = lead.filter(Boolean).map((part) => (part instanceof Node ? part : el('p', {}, part)));
-      if (about.length) about[0].id = 'about';
+      const wrong = el('p', { id: 'wrong', role: 'alert' });
+      const written = (parts, kind) => parts.flat().filter(Boolean).map((part) => (part instanceof Node ? part : el('p', { class: kind }, part)));
+      const about = written(lead);
+      const line = about.length > 0 && !(lead.find(Boolean) instanceof Node);
+      if (line) about[0].id = 'about';
       let busy = false;
 
       const run = async (does, stays) => {
@@ -123,7 +254,8 @@ const prove = (() => {
             return;
           }
           wrong.textContent = sentence(err.message);
-          const typed = does === work && page.querySelector('input:not([hidden])');
+          wrong.scrollIntoView({ block: 'nearest' });
+          const typed = does === work && page.querySelector('.field input');
           if (typed) {
             typed.setAttribute('aria-invalid', 'true');
             typed.setAttribute('aria-describedby', 'wrong');
@@ -134,21 +266,30 @@ const prove = (() => {
         page.removeAttribute('aria-busy');
       };
 
-      const button = (other) => el('button', {
-        type: 'button', class: other.kind || '', click: () => run(other.work, other.stays),
-      }, other.mark, other.label);
-      const main = submit && el('button', { type: 'submit', class: 'primary' }, submit);
-      const form = submit && el('form', {
+      const press = (one) => () => run(one.work, one.stays);
+      const of = (kind) => others.filter((one) => (one.kind || 'quiet') === kind);
+      const button = (one) => el('button', { type: 'button', class: one.kind || 'quiet', click: press(one) }, one.mark,
+        one.kind === 'row' ? [el('span', {}, one.label), glyph('next')] : one.label);
+
+      about.splice(line ? 1 : 0, 0, ...of('account').map((one) => account(press(one))));
+      const flow = [
+        of('way').length > 0 && el('div', { class: 'ways' }, of('way').map(button), submit && el('p', { class: 'or' }, 'or')),
+        written(body), fields, el('div', { class: 'under' }, el('div', { class: 'wrong' }, wrong, glyph('alert')), of('link').map(button)),
+        of('row').length > 0 && el('div', { class: 'rows' }, of('row').map(button)),
+      ];
+      const pressed = [
+        of('second').map(button), of('primary').map(button), submit && el('button', { type: 'submit', class: 'primary' }, submit), of('quiet').map(button),
+      ].flat().filter(Boolean);
+      const does = el(submit ? 'form' : 'div', submit && {
         novalidate: true, 'aria-labelledby': 'title',
         submit: (event) => {
           event.preventDefault();
           run(work, false);
         },
-      }, fields, wrong, main);
-
-      const rest = others.length > 0 && el('div', { class: 'stack' }, or && el('p', { class: 'or' }, 'or'), others.map(button));
-      show(title, about, form || wrong, rest);
-      if (!about.length) fields.filter(Boolean).forEach((one) => one.querySelector('input')?.removeAttribute('aria-describedby'));
+      }, el('div', { class: 'flow' }, flow.flat()), pressed.length > 0 && el('div', { class: 'actions' }, last && el('p', { id: 'last' }, last), pressed), written(notes, 'note'));
+      does.className = 'does';
+      show(title, about, does, { kind: full ? 'full' : '', ready, other });
+      if (!line) fields.forEach((one) => one.querySelector('input')?.removeAttribute('aria-describedby'));
       if (auto) run(work, false);
     });
   }
@@ -164,6 +305,7 @@ const prove = (() => {
         const chosen = await ask({
           title: 'That did not work',
           lead: [sentence(err.message)],
+          body: ['Try again, or go back a step.'],
           others: [{ label: 'Try again', kind: 'primary', work: () => DONE }, onward || { label: 'Start again', work: () => AGAIN }],
         });
         if (chosen !== DONE) return chosen;
@@ -171,10 +313,15 @@ const prove = (() => {
     }
   }
 
+  // labeled is a field with its label above it.
+  function labeled(label, input) {
+    return el('div', { class: 'field' }, el('label', { for: input.id }, label), input);
+  }
+
   // field is an input with its label.
   function field(id, label, attrs) {
     const input = el('input', { id, name: id, type: 'text', autocapitalize: 'none', spellcheck: 'false', 'aria-describedby': 'about', ...attrs });
-    return { input, node: el('div', { class: 'field' }, el('label', { for: id }, label), input) };
+    return { input, node: labeled(label, input) };
   }
 
   // webAddress reads an address the browser may be sent to: https, or http on this machine by its number.
@@ -198,21 +345,24 @@ const prove = (() => {
     return new Promise(() => {});
   }
 
-  // mark is somebody's logo, or nothing where it has none or it does not load. The name beside it says whose it is.
-  function mark(address) {
+  // mark is somebody's logo, or nothing where it has none, and instead takes its place where it does not load. The name
+  // beside it says whose it is.
+  function mark(address, instead) {
     const url = address && webAddress(address);
     if (!url || url.protocol !== 'https:') return null;
-    const image = el('img', { class: 'mark', src: url.href, width: 32, height: 32, referrerpolicy: 'no-referrer' });
+    const image = el('img', { class: 'mark', src: url.href, width: 44, height: 44, referrerpolicy: 'no-referrer' });
     image.alt = '';
-    image.addEventListener('error', () => image.remove());
+    image.addEventListener('error', () => image.replaceWith(...[instead].filter(Boolean)));
     return image;
   }
+
+  const MAILBOX = /^[^\s@/?&#]+@[^\s@/?&#]+$/;
 
   // helpLink is where the project's people ask for help: a page, a mailbox, or what the project wrote.
   function helpLink(text) {
     const url = webAddress(text);
     if (url) return el('a', { href: url.href, rel: 'noreferrer' }, 'Help');
-    if (/^[^\s@/?&#]+@[^\s@/?&#]+$/.test(text)) return el('a', { href: 'mailto:' + text }, text);
+    if (MAILBOX.test(text)) return el('a', { href: 'mailto:' + text }, text);
     return el('span', {}, text);
   }
 
@@ -224,38 +374,26 @@ const prove = (() => {
     return el('p', {}, 'Ask whoever told you about this app.');
   }
 
-  // paint gives the main buttons the project's colour, and black or white words by which of the two is easier to read.
-  function paint(colour) {
-    if (!colour || !CSS.supports('color', colour)) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1;
-    const brush = canvas.getContext('2d');
-    if (!brush) return;
-    brush.fillStyle = colour;
-    brush.fillRect(0, 0, 1, 1);
-    const [red, green, blue, solid] = brush.getImageData(0, 0, 1, 1).data;
-    if (solid !== 255) return;
-    const linear = (part) => (part / 255 <= 0.04045 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4);
-    const light = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
-    const root = document.documentElement.style;
-    root.setProperty('--brand', 'rgb(' + red + ' ' + green + ' ' + blue + ')');
-    root.setProperty('--on-brand', (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? '#000000' : '#ffffff');
-  }
-
-  // wear shows whose page this is: the project's, or the company's whose app is opened, with the domain it has
-  // verified. The help and the terms under the page are always the project's.
+  // wear shows whose page this is: the project's, by its logo or its name, or the company's whose app is opened, by its
+  // logo, its name and the domain it has verified. The help and the terms under the page are always the project's.
+  // At a host that is nobody's the service still answers with its default project, which that address does not belong to,
+  // so the page stays as it came. wear returns the look that may be shown, for whatever else is said of it.
   function wear(shown) {
+    if ('nobodys' in page.dataset) return look;
     look = shown || {};
-    paint(look.color);
     const owner = look.tenant || look;
-    const brand = document.getElementById('brand');
-    const domain = owner.domain ? el('small', { class: 'quiet' }, owner.domain) : null;
-    brand.replaceChildren(...[mark(owner.logoUrl), owner.name && el('span', {}, owner.name), domain].filter(Boolean));
-    brand.hidden = !brand.childNodes.length;
+    const logo = mark(owner.logoUrl, badge(owner.name));
+    brand.replaceChildren(...(owner.name || logo ? [
+      logo || badge(owner.name),
+      owner.name && el('span', { class: look.tenant ? '' : 'unseen' }, owner.name, ' ', owner.domain && el('small', {}, owner.domain)),
+    ] : []).filter(Boolean));
+    page.querySelector('.brand').replaceWith(brand);
     const link = (address, label) => (webAddress(address || '') ? el('a', { href: webAddress(address).href, rel: 'noreferrer' }, label) : null);
-    const foot = document.getElementById('foot');
-    foot.replaceChildren(...[look.support && helpLink(look.support), link(look.termsUrl, 'Terms'), link(look.privacyUrl, 'Privacy')].filter(Boolean));
-    foot.hidden = !foot.childNodes.length;
+    const help = MAILBOX.test(look.support || '') ? el('a', { href: 'mailto:' + look.support, title: look.support }, 'Help') : look.support && helpLink(look.support);
+    document.getElementById('foot').replaceChildren(
+      ...[look.name && el('span', {}, look.name), help, link(look.privacyUrl, 'Privacy'), link(look.termsUrl, 'Terms')].filter(Boolean),
+    );
+    return look;
   }
 
   // dress shows the project's look before anybody has signed in. The page works without it.
@@ -336,6 +474,19 @@ const prove = (() => {
     }
   }
 
+  // button is how the button for a way looks: its words, and the mark of whose way it is.
+  function button(option, kind) {
+    const logo = option.way === WAY.provider && LOGOS[option.provider];
+    const drawn = {
+      [WAY.email]: 'letter', [WAY.passkey]: 'key', [WAY.password]: 'lock', [WAY.phone]: 'phone', [WAY.authenticator]: 'phone',
+      [WAY.recovery]: 'lock', [WAY.company]: 'person',
+    }[option.way];
+    return {
+      label: press(option), kind,
+      mark: logo ? drawing(logo[0], logo.slice(1), 'glyph logo') : mark(option.logoUrl) || (drawn && glyph(drawn)),
+    };
+  }
+
   // named is what a way is called in a sentence.
   function named(option) {
     switch (option.way) {
@@ -410,7 +561,7 @@ const prove = (() => {
 
   // finish shows the screen of a way that was begun, and returns what the service answered.
   function finish(begun, several) {
-    const away = several ? { label: 'Use another way', kind: 'link', work: () => OTHER } : { label: 'Start again', kind: 'link', work: () => AGAIN };
+    const away = several ? { label: 'Use another way', work: () => OTHER } : { label: 'Start again', work: () => AGAIN };
     if (begun.there) return go(begun.there);
     if (begun.untyped) return typeAddress(begun, away, several);
     if (begun.unset) return setPassword(away);
@@ -435,12 +586,13 @@ const prove = (() => {
       : 'We send a code to it.';
     const begun = await ask({
       title: phone ? (option.add ? 'Add your phone number' : 'What is your phone number?') : 'What is your email address?',
-      lead: [lead, countries.length ? 'It has to be a number that starts with ' + either(countries) + '.' : ''],
+      lead: [lead],
       fields: [typed.node],
+      notes: [countries.length ? 'It has to be a number that starts with ' + either(countries) + '.' : ''],
       submit: 'Send a code',
       work: () => {
         const address = typed.input.value.trim();
-        if (!address) throw new Refused(phone ? 'Type your phone number' : 'Type your email address');
+        if (!address) throw new Refused(phone ? 'Enter your phone number' : 'Enter your email address');
         return begin({ ...option, add: false }, { ...want, address });
       },
       others: [away],
@@ -481,7 +633,7 @@ const prove = (() => {
     }
     if (sent) {
       title = option.way === WAY.phone ? 'Look at your phone' : 'Look at your email';
-      lead = ['We sent a code to ' + sent.shown + '.' + (sent.from ? ' It comes from ' + sent.from + '.' : '')];
+      lead = ['We sent a code to ' + sent.shown + '.'];
     }
     return ask({
       title, lead,
@@ -489,9 +641,10 @@ const prove = (() => {
       submit: 'Continue',
       work: () => {
         const answer = recovery ? typed.input.value.trim() : typed.input.value.replace(/[\s-]/g, '');
-        if (!answer) throw new Refused('Type the code');
+        if (!answer) throw new Refused('Enter the code');
         return call('FinishProof', { proofId, code: answer }, alone(want));
       },
+      notes: [sent?.from && 'It comes from ' + sent.from + '.'],
       others: sent ? [another, away] : [away],
     });
   }
@@ -504,10 +657,10 @@ const prove = (() => {
     return ask({
       title: 'Enter your password',
       lead: [address && 'For ' + address + '.'],
-      fields: [whose, typed.node, check.node],
+      fields: [whose, typed.node, check.node].filter(Boolean),
       submit: 'Continue',
       work: async () => {
-        if (!typed.input.value) throw new Refused('Type your password');
+        if (!typed.input.value) throw new Refused('Enter your password');
         const headers = await check.headers();
         return call('FinishProof', { start: toStart(option, want, address), password: typed.input.value }, { ...alone(want), headers });
       },
@@ -521,12 +674,13 @@ const prove = (() => {
     const typed = field('address', 'Email address', { type: 'email', autocomplete: 'email' });
     const sent = await ask({
       title: 'Set a password',
-      lead: ['Type an email address of your account. We send a link to it, and you set your password there.'],
+      lead: ['Enter an email address of your account.'],
       fields: [typed.node],
+      notes: ['We send a link to it, and you set your password there.'],
       submit: 'Send the link',
       work: async () => {
         const email = typed.input.value.trim();
-        if (!email) throw new Refused('Type your email address');
+        if (!email) throw new Refused('Enter your email address');
         const { askAdmin } = await call('RequestPasswordReset', { email }, { alone: true });
         if (askAdmin) throw new Refused('No link goes to this address, as its mailbox opens with this sign-in. Ask an admin of your company for help');
         return { email };
@@ -536,8 +690,9 @@ const prove = (() => {
     if (!sent.email) return sent;
     return ask({
       title: 'Look at your email',
-      lead: ['If ' + sent.email + ' is an address of your account, a link is on its way to it. Set your password there, then go on here.'],
-      others: [{ label: 'Go on', kind: 'primary', work: () => AGAIN }, away],
+      lead: ['If ' + sent.email + ' is an address of your account, a link is on its way to it.'],
+      body: ['Set your password there, then continue here.'],
+      others: [{ label: 'Continue', kind: 'primary', work: () => AGAIN }, away],
     });
   }
 
@@ -614,7 +769,8 @@ const prove = (() => {
     publicKey.allowCredentials = (publicKey.allowCredentials || []).map((known) => ({ ...known, id: toBytes(known.id) }));
     return ask({
       title: 'Use a passkey',
-      lead: ['Your browser asks you for it. It may be your face, your finger, or the lock of this device.'],
+      lead: ['Your browser asks you for it.'],
+      body: ['It may be your face, your finger, or the lock of this device.'],
       submit: 'Use a passkey',
       auto: true,
       work: async () => {
@@ -665,10 +821,12 @@ const prove = (() => {
     return ask({
       title: 'Set up an authenticator app',
       lead: [
-        el('p', {}, 'Add this key to an app that makes codes, such as the one that keeps your passwords. Then type the code it shows.'),
+        'Add this key to an app that makes codes, such as the one that keeps your passwords. Then enter the code it shows.',
         el('p', { class: 'keep' }, (adding.secret || '').replace(/(.{4})(?=.)/g, '$1 ')),
         opens ? el('p', {}, el('a', { href: adding.qrCodeUri }, 'Open it in an app on this device')) : null,
-        el('h2', {}, 'Keep these codes'),
+      ],
+      body: [
+        el('h2', {}, el('strong', {}, 'Keep these codes')),
         el('p', {}, 'Each one signs you in once if you lose the app. They are shown only now.'),
         el('ul', { class: 'keep' }, (adding.recoveryCodes || []).map((one) => el('li', {}, one))),
       ],
@@ -676,9 +834,9 @@ const prove = (() => {
       submit: 'Continue',
       work: async () => {
         const answer = typed.input.value.replace(/[\s-]/g, '');
-        if (!answer) throw new Refused('Type the code the app shows');
+        if (!answer) throw new Refused('Enter the code the app shows');
         const { verified } = await afresh('VerifyTotpSetup', { code: answer });
-        if (!verified) throw new Refused('That code is not right. Type the one the app shows now');
+        if (!verified) throw new Refused('That code is not right. Enter the one the app shows now');
         return { added: true };
       },
       others: [away],
@@ -693,14 +851,15 @@ const prove = (() => {
     if (!options.length) {
       return ask({
         title,
-        lead: [...lead, 'None of the ways that would do can be used on this page.'],
+        lead,
+        body: ['None of the ways that you need works on this page.'],
         others: [{ label: 'Start again', work: () => AGAIN }, ...others],
       });
     }
     const alternatives = options.length + others.length > 1;
     for (;;) {
       const begun = alternatives
-        ? await ask({ title, lead, others: [...options.map((option) => ({ label: press(option), mark: mark(option.logoUrl), work: () => begin(option, want) })), ...others] })
+        ? await ask({ title, lead, others: [...options.map((option) => ({ ...button(option, 'row'), work: () => begin(option, want) })), ...others] })
         : await attempt(title, () => begin(options[0], want));
       if (!begun.option) return begun;
       const answer = await finish(begun, alternatives);
@@ -715,7 +874,7 @@ const prove = (() => {
       if (answer.signedIn) {
         const { accessToken, user = {} } = answer.signedIn;
         token = accessToken;
-        person = user.email || user.name || '';
+        person = { name: user.name || '', email: user.email || '' };
         return DONE;
       }
       if (answer.proved) {
@@ -744,18 +903,19 @@ const prove = (() => {
       others: [
         ...accounts.map((account) => ({
           label: (account.name || 'Your account') + (account.tenantName ? ' at ' + account.tenantName : ', your own'),
-          mark: mark(account.logoUrl || account.pictureUrl),
+          kind: 'row',
+          mark: badge(account.tenantName || account.name, { logo: account.logoUrl || account.pictureUrl }),
           work: () => call('FinishProof', { proofId, pickUserId: account.userId }, alone(want)),
         })),
-        { label: 'Start again', kind: 'link', work: () => AGAIN },
+        { label: 'Start again', work: () => AGAIN },
       ],
     });
   }
 
   // unheld asks whose account an address is to open, where the service cannot know.
   function unheld({ proofId, unheld: { heldFromBefore, ownSteps = [], joinerWaits } }, want) {
-    const make = (label) => ({ label, work: () => call('FinishProof', { proofId, makeAccount: true }, alone(want)) });
-    const again = { label: 'Start again', kind: 'link', work: () => AGAIN };
+    const make = (label) => ({ label, kind: 'row', work: () => call('FinishProof', { proofId, makeAccount: true }, alone(want)) });
+    const again = { label: 'Start again', work: () => AGAIN };
     if (heldFromBefore) {
       return walk(ownSteps.length ? ownSteps[0].anyOf || [] : [], want, {
         title: 'Is this account yours?',
@@ -765,10 +925,11 @@ const prove = (() => {
     }
     return ask({
       title: 'Do you have an account here?',
-      lead: ['No account has this address yet. If you sign in with another address, sign in with that one, and this one is added.'],
+      lead: ['No account has this address yet.'],
+      body: ['If you have one with another address, sign in with that. We then add this one to it.'],
       others: [
         {
-          label: 'I have an account', kind: 'primary',
+          label: 'I have an account', kind: 'row',
           work: () => {
             pending = proofId;
             trouble = 'Sign in to the account you have. We then add the new address to it.';
@@ -786,8 +947,9 @@ const prove = (() => {
   }
 
   // first asks who somebody is: by what they sign in with, or by a way that needs nothing typed.
-  async function first(want) {
-    const found = await attempt('Sign in', () => call('FindWays', {}, { alone: true }));
+  async function first(want, { to, why = '' }) {
+    const title = look.name ? 'Sign in to ' + look.name : 'Sign in';
+    const found = await attempt(title, () => call('FindWays', {}, { alone: true }));
     if (found === AGAIN) return AGAIN;
     const options = (found.options || []).filter(can);
     const has = (way) => options.some((option) => option.way === way);
@@ -797,9 +959,9 @@ const prove = (() => {
     if (has(WAY.phone)) kinds.push('phone number');
     if (has(WAY.password)) kinds.push('username');
 
-    const lead = [trouble];
+    const lead = ['Use your account to ' + to + '.', trouble && care(trouble)];
     trouble = '';
-    const buttons = untyped.map((option) => ({ label: press(option), mark: mark(option.logoUrl), work: async () => ({ begun: await begin(option, want) }) }));
+    const buttons = untyped.map((option) => ({ ...button(option, 'way'), work: async () => ({ begun: await begin(option, want) }) }));
     let chosen;
     if (kinds.length) {
       const label = sentence(either(kinds)).slice(0, -1);
@@ -807,45 +969,45 @@ const prove = (() => {
         autocomplete: 'username', type: kinds.length === 1 && has(WAY.email) ? 'email' : 'text',
       });
       chosen = await ask({
-        title: 'Sign in',
+        title,
         lead,
         fields: [typed.node],
         submit: 'Continue',
         work: async () => {
           const address = typed.input.value.trim();
-          if (!address) throw new Refused('Type your ' + either(kinds));
+          if (!address) throw new Refused('Enter your ' + either(kinds));
           const ways = ((await call('FindWays', { address }, { alone: true })).options || []).filter(can);
           if (!ways.length) throw new Refused('Nobody can sign in here with that. Try something else');
           const next = { ...want, address };
           return ways.length === 1 ? { begun: await begin(ways[0], next) } : { ways, next };
         },
+        notes: [why],
         others: buttons,
-        or: true,
       });
     } else if (buttons.length) {
-      chosen = await ask({ title: 'Sign in', lead, others: buttons });
+      chosen = await ask({ title, lead, notes: [why], others: buttons });
     } else {
-      return ask({ title: 'Sign in', lead: [...lead, 'Nobody can sign in on this page yet.'], others: [{ label: 'Try again', work: () => AGAIN }] });
+      return ask({ title, lead, body: ['Nobody can sign in on this page yet.'], others: [{ label: 'Try again', kind: 'primary', work: () => AGAIN }] });
     }
     if (chosen.begun) return finish(chosen.begun, false);
-    return walk(chosen.ways, chosen.next, { title: 'How do you want to sign in?', lead: ['For ' + chosen.next.address + '.'], others: [{ label: 'Start again', kind: 'link', work: () => AGAIN }] });
+    return walk(chosen.ways, chosen.next, { title: 'How do you want to sign in?', lead: ['For ' + chosen.next.address + '.'], others: [{ label: 'Start again', work: () => AGAIN }] });
   }
 
-  // signIn asks somebody who they are until the service has opened a session for them.
-  async function signIn() {
+  // signIn asks somebody who they are until the service has opened a session for them. to and why say what for.
+  async function signIn(words) {
     forget();
     for (;;) {
       const want = { use: USE.signIn, after: '', address: '' };
       const back = brought;
       brought = null;
-      const answer = back ? await attempt('Signing you in', () => call('FinishProof', back, { alone: true })) : await first(want);
+      const answer = back ? await attempt('Signing you in', () => call('FinishProof', back, { alone: true })) : await first(want, words);
       if (await settle(answer, USE.signIn) === DONE) break;
     }
     if (!pending) return;
     const proofId = pending;
     pending = '';
     await attempt('Adding your address', () => afresh('AddIdentifier', { proofId, use: 'IDENTIFIER_USE_SIGN_IN' }),
-      { label: 'Go on without it', work: () => AGAIN });
+      { label: 'Continue without it', work: () => AGAIN });
   }
 
   // step has one step proved in the session there is.
@@ -856,7 +1018,7 @@ const prove = (() => {
 
   function forget() {
     token = '';
-    person = '';
+    person = {};
   }
 
   // again shows a sentence above the first question of the next sign-in.
@@ -921,14 +1083,19 @@ const prove = (() => {
 
   // fail is the last word where something is not as this page knows it.
   function fail() {
-    show('This did not work', el('p', {}, FAULT), el('button', { type: 'button', click: () => location.reload() }, 'Load the page again'));
+    ask({
+      title: 'This did not work',
+      lead: [FAULT],
+      body: ['If it happens again, ask whoever sent you here.'],
+      others: [{ label: 'Load the page again', kind: 'primary', work: () => location.reload() }],
+    });
   }
 
   return Object.freeze({
     Refused, Lapsed, MORE_PROOF,
-    again, arrive, ask, attempt, call, dress, either, el, fail, forget, go, mark, named, now, page, sentence, signIn, step, wait, wear,
-    webAddress, whomToAsk,
+    again, arrive, ask, attempt, badge, call, care, dress, either, el, fail, forget, glyph, go, labeled, named, now, sentence,
+    show, signIn, stay, step, wear, webAddress, whomToAsk,
     signedIn: () => token !== '',
-    person: () => person,
+    called: (name) => { person = { ...person, name }; },
   });
 })();

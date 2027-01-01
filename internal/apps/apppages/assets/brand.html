@@ -1,0 +1,5 @@
+{{define "brand"}}
+{{- if .LogoURL}}<img class="mark" src="{{.LogoURL}}" alt="" width="44" height="44" referrerpolicy="no-referrer">
+{{- else if .Initial}}<span class="badge" aria-hidden="true">{{.Initial}}</span>{{end}}
+{{- with .Name}}<span class="unseen">{{.}}</span>{{end}}
+{{- end}}

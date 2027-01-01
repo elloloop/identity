@@ -2,4 +2,4 @@
 asking.begin(() => {
   asking.arrive();
   return asking.typed();
-}).catch(asking.fail);
+}, 'Then enter the code that it shows you.').catch(asking.fail);

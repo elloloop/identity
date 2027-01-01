@@ -443,6 +443,7 @@ func (s *webSettings) Provider(context.Context) (apps.Provider, error) {
 type webCaptcha struct{}
 
 func (webCaptcha) Captcha(context.Context) (apppages.Captcha, error) { return apppages.Captcha{}, nil }
+func (webCaptcha) Look(context.Context) apppages.Look                { return apppages.Look{} }
 
 // webOrigin is where the server is, once it runs.
 type webOrigin func() string

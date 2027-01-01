@@ -57,6 +57,14 @@ import { Code } from "astro-expressive-code/components";
     <tr><td><code>look.source</code></td><td>What people see where a value below is empty. <code>project</code>: nothing, and what needs the value does not work until it is set. <code>host_default</code>: the server's value, which owners may choose only where the server lets them.</td><td><code>project</code>, <code>host_default</code></td><td><code>project</code></td></tr>
   </table>
   <p>
+    The pages that this service draws itself, to sign in, to allow a program and to
+    sign out, take their whole look from three of these. They show the mark, or the
+    first letter of the name where there is none, and the name. All their colours
+    are worked out from <code>look.color</code>, for a light and for a dark screen,
+    and moved as far as needed for every text and button to be readable. So any
+    colour will do. A project without one gets an indigo.
+  </p>
+  <p>
     The sender, the languages and the words of messages are on{" "}
     <a href="/identity/docs/operations/messages">Messages</a>.
   </p>

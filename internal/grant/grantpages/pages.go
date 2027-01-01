@@ -51,13 +51,13 @@ func (p *Pages) Mount(mux *http.ServeMux) {
 
 // ask serves the page that a program's request leads to. The page reads the id out of its own address.
 func (p *Pages) ask(w http.ResponseWriter, r *http.Request) {
-	p.frame.Scripted(w, r, "Let a program act for you", script(beginRequest))
+	p.frame.Scripted(w, r, "Connect a program", script(beginRequest))
 }
 
 // typeCode serves the page where a person types the code that a program shows. A code in its address is not read: whoever
 // is sent such an address would say yes to a program on somebody else's desk.
 func (p *Pages) typeCode(w http.ResponseWriter, r *http.Request) {
-	p.frame.Scripted(w, r, "Type the code", script(beginCode))
+	p.frame.Scripted(w, r, "Enter the code", script(beginCode))
 }
 
 // script puts together what a page runs. All of it is this package's own, and nothing of a request is ever in it.
